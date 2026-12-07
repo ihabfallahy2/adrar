@@ -29,6 +29,7 @@
 <li>It refuses the auto mode of Gemini (<code>agy</code>), because it weakens approvals.</li>
 <li>It does not read or reuse the credentials of the agent CLIs: each CLI keeps using its own login.</li>
 <li>It uses only the Python standard library and has no analytics or telemetry of its own.</li></ul>
+<h2>Extra terminals</h2><p>The workbench "+" tab runs a shell or one command in a new tmux terminal (<code>POST /api/run</code>). It sits behind the same token and Host/Origin checks as launching an agent and has the same power: it runs what you type as your user, in a folder that must exist. They are never treated as agents. With <code>ATLAS_GITHUB=1</code> the GitHub views also load 20 px avatars from <code>github.com</code>; without it no external image is ever requested.</p>
 <h2>Reaching it from another device</h2>
 <p>Do not expose the plain HTTP port to the internet. Prefer one of these, in this order:</p>
 <ol><li><strong>SSH tunnel</strong>, keeping the loopback bind:<div class="code"><button class="copy" type="button" data-copy></button><pre><code>ssh -L 8790:127.0.0.1:8790 you@your-computer
