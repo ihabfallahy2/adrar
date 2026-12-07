@@ -45,7 +45,7 @@ copy it to `~/.config/systemd/user/` and `systemctl --user enable --now atlas-co
 
 On a window at least 1024 px wide with a mouse, the UI becomes a desktop workspace: a left sidebar (new chat,
 search, live agents with a status dot, history grouped by date, settings), the conversation filling the main
-area under a 48 px header, and an optional right context panel (placeholder for now). Narrower windows and
+area under a 48 px header, and an optional right context panel (see below). Narrower windows and
 touch devices keep the phone layout. Sheets open as centred dialogs.
 
 | Shortcut | Action |
@@ -57,6 +57,30 @@ touch devices keep the phone layout. Sheets open as centred dialogs.
 | Esc | Close the dialog or the open chat |
 
 Sidebar and panel state are remembered in `localStorage` (`atlas.side`, `atlas.ctx`).
+
+## Context panel
+
+The right panel (Ctrl/Cmd+.) shows what the selected chat or session has done, read from the local transcript
+and the working directory only (no network):
+
+- **Session**: agent, model, effort (Codex), folder, git branch with a "N changed" chip, start time, duration and turns.
+- **Usage**: context bar plus input / output / cache tokens.
+- **Activity**: tool-call counts and a timeline of the last 30 calls with status (ok, error, denied, running).
+- **Files**: files read / edited / written (R / E / W badges, relative to the folder; click to copy the path).
+- **Background**: background commands and subagents, and a banner when an approval is pending.
+
+It only fetches while the panel is open, the page is visible and something is selected: every 4 s for live
+terminals, once for history. On a phone, "Details" in the session or terminal menu opens the same sections in a sheet.
+
+The context percentage is an **estimate**. Claude Code does not record the model's context window, so it is
+assumed to be 200k tokens (1M if the model id contains `[1m]` or the last turn already exceeds 200k) and the used
+context is the last turn's input + cache read + cache write. Codex reports its own window, so no estimate is
+needed. Fields an agent does not record are shown as unavailable, never guessed: Gemini (agy) has no token usage,
+file list or timestamps; Codex has no background tracking; Claude has no effort field.
+
+`GET /api/context?term=<terminal>` or `?session=<id>` returns the data as JSON (same authentication as the other
+endpoints). Transcripts are parsed incrementally and cached by file size and modification time, and `git` runs at
+most once every 10 s per folder.
 
 ## Languages
 

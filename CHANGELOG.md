@@ -3,6 +3,14 @@
 ## 0.1.0 (unreleased)
 
 ### Added
+- Context panel (desktop) and "Details" sheet (phone): per-session transparency from `GET /api/context`
+  (`?term=` or `?session=`): agent, model, effort, folder, local git branch and changed-file count, start,
+  duration, turns, token usage and estimated context use, tool-call counts and a timeline of the last 30, files
+  read / edited / written, background work and pending approval. Transcripts are scanned incrementally and cached
+  by size and mtime; git is queried at most every 10 s per folder; the UI only polls while the panel is open and
+  the page visible. Fields an agent does not record (Gemini usage and files, Claude effort) are reported as
+  unavailable instead of guessed; the context percentage is labelled as an estimate. Why: it was hard to know what
+  an agent is doing or has done without reading the whole transcript.
 - Desktop workspace for windows >= 1024 px with a mouse: collapsible sidebar (new chat, search, live agents with
   working/waiting/idle dot, history grouped by date, settings and shortcuts), 48 px header with agent/model badge
   and working directory, optional right context panel (placeholder), neutral dark and light palette, centred
