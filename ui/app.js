@@ -940,6 +940,31 @@ const ctxPath=p=>p.startsWith("/")?short(p):p;
 function ctxSec(title,...kids){return el("section",{class:"cx-sec"},el("h3",{},title),...kids)}
 function ctxKV(k,v,cls){return el("div",{class:"cx-kv"},el("span",{class:"cx-k"},k),el("span",{class:"cx-v "+(cls||"")},v))}
 function ctxMuted(text){return el("p",{class:"cx-mut"},text)}
+/* Sección GitHub (opt-in en el servidor). Solo enlaces https://github.com/…; abren en pestaña nueva. */
+const ghUrl=u=>typeof u==="string"&&/^https:\/\/github\.com\//.test(u)?u:null;
+const ghLink=(u,kids,cls)=>{const h=ghUrl(u);return el(h?"a":"span",h?{href:h,target:"_blank",rel:"noopener noreferrer",class:cls||""}:{class:cls||""},...kids)};
+function ghPaint(g){
+  if(!g||g.reason==="disabled")return ctxSec("GitHub",ctxMuted(tr("gh.off")));
+  if(!g.available)return ctxSec("GitHub",ctxMuted(tr(g.reason==="gh-missing"?"gh.missing":g.reason==="error"?"gh.error":"gh.norepo")+(g.reason==="error"&&g.message?" ("+g.message+")":"")));
+  const kids=[ctxKV(tr("gh.repo"),ghLink("https://github.com/"+g.repo,[g.repo],"cx-gh-a"))];
+  if(g.loading){kids.push(ctxMuted(tr("gh.loading")));return ctxSec("GitHub",...kids)}
+  const pr=g.pr;
+  if(pr){
+    const st=pr.state==="MERGED"?"merged":pr.state==="CLOSED"?"closed":pr.draft?"draft":"open",c=pr.checks||{passed:0,failed:0,pending:0},tot=c.passed+c.failed+c.pending;
+    const rv=pr.review==="APPROVED"?"approved":pr.review==="CHANGES_REQUESTED"?"changes":pr.review==="REVIEW_REQUIRED"?"required":null;
+    kids.push(ghLink(pr.url,[el("div",{class:"cx-ghh"},el("b",{},"#"+pr.number),el("span",{class:"cx-chip gh-"+st},tr("gh.s."+st)),rv?el("span",{class:"cx-chip"},tr("gh.r."+rv)):null),
+      el("div",{class:"cx-ghx"},pr.title||"")],"cx-ghpr"));
+    if(tot)kids.push(el("div",{class:"cx-ghc",title:tr("gh.checks")},
+      el("div",{class:"cx-gbar"},c.passed?el("i",{class:"ok",style:"flex:"+c.passed}):null,c.pending?el("i",{class:"pe",style:"flex:"+c.pending}):null,c.failed?el("i",{class:"bad",style:"flex:"+c.failed}):null),
+      el("span",{},tr("gh.cn",{p:c.passed,f:c.failed,w:c.pending}))));
+    if(pr.closes&&pr.closes.length)kids.push(el("div",{class:"cx-chips"},...pr.closes.map(i=>ghLink(i.url,[tr("gh.closes",{n:i.number})],"cx-chip cx-gh-a"))));
+  }else kids.push(ctxMuted(tr("gh.nopr",{b:g.branch})));
+  if(g.runs&&g.runs.length)kids.push(el("ul",{class:"cx-tl cx-ghr"},...g.runs.map(r=>{
+    const k=r.status!=="completed"?"run":r.conclusion==="success"?"ok":r.conclusion==="failure"?"bad":"na";
+    const t=r.created?Date.parse(r.created)/1000:null;
+    return el("li",{},ghLink(r.url,[el("span",{class:"cx-gi gi-"+k},k==="ok"?"✓":k==="bad"?"✕":k==="na"?"–":""),el("span",{class:"cx-tb"},el("b",{},r.name||"")),el("span",{class:"cx-tt"},t?ago(t):"")],"cx-ghrow"))})));
+  if(g.open_prs!=null)kids.push(ctxMuted(tr("gh.counts",{p:g.open_prs>=100?"100+":g.open_prs,i:g.open_issues>=100?"100+":g.open_issues})));
+  return ctxSec("GitHub",...kids)}
 function ctxPaint(box,d){
   const sc=box.scrollTop,out=[],u=d.usage||{},tl=d.tools||{},fl=d.files||{};
   if(d.pending_approval)out.push(el("div",{class:"cx-warn"},tr("cx.pending")));
@@ -951,6 +976,7 @@ function ctxPaint(box,d){
     ctxKV(tr("cx.turns"),d.turns&&d.turns.user!=null?tr("cx.turnsv",{u:d.turns.user,a:d.turns.assistant}):"–")];
   out.push(ctxSec(tr("session"),el("div",{class:"cx-agent"},av(d.agent),el("b",{},agentLabel(d.agent))),...kv.filter(Boolean),
     d.session?null:ctxMuted(tr("cx.nolink"))));
+  out.push(ghPaint(d.github));
   if(u.available){
     const pct=u.context_pct,cls=pct>=90?"hi":pct>=70?"mid":"";
     out.push(ctxSec(tr("cx.usage"),
