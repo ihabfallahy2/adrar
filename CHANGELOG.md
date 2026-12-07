@@ -3,6 +3,20 @@
 ## 0.1.0 (unreleased)
 
 ### Added
+- Workbench panel on the desktop (replaces the context panel; Ctrl/Cmd+. still toggles it): tabs Overview, Changes
+  (+a -d), #N (pull request, only when one exists), GitHub and Terminal; drag-resizable (320 px to 70 %, remembered),
+  expand to full screen (Esc returns), active tab remembered per session. Overview keeps Session and Usage and reduces
+  Activity to a one-line summary, the last 3 actions and "Show all". Changes lists the session folder's work tree
+  against HEAD and the commits ahead of the base branch, marks files the session touched and opens a coloured unified
+  diff inline. The PR tab shows description (markdown, sanitised like the chat), checks grouped failed / pending /
+  successful, review, mergeability and counts; the GitHub tab lists open PRs, issues and workflow runs. Buttons such
+  as "Fix failing checks", "Work on #N" or "Investigate this failure" only prefill the message box of a live agent,
+  never send. The Terminal tab reuses the xterm view and disconnects when you leave it. Chips "Changes +a -d" and
+  "#N" above the composer open those tabs; on a phone the details sheet gains Changes, PR and GitHub sections. New
+  `GET /api/changes` and `GET /api/diff` (local read-only git, 5 s cache, path must be in the changes list, 200 KB cap);
+  with `ATLAS_GITHUB=1` the GitHub data gains the PR body, author, every check and open PR / issue / run lists (more
+  read-only `gh` calls, same 60 s cache). Why: the old panel was one long list, the activity timeline overwhelmed it,
+  files showed only what the agent touched and GitHub was a thin summary.
 - Real terminal on the desktop layout: the terminal view now uses xterm.js (vendored under `ui/vendor/xterm/`, MIT,
   xterm 6.0.0 + fit addon 0.11.0, no CDN, loaded only when that view opens) and fills the whole main area with
   direct typing, copy/paste, colours and 5000 lines of scrollback. The server streams each viewer's tmux client over

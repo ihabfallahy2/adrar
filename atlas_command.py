@@ -999,7 +999,15 @@ def ctx_feed_codex(c, d):
 CTX_FEED = {"claude": ctx_feed_claude, "codex": ctx_feed_codex}
 
 
+_ctx_lock = threading.Lock()
+
+
 def ctx_scan(agent, path):
+    with _ctx_lock:   # /api/context and /api/changes scan the same transcript from parallel requests
+        return _ctx_scan(agent, path)
+
+
+def _ctx_scan(agent, path):
     """Estado acumulado de una transcripción (JSONL). Solo se leen y decodifican las líneas añadidas desde el sondeo anterior."""
     st = os.stat(path)
     s = _ctx.get(path)
@@ -1150,27 +1158,69 @@ def gh_json(args):
         raise GhError("bad output")
 
 
+def gh_url(u):
+    return u if isinstance(u, str) and u.startswith("https://") and len(u) < 500 else None
+
+
+def gh_check_items(rollup):
+    """Every check of a PR as {name, status, conclusion, url, group}; group is failed / pending / passed."""
+    out = []
+    for c in (rollup or [])[:200]:
+        if not isinstance(c, dict):
+            continue
+        done = not c.get("status") or c.get("status") == "COMPLETED"
+        v = str(c.get("conclusion") or c.get("state") or "").upper() if done else ""
+        out.append({"name": str(c.get("name") or c.get("context") or "")[:200], "status": c.get("status") or None,
+                    "conclusion": v or None, "url": gh_url(c.get("detailsUrl") or c.get("targetUrl")),
+                    "group": "passed" if v in GH_OK else "failed" if v in GH_BAD else "pending"})
+    return out
+
+
+def gh_name(x):
+    return str(x.get("login") or x.get("name") or "")[:80] if isinstance(x, dict) else ""
+
+
 def gh_fetch(owner, repo, branch):
     slug = f"{owner}/{repo}"
     pr = None
     try:
         d = gh_json(["pr", "view", branch, "-R", slug, "--json",
-                     "number,title,state,isDraft,url,reviewDecision,statusCheckRollup,closingIssuesReferences,mergeable"])
+                     "number,title,state,isDraft,url,reviewDecision,statusCheckRollup,closingIssuesReferences,mergeable,"
+                     "body,author,createdAt,comments,changedFiles,additions,deletions,baseRefName"])
         refs = [{"number": i.get("number"), "url": i.get("url")} for i in d.get("closingIssuesReferences") or []
                 if isinstance(i.get("number"), int)]
+        com = d.get("comments")
         pr = {"number": d.get("number"), "title": d.get("title"), "state": d.get("state"), "draft": bool(d.get("isDraft")),
               "url": d.get("url"), "review": d.get("reviewDecision") or None, "mergeable": d.get("mergeable"),
-              "checks": gh_checks(d.get("statusCheckRollup")), "closes": refs}
+              "checks": gh_checks(d.get("statusCheckRollup")), "closes": refs,
+              "check_items": gh_check_items(d.get("statusCheckRollup")),
+              "body": clip(d.get("body") or "", 20000), "author": gh_name(d.get("author")) or None,
+              "created": d.get("createdAt"), "comments": len(com) if isinstance(com, list) else (com if isinstance(com, int) else 0),
+              "changed_files": d.get("changedFiles"), "additions": d.get("additions"), "deletions": d.get("deletions"),
+              "base": d.get("baseRefName")}
     except GhError as e:
         if "no pull requests found" not in str(e).lower():
             raise
-    runs = [{"id": r.get("databaseId"), "name": r.get("name"), "status": r.get("status"), "conclusion": r.get("conclusion") or None,
-             "url": r.get("url"), "created": r.get("createdAt"), "event": r.get("event")}
-            for r in gh_json(["run", "list", "-R", slug, "--branch", branch, "--limit", "5", "--json",
-                              "databaseId,name,status,conclusion,url,createdAt,event"]) or []]
-    n_pr = len(gh_json(["pr", "list", "-R", slug, "--state", "open", "--limit", "100", "--json", "number"]) or [])
-    n_is = len(gh_json(["issue", "list", "-R", slug, "--state", "open", "--limit", "100", "--json", "number"]) or [])
-    return {"pr": pr, "runs": runs, "open_prs": n_pr, "open_issues": n_is}
+    run_fields = "databaseId,name,status,conclusion,url,createdAt,event,headBranch"
+
+    def run_rows(rows):
+        return [{"id": r.get("databaseId"), "name": r.get("name"), "status": r.get("status"), "conclusion": r.get("conclusion") or None,
+                 "url": r.get("url"), "created": r.get("createdAt"), "event": r.get("event"), "branch": r.get("headBranch")}
+                for r in rows or [] if isinstance(r, dict)]
+    runs = run_rows(gh_json(["run", "list", "-R", slug, "--branch", branch, "--limit", "5", "--json", run_fields]))
+    repo_runs = run_rows(gh_json(["run", "list", "-R", slug, "--limit", "10", "--json", run_fields]))
+    prs = gh_json(["pr", "list", "-R", slug, "--state", "open", "--limit", "100", "--json",
+                   "number,title,author,isDraft,updatedAt,reviewDecision,url"]) or []
+    issues = gh_json(["issue", "list", "-R", slug, "--state", "open", "--limit", "100", "--json",
+                      "number,title,labels,assignees,updatedAt,url"]) or []
+    list_prs = [{"number": p.get("number"), "title": p.get("title"), "author": gh_name(p.get("author")) or None,
+                 "draft": bool(p.get("isDraft")), "updated": p.get("updatedAt"), "review": p.get("reviewDecision") or None,
+                 "url": p.get("url")} for p in prs[:30] if isinstance(p, dict)]
+    list_issues = [{"number": i.get("number"), "title": i.get("title"), "labels": [gh_name(x) for x in i.get("labels") or []][:8],
+                    "assignees": [gh_name(x) for x in i.get("assignees") or []][:5], "updated": i.get("updatedAt"),
+                    "url": i.get("url")} for i in issues[:30] if isinstance(i, dict)]
+    return {"pr": pr, "runs": runs, "repo_runs": repo_runs, "open_prs": len(prs), "open_issues": len(issues),
+            "prs": list_prs, "issues": list_issues}
 
 
 def _gh_refresh(key):
@@ -1218,8 +1268,165 @@ def github_info(cwd):
         threading.Thread(target=_gh_refresh, args=(key,), daemon=True).start()
     base = {"repo": f"{hit[0]}/{hit[1]}", "branch": branch, "refreshing": busy}
     if val is None:
-        return {"available": True, **base, "pr": None, "runs": [], "open_prs": None, "open_issues": None, "loading": True}
+        return {"available": True, **base, "pr": None, "runs": [], "repo_runs": [], "prs": [], "issues": [], "open_prs": None, "open_issues": None, "loading": True}
     return {**val, **base}
+
+
+# ---------- Changes: the session folder's git work tree (read-only git, no GitHub needed) ----------
+CHG_TTL = 5
+CHG_FILES = 500
+CHG_COMMITS = 50
+DIFF_MAX = 200 * 1024
+EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+_chg = {}
+_chg_lock = threading.Lock()
+
+
+def _git_run(args, cwd, timeout=5):
+    return subprocess.run(["git", "-c", "core.quotepath=off", *args], cwd=cwd, capture_output=True, text=True,
+                          errors="replace", timeout=timeout, env={**os.environ, "GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0"})
+
+
+def _git_out(args, cwd, timeout=5):
+    r = _git_run(args, cwd, timeout)
+    return r.stdout if r.returncode == 0 else None
+
+
+def text_file_lines(path):
+    """(lines, binary) of an untracked file; size-capped."""
+    try:
+        if os.path.islink(path) or not os.path.isfile(path):
+            return 0, True
+        with open(path, "rb") as f:
+            data = f.read(DIFF_MAX + 1)
+    except OSError:
+        return 0, True
+    if b"\0" in data[:8000]:
+        return 0, True
+    return data.count(b"\n") + (1 if data and not data.endswith(b"\n") else 0), False
+
+
+def git_changes_raw(cwd):
+    """Uncached computation for /api/changes; None when cwd is not a git work tree."""
+    if _git_out(["rev-parse", "--is-inside-work-tree"], cwd, 2) is None:
+        return None
+    top = (_git_out(["rev-parse", "--show-toplevel"], cwd, 2) or "").strip() or cwd
+    branch = (_git_out(["branch", "--show-current"], cwd, 2) or "").strip() or None
+    has_head = _git_out(["rev-parse", "--verify", "--quiet", "HEAD"], cwd, 2) is not None
+    ref = "HEAD" if has_head else EMPTY_TREE
+    base = None
+    sym = (_git_out(["symbolic-ref", "--short", "refs/remotes/origin/HEAD"], cwd, 2) or "").strip()
+    for cand in ([sym] if sym else []) + ["main", "master", "origin/main", "origin/master"]:
+        if _git_out(["rev-parse", "--verify", "--quiet", cand + "^{commit}"], cwd, 2) is not None:
+            base = cand
+            break
+    ahead = behind = 0
+    commits = []
+    if base and has_head and base != branch and base != "origin/" + str(branch):
+        c = (_git_out(["rev-list", "--left-right", "--count", f"{base}...HEAD"], cwd, 3) or "").split()
+        if len(c) == 2:
+            behind, ahead = int(c[0]), int(c[1])
+        log = _git_out(["log", f"{base}..HEAD", "--no-renames", "--numstat", "-n", str(CHG_COMMITS), "--format=%x01%h%x02%s"], cwd, 5) or ""
+        for chunk in log.split("\x01")[1:]:
+            head, _, rest = chunk.partition("\n")
+            h, _, subj = head.partition("\x02")
+            add = dele = 0
+            for ln in rest.splitlines():
+                p = ln.split("\t")
+                if len(p) >= 3:
+                    add += int(p[0]) if p[0].isdigit() else 0
+                    dele += int(p[1]) if p[1].isdigit() else 0
+            commits.append({"hash": h, "subject": subj[:200], "add": add, "del": dele})
+    files = {}
+    ns = (_git_out(["diff", "--name-status", "-z", "--no-renames", ref], top, 8) or "").split("\0")
+    for i in range(0, len(ns) - 1, 2):
+        files[ns[i + 1]] = {"path": ns[i + 1], "status": ns[i][:1] or "M", "add": 0, "del": 0, "binary": False}
+    nm = (_git_out(["diff", "--numstat", "-z", "--no-renames", ref], top, 8) or "").split("\0")
+    for ent in nm:
+        p = ent.split("\t", 2)
+        if len(p) == 3 and p[2] in files:
+            f = files[p[2]]
+            if p[0] == "-":
+                f["binary"] = True
+            else:
+                f["add"], f["del"] = int(p[0]), int(p[1])
+    other = (_git_out(["ls-files", "--others", "--exclude-standard", "-z"], top, 8) or "").split("\0")
+    for path in other:
+        if not path or path in files:
+            continue
+        if len(files) >= CHG_FILES:
+            break
+        n, binary = text_file_lines(os.path.join(top, path))
+        files[path] = {"path": path, "status": "??", "add": n, "del": 0, "binary": binary}
+    items = sorted(files.values(), key=lambda f: f["path"])
+    truncated = len(items) > CHG_FILES
+    items = items[:CHG_FILES]
+    rel = os.path.relpath(cwd, top)
+    return {"top": top, "branch": branch or "HEAD (detached)", "base": base, "ahead": ahead, "behind": behind,
+            "files": items, "commits": commits, "truncated": truncated, "prefix": "" if rel == "." else rel + "/",
+            "add": sum(f["add"] for f in items), "del": sum(f["del"] for f in items)}
+
+
+def git_changes(cwd):
+    if not cwd or not os.path.isdir(cwd):
+        return None
+    with _chg_lock:
+        hit = _chg.get(cwd)
+    if hit and time.time() - hit[0] < CHG_TTL:
+        return hit[1]
+    try:
+        val = git_changes_raw(cwd)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        val = None
+    with _chg_lock:
+        if len(_chg) > 64:
+            _chg.clear()
+        _chg[cwd] = (time.time(), val)
+    return val
+
+
+def changes_payload(cwd, touched=()):
+    d = git_changes(cwd)
+    if d is None:
+        return {"available": False, "cwd": cwd}
+    tset = set(touched or ())
+    top = d["top"]
+    files = [{**{k: f[k] for k in ("path", "status", "add", "del", "binary")},
+              "touched_by_session": os.path.join(top, f["path"]) in tset or f["path"] in tset} for f in d["files"]]
+    return {"available": True, "cwd": cwd, "branch": d["branch"], "base": d["base"], "ahead": d["ahead"], "behind": d["behind"],
+            "files": files, "commits": d["commits"], "truncated": d["truncated"], "add": d["add"], "del": d["del"]}
+
+
+def diff_payload(cwd, path):
+    """Unified diff of one file of the changes list, or None when the path is not in it."""
+    d = git_changes(cwd)
+    if d is None or not isinstance(path, str):
+        return None
+    f = next((x for x in d["files"] if x["path"] == path), None)
+    if not f:
+        return None
+    top = d["top"]
+    out = {"path": path, "status": f["status"], "binary": f["binary"], "truncated": False, "diff": ""}
+    if f["binary"]:
+        return out
+    if f["status"] == "??":
+        full = os.path.join(top, path)
+        n, binary = text_file_lines(full)
+        if binary:
+            return {**out, "binary": True}
+        with open(full, "rb") as fh:
+            raw = fh.read(DIFF_MAX + 1)
+        out["truncated"] = len(raw) > DIFF_MAX
+        lines = raw[:DIFF_MAX].decode("utf-8", "replace").splitlines()
+        out["diff"] = (f"diff --git a/{path} b/{path}\nnew file\n--- /dev/null\n+++ b/{path}\n@@ -0,0 +1,{len(lines)} @@\n"
+                       + "\n".join("+" + ln for ln in lines))
+        return out
+    ref = "HEAD" if _git_out(["rev-parse", "--verify", "--quiet", "HEAD"], top, 2) is not None else EMPTY_TREE
+    txt = _git_out(["diff", "--no-color", "--no-renames", "--no-ext-diff", ref, "--", path], top, 8) or ""
+    if len(txt) > DIFF_MAX:
+        txt, out["truncated"] = txt[:DIFF_MAX], True
+    out["diff"] = txt
+    return out
 
 
 def context_summary(agent, path, sid=None, cwd_hint=None):
@@ -2573,6 +2780,19 @@ class Handler(BaseHTTPRequestHandler):
                 if not f:
                     return self._json({"error": "not found"}, 404)
                 self._json({**context_summary(agent, f, sess), "term": term})
+            elif u.path in ("/api/changes", "/api/diff"):
+                cwd, touched, err = self._work_dir(q)
+                if err:
+                    return self._json(*err)
+                if u.path == "/api/changes":
+                    return self._json(changes_payload(cwd, touched))
+                path = q.get("path", [""])[0]
+                if not path or len(path) > 1024 or "\0" in path or path.startswith("/") or ".." in path.split("/"):
+                    return self._json({"error": "invalid path"}, 400)
+                res = diff_payload(cwd, path)
+                if res is None:
+                    return self._json({"error": "not in the changes list"}, 404)
+                self._json(res)
             elif u.path == "/api/file":
                 return self._file(served_file(q.get("path", [""])[0]))
             elif u.path == "/api/skills":
@@ -2601,6 +2821,30 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"error": "not found"}, 404)
         except Exception as e:  # noqa: BLE001
             self._json({"error": str(e)}, 500)
+
+    def _work_dir(self, q):
+        """(cwd, touched absolute paths, None) for ?term= / ?session=, or (None, None, (body, status))."""
+        term, sess = q.get("term", [None])[0], q.get("session", [None])[0]
+        if (term is None) == (sess is None):
+            return None, None, ({"error": "pass exactly one of term or session"}, 400)
+        if term is not None:
+            if not valid_target(term):
+                return None, None, ({"error": "invalid terminal"}, 400)
+            t = next((t for t in list_terminals() if t["name"] == term), None)
+            if not t:
+                return None, None, ({"error": "The terminal does not exist"}, 404)
+            sess = t["session"]
+            if not sess:
+                return t["cwd"] or None, (), None
+        elif not re.fullmatch(r"[a-z]+:[A-Za-z0-9_.-]+", sess):
+            return None, None, ({"error": "invalid session"}, 400)
+        agent, f = find_session(sess)
+        if not f:
+            return None, None, ({"error": "not found"}, 404)
+        if agent in CTX_FEED:
+            c = ctx_scan(agent, f)
+            return c["cwd"], tuple(c["files"]), None
+        return (parsed(agent, f).get("cwd")), (), None
 
     def _term_stream(self, q):
         name = q.get("name", [""])[0]
