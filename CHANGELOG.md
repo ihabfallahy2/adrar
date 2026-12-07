@@ -3,6 +3,17 @@
 ## 0.1.0 (unreleased)
 
 ### Added
+- Home on the desktop (main area when nothing is open; "Home" at the top of the sidebar; Alt+H): greeting and status
+  line, a large composer (agent, folder, model/effort, Enter sends) that launches a session and types the first
+  message once the agent is ready, "Needs your attention", "Running now", "Projects" (six recent folders with branch,
+  changes, last session, PR/CI badge with `ATLAS_GITHUB=1`, "New chat here", "Open last"), "My work" from GitHub (my
+  PRs, review requests, assigned issues; read-only `gh`, "Work on this" fills the composer) and "Recent sessions". New
+  `GET /api/projects` (10 s cache) and `GET /api/mywork` (120 s cache, background refresh); `POST /api/launch` takes
+  an optional `text`. On a phone the Agents list gains a "Needs your attention" block. Why: the start page was an
+  almost empty screen while the useful overview was scattered.
+- Sessions in temporary folders (system temp dir, `/tmp`, `/var/tmp`, `tmp.XXXX`) get kind `temporary`: excluded from
+  Projects and grouped under one collapsed "Temporary" sidebar group, shown only with "Show". Why: throwaway runs
+  flooded the history as if they were projects.
 - Workbench panel on the desktop (replaces the context panel; Ctrl/Cmd+. still toggles it): tabs Overview, Changes
   (+a -d), #N (pull request, only when one exists), GitHub and Terminal; drag-resizable (320 px to 70 %, remembered),
   expand to full screen (Esc returns), active tab remembered per session. Overview keeps Session and Usage and reduces

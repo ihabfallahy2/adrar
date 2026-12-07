@@ -235,7 +235,7 @@ function popToRoot(id){const t=T[id];if(!t.views.length)return false;
   const gone=t.views.slice(0,-1);t.views=t.views.slice(-1);gone.forEach(c=>c.destroy&&c.destroy());t.st.popToRoot();return true}
 function showTab(id){tab=id;for(const k in T)T[k].box.hidden=k!==id;appBar.select(id);const top=topOf(id);appBar.attach((top&&top.sc)||T[id].sc);
   if(id==="hist")histTuck();after()}
-function after(){barSync();schedule();saveHash();emitAgents(lastTerms);markSel()}
+function after(){barSync();schedule();saveHash();emitAgents(lastTerms);markSel();hmShow()}
 /* PC: marca en la lista el agente o la sesión abiertos a la derecha */
 function markSel(){const c=topOf(tab);
   for(const id in T)T[id].box.firstElementChild.querySelectorAll(".k-row[data-term],.k-row[data-sess]").forEach(r=>{
@@ -281,7 +281,7 @@ function schedule(){clearInterval(loopT);clearInterval(islT);clearInterval(rootT
 K.onVisibility(v=>{schedule();atlasEmit("visibility",v);emitAgents(lastTerms)});
 
 let cache=null,lastErr="";
-async function refresh(){const d=await api("/api/sessions");cache=d;setAgentCatalog(d.agents);emitAgents(d.terminals);dskPaint();
+async function refresh(){const d=await api("/api/sessions");cache=d;setAgentCatalog(d.agents);emitAgents(d.terminals);dskPaint();hmShow();
   const n=d.terminals.filter(wants).length;
   appBar.badge("home",n?String(n):"");
   document.title=(n?`(${n}) `:"")+APP;return d}
@@ -379,6 +379,9 @@ ROOT.home={kind:"home",ms:3000,sc:T.home.sc,key:"home",renderKey:"",
       d.sessions.slice(0,20).map(s=>[s.id,s.title,s.live,s.term,s.count,bgRun(s.bg),ago(s.mtime),s.preview])]);
     paintLeads();if(key===this.renderKey||busyUI())return;this.renderKey=key;
     const out=[];
+    const att=d.terminals.filter(wants);
+    if(att.length&&!dsk){out.push(el("div",{class:"k-sec"},el("span",{},tr("hm.attn"))));const al=el("div",{class:"k-list"});out.push(al);
+      att.forEach(t=>{const r=termRow(t);al.append(r)})}
     if(!d.terminals.length)out.push(K.empty({icon:"bubble",title:tr("home.none"),text:tr("home.none.t"),action:{text:tr("newchat"),onTap:()=>openLaunch()}}));
     else{out.push(el("div",{class:"k-sec"},el("span",{},tr("home.active"))));
       const list=el("div",{class:"k-list"});out.push(list);
@@ -1250,6 +1253,7 @@ function dskBuild(){
   const side=el("aside",{id:"dsk-side","aria-label":tr("d.convs")},
     el("div",{class:"d-head"},el("span",{class:"d-brand"},APP),btn("d-ib",tr("d.hidesb"),IC_SIDE,()=>dskToggleSide())),
     el("div",{class:"d-top"},
+      el("button",{class:"d-new d-home",type:"button",onclick:()=>hmGo(),title:tr("d.home")+" (Alt+H)"},el("span",{html:K.icons.home||K.icons.bubble,"aria-hidden":"true"}),el("span",{},tr("d.home")),el("kbd",{},"Alt H")),
       el("button",{class:"d-new",type:"button",onclick:()=>openLaunch(),title:tr("newchat")+" (Alt+N)"},el("span",{html:K.icons.compose,"aria-hidden":"true"}),el("span",{},tr("newchat")),el("kbd",{},"Alt N")),
       el("label",{class:"d-search"},el("span",{html:K.icons.search,"aria-hidden":"true"}),search,el("kbd",{},isMac?"⌘K":"Ctrl K"))),
     agents,grp,list,grip,
@@ -1299,18 +1303,125 @@ function wbOpen(id){if(!dsk||!dskEls)return;
   if(!store.get("ctx",false)){store.set("ctx",true);dskFlag("ctx-on",true);dskEls.tgC.setAttribute("aria-pressed","true")}
   const key=c.kind==="term"?"t:"+c.name:"s:"+c.id,m=store.get("wbTabs",{});m[c.kind==="term"?"term="+encodeURIComponent(c.name):"session="+encodeURIComponent(c.id)]=id;store.set("wbTabs",m);
   ctxSync();if(ctxKey===key&&ctxCur)ctxCur.select(id)}
-function dskEmpty(){
-  const box=el("div",{class:"d-empty",id:"d-empty"},el("h2",{},tr("d.empty")),el("p",{},tr("d.empty.t")),el("div",{class:"d-agents",id:"d-agents"}));
-  return box}
-function dskAgents(){const box=$("#d-agents");if(!box)return;
-  const ch=AGENT_CATALOG.filter(a=>a.installed),key=ch.map(a=>a.id).join();if(box.dataset.k===key)return;box.dataset.k=key;
-  box.replaceChildren(...ch.map(a=>el("button",{class:"d-ag",type:"button",onclick:()=>{store.set("agent",a.id);openLaunch()}},av(a.id),el("span",{},a.label))))}
+/* ---------- Inicio (PC, área principal sin nada abierto) ----------
+   Saludo, compositor que lanza una sesión, lo que te espera, lo que corre, proyectos recientes, tu trabajo en GitHub y sesiones recientes.
+   Los datos de proyectos (/api/projects) y de GitHub (/api/mywork) solo se piden con Inicio a la vista; lo demás sale de /api/sessions. */
+const HM={proj:null,work:null,pt:0,wt:0,ag:null,cwd:null,model:"",effort:"",els:null,key:"",ckey:"",busy:false,timer:0};
+const hmShown=()=>dsk&&tab==="home"&&!topOf("home")&&visible();
+function dskEmpty(){HM.els=null;const root=el("div",{class:"hm",id:"d-empty"});hmBuild(root);return root}
+function hmGreet(){const h=new Date().getHours();return tr(h<12?"hm.morning":h<18?"hm.afternoon":"hm.evening")}
+function hmStatus(){const d=cache;if(!d)return"";const w=d.terminals.filter(t=>!wants(t)&&(t.working||bgRun(t.bg)>0)).length,a=d.terminals.filter(wants).length;
+  return[w?bgN(w,"hm.working"):"",a?bgN(a,"hm.needs"):""].filter(Boolean).join(" · ")||tr("hm.idle")}
+function hmBuild(root){
+  const ta=el("textarea",{class:"hm-ta",rows:"2",placeholder:tr("hm.ph"),"aria-label":tr("hm.ph"),maxlength:"20000",
+    oninput:()=>{fit();upd()},onkeydown:e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();hmSend()}}});
+  const fit=()=>{ta.style.height="auto";ta.style.height=Math.min(ta.scrollHeight,240)+"px"};
+  const upd=()=>{send.disabled=HM.busy||!ta.value.trim()||!AGENT_CATALOG.some(a=>a.installed)};
+  const ags=el("div",{class:"hm-ags",role:"radiogroup","aria-label":tr("hm.agent")});
+  const fsel=el("select",{class:"hm-sel hm-fold","aria-label":tr("folder"),onchange:()=>{if(fsel.value==="__browse__"){fsel.value=HM.cwd;pickFolder(HM.cwd,v=>{HM.cwd=v;HM.ckey="";hmCtl()})}else{HM.cwd=fsel.value;store.set("cwd",HM.cwd)}}});
+  const msel=el("select",{class:"hm-sel","aria-label":tr("model"),onchange:()=>{HM.model=msel.value}});
+  const esel=el("select",{class:"hm-sel","aria-label":tr("effort"),onchange:()=>{HM.effort=esel.value}});
+  const send=el("button",{class:"k-btn k-press hm-go",type:"button",onclick:()=>hmSend()},tr("hm.send"));
+  const card=el("div",{class:"hm-comp"},ta,el("div",{class:"hm-ctl"},ags,el("span",{class:"hm-sp"}),fsel,msel,esel,send));
+  const head=el("div",{class:"hm-head"},el("h1",{}),el("p",{}));
+  const body=el("div",{class:"hm-body"});
+  root.replaceChildren(el("div",{class:"hm-in"},head,card,body));
+  HM.els={root,ta,ags,fsel,msel,esel,send,head,body,fit,upd}}
+function hmCtl(){const E=HM.els;if(!E)return;
+  const ch=AGENT_CATALOG.filter(a=>a.installed);
+  if(!HM.ag||!ch.some(a=>a.id===HM.ag))HM.ag=ch.some(a=>a.id===store.get("agent","claude"))?store.get("agent","claude"):ch[0]?.id||null;
+  if(HM.cwd==null)HM.cwd=store.get("cwd","~/Work");
+  const a=HM.ag?agentMeta(HM.ag):null,caps=a?.capabilities||[];
+  const folders=[...new Set([HM.cwd,...(HM.proj?.projects||[]).map(p=>short(p.cwd))])];
+  const key=JSON.stringify([ch.map(x=>x.id),HM.ag,folders,HM.cwd,HM.model,HM.effort,a?.models?.length,a?.efforts]);if(key===HM.ckey)return;HM.ckey=key;
+  E.ags.replaceChildren(...ch.map(x=>el("button",{type:"button",class:"hm-ag"+(x.id===HM.ag?" on":""),role:"radio","aria-checked":String(x.id===HM.ag),title:x.label,
+    onclick:()=>{HM.ag=x.id;HM.model="";HM.effort="";store.set("agent",x.id);HM.ckey="";hmCtl()}},el("span",{class:"hm-mk "+x.id,html:MARK[x.id]||MARK.claude}),el("span",{},x.label))));
+  if(!ch.length)E.ags.replaceChildren(el("span",{class:"hm-mut"},tr("hm.noagent")));
+  E.fsel.replaceChildren(...folders.map(f=>el("option",{value:f},f)),el("option",{value:"__browse__"},tr("hm.browse")));E.fsel.value=HM.cwd;
+  const hasM=caps.includes("launch_model")&&a?.models?.length,hasE=caps.includes("launch_effort");
+  E.msel.hidden=!hasM;E.esel.hidden=!hasE;
+  if(hasM){E.msel.replaceChildren(el("option",{value:""},tr("model")+" · "+tr("default")),...a.models.map(m=>el("option",{value:m.id},srv(m.label))));E.msel.value=HM.model}
+  if(hasE){E.esel.replaceChildren(el("option",{value:""},tr("effort")+" · "+tr("eff.auto")),...(a.efforts||[]).map(id=>el("option",{value:id},EFFN[id]||id)));E.esel.value=HM.effort}
+  E.upd()}
+async function hmSend(){const E=HM.els;if(!E||HM.busy)return;const text=E.ta.value.trim();if(!text||!HM.ag)return;
+  HM.busy=true;E.send.textContent=tr("hm.sending");E.upd();
+  try{const r=await api("/api/launch",{agent:HM.ag,cwd:HM.cwd,args:"",model:HM.model,effort:HM.effort,text});
+    store.set("agent",HM.ag);store.set("cwd",HM.cwd);E.ta.value="";E.fit();vibe();
+    if(tab!=="home")showTab("home");
+    openTerm({name:r.name,agent:HM.ag,title:tr("newchat")});
+    if(r.sent)(pendingBy[r.name]||(pendingBy[r.name]=[])).push({text,at:Date.now()});
+    else{toast(tr("hm.notsent"),true);setTimeout(()=>topOf(tab)?.prefill?.(text),400)}
+    ROOT.home.tick()}
+  catch(e){toast(e.message,true)}
+  finally{HM.busy=false;E.send.textContent=tr("hm.send");E.upd()}}
+/* «Nuevo chat aquí» y «Trabajar en esto»: rellenan el compositor */
+function hmFill({cwd,text}){if(topOf(tab))popToRoot(tab);const E=HM.els;if(!E)return;
+  if(cwd){HM.cwd=short(cwd);HM.ckey=""}if(text!=null){E.ta.value=text;E.fit()}hmCtl();E.upd();setTimeout(()=>{E.ta.focus();E.ta.setSelectionRange(E.ta.value.length,E.ta.value.length)},60)}
+function hmGo(){if(!dsk)return;if(tab!=="home")showTab("home");if(topOf("home"))popToRoot("home");hmShow();setTimeout(()=>HM.els?.ta.focus(),80)}
+function hmShow(){if(!hmShown())return;hmCtl();hmPaint();hmFetch()}
+async function hmFetch(){if(!hmShown())return;const n=Date.now();
+  if(n-HM.pt>(HM.proj?.loading?2500:9000)){HM.pt=n;try{HM.proj=await api("/api/projects");hmCtl();hmPaint()}catch{}}
+  if(HM.proj?.github&&n-HM.wt>(HM.work?.loading?2500:60000)){HM.wt=n;try{HM.work=await api("/api/mywork");hmPaint()}catch{}}}
+clearInterval(HM.timer);HM.timer=setInterval(hmFetch,2500);
+const hmSec=(title,node,cls)=>el("section",{class:"hm-sec "+(cls||"")},el("h2",{},title),node);
+function hmCard(t,kind){
+  const sum=agentSummary(t);
+  return el("div",{class:"hm-card hm-"+kind,role:"button",tabindex:"0",onclick:()=>openTerm(t),
+    onkeydown:e=>{if((e.key==="Enter"||e.key===" ")&&e.target===e.currentTarget){e.preventDefault();openTerm(t)}}},
+    el("span",{class:"hm-mk "+(t.agent||"claude"),html:MARK[t.agent]||MARK.claude,title:agentLabel(t.agent)}),
+    el("span",{class:"hm-tx"},el("b",{},trName(t)),el("small",{},base(t.cwd)+(kind==="run"?" · "+tr("hm.since",{t:bgDur(t.created)}):"")),
+      sum.text?el("span",{class:"hm-line"},sum.text):null),
+    kind==="wait"?el("button",{class:"k-btn k-sm k-press",type:"button",onclick:e=>{e.stopPropagation();openTerm(t)}},tr("open")):el("span",{class:"hm-dot work","aria-hidden":"true"}))}
+function hmChecks(g){if(!g||!g.available)return null;
+  const pr=g.pr;let st="",txt="";
+  if(pr){const c=pr.checks||{};st=c.failed?"bad":c.pending?"pend":(c.passed?"ok":"");txt="#"+pr.number+(pr.draft?" · "+tr("hm.draft"):"")}
+  else if(g.ci){st=g.ci==="success"?"ok":/fail|cancel|timed|error/.test(g.ci)?"bad":"pend";txt=tr("hm.ci")}
+  else return null;
+  const u=pr&&ghUrl(pr.url);
+  return el(u?"a":"span",Object.assign({class:"hm-bdg "+st},u?{href:u,target:"_blank",rel:"noopener noreferrer"}:{}),el("i"),txt)}
+function hmProject(p){
+  const open=()=>{const s=(cache?.sessions||[]).find(x=>x.id===p.session.id);openAny(s||{id:p.session.id,agent:p.session.agent})};
+  const git=p.git?el("span",{class:"hm-git"},el("span",{html:K.icons.git||ICON.git}),p.branch||"–",
+    el("span",{class:"hm-chg"+(p.dirty?" on":"")},p.dirty?bgN(p.dirty,"hm.changes"):tr("hm.clean"))):el("small",{},tr("hm.nogit"));
+  return el("div",{class:"hm-card hm-proj"},
+    el("div",{class:"hm-ph"},el("b",{},p.name),hmChecks(p.github)),el("small",{class:"hm-path",title:p.cwd},short(p.cwd)),git,
+    el("small",{class:"hm-last"},srv(p.session.title)+" · "+ago(p.last)),
+    el("div",{class:"hm-acts"},el("button",{class:"k-btn k-sm k-press",type:"button",onclick:()=>hmFill({cwd:p.cwd,text:null})},tr("hm.newhere")),
+      el("button",{class:"k-btn k-sm k-gray k-press",type:"button",onclick:open},tr("hm.last"))))}
+function hmItem(it){
+  const proj=(HM.proj?.projects||[]).find(p=>p.repo&&p.repo===it.repo),u=ghUrl(it.url);
+  return el("div",{class:"hm-it"},el("span",{class:"hm-tx"},
+    el(u?"a":"b",u?{href:u,target:"_blank",rel:"noopener noreferrer"}:{},it.title),
+    el("small",{},it.repo+"#"+it.number+(it.draft?" · "+tr("hm.draft"):"")+(it.updated?" · "+tsAgo(it.updated):""))),
+    el("button",{class:"k-btn k-sm k-gray k-press",type:"button",onclick:()=>hmFill({cwd:proj?proj.cwd:null,text:tr("hm.workon.text",{repo:it.repo,n:it.number,title:it.title})})},tr("hm.workon")))}
+function hmWork(){const w=HM.work;
+  const cols=[["prs","hm.prs"],["review","hm.review"],["issues","hm.issues"]];
+  const col=([k,l])=>el("div",{class:"hm-col"},el("h3",{},tr(l)),!w||w.loading?el("div",{class:"k-skel",style:"height:40px;border-radius:8px"}):
+    !w.available?el("p",{class:"hm-mut"},tr("hm.unavail")):(w[k]||[]).length?el("div",{class:"hm-its"},...w[k].map(hmItem)):el("p",{class:"hm-mut"},tr("hm.none")));
+  return hmSec(tr("hm.work"),el("div",{class:"hm-cols"},...cols.map(col)),"hm-mywork")}
+function hmPaint(){const E=HM.els;if(!E||!cache||!hmShown())return;
+  const d=cache,att=d.terminals.filter(wants),run=d.terminals.filter(t=>!wants(t)&&(t.working||bgRun(t.bg)>0));
+  const recent=d.sessions.filter(s=>s.kind==="interactive").slice(0,8);
+  const key=JSON.stringify([hmGreet(),hmStatus(),att.map(t=>[t.name,trName(t),agentSummary(t).text]),run.map(t=>[t.name,trName(t),agentSummary(t).text,bgDur(t.created)]),
+    HM.proj,HM.work,recent.map(s=>[s.id,s.title,ago(s.mtime),s.live])]);
+  if(key===HM.key)return;HM.key=key;
+  E.head.firstChild.textContent=hmGreet();E.head.lastChild.textContent=hmStatus();
+  const out=[];
+  if(att.length)out.push(hmSec(tr("hm.attn"),el("div",{class:"hm-grid"},...att.map(t=>hmCard(t,"wait"))),"hm-attn"));
+  if(run.length)out.push(hmSec(tr("hm.run"),el("div",{class:"hm-grid"},...run.map(t=>hmCard(t,"run")))));
+  const pj=HM.proj?.projects||[];
+  out.push(hmSec(tr("hm.proj"),pj.length?el("div",{class:"hm-grid hm-pg"},...pj.map(hmProject)):el("p",{class:"hm-mut"},HM.proj?tr("hm.noproj"):tr("loading"))));
+  if(HM.proj?.github)out.push(hmWork());
+  out.push(hmSec(tr("hm.recent"),recent.length?el("div",{class:"hm-rec"},...recent.map(s=>el("button",{class:"hm-r",type:"button",onclick:()=>openAny(s)},
+    el("span",{class:"hm-mk "+s.agent,html:MARK[s.agent]||MARK.claude,title:agentLabel(s.agent)}),
+    el("span",{class:"hm-tx"},el("b",{},(sbPrefs().names[s.id]||srv(s.title))),el("small",{},(s.project||base(s.cwd))+" · "+ago(s.mtime)))))):el("p",{class:"hm-mut"},tr("hm.nosess"))));
+  E.body.replaceChildren(...out)}
 function langRow(){const I=window.AtlasI18n;
   const sel=el("select",{class:"d-lang","aria-label":tr("set.lang"),onchange:()=>{I.setPref(sel.value);location.reload()}},
     el("option",{value:""},tr("set.auto")),...I.list.map(([c,n])=>el("option",{value:c},n)));sel.value=I.pref;
   return el("label",{class:"d-langrow"},el("span",{},tr("set.lang")),sel)}
 function dskAbout(){
-  const rows=[[tr("newchat"),"Alt N"],[tr("search"),"Ctrl/Cmd K"],[tr("d.sidebar"),"Ctrl/Cmd B"],[tr("d.ctxpanel2"),"Ctrl/Cmd ."],[tr("d.closedlg"),"Esc"]];
+  const rows=[[tr("d.home"),"Alt H"],[tr("newchat"),"Alt N"],[tr("search"),"Ctrl/Cmd K"],[tr("d.sidebar"),"Ctrl/Cmd B"],[tr("d.ctxpanel2"),"Ctrl/Cmd ."],[tr("d.closedlg"),"Esc"]];
   const s=K.sheet({title:tr("set.title"),detents:["medium"],content:el("div",{class:"d-about"},el("p",{},tr("set.about")),langRow(),
     el("div",{class:"k-sec"},el("span",{},tr("set.keys"))),el("dl",{},...rows.flatMap(([a,b])=>[el("dt",{},a),el("dd",{},el("kbd",{},b))])))});
   return s}
@@ -1371,7 +1482,7 @@ function dskCtl(){if(!dskEls)return;const{agents,grp}=dskEls;
     agents.replaceChildren(...["all",...present].map(a=>el("button",{type:"button",class:a===cur?"on":"","aria-pressed":String(a===cur),onclick:()=>{store.set("sbAgent",a);dskKey="";dskCtl();dskPaint()}},a==="all"?tr("f.all"):agentLabel(a))))}
   const g=store.get("sbGroup","project");[...grp.children].forEach(b=>{b.classList.toggle("on",b.dataset.g===g);b.setAttribute("aria-pressed",String(b.dataset.g===g))})}
 function dskPaint(){
-  if(!dsk||!dskEls||!cache)return;dskAgents();dskCtl();
+  if(!dsk||!dskEls||!cache)return;dskCtl();
   const q=dskQ.trim().toLowerCase(),hit=(...a)=>!q||a.join(" ").toLowerCase().includes(q);
   const ag=store.get("sbAgent","all"),okA=a=>ag==="all"||a===ag,mode=store.get("sbGroup","project"),showAuto=store.get("sbAuto",false),showHid=store.get("sbHid",false);
   const p=sbPrefs(),col=store.get("sbCol",{});
@@ -1386,10 +1497,11 @@ function dskPaint(){
   if(!showHid)sess=sess.filter(s=>!p.hidden.includes(s.id));
   const pinned=sess.filter(s=>p.pinned.includes(s.id));
   sess=sess.filter(s=>!p.pinned.includes(s.id));
-  const nAuto=sess.filter(s=>s.kind==="automated").length;
-  if(!showAuto)sess=sess.filter(s=>s.kind!=="automated");
+  const nAuto=sess.filter(s=>s.kind==="automated").length,nTmp=sess.filter(s=>s.kind==="temporary").length;
+  if(!showAuto)sess=sess.filter(s=>s.kind!=="automated"&&s.kind!=="temporary");
+  const tmp=sess.filter(s=>s.kind==="temporary");sess=sess.filter(s=>s.kind!=="temporary");
   const key=JSON.stringify([q,ag,mode,showAuto,showHid,p,col,[...sbOpen],Object.keys(seen).length,terms.map(t=>[t.name,trName(t),dskStatus(t),ago(t.created),t.agent]),
-    pinned.concat(sess).map(s=>[s.id,nm(s),s.live,s.term,ago(s.mtime),s.preview,s.kind,s.project,seen[s.id]<s.mtime])]);
+    pinned.concat(sess,tmp).map(s=>[s.id,nm(s),s.live,s.term,ago(s.mtime),s.preview,s.kind,s.project,seen[s.id]<s.mtime])]);
   if(key===dskKey||document.querySelector(".k-cmenu,.k-pop"))return;dskKey=key;
   const out=[],dimOf=s=>p.hidden.includes(s.id);
   if(terms.length){out.push(el("div",{class:"d-sec"},tr("tab.agents")));terms.forEach(t=>out.push(dskRow("term",t)))}
@@ -1400,7 +1512,7 @@ function dskPaint(){
       if(l.length>1&&sbOpen.has(dk))rest.forEach(s=>o.push(dskRow("sess",s,{sub:true,date:mode==="date",dim:dimOf(s)})))}
     return o};
   if(pinned.length){out.push(el("div",{class:"d-sec"},tr("sb.pinned")));pinned.forEach(s=>out.push(dskRow("sess",s,{date:mode==="date",dim:dimOf(s)})))}
-  if(sess.length||nAuto||nHid)out.push(el("div",{class:"d-sec"},tr("tab.history")));
+  if(sess.length||tmp.length||nAuto||nTmp||nHid)out.push(el("div",{class:"d-sec"},tr("tab.history")));
   if(mode==="project"){const g=new Map();for(const s of sess){const k=s.cwd||"";if(!g.has(k))g.set(k,[]);g.get(k).push(s)}
     for(const[k,arr]of g){const closed=!!col[k]&&!q;
       out.push(el("button",{class:"d-grp",type:"button","aria-expanded":String(!closed),title:short(k),
@@ -1409,14 +1521,21 @@ function dskPaint(){
       if(!closed)out.push(...rows(arr,k))}}
   else{const g=new Map();for(const s of sess){const k=dskGroup(s.mtime);if(!g.has(k))g.set(k,[]);g.get(k).push(s)}
     for(const[k,arr]of g){out.push(el("div",{class:"d-sub"},k));out.push(...rows(arr,k))}}
+  if(tmp.length){const open=!!store.get("sbTmp",false)||!!q;   // un solo grupo «Temporales», plegado de entrada, junto a las automáticas
+    out.push(el("button",{class:"d-grp d-tmp",type:"button","aria-expanded":String(open),title:tr("sb.tmp"),
+      onclick:()=>{store.set("sbTmp",!store.get("sbTmp",false));dskKey="";dskPaint()}},
+      el("span",{class:"d-ch",html:ICON.chev,"aria-hidden":"true"}),el("span",{class:"d-gn"},tr("sb.tmp")),el("span",{class:"d-gc"},tmp.length)));
+    if(open)out.push(...rows(tmp,"\0tmp"))}
   const notes=[];
   if(nAuto)notes.push(el("div",{class:"d-note"},tr("sb.auto",{n:nAuto})+" · ",sbBtn(showAuto?tr("sb.hideauto"):tr("sb.show"),()=>{store.set("sbAuto",!showAuto);dskKey="";dskPaint()})));
-  else if(showAuto&&cache.sessions.some(s=>s.kind==="automated"))notes.push(el("div",{class:"d-note"},sbBtn(tr("sb.hideauto"),()=>{store.set("sbAuto",false);dskKey="";dskPaint()})));
+  if(nTmp&&!showAuto)notes.push(el("div",{class:"d-note"},tr("sb.tmphid",{n:nTmp})+" · ",sbBtn(tr("sb.show"),()=>{store.set("sbAuto",true);dskKey="";dskPaint()})));
+  if(!nAuto&&showAuto&&cache.sessions.some(s=>s.kind==="automated"||s.kind==="temporary"))notes.push(el("div",{class:"d-note"},sbBtn(tr("sb.hideauto"),()=>{store.set("sbAuto",false);dskKey="";dskPaint()})));
   if(nHid||showHid&&p.hidden.length)notes.push(el("div",{class:"d-note"},(nHid?tr("sb.hid",{n:nHid})+" · ":"")+"",sbBtn(showHid?tr("sb.hidehid"):tr("sb.showhid"),()=>{store.set("sbHid",!showHid);dskKey="";dskPaint()})));
   if(notes.length)out.push(el("div",{class:"d-notes"},...notes));
-  if(!terms.length&&!pinned.length&&!sess.length&&!nAuto&&!nHid)out.push(el("p",{class:"d-none"},q||ag!=="all"?tr("d.nores"):tr("d.nothing")));
+  if(!terms.length&&!pinned.length&&!sess.length&&!tmp.length&&!nAuto&&!nTmp&&!nHid)out.push(el("p",{class:"d-none"},q||ag!=="all"?tr("d.nores"):tr("d.nothing")));
   const sc=dskEls.list.scrollTop;dskEls.list.replaceChildren(...out);dskEls.list.scrollTop=sc;dskMark()}
 function dskMark(){if(!dsk||!dskEls)return;ctxSync();const c=topOf(tab);
+  const hb=dskEls.side.querySelector(".d-home");if(hb){hb.classList.toggle("sel",!c);if(!c)hb.setAttribute("aria-current","page");else hb.removeAttribute("aria-current")}
   dskEls.list.querySelectorAll(".d-row").forEach(r=>{const on=!!c&&(c.kind==="term"?r.dataset.kind==="term"&&r.dataset.d===c.name:c.kind==="sess"&&r.dataset.kind==="sess"&&r.dataset.d===c.id);
     r.classList.toggle("sel",on);if(on)r.setAttribute("aria-current","true");else r.removeAttribute("aria-current")});
   if(c&&c.kind==="sess"&&cache){const s=cache.sessions.find(x=>x.id===c.id),seen=sbSeen()||{};if(s&&(seen[s.id]||0)<s.mtime){seen[s.id]=s.mtime;store.set("seen",seen);dskKey="";dskPaint()}}}
@@ -1437,6 +1556,7 @@ function dskSync(){const w=dskWant();if(w===dsk)return;dsk=w;dskFlag("dsk",w);
 document.addEventListener("keydown",e=>{if(!dsk||e.defaultPrevented||e.isComposing)return;
   const mod=e.ctrlKey||e.metaKey,k=e.code;
   if(e.altKey&&!mod&&!e.shiftKey&&k==="KeyN"){e.preventDefault();document.activeElement?.blur?.();openLaunch()}
+  else if(e.altKey&&!mod&&!e.shiftKey&&k==="KeyH"){e.preventDefault();document.activeElement?.blur?.();hmGo()}
   else if(mod&&!e.altKey&&!e.shiftKey&&k==="KeyK"){e.preventDefault();if(!store.get("side",true))dskToggleSide();dskEls.search.focus();dskEls.search.select()}
   else if(mod&&!e.altKey&&!e.shiftKey&&k==="KeyB"){e.preventDefault();dskToggleSide()}
   else if(mod&&!e.altKey&&!e.shiftKey&&k==="Period"){e.preventDefault();dskToggleCtx()}});

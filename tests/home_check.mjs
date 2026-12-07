@@ -1,0 +1,153 @@
+// Headless Chromium check of the Home page (desktop) and the temporary-folder group. Not part of `unittest`
+// (needs Chromium, git, tmux and Node >= 22). Usage: node tests/home_check.mjs [outdir]
+// Own servers (temporary HOME/XDG, ephemeral port, private tmux socket), temporary git repositories and a fake `gh`.
+// The fixtures live inside the repository checkout (removed at the end) because /tmp is, by design, "temporary".
+import { spawn, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), "home-"));
+fs.mkdirSync(out, { recursive: true });
+const tmp = fs.mkdtempSync(path.join(root, ".home-check-"));
+const tmpWork = fs.mkdtempSync(path.join(os.tmpdir(), "tmp."));   // a real temporary folder with a session in it
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const freePort = () => +spawnSync("python3", ["-c", "import socket;s=socket.socket();s.bind(('127.0.0.1',0));print(s.getsockname()[1])"]).stdout;
+const j = o => JSON.stringify(o);
+const sh = (cwd, ...a) => spawnSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...a], { cwd });
+const ago = s => new Date(Date.now() - s * 1000);
+fs.mkdirSync(`${tmp}/work`);
+const repos = {};
+for (const [name, dirty, remote] of [["alpha", 3, "git@github.com:o/alpha.git"], ["beta", 0, "git@github.com:o/beta.git"], ["gamma", 1, null], ["delta", 0, null]]) {
+  const d = repos[name] = `${tmp}/work/${name}`; fs.mkdirSync(d);
+  sh(d, "init", "-q", "-b", name === "beta" ? "feat/home" : "main"); fs.writeFileSync(`${d}/a.txt`, "a\n"); sh(d, "add", "."); sh(d, "commit", "-qm", "init");
+  if (remote) sh(d, "remote", "add", "origin", remote);
+  for (let i = 0; i < dirty; i++) fs.writeFileSync(`${d}/n${i}.txt`, "x");
+}
+fs.mkdirSync(`${tmp}/bin`);
+const pr = { number: 12, title: "Home", state: "OPEN", isDraft: false, url: "https://github.com/o/alpha/pull/12", reviewDecision: "", mergeable: "MERGEABLE",
+  statusCheckRollup: [{ status: "COMPLETED", conclusion: "SUCCESS" }, { status: "COMPLETED", conclusion: "FAILURE" }], closingIssuesReferences: [], body: "", author: { login: "me" }, createdAt: ago(600), comments: [], changedFiles: 1, additions: 1, deletions: 0, baseRefName: "main" };
+const runs = [{ databaseId: 1, name: "CI", status: "completed", conclusion: "success", url: "https://github.com/o/beta/actions/runs/1", createdAt: ago(900), event: "push", headBranch: "feat/home" }];
+const mine = [{ number: 12, title: "Home dashboard", repository: { nameWithOwner: "o/alpha" }, url: "https://github.com/o/alpha/pull/12", updatedAt: ago(3600), isDraft: false },
+  { number: 9, title: "Draft idea", repository: { nameWithOwner: "o/other" }, url: "https://github.com/o/other/pull/9", updatedAt: ago(86400), isDraft: true }];
+const review = [{ number: 33, title: "Fix the parser", repository: { nameWithOwner: "o/beta" }, url: "https://github.com/o/beta/pull/33", updatedAt: ago(7200), isDraft: false }];
+const issues = [{ number: 7, title: "Bug in sidebar", repository: { nameWithOwner: "o/alpha" }, url: "https://github.com/o/alpha/issues/7", updatedAt: ago(172800) }];
+fs.writeFileSync(`${tmp}/bin/gh`, `#!/bin/sh
+case "$*" in
+*review-requested*) echo '${j(review)}';; "search issues"*) echo '${j(issues)}';; "search prs"*) echo '${j(mine)}';;
+"pr view"*) if echo "$*" | grep -q alpha; then echo '${j(pr)}'; else echo "no pull requests found" >&2; exit 1; fi;;
+"run list"*) echo '${j(runs)}';; "pr list"*|"issue list"*) echo '[]';;
+esac
+`, { mode: 0o755 });
+const rows = (cwd, user) => [{ type: "ai-title", aiTitle: user }, { type: "user", timestamp: "2026-01-01T10:00:00Z", cwd, entrypoint: "cli", message: { role: "user", content: user } },
+  { type: "assistant", timestamp: "2026-01-01T10:00:05Z", cwd, entrypoint: "cli", message: { id: "m", role: "assistant", model: "claude-test", content: [{ type: "text", text: "Done." }] } }];
+fs.mkdirSync(`${tmp}/.claude/projects/p`, { recursive: true });
+let n = 0;
+for (const [cwd, user, age] of [[repos.alpha, "Add the home page", 300], [repos.alpha, "Fix sidebar spacing", 5000], [repos.beta, "Review parser changes", 900], [repos.gamma, "Tidy the scripts", 40000],
+  [repos.delta, "Old experiment", 90000], [tmpWork, "Try a throwaway script", 120], [tmpWork, "Another throwaway", 200]]) {
+  const f = `${tmp}/.claude/projects/p/s${n++}.jsonl`; fs.writeFileSync(f, rows(cwd, user).map(j).join("\n") + "\n"); const t = new Date(Date.now() - age * 1000); fs.utimesSync(f, t, t);
+}
+const sock = `hm${process.pid}`;
+const mkTerm = (name, cwd, body) => spawnSync("tmux", ["-L", sock, "new-session", "-d", "-s", name, "-c", cwd, "-x", "100", "-y", "30", "sh", "-c", `printf '%s\\n' ${body}; sleep 600`]);
+mkTerm("atlas-claude-wait", repos.alpha, `'Do you want to run rm -rf build?' '❯ 1. Yes' '  2. No'`);
+mkTerm("atlas-claude-work", repos.beta, `'✻ Refactoring the parser… (12s · esc to interrupt)'`);
+const base = { ...process.env, HOME: tmp, XDG_CONFIG_HOME: `${tmp}/c`, XDG_STATE_HOME: `${tmp}/s`, ATLAS_TMUX_SOCKET: sock, PATH: `${tmp}/bin:${process.env.PATH}` };
+const results = []; let srv, ch, port;
+const check = (name, ok, extra = "") => { results.push({ name, ok: !!ok, extra }); console.log(`${ok ? "PASS" : "FAIL"} ${name} ${extra}`); };
+function start(github) {
+  port = freePort(); const env = { ...base }; if (github) env.ATLAS_GITHUB = "1"; else delete env.ATLAS_GITHUB;
+  srv = spawn("/usr/bin/python3", [path.join(root, "atlas_command.py"), "serve", "--port", String(port)], { env, stdio: "ignore" });
+}
+function done(code) { try { ch && ch.kill(); } catch {} try { srv && srv.kill(); } catch {} spawnSync("tmux", ["-L", sock, "kill-server"]); fs.rmSync(tmp, { recursive: true, force: true }); fs.rmSync(tmpWork, { recursive: true, force: true }); process.exit(code); }
+let errs = [];
+try {
+  start(true);
+  let tok = ""; for (let i = 0; i < 50 && !tok; i++) { await sleep(200); try { tok = fs.readFileSync(`${tmp}/c/atlas-command/token`, "utf8").trim(); } catch {} }
+  const dbg = freePort();
+  ch = spawn("/usr/bin/chromium", ["--headless=new", "--no-sandbox", "--disable-gpu", `--remote-debugging-port=${dbg}`, `--user-data-dir=${tmp}/prof`, "about:blank"], { stdio: "ignore" });
+  let list; for (let i = 0; i < 50; i++) { try { list = await (await fetch(`http://127.0.0.1:${dbg}/json`)).json(); if (list.length) break; } catch {} await sleep(200); }
+  const ws = new WebSocket(list.find(x => x.type === "page").webSocketDebuggerUrl); await new Promise(r => (ws.onopen = r));
+  let id = 0; const pend = new Map();
+  ws.onmessage = m => { const d = JSON.parse(m.data);
+    if (d.id && pend.has(d.id)) { pend.get(d.id)(d); pend.delete(d.id); }
+    else if (d.method === "Runtime.exceptionThrown") errs.push(d.params.exceptionDetails.text + " " + (d.params.exceptionDetails.exception?.description || ""));
+    else if (d.method === "Runtime.consoleAPICalled" && d.params.type === "error") errs.push("console.error " + d.params.args.map(a => a.value || a.description).join(" "));
+    else if (d.method === "Log.entryAdded" && d.params.entry.level === "error" && !/favicon/.test(d.params.entry.url || "")) errs.push("log " + d.params.entry.text + " " + (d.params.entry.url || "")); };
+  const send = (method, params = {}) => new Promise(r => { const i = ++id; pend.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
+  const ev = async expr => { const r = await send("Runtime.evaluate", { expression: expr, returnByValue: true, awaitPromise: true }); if (r.result.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails)); return r.result.result.value; };
+  const shot = async n => fs.writeFileSync(path.join(out, n), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).result.data, "base64"));
+  const waitFor = async (expr, ms = 12000) => { for (let t = 0; t < ms; t += 250) { try { if (await ev(expr)) return true; } catch {} await sleep(250); } return false; };
+  await send("Runtime.enable"); await send("Page.enable"); await send("Log.enable");
+  await send("Network.enable"); await send("Network.setExtraHTTPHeaders", { headers: { "X-Atlas-Token": tok } });
+  await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+  const load = async (lang, dark) => {
+    await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: dark ? "dark" : "light" }] });
+    await send("Page.navigate", { url: `http://127.0.0.1:${port}/` }); await sleep(800);
+    await ev(`localStorage.setItem("atlas.lang",${j(lang)});localStorage.removeItem("atlas.sbAuto");localStorage.removeItem("atlas.sbTmp")`);
+    await send("Page.navigate", { url: "about:blank" }); await sleep(200);
+    await send("Page.navigate", { url: `http://127.0.0.1:${port}/` });
+    await waitFor(`window.Atlas&&AtlasUI.visible!==undefined`); await ev(`Atlas.setVisibility(true)`);
+    await waitFor(`document.querySelectorAll('.hm-proj').length>0&&document.querySelectorAll('.hm-card.hm-wait').length>0`, 20000); await sleep(600);
+  };
+  // dark, English, GitHub on
+  await load("en", true);
+  check("greeting and status line", /^Good (morning|afternoon|evening)$/.test(await ev(`document.querySelector('.hm-head h1').textContent`)) && /1 agent running · 1 needs you/.test(await ev(`document.querySelector('.hm-head p').textContent`)), await ev(`document.querySelector('.hm-head p').textContent`));
+  check("composer present with placeholder", await ev(`document.querySelector('.hm-ta').placeholder`) === "What should we work on?");
+  check("needs-attention card and running card", await ev(`document.querySelectorAll('.hm-wait').length`) === 1 && await ev(`document.querySelectorAll('.hm-run').length`) === 1);
+  check("attention card shows what it asks", /Do you want to run/.test(await ev(`document.querySelector('.hm-wait .hm-line')?.textContent||''`)), await ev(`document.querySelector('.hm-wait .hm-line')?.textContent`));
+  const names = await ev(`[...document.querySelectorAll('.hm-proj .hm-ph b')].map(e=>e.textContent).join(',')`);
+  check("projects most recent first, temporary skipped", names === "alpha,beta,gamma,delta", names);
+  check("branch and changes on cards", /main/.test(await ev(`document.querySelector('.hm-proj').textContent`)) && /3 changes/.test(await ev(`document.querySelector('.hm-proj').textContent`)));
+  await waitFor(`document.querySelectorAll('.hm-bdg').length>=2`, 20000);
+  check("PR/CI badges", await ev(`document.querySelectorAll('.hm-bdg').length`) === 2 && await ev(`!!document.querySelector('.hm-bdg.bad')`) && await ev(`!!document.querySelector('.hm-bdg.ok')`));
+  check("My work has three lists", await ev(`document.querySelectorAll('.hm-col').length`) === 3 && await ev(`document.querySelectorAll('.hm-it').length`) === 4);
+  check("recent sessions exclude temporary", await ev(`document.querySelectorAll('.hm-r').length`) === 5 && !/throwaway/i.test(await ev(`document.querySelector('.hm-rec').textContent`)));
+  await ev(`[...document.querySelectorAll('.hm-it')].find(e=>/Bug in sidebar/.test(e.textContent)).querySelector('button').click()`); await sleep(300);
+  check("Work on this prefills text and local folder", await ev(`document.querySelector('.hm-ta').value`) === "Work on o/alpha#7: Bug in sidebar" && /alpha$/.test(await ev(`document.querySelector('.hm-fold').value`)), await ev(`document.querySelector('.hm-fold').value`));
+  await ev(`document.querySelectorAll('.hm-proj')[1].querySelector('.hm-acts button').click()`); await sleep(300);
+  check("New chat here sets the folder", /beta$/.test(await ev(`document.querySelector('.hm-fold').value`)));
+  await ev(`document.querySelector('.hm-ta').value="";document.querySelector('.hm-ta').dispatchEvent(new Event('input'))`);
+  check("Send disabled when empty", await ev(`document.querySelector('.hm-go').disabled`));
+  check("Home item in sidebar selected", await ev(`document.querySelector('.d-home')?.classList.contains('sel')`));
+  await ev(`window.scrollTo(0,0)`); await shot("home-dark.png");
+  // open a session then Alt+H returns
+  await ev(`document.querySelector('.hm-r').click()`); await sleep(1200);
+  check("opening a session hides Home", await ev(`!!topOf(tab)`));
+  await ev(`document.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyH',altKey:true,bubbles:true}))`); await sleep(900);
+  check("Alt+H returns to Home", await ev(`!topOf(tab)`));
+  // sidebar temporary group
+  await ev(`store.set("sbAuto",false);dskKey="";dskPaint()`); await sleep(300);
+  check("temporary sessions hidden by default with a note", await ev(`!document.querySelector('.d-tmp')`) && /temporary session/.test(await ev(`document.querySelector('.d-notes')?.textContent||''`)), await ev(`document.querySelector('.d-notes')?.textContent`));
+  await ev(`store.set("sbAuto",true);dskKey="";dskPaint()`); await sleep(300);
+  check("one collapsed Temporary group when shown", await ev(`document.querySelectorAll('.d-tmp').length`) === 1 && await ev(`document.querySelector('.d-tmp').getAttribute('aria-expanded')`) === "false");
+  await ev(`document.querySelector('.d-tmp').scrollIntoView({block:'end'})`); await shot("sidebar-temporary-collapsed.png");
+  await ev(`document.querySelector('.d-tmp').click()`); await sleep(300);
+  check("expanding lists the temporary sessions", await ev(`document.querySelectorAll('.d-tmp ~ .d-row').length`) === 2);
+
+  await ev(`document.querySelector('.d-tmp').scrollIntoView({block:'center'})`); await shot("sidebar-temporary.png");
+  // light, Spanish
+  await load("es", false);
+  check("Spanish greeting", /^Buen/.test(await ev(`document.querySelector('.hm-head h1').textContent`)) && await ev(`document.querySelector('.hm-ta').placeholder`) === "¿En qué trabajamos?");
+  await shot("home-light-es.png");
+  // mobile keeps its list, attention block on top
+  await send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+  await send("Page.navigate", { url: "about:blank" }); await sleep(200); await send("Page.navigate", { url: `http://127.0.0.1:${port}/` });
+  await waitFor(`window.Atlas&&AtlasUI.visible!==undefined`); await ev(`Atlas.setVisibility(true)`); await waitFor(`document.querySelectorAll('#home-body .k-sec').length>0`, 15000); await sleep(500);
+  check("mobile has no Home page and shows the attention block first", await ev(`!document.documentElement.classList.contains('dsk')`) && /Necesita tu atención/.test(await ev(`document.querySelector('#home-body .k-sec')?.textContent||''`)), await ev(`document.querySelector('#home-body .k-sec')?.textContent`));
+  await send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+  // GitHub off
+  srv.kill(); await sleep(500); start(false); errs = [];
+  for (let i = 0; i < 50; i++) { try { if ((await fetch(`http://127.0.0.1:${port}/api/agents`, { headers: { "X-Atlas-Token": tok } })).ok) break; } catch {} await sleep(200); }
+  await load("en", true);
+  check("no GitHub: no My work, no badges", await ev(`document.querySelectorAll('.hm-col').length`) === 0 && await ev(`document.querySelectorAll('.hm-bdg').length`) === 0 && await ev(`document.querySelectorAll('.hm-proj').length`) === 4);
+  await shot("home-nogithub.png");
+  check("no page errors", errs.length === 0, JSON.stringify(errs));
+} catch (e) { check("script ran to the end", false, String(e).slice(0, 300) + " errors: " + JSON.stringify(errs)); }
+fs.writeFileSync(path.join(out, "home-check.json"), JSON.stringify(results, null, 1));
+const bad = results.filter(r => !r.ok).length;
+console.log(bad ? `${bad} FAILED` : `all ${results.length} passed`);
+done(bad ? 1 : 0);

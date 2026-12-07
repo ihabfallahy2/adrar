@@ -32,6 +32,7 @@ import sys
 import threading
 import struct
 import termios
+import tempfile
 import time
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -259,6 +260,33 @@ def claude_ready(name, timeout=30):
         if "/effort" in sc or "for shortcuts" in sc or MODE.search(sc):
             return True
     return False
+
+
+def agent_ready(name, agent, timeout=30):
+    """Wait until a freshly launched agent can take its first message. Claude has its own check; the others wait for a steady screen."""
+    if agent == "claude":
+        return claude_ready(name, timeout)
+    end = time.time() + timeout
+    last, steady = None, 0
+    while time.time() < end:
+        time.sleep(0.5)
+        try:
+            sc = capture(name, 0, ansi=False).strip()
+        except ValueError:
+            continue
+        steady = steady + 1 if sc and sc == last else 0
+        last = sc
+        if steady >= 3:
+            return True
+    return False
+
+
+def send_first(name, agent, text):
+    """First message of a session started from Home. False (nothing sent) when the agent never became ready, e.g. a trust prompt."""
+    if not agent_ready(name, agent):
+        return False
+    send_text(name, text)
+    return True
 
 
 def continue_new(sid):
@@ -1272,6 +1300,133 @@ def github_info(cwd):
     return {**val, **base}
 
 
+# ---------- Home: recent project folders and my GitHub work ----------
+PROJ_TTL = 10
+PROJ_MAX = 6
+_proj = {"t": 0, "val": None, "n": 0}
+_proj_lock = threading.Lock()
+MYWORK_TTL = 120
+_mywork = {"t": 0, "val": None, "busy": False}
+_mywork_lock = threading.Lock()
+MYWORK_QUERIES = (("prs", ["search", "prs", "--author=@me", "--state=open"]),
+                  ("review", ["search", "prs", "--review-requested=@me", "--state=open"]),
+                  ("issues", ["search", "issues", "--assignee=@me", "--state=open"]))
+
+
+def project_remote(cwd):
+    """owner/repo of the folder's GitHub remote, or None."""
+    try:
+        for name in ("origin",):
+            u = (_git_out(["remote", "get-url", name], cwd, 2) or "").strip()
+            hit = parse_github_remote(u)
+            if hit:
+                return f"{hit[0]}/{hit[1]}"
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return None
+
+
+def project_github(cwd):
+    """Compact PR/CI badge data from the cached GitHub machinery (refreshes lazily, only for the folders asked)."""
+    g = github_info(cwd)
+    if not g.get("available"):
+        return {"available": False, "reason": g.get("reason")}
+    pr = g.get("pr")
+    run = (g.get("runs") or [None])[0]
+    return {"available": True, "loading": bool(g.get("loading")),
+            "pr": {"number": pr.get("number"), "url": pr.get("url"), "state": pr.get("state"), "draft": pr.get("draft"),
+                   "checks": pr.get("checks")} if pr else None,
+            "ci": (run.get("conclusion") or run.get("status")) if run else None}
+
+
+def projects_payload(limit=PROJ_MAX):
+    """The most recently used project folders (interactive sessions only, no temporary folders)."""
+    folders = {}
+    for s in list_sessions(200):
+        c = s["cwd"]
+        if s["kind"] != "interactive" or not c or not os.path.isdir(c):
+            continue
+        f = folders.get(c)
+        if not f:
+            folders[c] = f = {"cwd": c, "name": project_name(c), "last": s["mtime"], "sessions": 0,
+                              "session": {"id": s["id"], "title": s["title"], "agent": s["agent"]}}
+        f["sessions"] += 1
+    out = sorted(folders.values(), key=lambda f: -f["last"])[:limit]
+    gh = github_enabled()
+    loading = False
+    for f in out:
+        gi = git_info(f["cwd"])
+        f["branch"] = gi["branch"] if gi else None
+        f["dirty"] = gi["dirty"] if gi else None
+        f["git"] = gi is not None
+        if gh:
+            f["repo"] = project_remote(f["cwd"]) if gi else None
+            f["github"] = project_github(f["cwd"]) if gi else {"available": False, "reason": "no-repo"}
+            loading = loading or bool(f["github"].get("loading"))
+    return {"projects": out, "github": gh, "loading": loading}
+
+
+def projects_cached():
+    with _proj_lock:
+        ttl = 2 if _proj["val"] and _proj["val"].get("loading") else PROJ_TTL
+        if _proj["val"] is not None and time.time() - _proj["t"] < ttl:
+            return _proj["val"]
+    val = projects_payload()
+    with _proj_lock:
+        _proj.update(t=time.time(), val=val)
+    return val
+
+
+def mywork_item(x):
+    if not isinstance(x, dict) or not isinstance(x.get("number"), int):
+        return None
+    repo = x.get("repository") if isinstance(x.get("repository"), dict) else {}
+    slug = str(repo.get("nameWithOwner") or "")[:140]
+    return {"number": x["number"], "title": clip(str(x.get("title") or ""), 300), "repo": slug,
+            "url": gh_url(x.get("url")), "updated": x.get("updatedAt"), "draft": bool(x.get("isDraft"))}
+
+
+def mywork_fetch():
+    if not shutil.which("gh"):
+        return {"available": False, "reason": "gh-missing"}
+    fields = "number,title,repository,url,updatedAt,isDraft"
+    out = {"available": True}
+    try:
+        for key, args in MYWORK_QUERIES:
+            f = fields if key != "issues" else "number,title,repository,url,updatedAt"
+            rows = gh_json([*args, "--json", f, "--limit", "10"]) or []
+            out[key] = [i for i in map(mywork_item, rows) if i][:10]
+    except GhError as e:
+        return {"available": False, "reason": "error", "message": str(e)[:160]}
+    return out
+
+
+def _mywork_refresh():
+    try:
+        val = mywork_fetch()
+    except Exception as e:   # never raise: shown as unavailable
+        val = {"available": False, "reason": "error", "message": str(e)[:160]}
+    with _mywork_lock:
+        _mywork.update(t=time.time(), val=val, busy=False)
+
+
+def mywork_info():
+    """GET /api/mywork: cached for MYWORK_TTL s and refreshed in the background (one refresh at a time)."""
+    if not github_enabled():
+        return {"available": False, "reason": "disabled"}
+    with _mywork_lock:
+        stale = time.time() - _mywork["t"] >= MYWORK_TTL
+        start = stale and not _mywork["busy"]
+        if start:
+            _mywork["busy"] = True
+        val = _mywork["val"]
+    if start:
+        threading.Thread(target=_mywork_refresh, daemon=True).start()
+    if val is None:
+        return {"available": True, "loading": True, "prs": [], "review": [], "issues": []}
+    return {**val, "refreshing": _mywork["busy"]}
+
+
 # ---------- Changes: the session folder's git work tree (read-only git, no GitHub needed) ----------
 CHG_TTL = 5
 CHG_FILES = 500
@@ -1501,6 +1656,29 @@ def project_name(cwd):
     return Path(cwd).name or "/" if cwd else ""
 
 
+TMP_NAME = re.compile(r"^tmp\.[A-Za-z0-9]+$")
+
+
+def temp_roots():
+    """Folders whose contents are throwaway work areas. Module-level so tests can patch it."""
+    roots = {"/tmp", "/var/tmp"}
+    try:
+        roots.add(os.path.realpath(tempfile.gettempdir()))
+    except OSError:
+        pass
+    return roots
+
+
+def is_temporary(cwd):
+    """True for a folder under a temporary directory or named like mktemp's tmp.XXXX."""
+    if not cwd:
+        return False
+    p = os.path.normpath(cwd)
+    if TMP_NAME.match(os.path.basename(p)):
+        return True
+    return any(p == r or p.startswith(r.rstrip("/") + "/") for r in temp_roots())
+
+
 def list_sessions(limit=60):
     rows = []
     now = time.time()
@@ -1538,7 +1716,7 @@ def list_sessions(limit=60):
             "count": len(d["events"]), "bg": sum(t["state"] == "running" for t in bg),
             "preview": one_line(last["text"], 120) if last else "",
             "project": project_name(d["cwd"]), "user_turns": turns,
-            "kind": "automated" if d.get("auto") or not turns else "interactive",
+            "kind": "automated" if d.get("auto") or not turns else "temporary" if is_temporary(d["cwd"]) else "interactive",
         })
     return result
 
@@ -2749,6 +2927,10 @@ class Handler(BaseHTTPRequestHandler):
                             "sidebar": read_sidebar()})
             elif u.path == "/api/agents":
                 self._json({"agents": agent_catalog()})
+            elif u.path == "/api/projects":
+                self._json(projects_cached())
+            elif u.path == "/api/mywork":
+                self._json(mywork_info())
             elif u.path == "/api/session":
                 agent, f = find_session(q.get("id", [""])[0])
                 if not f:
@@ -3014,6 +3196,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(continue_new(b.get("id", "")))
             if u.path == "/api/launch":
                 name = launch(b.get("agent"), b.get("cwd"), b.get("args", ""), b.get("model"), b.get("effort"))
+                text = b.get("text")
+                if isinstance(text, str) and text.strip():
+                    return self._json({"name": name, "sent": send_first(name, b.get("agent"), text)})
                 return self._json({"name": name})
             name = b.get("name", "")
             if not valid_target(name):
