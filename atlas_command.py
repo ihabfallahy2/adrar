@@ -1872,6 +1872,19 @@ def ghost_suggestion(ansi, plain_input):
     return ""
 
 
+MENU_OPTION_LINE = re.compile(r"^[❯›>]\s*\d+[.)]\s")   # "❯ 1. Yes": a selected menu option, not a prompt
+
+
+NEXT_OPTION_LINE = re.compile(r"^\s*2[.)]\s")
+
+
+def is_input_line(text, following=()):
+    """A prompt line, unless it is the selected first option of a menu (an option "2." follows it)."""
+    if not INPUT_LINE.match(text):
+        return False
+    return not (MENU_OPTION_LINE.match(text) and any(NEXT_OPTION_LINE.match(f) for f in following[:2]))
+
+
 def find_input_box(raw):
     """(top, bottom, input_lines) of the input box, or None. A screen with a menu has no input box."""
     idx = [i for i, ln in enumerate(raw) if SEP_LINE.match(clean(ln))]
@@ -1880,11 +1893,11 @@ def find_input_box(raw):
         if len(raw) - bot > 8:
             break
         inner = [clean(ln) for ln in raw[top + 1:bot] if clean(ln)]
-        if inner and INPUT_LINE.match(inner[0]) and len(inner) <= 8:
+        if inner and is_input_line(inner[0], inner[1:]) and len(inner) <= 8:
             return top, bot, inner
     nonempty = [i for i, ln in enumerate(raw) if clean(ln)]   # no separators (Codex): prompt line near the bottom
-    for i in reversed(nonempty[-4:]):
-        if INPUT_LINE.match(clean(raw[i])):
+    for k, i in reversed(list(enumerate(nonempty))[-4:]):
+        if is_input_line(clean(raw[i]), [clean(raw[j]) for j in nonempty[k + 1:k + 3]]):
             return i, i, [clean(raw[i])]
     return None
 

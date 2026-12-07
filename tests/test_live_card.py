@@ -1,5 +1,6 @@
 import unittest
 from test_options import load
+from pathlib import Path
 
 SEP = "─" * 100
 M = load()
@@ -116,3 +117,17 @@ class LiveCard(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MenuIsNotInput(unittest.TestCase):
+    """Regression: a permission menu whose selected option starts with the prompt glyph is a menu, not an input box."""
+
+    def test_selected_option_is_not_an_input_box(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("ac_menu", Path(__file__).resolve().parent.parent / "atlas_command.py")
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        st = m.parse_screen("Do you want to run the build?\n❯ 1. Yes\n  2. No\n")
+        self.assertTrue(st["attention"])
+        self.assertEqual(st["live"]["mode"], "menu")
+        self.assertEqual([o["n"] for o in st["live"]["options"]], ["1", "2"])
