@@ -3,6 +3,16 @@
 ## 0.1.0 (unreleased)
 
 ### Added
+- Live card rebuilt from the agent's screen (#26). `parse_screen` now returns a `live` object (`mode` menu / input /
+  working, `question`, `options`, `suggestion`, `footer` with mode, branch, background agents and notices, `working`
+  with label and elapsed). Options appear only for a real numbered menu (consecutive from 1, above any input box);
+  when the input box is on screen nothing below or inside it is ever an option. The ghost-text suggestion is read from
+  the dim/gray/inverse styling of the input line (a second colour capture), never invented. The UI shows a one-line
+  working card, a "Suggestion: ..." chip above the composer (click or Tab fills it, never sends), a small status bar
+  (mode, branch, background agents with a popover list, dismissible update notice), a compact background-process
+  card (collapsed when more than one, tokens when known, finished ones fade and drop after 10 minutes) and composer
+  chips aligned with the composer. Why: the card showed the suggestion and footer lines as numbered options and leaked
+  text of the previous message, so a tap could send wrong keys.
 - Home on the desktop (main area when nothing is open; "Home" at the top of the sidebar; Alt+H): greeting and status
   line, a large composer (agent, folder, model/effort, Enter sends) that launches a session and types the first
   message once the agent is ready, "Needs your attention", "Running now", "Projects" (six recent folders with branch,

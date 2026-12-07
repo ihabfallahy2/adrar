@@ -1,0 +1,118 @@
+import unittest
+from test_options import load
+
+SEP = "─" * 100
+M = load()
+
+
+def ansi_box(text_dim=None, typed=None):
+    body = ""
+    if text_dim:
+        body = f"\x1b[7m{text_dim[0]}\x1b[27m\x1b[2m{text_dim[1:]}\x1b[22m"
+    if typed:
+        body = typed
+    return f"\x1b[38;5;244m{SEP}\x1b[39m\n❯\xa0{body}\n\x1b[38;5;244m{SEP}\x1b[39m"
+
+
+IDLE = f"""\
+  Sample answer text from the previous turn.
+  1. a numbered line in prose
+  2. another one
+✻ Worked for 5s · done 1:00 PM
+                                                                            Update available · run tool upgrade
+{SEP}
+❯ run the tests
+{SEP}
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← 1 agent · ↓ to manage
+  ● main
+  ◯ general-purpose Editing the parser… 11m 48s · ↓ 115.5k tokens
+"""
+
+WORKING = f"""\
+  Previous answer.
+✻ Thinking… (12s · esc to interrupt)
+{SEP}
+❯ 
+{SEP}
+  ⏵⏵ auto mode on (shift+tab to cycle)
+"""
+
+WAITING = f"""\
+  Previous answer.
+✢ Waiting for 1 background agent to finish
+{SEP}
+❯ 
+{SEP}
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← 1 agent
+"""
+
+MENU = """\
+ Edit file
+ ╭──────────────────────────────╮
+ │ Do you want to make this edit to sample.py?
+ │ ❯ 1. Yes
+ │   2. Yes, allow all edits during this session
+ │   3. No, and tell Claude what to do differently
+ ╰──────────────────────────────╯
+ Esc to cancel
+"""
+
+
+class LiveCard(unittest.TestCase):
+    def test_screenshot_case_has_no_options(self):
+        st = M.parse_screen(IDLE, "\n".join(IDLE.splitlines()[:5]) + "\n" + ansi_box(text_dim="run the tests") + "\n  rest")
+        self.assertFalse(st["attention"])
+        self.assertIsNone(st["prompt"])
+        live = st["live"]
+        self.assertEqual(live["mode"], "input")
+        self.assertEqual(live["options"], [])
+        self.assertEqual(live["suggestion"], "run the tests")
+        f = live["footer"]
+        self.assertEqual(f["mode_label"], "auto mode")
+        self.assertEqual(f["branch"], "main")
+        self.assertEqual(f["background"], [{"name": "general-purpose", "activity": "Editing the parser",
+                                            "elapsed": "11m 48s", "tokens": "115.5k"}])
+        self.assertEqual(f["notices"], ["Update available · run tool upgrade"])
+
+    def test_typed_text_is_not_a_suggestion(self):
+        st = M.parse_screen(IDLE, ansi_box(typed="run the tests"))
+        self.assertEqual(st["live"]["suggestion"], "")
+
+    def test_no_colours_no_suggestion(self):
+        self.assertEqual(M.parse_screen(IDLE)["live"]["suggestion"], "")
+
+    def test_numbered_footer_like_suggestion_never_option(self):
+        screen = IDLE.replace("run the tests", "1. do this 2. do that")
+        st = M.parse_screen(screen)
+        self.assertEqual(st["live"]["options"], [])
+        self.assertEqual(st["live"]["mode"], "input")
+
+    def test_working_spinner(self):
+        st = M.parse_screen(WORKING)
+        self.assertEqual(st["live"]["mode"], "working")
+        self.assertEqual(st["live"]["working"], {"label": "Thinking…", "elapsed": "12s"})
+        self.assertEqual(st["live"]["options"], [])
+
+    def test_waiting_for_background_agent(self):
+        st = M.parse_screen(WAITING)
+        self.assertEqual(st["live"]["mode"], "working")
+        self.assertEqual(st["live"]["working"]["label"], "Waiting for 1 background agent to finish")
+
+    def test_menu(self):
+        st = M.parse_screen(MENU)
+        live = st["live"]
+        self.assertEqual(live["mode"], "menu")
+        self.assertEqual([o["n"] for o in live["options"]], ["1", "2", "3"])
+        self.assertEqual(live["options"][0]["label"], "Yes")
+        self.assertIn("Do you want to make this edit to sample.py?", live["question"])
+
+    def test_menu_must_start_at_one(self):
+        screen = "Do you want to continue?\n  2. Yes\n  3. No\nEnter to confirm\n"
+        self.assertEqual(M.parse_screen(screen)["live"]["options"], [])
+
+    def test_empty_screen(self):
+        self.assertEqual(M.parse_screen("")["live"]["mode"], "input")
+
+
+if __name__ == "__main__":
+    unittest.main()
