@@ -36,14 +36,14 @@ const checks = [
   { name: "e2e", status: "IN_PROGRESS", conclusion: "" }, { name: "docs", status: "COMPLETED", conclusion: "SUCCESS" }];
 fs.writeFileSync(`${tmp}/pr.json`, j({ number: 4705, title: "Add workbench panel", state: "OPEN", isDraft: false, url: "https://github.com/o/r/pull/4705", reviewDecision: "REVIEW_REQUIRED",
   mergeable: "MERGEABLE", statusCheckRollup: checks, closingIssuesReferences: [{ number: 21, url: "https://github.com/o/r/issues/21" }],
-  body: "## Summary\n\nAdds a **tabbed** panel.\n\n- Changes with `diff`\n- Pull request tab\n\n<script>alert(1)</script>\n[docs](https://example.com)", author: { login: "ihab" },
+  body: "## Summary\n\nAdds a **tabbed** panel.\n\n- Changes with `diff`\n- Pull request tab\n\n<script>alert(1)</script>\n[docs](https://example.com)", author: { login: "octo-dev" },
   createdAt: new Date(Date.now() - 12 * 60e3).toISOString(), comments: [{}, {}, {}], changedFiles: 5, additions: 23, deletions: 9, baseRefName: "main" }));
 fs.writeFileSync(`${tmp}/runs.json`, j([{ databaseId: 1, name: "CI", status: "completed", conclusion: "failure", url: "https://github.com/o/r/actions/runs/2", createdAt: new Date(Date.now() - 3600e3).toISOString(), event: "push", headBranch: "feat" },
   { databaseId: 2, name: "Deploy", status: "in_progress", conclusion: "", url: "https://github.com/o/r/actions/runs/3", createdAt: new Date().toISOString(), event: "push", headBranch: "main" },
   { databaseId: 3, name: "CI", status: "completed", conclusion: "success", url: "https://github.com/o/r/actions/runs/4", createdAt: new Date(Date.now() - 86400e3).toISOString(), event: "push", headBranch: "main" }]));
-fs.writeFileSync(`${tmp}/prs.json`, j([{ number: 4705, title: "Add workbench panel", author: { login: "ihab" }, isDraft: false, updatedAt: new Date(Date.now() - 600e3).toISOString(), reviewDecision: "", url: "https://github.com/o/r/pull/4705" },
+fs.writeFileSync(`${tmp}/prs.json`, j([{ number: 4705, title: "Add workbench panel", author: { login: "octo-dev" }, isDraft: false, updatedAt: new Date(Date.now() - 600e3).toISOString(), reviewDecision: "", url: "https://github.com/o/r/pull/4705" },
   { number: 4700, title: "Fix flaky test", author: { login: "ana" }, isDraft: true, updatedAt: new Date(Date.now() - 7200e3).toISOString(), reviewDecision: "APPROVED", url: "https://github.com/o/r/pull/4700" }]));
-fs.writeFileSync(`${tmp}/issues.json`, j([{ number: 21, title: "Workbench panel: tabs", labels: [{ name: "enhancement" }, { name: "ui" }], assignees: [{ login: "ihab" }], updatedAt: new Date(Date.now() - 86400e3).toISOString(), url: "https://github.com/o/r/issues/21" },
+fs.writeFileSync(`${tmp}/issues.json`, j([{ number: 21, title: "Workbench panel: tabs", labels: [{ name: "enhancement" }, { name: "ui" }], assignees: [{ login: "octo-dev" }], updatedAt: new Date(Date.now() - 86400e3).toISOString(), url: "https://github.com/o/r/issues/21" },
   { number: 19, title: "Crash on empty history", labels: [{ name: "bug" }], assignees: [], updatedAt: new Date(Date.now() - 5 * 86400e3).toISOString(), url: "https://github.com/o/r/issues/19" }]));
 fs.writeFileSync(`${tmp}/bin/gh`, `#!/bin/sh
 case "$1 $2" in
