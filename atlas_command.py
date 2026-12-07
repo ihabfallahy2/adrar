@@ -1208,13 +1208,22 @@ def gh_name(x):
     return str(x.get("login") or x.get("name") or "")[:80] if isinstance(x, dict) else ""
 
 
+def gh_reviewers(d):
+    seen = []
+    for x in [r.get("author") for r in d.get("latestReviews") or [] if isinstance(r, dict)] + list(d.get("reviewRequests") or []):
+        n = gh_name(x) if isinstance(x, dict) else None
+        if n and n not in seen:
+            seen.append(n)
+    return seen[:8]
+
+
 def gh_fetch(owner, repo, branch):
     slug = f"{owner}/{repo}"
     pr = None
     try:
         d = gh_json(["pr", "view", branch, "-R", slug, "--json",
                      "number,title,state,isDraft,url,reviewDecision,statusCheckRollup,closingIssuesReferences,mergeable,"
-                     "body,author,createdAt,comments,changedFiles,additions,deletions,baseRefName"])
+                     "body,author,createdAt,comments,changedFiles,additions,deletions,baseRefName,latestReviews,reviewRequests"])
         refs = [{"number": i.get("number"), "url": i.get("url")} for i in d.get("closingIssuesReferences") or []
                 if isinstance(i.get("number"), int)]
         com = d.get("comments")
@@ -1225,7 +1234,7 @@ def gh_fetch(owner, repo, branch):
               "body": clip(d.get("body") or "", 20000), "author": gh_name(d.get("author")) or None,
               "created": d.get("createdAt"), "comments": len(com) if isinstance(com, list) else (com if isinstance(com, int) else 0),
               "changed_files": d.get("changedFiles"), "additions": d.get("additions"), "deletions": d.get("deletions"),
-              "base": d.get("baseRefName")}
+              "base": d.get("baseRefName"), "reviewers": gh_reviewers(d)}
     except GhError as e:
         if "no pull requests found" not in str(e).lower():
             raise
@@ -2120,6 +2129,10 @@ def session_candidates(agent, created, cwd):
     return sorted(out, reverse=True)
 
 
+def is_run_terminal(name):
+    return name.startswith(f"{PREFIX}run-")
+
+
 def terminal_agent(name):
     return next((agent for agent, adapter in AGENTS.items() if adapter.matches_terminal(name)), "shell")
 
@@ -2133,8 +2146,17 @@ def list_terminals():
         name, created, attached = (line.split("\t") + ["", "", ""])[:3]
         if not name.startswith(PREFIX):
             continue
-        p = tmux("display-message", "-p", "-t", name, "#{pane_current_path}\t#{pane_pid}\t#{pane_dead}")
-        cwd, pane_pid, dead = (p.stdout.strip().split("\t") + ["", "", ""])[:3]
+        p = tmux("display-message", "-p", "-t", name,
+                 "#{pane_current_path}\t#{pane_pid}\t#{pane_dead}\t#{pane_dead_status}\t#{@atlas_parent}\t#{@atlas_label}\t#{session_path}")
+        cwd, pane_pid, dead, status, parent, label, spath = (p.stdout.rstrip("\n").split("\t") + [""] * 7)[:7]
+        if is_run_terminal(name):
+            # plain shell / command terminal: never an agent (no transcript, no attention, no restore)
+            out.append({"name": name, "agent": "shell", "run": True, "cwd": (spath or cwd) if dead == "1" else cwd, "pid": int(pane_pid or 0),
+                        "created": int(created or 0), "attached": attached not in ("", "0"), "dead": dead == "1",
+                        "exit": int(status) if dead == "1" and status.lstrip("-").isdigit() else None,
+                        "parent": parent or None, "label": label or "", "working": False, "attention": False,
+                        "prompt": None, "status": "", "session": None, "title": None, "bg": [], "blocked": None, "model": ""})
+            continue
         agent = terminal_agent(name)
         try:
             screen = capture(name, 0, ansi=False)
@@ -2186,6 +2208,32 @@ def list_terminals():
     return out
 
 
+def run_shell(cwd, command="", label="", parent=""):
+    """A plain shell (or one command) in a tmux session named PREFIX+run-<id>. Same power as launching an agent:
+    it runs whatever the authenticated user types. Argument arrays only, never a shell string built here."""
+    cwd = os.path.expanduser(cwd or "")
+    if not cwd or not os.path.isdir(cwd):
+        raise ValueError("folder does not exist")
+    command = (command or "").strip()
+    if len(command) > 500 or any(c in command for c in "\n\r\0"):
+        raise ValueError("invalid command")
+    label = re.sub(r"[\x00-\x1f]", " ", str(label or ""))[:80]
+    parent = parent or ""
+    if parent and not re.fullmatch(r"[A-Za-z0-9:_.-]{1,100}", parent):
+        raise ValueError("invalid parent")
+    sh = os.environ.get("SHELL") or "bash"
+    argv = [sh, "-lc", command] if command else [sh, "-l"]
+    name = f"{PREFIX}run-{secrets.token_hex(3)}"
+    r = tmux("new-session", "-d", "-s", name, "-x", "120", "-y", "40", "-c", cwd, *argv, ";",
+             "set-option", "-w", "-t", name, "remain-on-exit", "on", ";",
+             "set-option", "-t", name, "status", "off", ";",
+             "set-option", "-t", name, "@atlas_parent", parent, ";",
+             "set-option", "-t", name, "@atlas_label", label or command)
+    if r.returncode != 0:
+        raise ValueError(r.stderr.strip() or "tmux failed")
+    return name
+
+
 def brief(terms):
     """Status summary of every agent terminal; it rides on the responses that already compute list_terminals()."""
     return [{"name": t["name"], "agent": t["agent"], "title": t["title"], "cwd": t["cwd"],
@@ -2195,7 +2243,7 @@ def brief(terms):
                          if t.get("blocked") else None),
              "bg": [{"title": b["title"], "kind": b["kind"], "state": "running"} for b in t.get("bg", [])
                     if b["state"] == "running"]}
-            for t in terms]
+            for t in terms if not t.get("run")]
 
 
 def launch(agent, cwd, args, model=None, effort=None):
@@ -3058,7 +3106,8 @@ class Handler(BaseHTTPRequestHandler):
                 sessions = list_sessions()
                 for x in sessions:
                     x["term"] = linked.get(x["id"])
-                self._json({"agents": agent_catalog(), "sessions": sessions, "terminals": terms,
+                self._json({"agents": agent_catalog(), "sessions": sessions,
+                            "terminals": [t for t in terms if not t.get("run")], "shells": [t for t in terms if t.get("run")],
                             "sidebar": read_sidebar()})
             elif u.path == "/api/agents":
                 self._json({"agents": agent_catalog()})
@@ -3329,6 +3378,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(save_sidebar(b))
             if u.path == "/api/continue":
                 return self._json(continue_new(b.get("id", "")))
+            if u.path == "/api/run":
+                cwd = b.get("cwd")
+                if not isinstance(cwd, str) or not isinstance(b.get("command", ""), str):
+                    return self._json({"error": "invalid request"}, 400)
+                return self._json({"name": run_shell(cwd, b.get("command", ""), b.get("label", ""), b.get("parent", ""))})
             if u.path == "/api/launch":
                 name = launch(b.get("agent"), b.get("cwd"), b.get("args", ""), b.get("model"), b.get("effort"))
                 text = b.get("text")

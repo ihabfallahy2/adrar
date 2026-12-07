@@ -36,7 +36,7 @@ const checks = [
   { name: "e2e", status: "IN_PROGRESS", conclusion: "" }, { name: "docs", status: "COMPLETED", conclusion: "SUCCESS" }];
 fs.writeFileSync(`${tmp}/pr.json`, j({ number: 4705, title: "Add workbench panel", state: "OPEN", isDraft: false, url: "https://github.com/o/r/pull/4705", reviewDecision: "REVIEW_REQUIRED",
   mergeable: "MERGEABLE", statusCheckRollup: checks, closingIssuesReferences: [{ number: 21, url: "https://github.com/o/r/issues/21" }],
-  body: "## Summary\n\nAdds a **tabbed** panel.\n\n- Changes with `diff`\n- Pull request tab\n\n<script>alert(1)</script>\n[docs](https://example.com)", author: { login: "octo-dev" },
+  body: "## Summary\n\nAdds a **tabbed** panel.\n\n- Changes with `diff`\n- Pull request tab\n\n<script>alert(1)</script>\n[docs](https://example.com)", author: { login: "octo-dev" }, latestReviews: [{ author: { login: "ana" } }], reviewRequests: [{ login: "bad login!" }],
   createdAt: new Date(Date.now() - 12 * 60e3).toISOString(), comments: [{}, {}, {}], changedFiles: 5, additions: 23, deletions: 9, baseRefName: "main" }));
 fs.writeFileSync(`${tmp}/runs.json`, j([{ databaseId: 1, name: "CI", status: "completed", conclusion: "failure", url: "https://github.com/o/r/actions/runs/2", createdAt: new Date(Date.now() - 3600e3).toISOString(), event: "push", headBranch: "feat" },
   { databaseId: 2, name: "Deploy", status: "in_progress", conclusion: "", url: "https://github.com/o/r/actions/runs/3", createdAt: new Date().toISOString(), event: "push", headBranch: "main" },
@@ -60,6 +60,8 @@ fs.writeFileSync(`${tmp}/.claude/projects/p/abc.jsonl`, rows.map(j).join("\n") +
 const sock = `wb${process.pid}`;
 const env = { ...process.env, HOME: tmp, XDG_CONFIG_HOME: `${tmp}/c`, XDG_STATE_HOME: `${tmp}/s`, ATLAS_TMUX_SOCKET: sock, ATLAS_GITHUB: "1", PATH: `${tmp}/bin:${process.env.PATH}` };
 spawnSync("tmux", ["-L", sock, "new-session", "-d", "-s", "atlas-claude-wb", "-c", repo, "-x", "100", "-y", "30", "sh"], { env });
+{ const pp = spawnSync("tmux", ["-L", sock, "display-message", "-p", "-t", "atlas-claude-wb", "#{pane_pid}"], { env }).stdout.toString().trim();
+  fs.mkdirSync(`${tmp}/.claude/sessions`, { recursive: true }); fs.writeFileSync(`${tmp}/.claude/sessions/${pp}.json`, j({ sessionId: "abc" })); }   // links the terminal to the transcript
 const srv = spawn("/usr/bin/python3", [path.join(root, "atlas_command.py"), "serve", "--port", String(port)], { env, stdio: "ignore" });
 let ch, ws;
 const results = [];
@@ -144,6 +146,57 @@ try {
   await shot("terminal-tab.png");
   await clickText(".wb-tab", "Overview"); await sleep(300);
   check("leaving the tab cleans up xterm", await ev(`document.querySelectorAll('.wb-term .xterm').length`) === 0);
+  // avatars (GitHub data only), '+' tabs, agent actions in the read-only session view
+  await send("Fetch.enable", { patterns: [{ urlPattern: "https://github.com/*.png*" }] });
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  const reqs = []; const prev = ws.onmessage;
+  ws.onmessage = m => { const d = JSON.parse(m.data); if (d.method === "Fetch.requestPaused") { reqs.push(d.params.request.url); send("Fetch.fulfillRequest", { requestId: d.params.requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "image/png" }], body: png }); } else prev(m); };
+  await clickText(".wb-tab", "#4705"); await waitFor(`document.querySelector('.wb-prh')`); await sleep(600);
+  check("PR author avatar 20px from github.com", await ev(`(()=>{const i=document.querySelector('.wb-prh .wb-av img');return !!i&&i.getAttribute('src')==='https://github.com/octo-dev.png?size=40'&&i.loading==='lazy'&&i.referrerPolicy==='no-referrer'&&document.querySelector('.wb-prh .wb-av').getBoundingClientRect().width===20})()`));
+  check("reviewers shown, invalid login falls back to initial", await ev(`document.querySelectorAll('.wb-avn').length`) === 2 && await ev(`document.querySelectorAll('.wb-avn img').length`) === 1, await ev(`[...document.querySelectorAll('.wb-avn')].map(e=>e.textContent).join('|')`));
+  await shot("pr-avatars.png");
+  await clickText(".wb-tab", "GitHub"); await sleep(400);
+  await clickText(".wb-seg button", "PRs"); await sleep(300);
+  check("PR list avatars", await ev(`document.querySelectorAll(".wb-gl .wb-av img").length`) >= 1, await ev(`document.querySelector(".wb-pane").innerHTML.slice(0,600)`));
+  check("no image outside GitHub avatars", reqs.every(u => /^https:\/\/github\.com\/[A-Za-z0-9-]+\.png\?size=40$/.test(u)), JSON.stringify(reqs));
+  // '+' menu
+  await clickText(".wb-tab", "Overview"); await sleep(300);
+  await click(".wb-plus"); await waitFor(`document.querySelector('.k-cmenu')`); await sleep(500);
+  check("+ menu offers Shell here and Run command", await ev(`document.querySelector('.k-cmenu')?.textContent`).then(t => /Shell here/.test(t) && /Run command/.test(t)));
+  await shot("plus-menu.png");
+  await clickText(".k-cmenu *", "Shell here"); await waitFor(`[...document.querySelectorAll('.wb-tab')].some(e=>e.textContent.startsWith('Shell'))`);
+  await sleep(1800);
+  check("Shell here opens a Shell tab with xterm", await ev(`document.querySelector('.wb-tab.on')?.textContent.startsWith('Shell')`) && await ev(`!!document.querySelector('.wb-term .xterm')`));
+  await click(".wb-plus"); await waitFor(`document.querySelector('.k-cmenu')`); await sleep(300);
+  await clickText(".k-cmenu *", "Run command"); await waitFor(`document.querySelector('.k-sheet input.d-rn')`); await sleep(300);
+  check("command input limited to 500", await ev(`document.querySelector('.k-sheet input.d-rn').maxLength`) === 500);
+  await ev(`(()=>{const i=document.querySelector('.k-sheet input.d-rn');i.value='python3 -m http.server 0';i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))})()`);
+  await waitFor(`[...document.querySelectorAll('.wb-tab')].some(e=>e.textContent.startsWith('Run: python3'))`); await sleep(2500);
+  check("Run tab labelled and streaming", await ev(`document.querySelector('.wb-tab.on')?.textContent`).then(t => /Run: python3 -m http\.s/.test(t)) && await ev(`!!document.querySelector(".wb-term .xterm")`), await ev(`[...document.querySelectorAll('.wb-tab')].map(e=>e.textContent+(e.classList.contains('on')?'*':'')).join('|')+' ## '+document.querySelector('.wb-term')?.textContent.slice(0,100)+' ## '+(document.querySelector('.xterm-rows')?.textContent||'').trim().slice(0,80)`));
+  await shot("run-tab.png");
+  await click(".wb-plus"); await waitFor(`document.querySelector('.k-cmenu')`); await sleep(300);
+  await clickText(".k-cmenu *", "Run command"); await waitFor(`document.querySelector('.k-sheet input.d-rn')`); await sleep(300);
+  await ev(`(()=>{const i=document.querySelector('.k-sheet input.d-rn');i.value='ls -la; exit 3';i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))})()`);
+  await waitFor(`[...document.querySelectorAll('.wb-tab')].some(e=>/exited 3/.test(e.textContent))`, 9000);
+  check("exited status shown", await ev(`[...document.querySelectorAll('.wb-tab')].some(e=>/Run: ls -la; exit 3.*exited 3/.test(e.textContent))`));
+  // survives a reload; per session
+  await open([{ t: "sess", id: "claude:abc" }]);
+  check("tabs persist across reload", await ev(`[...document.querySelectorAll('.wb-tab')].filter(e=>/^(Shell|Run)/.test(e.textContent)).length`) === 3);
+  // agent actions in the read-only session view
+  await clickText(".wb-tab", "#4705"); await sleep(500);
+  check("session view shows agent actions when a live terminal is linked", await ev(`document.querySelectorAll('.wb-row .wb-act').length`) >= 2);
+  await clickText(".wb-act", "Fix failing checks"); await waitFor(`document.querySelector('.composer textarea')?.value`, 6000);
+  check("action opens the live view and prefills without sending", await ev(`topOf(tab).kind`) === "term" && /#4705/.test(await ev(`document.querySelector('.composer textarea').value`)));
+  // close with confirmation
+  await open([]);
+  await ev(`openTerm(lastTerms.find(t=>t.name==="atlas-claude-wb")||{name:"atlas-claude-wb",agent:"claude"})`);
+  await waitFor(`[...document.querySelectorAll('.wb-tab')].some(e=>/^Shell/.test(e.textContent))`);
+  const n0 = await ev(`document.querySelectorAll('.wb-tx').length`);
+  await click(".wb-tx"); await waitFor(`document.querySelector('.cnf .k-red')`);
+  check("close asks for confirmation", await ev(`!!document.querySelector('.cnf .k-red')`) && await ev(`document.querySelectorAll('.wb-tx').length`) === n0);
+  await click(".cnf .k-red"); await sleep(1500);
+  check("close kills the terminal and drops the tab", await ev(`document.querySelectorAll('.wb-tx').length`) === n0 - 1);
+  await send("Fetch.disable");
   // resize and expand
   await ev(`wbWidth(600)`);
   check("width follows --wbw", await ev(`Math.round(document.querySelector('#dsk-ctx').getBoundingClientRect().width)`) === 600);

@@ -281,7 +281,7 @@ function schedule(){clearInterval(loopT);clearInterval(islT);clearInterval(rootT
 K.onVisibility(v=>{schedule();atlasEmit("visibility",v);emitAgents(lastTerms)});
 
 let cache=null,lastErr="";
-async function refresh(){const d=await api("/api/sessions");cache=d;setAgentCatalog(d.agents);emitAgents(d.terminals);dskPaint();hmShow();
+async function refresh(){const d=await api("/api/sessions");cache=d;setAgentCatalog(d.agents);emitAgents(d.terminals);dskPaint();ctxCur&&ctxCur.repaint&&ctxCur.repaint();hmShow();
   const n=d.terminals.filter(wants).length;
   appBar.badge("home",n?String(n):"");
   document.title=(n?`(${n}) `:"")+APP;return d}
@@ -1055,8 +1055,31 @@ const sgn=(a,d)=>[el("span",{class:"wb-a"},"+"+a),el("span",{class:"wb-d"},"−"
 const wbGate=g=>!g||g.reason==="disabled"?tr("gh.off"):!g.available?tr(g.reason==="gh-missing"?"gh.missing":g.reason==="error"?"gh.error":"gh.norepo")+(g.reason==="error"&&g.message?" ("+g.message+")":""):g.loading?tr("gh.loading"):null;
 /* ¿Hay un agente con compositor al que dejar un texto preparado? Nunca se envía solo. */
 const wbComposer=()=>{const c=topOf(tab);return c&&c.kind==="term"&&c.prefill?c:null};
-function wbAct(label,text){const c=wbComposer();if(!c)return null;
+function wbAct(label,text,linked){const c=wbComposer();
+  if(!c&&linked)return el("button",{type:"button",class:"wb-act",onclick:()=>{   // read-only session view: open its live terminal, then leave the text in the composer (never sent)
+    openTerm((lastTerms||[]).find(x=>x.name===linked)||{name:linked});let n=0;
+    const go=()=>{const k=topOf(tab);if(k&&k.kind==="term"&&k.name===linked&&k.prefill){k.prefill(text);toast(tr("wb.prefilled"))}else if(++n<20)setTimeout(go,150)};setTimeout(go,150)}},label);
+  if(!c)return null;
   return el("button",{type:"button",class:"wb-act",onclick:()=>{c.prefill(text);toast(tr("wb.prefilled"))}},label)}
+/* Avatar de GitHub (solo existe cuando hay datos de GitHub, o sea con ATLAS_GITHUB=1): imagen 20 px con la inicial de reserva */
+const GH_LOGIN=/^[A-Za-z0-9-]{1,39}$/;
+function wbAv(login){const ok=typeof login==="string"&&GH_LOGIN.test(login);
+  const b=el("span",{class:"wb-av","aria-hidden":"true"},(login||"?")[0].toUpperCase());
+  if(ok){const i=el("img",{src:"https://github.com/"+login+".png?size=40",alt:"",width:"20",height:"20",loading:"lazy",referrerpolicy:"no-referrer"});i.onerror=()=>i.remove();b.append(i)}
+  return b}
+const wbAvs=l=>(l||[]).map(wbAv);
+const RUN_MAX=500;
+function wbRunDialog(cwd,parent,done){
+  const inp=el("input",{class:"d-rn",type:"text",maxlength:String(RUN_MAX),placeholder:tr("run.ph"),"aria-label":tr("run.cmd"),autocomplete:"off",spellcheck:"false"});
+  const go=async()=>{const v=inp.value.trim();if(!v)return;sh.close();await wbRun(cwd,parent,v,done)};
+  inp.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.isComposing){e.preventDefault();go()}});
+  const sh=K.sheet({title:tr("run.cmd"),detents:[240],content:el("div",{class:"cnf"},inp,el("button",{class:"k-btn k-lg k-press",onclick:go},tr("run.go")),
+    el("button",{class:"k-btn k-lg k-gray k-press",onclick:()=>sh.close()},tr("cancel")))});
+  setTimeout(()=>inp.focus(),60)}
+async function wbRun(cwd,parent,command,done){
+  try{const r=await fetch("/api/run",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({cwd,parent,command,label:command})});
+    const j=await r.json().catch(()=>({}));if(!r.ok||j.error)throw new Error(j.error||"");
+    await refresh();done(j.name)}catch(e){toast(e.message,true)}}
 function wbDiffNode(res,wrap){
   const box=el("div",{class:"wb-diff"+(wrap?" wrap":"")});
   if(res.binary){box.append(ctxMuted(tr("wb.binary")));return box}
@@ -1075,19 +1098,41 @@ function wbDiffNode(res,wrap){
 const WB_GROUPS=[["M","wb.g.mod"],["A","wb.g.add"],["??","wb.g.new"],["D","wb.g.del"],["*","wb.g.oth"]];
 function Workbench(box,target,opt){
   const mobile=!!opt.mobile,strip=opt.strip||null,qs=ctxQuery(target),skey=qs;
-  let ctx=null,chg=null,tabId=null,diff=null,ac=null,timer=0,dead=false,seq=0,xt=null,all=false,failed=false;
+  let ctx=null,chg=null,tabId=null,diff=null,ac=null,timer=0,dead=false,seq=0,xt=null,xtName=null,all=false,failed=false;
   let wrap=store.get("wbWrap",false),seg=store.get("wbSeg","prs");
   const pane=el("div",{class:"wb-pane"}),termHost=el("div",{class:"wb-term",hidden:true});box.replaceChildren(pane,termHost);
   const termName=()=>target.kind==="term"?target.name:((lastTerms||[]).find(t=>t.session===target.id)||{}).name||null;
   const pr=()=>ctx&&ctx.github&&ctx.github.pr||null;
-  const avail=()=>["overview","changes",pr()?"pr":null,"github",!mobile&&termName()?"terminal":null].filter(Boolean);
+  const shells=()=>{const ids=[target.id,termName()].filter(Boolean);return((cache&&cache.shells)||[]).filter(x=>x.parent&&ids.includes(x.parent)).sort((a,b)=>a.created-b.created)};
+  const shOf=id=>String(id).startsWith("sh:")?shells().find(x=>"sh:"+x.name===id):null;
+  const shLabel=x=>x.label?tr("run.tab",{c:x.label.length>24?x.label.slice(0,23)+"…":x.label}):tr("run.shell");
+  const avail=()=>["overview","changes",pr()?"pr":null,"github",!mobile&&termName()?"terminal":null,...(mobile?[]:shells().map(x=>"sh:"+x.name))].filter(Boolean);
+  const lk=()=>target.kind==="sess"?termName():null;
+  const cwdNow=()=>(ctx&&ctx.cwd)||(target.kind==="term"?((lastTerms||[]).find(t=>t.name===target.name)||{}).cwd:"")||"";
+  const parentId=()=>target.kind==="term"?target.name:target.id;
+  const added=n=>{drawStrip();select("sh:"+n)};
+  async function closeSh(x){if(!await confirmSheet({title:tr("run.close"),text:tr("run.close.t"),ok:tr("run.closeok")}))return;
+    try{const r=await fetch("/api/kill",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:x.name})});if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error||"");
+      if(tabId==="sh:"+x.name)select("overview");await refresh();paint()}catch(e){toast(e.message,true)}}
+  function plusMenu(ev){const cwd=cwdNow();if(!cwd){toast(tr("run.nocwd"),true);return}
+    const b=ev.currentTarget,off=K.contextMenu(b,[{label:tr("run.shellhere"),onTap:()=>wbRun(cwd,parentId(),"",added)},{label:tr("run.cmd"),onTap:()=>wbRunDialog(cwd,parentId(),added)}]);
+    b.dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,cancelable:true}));off()}
   const saved=()=>store.get("wbTabs",{})[skey];
   function select(id){const m=store.get("wbTabs",{});m[skey]=id;const ks=Object.keys(m);if(ks.length>40)delete m[ks[0]];store.set("wbTabs",m);tabId=id;diff=null;all=false;paint()}
   function drawStrip(){if(!strip)return;const tabs=avail();
     strip.replaceChildren(...tabs.map(id=>{
+      const x=shOf(id);
+      if(x)return el("span",{class:"wb-tabw"+(id===tabId?" on":"")},
+        el("button",{type:"button",role:"tab",class:"wb-tab"+(id===tabId?" on":""),"aria-selected":String(id===tabId),onclick:()=>select(id),title:x.label||""},
+          el("span",{class:"wb-sd "+(x.dead?(x.exit?"bad":"done"):"run"),title:x.dead?tr("run.exited",{n:x.exit==null?0:x.exit}):tr("run.running")}),shLabel(x),
+          x.dead?el("span",{class:"wb-cnt"},tr("run.exited",{n:x.exit==null?0:x.exit})):null),
+        el("button",{type:"button",class:"wb-tx","aria-label":tr("run.close"),title:tr("run.close"),onclick:()=>closeSh(x)},"×"));
       const lab=id==="overview"?tr("wb.overview"):id==="changes"?[tr("wb.changes"),chg&&chg.available&&(chg.add||chg.del)?el("span",{class:"wb-cnt"},...sgn(chg.add,chg.del)):null]:
         id==="pr"?["#"+pr().number]:id==="github"?"GitHub":tr("terminal");
-      return el("button",{type:"button",role:"tab",class:"wb-tab"+(id===tabId?" on":""),"aria-selected":String(id===tabId),onclick:()=>select(id)},lab)}))}
+      return el("button",{type:"button",role:"tab",class:"wb-tab"+(id===tabId?" on":""),"aria-selected":String(id===tabId),onclick:()=>select(id)},lab)}),
+      ...(mobile?[]:[el("button",{type:"button",class:"wb-tab wb-plus","aria-label":tr("run.new"),title:tr("run.new"),"aria-haspopup":"menu",onclick:plusMenu},"+")]))
+    const on=strip.querySelector(".wb-tab.on");if(on){const w=on.closest(".wb-tabw")||on,r=w.getBoundingClientRect(),q=strip.getBoundingClientRect();
+      if(r.right>q.right)strip.scrollLeft+=r.right-q.right+8;else if(r.left<q.left)strip.scrollLeft-=q.left-r.left+8}}
   /* --- Resumen --- */
   function overview(){
     const d=ctx,out=[],u=d.usage||{},tl=d.tools||{};
@@ -1179,21 +1224,22 @@ function Workbench(box,target,opt){
     const by=k=>items.filter(c=>c.group===k),bad=by("failed"),pend=by("pending"),ok=by("passed");
     const rv=p.review==="APPROVED"?"approved":p.review==="CHANGES_REQUESTED"?"changes":p.review==="REVIEW_REQUIRED"?"required":null;
     const out=[el("div",{class:"wb-prh"},el("h2",{},p.title||"",el("span",{class:"wb-num"}," #"+p.number)),
-      el("div",{class:"wb-by"},el("span",{class:"cx-chip gh-"+st},tr("gh.s."+st)),p.author?[el("span",{class:"wb-av","aria-hidden":"true"},p.author[0].toUpperCase()),el("b",{},p.author)]:null,
+      el("div",{class:"wb-by"},el("span",{class:"cx-chip gh-"+st},tr("gh.s."+st)),p.author?[wbAv(p.author),el("b",{},p.author)]:null,
         el("span",{class:"cx-mut"},tr("wb.opened",{t:tsAgo(p.created)}))))];
     out.push(el("div",{class:"wb-card wb-md"},p.body&&p.body.trim()?el("div",{class:"md",html:md(p.body)}):el("span",{class:"cx-mut"},tr("wb.nodesc"))));
     const sum=!items.length?tr("wb.nochecks"):bad.length?tr("wb.failedn",{n:bad.length}):pend.length?tr("wb.pendn",{n:pend.length}):tr("wb.allok");
     out.push(el("div",{class:"wb-card"},el("div",{class:"wb-chk "+(bad.length?"bad":pend.length?"pe":items.length?"ok":"")},el("b",{},sum),items.length?el("span",{class:"cx-mut"}," · "+tr("wb.completed",{n:ok.length+bad.length})):null),
       checkGroup(bad,"failed",true),checkGroup(pend,"pending",false),checkGroup(ok,"passed",false)));
     out.push(el("div",{class:"wb-card"},
-      ctxKV(tr("wb.review"),rv?tr("gh.r."+rv):"–"),ctxKV(tr("wb.mergeable"),p.mergeable?tr("wb.m."+String(p.mergeable).toLowerCase()):"–"),
+      ctxKV(tr("wb.review"),rv?tr("gh.r."+rv):"–"),
+      p.reviewers&&p.reviewers.length?ctxKV(tr("wb.reviewers"),el("span",{class:"wb-avs"},...p.reviewers.map(r=>el("span",{class:"wb-avn"},wbAv(r),r)))):null,ctxKV(tr("wb.mergeable"),p.mergeable?tr("wb.m."+String(p.mergeable).toLowerCase()):"–"),
       ctxKV(tr("wb.comments"),String(p.comments||0)),
       ctxKV(tr("wb.cfiles"),el("span",{},String(p.changed_files==null?"–":p.changed_files)+" ",...sgn(p.additions||0,p.deletions||0))),
       p.closes&&p.closes.length?el("div",{class:"cx-chips",style:"margin:6px 0 0"},...p.closes.map(i=>ghLink(i.url,[tr("gh.closes",{n:i.number})],"cx-chip cx-gh-a"))):null));
     const acts=[];
-    if(bad.length)acts.push(wbAct(tr("wb.a.fix"),tr("wb.p.fix",{n:p.number,c:bad.map(c=>c.name).slice(0,10).join(", ")})));
-    acts.push(wbAct(tr("wb.a.review"),tr("wb.p.review",{n:p.number,r:p.review?tr("gh.r."+rv):"–"})));
-    acts.push(wbAct(tr("wb.a.merge"),tr("wb.p.merge",{n:p.number,b:p.base||"main"})));
+    if(bad.length)acts.push(wbAct(tr("wb.a.fix"),tr("wb.p.fix",{n:p.number,c:bad.map(c=>c.name).slice(0,10).join(", ")}),lk()));
+    acts.push(wbAct(tr("wb.a.review"),tr("wb.p.review",{n:p.number,r:p.review?tr("gh.r."+rv):"–"}),lk()));
+    acts.push(wbAct(tr("wb.a.merge"),tr("wb.p.merge",{n:p.number,b:p.base||"main"}),lk()));
     const a=acts.filter(Boolean);
     out.push(el("div",{class:"wb-row"},ghLink(p.url,[tr("wb.opengh")],"k-btn k-gray k-sm wb-open"),...a));
     return out}
@@ -1206,30 +1252,31 @@ function Workbench(box,target,opt){
       el("div",{class:"wb-repo"},ghLink("https://github.com/"+g.repo,[g.repo],"cx-gh-a"))];
     const li=[];
     if(seg==="prs")(g.prs||[]).forEach(p=>li.push(el("li",{},ghLink(p.url,[el("span",{class:"cx-gi gi-"+(p.draft?"na":"ok")},p.draft?"◌":"●"),
-      el("span",{class:"cx-tb"},el("b",{},p.title||""),el("span",{class:"cx-ts"},"#"+p.number+" · "+(p.author||"")+" · "+tsAgo(p.updated)+(p.review==="APPROVED"?" · "+tr("gh.r.approved"):p.review==="CHANGES_REQUESTED"?" · "+tr("gh.r.changes"):"")))],"cx-ghrow"))));
+      el("span",{class:"cx-tb"},el("b",{},p.title||""),el("span",{class:"cx-ts"},p.author?wbAv(p.author):null,"#"+p.number+" · "+(p.author||"")+" · "+tsAgo(p.updated)+(p.review==="APPROVED"?" · "+tr("gh.r.approved"):p.review==="CHANGES_REQUESTED"?" · "+tr("gh.r.changes"):"")))],"cx-ghrow"))));
     else if(seg==="issues")(g.issues||[]).forEach(i=>li.push(el("li",{class:"wb-iss"},ghLink(i.url,[el("span",{class:"cx-gi gi-ok"},"○"),
-      el("span",{class:"cx-tb"},el("b",{},i.title||""),el("span",{class:"cx-ts"},"#"+i.number+" · "+tsAgo(i.updated)+(i.assignees&&i.assignees.length?" · @"+i.assignees.join(", @"):"")),
+      el("span",{class:"cx-tb"},el("b",{},i.title||""),el("span",{class:"cx-ts"},"#"+i.number+" · "+tsAgo(i.updated)+(i.assignees&&i.assignees.length?" · ":""),...wbAvs(i.assignees),i.assignees&&i.assignees.length?i.assignees.join(", "):""),
         i.labels&&i.labels.length?el("span",{class:"cx-chips wb-lb"},...i.labels.map(l=>el("span",{class:"cx-chip"},l))):null)],"cx-ghrow"),
-      wbAct(tr("wb.a.work",{n:i.number}),tr("wb.p.work",{n:i.number,t:i.title||""})))));
+      wbAct(tr("wb.a.work",{n:i.number}),tr("wb.p.work",{n:i.number,t:i.title||""}),lk()))));
     else(g.repo_runs||[]).forEach(r=>{const k=r.status!=="completed"?"run":r.conclusion==="success"?"ok":r.conclusion==="failure"?"bad":"na";
       li.push(el("li",{class:"wb-iss"},ghLink(r.url,[el("span",{class:"cx-gi gi-"+k},k==="ok"?"✓":k==="bad"?"✕":k==="na"?"–":"●"),
         el("span",{class:"cx-tb"},el("b",{},r.name||""),el("span",{class:"cx-ts"},(r.branch||"")+" · "+(r.status!=="completed"?tr("wb.inprog"):r.conclusion||"")+" · "+tsAgo(r.created)))],"cx-ghrow"),
-        k==="bad"?wbAct(tr("wb.a.inv"),tr("wb.p.inv",{n:r.name||"",u:r.url||""})):null))});
+        k==="bad"?wbAct(tr("wb.a.inv"),tr("wb.p.inv",{n:r.name||"",u:r.url||""}),lk()):null))});
     out.push(li.length?el("ul",{class:"cx-tl wb-gl"},...li):ctxMuted(tr("wb.empty")));
     return out}
   /* --- Terminal --- */
   function mountTerm(){
-    const name=termName();if(!name||xt)return;
-    xt="loading";termHost.replaceChildren(el("div",{class:"wb-xt"}));
-    loadXterm().then(()=>{if(dead||tabId!=="terminal"||xt!=="loading")return;xt=XTerm(name,termHost.firstChild,()=>{})}).catch(()=>{xt=null;termHost.replaceChildren(ctxMuted(tr("xt.off")))})}
-  function unmountTerm(){if(xt&&xt!=="loading")xt.destroy();xt=null;termHost.replaceChildren()}
+    const name=tabId.startsWith("sh:")?tabId.slice(3):termName();if(!name)return;
+    if(xt&&xtName!==name)unmountTerm();if(xt)return;
+    xt="loading";xtName=name;termHost.replaceChildren(el("div",{class:"wb-xt"}));
+    loadXterm().then(()=>{if(dead||!(tabId==="terminal"||tabId.startsWith("sh:"))||xt!=="loading"||xtName!==name)return;xt=XTerm(name,termHost.firstChild,()=>{})}).catch(()=>{xt=null;termHost.replaceChildren(ctxMuted(tr("xt.off")))})}
+  function unmountTerm(){if(xt&&xt!=="loading")xt.destroy();xt=null;xtName=null;termHost.replaceChildren()}
   function paint(){
     if(dead)return;
     if(!ctx){return}
     const tabs=avail();
     if(!mobile&&!tabs.includes(tabId))tabId=tabs.includes(saved())?saved():"overview";
     drawStrip();
-    if(!mobile&&tabId==="terminal"){pane.hidden=true;termHost.hidden=false;mountTerm();return}
+    if(!mobile&&(tabId==="terminal"||tabId.startsWith("sh:"))){pane.hidden=true;termHost.hidden=false;mountTerm();return}
     if(!mobile&&xt)unmountTerm();
     pane.hidden=false;termHost.hidden=true;
     const sc=box.scrollTop;
@@ -1248,7 +1295,7 @@ function Workbench(box,target,opt){
     if(!dead&&opt.live&&me===seq)timer=setTimeout(go,4000)}
   pane.replaceChildren(el("div",{class:"k-skel",style:"height:120px;border-radius:12px;margin:14px 16px"}));
   go();
-  return{stop(){dead=true;seq++;clearTimeout(timer);ac&&ac.abort();unmountTerm()},select(id){if(ctx&&avail().includes(id))select(id);else{const m=store.get("wbTabs",{});m[skey]=id;store.set("wbTabs",m);tabId=id}}}}
+  return{repaint(){ctx&&paint()},stop(){dead=true;seq++;clearTimeout(timer);ac&&ac.abort();unmountTerm()},select(id){if(ctx&&avail().includes(id))select(id);else{const m=store.get("wbTabs",{});m[skey]=id;store.set("wbTabs",m);tabId=id}}}}
 const ctxLive=t=>t.kind==="term"||!!(cache&&cache.sessions&&cache.sessions.some(s=>s.id===t.id&&s.live));
 /* Móvil: hoja con las mismas secciones (menú «más» de la vista de sesión o terminal) */
 function openDetails(target){

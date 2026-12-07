@@ -29,6 +29,7 @@
 <li>Rechaza el modo automático de Gemini (<code>agy</code>), porque debilita las aprobaciones.</li>
 <li>No lee ni reutiliza las credenciales de las CLIs de agentes: cada CLI sigue usando su propia sesión.</li>
 <li>Usa solo la biblioteca estándar de Python y no tiene analítica ni telemetría propia.</li></ul>
+<h2>Terminales extra</h2><p>La pestana "+" del panel ejecuta una shell o un comando en un terminal tmux nuevo (<code>POST /api/run</code>). Esta tras el mismo token y las mismas comprobaciones de Host/Origin que lanzar un agente y tiene el mismo poder: ejecuta lo que escribes como tu usuario, en una carpeta que debe existir. Nunca se tratan como agentes. Con <code>ATLAS_GITHUB=1</code> las vistas de GitHub cargan ademas avatares de 20 px desde <code>github.com</code>; sin ello nunca se pide una imagen externa.</p>
 <h2>Acceder desde otro dispositivo</h2>
 <p>No expongas el puerto HTTP sin cifrar a internet. Prefiere una de estas opciones, en este orden:</p>
 <ol><li><strong>Túnel SSH</strong>, manteniendo loopback:<div class="code"><button class="copy" type="button" data-copy></button><pre><code>ssh -L 8790:127.0.0.1:8790 tu-usuario@tu-equipo
