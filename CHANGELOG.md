@@ -3,6 +3,20 @@
 ## 0.1.0 (unreleased)
 
 ### Added
+- GitHub workspace (#29), all through the user's own `gh` login. Read (`ATLAS_GITHUB=1`): PR / issue detail inside the
+  panel (description, comments, coloured labels, assignees, milestone, linked items, reviews, files, commits, checks,
+  timeline; `GET /api/gh/item`), live Actions (jobs and steps with duration, progress polled every 5 s, "View log" of the
+  failed steps capped at 300 KB with ANSI stripped; `GET /api/gh/run`, `/api/gh/runlog`), a "Repo" segment (description,
+  branches with their PR, releases, milestones with progress, recent commits; one GraphQL query) and search plus filters
+  (state, label, author, assignee) for the PR and issue lists (`GET /api/gh/list`, values validated and passed as single
+  arguments). Write, behind the new separate flag `ATLAS_GITHUB_WRITE=1` (default off, needs `ATLAS_GITHUB=1`,
+  `POST /api/gh/action`): comment, create issue, create PR from the session branch (never pushes; asks to push first),
+  labels, approve / request changes / review comment, merge (disabled unless mergeable, failing checks need a second
+  confirmation) and re-run failed jobs. Every action shows a confirmation dialog with the repository, number and exact
+  text; the server re-checks flag, token, Host/Origin, strict validation, size caps (65 KB text, 256 title) and that the
+  repository is the session's or a recent project's, and sends text through a private temporary `--body-file`. Why: the
+  GitHub tab was a thin list; the owner wants to work with GitHub from the workbench without leaving the app, while
+  keeping writes opt-in and explicit.
 - Live card rebuilt from the agent's screen (#26). `parse_screen` now returns a `live` object (`mode` menu / input /
   working, `question`, `options`, `suggestion`, `footer` with mode, branch, background agents and notices, `working`
   with label and elapsed). Options appear only for a real numbered menu (consecutive from 1, above any input box);
