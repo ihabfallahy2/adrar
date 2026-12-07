@@ -7,6 +7,17 @@ launch new sessions, attach files and close sessions.
 
 Python standard library only; no dependencies to install.
 
+## Documentation site
+
+`site/` holds a static documentation site (English and Spanish; plain HTML and CSS, no build step) with
+installation, configuration, security and extension guides. Preview it locally with:
+
+```sh
+python3 -m http.server -d site
+```
+
+It is not published yet; `.github/workflows/pages.yml` can deploy it manually once the project is public.
+
 ## Requirements
 
 - Linux with Python 3.10 or newer
