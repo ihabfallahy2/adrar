@@ -13,17 +13,25 @@ import hmac
 import html
 import ipaddress
 import json
+import base64
+import errno
+import fcntl
 import mimetypes
 import os
 import re
 import secrets
+import select
+import signal
 import shlex
 import shutil
+import socket
 import sqlite3
 import ssl
 import subprocess
 import sys
 import threading
+import struct
+import termios
 import time
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -2045,6 +2053,123 @@ def send_key(name, key):
     tmux("send-keys", "-t", name, key, check=True)
 
 
+# ---------------------------------------------------------------- live terminal streams
+
+MAX_STREAMS = 8
+STREAM_IDLE = 90        # seconds without the stream thread making progress before the janitor kills it
+MAX_INPUT = 65536
+
+
+class TermStream:
+    """One viewer: a `tmux attach-session` client running on its own pty. The tmux session itself is never
+    touched (no detach of other clients); closing the viewer only kills this client."""
+
+    def __init__(self, name, cols=80, rows=24):
+        self.id = secrets.token_hex(16)
+        self.name = name
+        master, slave = os.openpty()
+        try:
+            fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
+            sock = os.environ.get("ATLAS_TMUX_SOCKET")
+            env = {**os.environ, "TERM": "xterm-256color"}
+            env.pop("TMUX", None)
+            self.proc = subprocess.Popen(["tmux", *(["-L", sock] if sock else []), "attach-session", "-t", "=" + name],
+                                         stdin=slave, stdout=slave, stderr=slave, env=env, close_fds=True,
+                                         start_new_session=True)
+        except Exception:
+            os.close(master)
+            raise
+        finally:
+            os.close(slave)
+        self.fd = master
+        os.set_blocking(master, False)
+        self.beat = time.time()
+        self.closed = False
+        self.lock = threading.Lock()
+
+    def write(self, data):
+        buf = data
+        end = time.time() + 2
+        while buf:
+            try:
+                n = os.write(self.fd, buf)
+                buf = buf[n:]
+            except BlockingIOError:
+                if time.time() > end:
+                    raise OSError(errno.EAGAIN, "terminal busy")
+                select.select([], [self.fd], [], 0.2)
+
+    def resize(self, cols, rows):
+        fcntl.ioctl(self.fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
+        try:
+            os.killpg(self.proc.pid, signal.SIGWINCH)
+        except OSError:
+            pass
+
+    def close(self):
+        with self.lock:
+            if self.closed:
+                return
+            self.closed = True
+        with STREAMS_LOCK:
+            STREAMS.pop(self.id, None)
+        for sig in (signal.SIGHUP, signal.SIGTERM, signal.SIGKILL):
+            try:
+                os.killpg(self.proc.pid, sig)
+            except OSError:
+                break
+            try:
+                self.proc.wait(timeout=1)
+                break
+            except subprocess.TimeoutExpired:
+                continue
+        try:
+            os.close(self.fd)
+        except OSError:
+            pass
+        try:
+            self.proc.wait(timeout=1)
+        except subprocess.TimeoutExpired:
+            pass
+
+
+STREAMS = {}
+STREAMS_LOCK = threading.Lock()
+
+
+def open_stream(name, cols=80, rows=24):
+    """Returns a TermStream, or None when the limit is reached."""
+    with STREAMS_LOCK:
+        if len(STREAMS) >= MAX_STREAMS:
+            return None
+        st = TermStream(name, cols, rows)
+        STREAMS[st.id] = st
+        return st
+
+
+def get_stream(sid):
+    with STREAMS_LOCK:
+        return STREAMS.get(sid if isinstance(sid, str) else "")
+
+
+def stream_janitor():
+    while True:
+        time.sleep(15)
+        now = time.time()
+        with STREAMS_LOCK:
+            old = [s for s in STREAMS.values() if now - s.beat > STREAM_IDLE]
+        for s in old:
+            s.close()
+
+
+def clamp_size(cols, rows):
+    if (not isinstance(cols, int) or not isinstance(rows, int) or isinstance(cols, bool) or isinstance(rows, bool)
+            or not 20 <= cols <= 500 or not 5 <= rows <= 200):
+        raise ValueError("cols 20-500 and rows 5-200 required")
+    return cols, rows
+
+
+
 # ---------------------------------------------------------------- http
 
 INDEX = (Path(__file__).with_name("index.html"))
@@ -2062,6 +2187,10 @@ for _name, _ctype in (("ui.css", "text/css; charset=utf-8"), ("ui.js", "text/jav
                ("app.css", "text/css; charset=utf-8"), ("app.js", "text/javascript; charset=utf-8"),
                ("i18n.js", "text/javascript; charset=utf-8")):
     PUBLIC["/ui/" + _name] = (_ctype, (Path(__file__).with_name("ui") / _name).read_bytes())
+# Vendored xterm.js (MIT), loaded by the desktop terminal view only; see ui/vendor/xterm/VERSIONS.
+for _name, _ctype in (("xterm.js", "text/javascript; charset=utf-8"), ("xterm.css", "text/css; charset=utf-8"),
+                      ("addon-fit.js", "text/javascript; charset=utf-8")):
+    PUBLIC["/ui/vendor/xterm/" + _name] = (_ctype, (Path(__file__).with_name("ui") / "vendor" / "xterm" / _name).read_bytes())
 
 # Extensions: optional *.js files the owner drops in a directory; they are served to authenticated clients only and
 # injected into the page. They run with full page privileges, so only files the owner put there are ever listed.
@@ -2314,6 +2443,8 @@ class Handler(BaseHTTPRequestHandler):
                 if agent not in AGENTS:
                     return self._json({"error": "invalid terminal"}, 400)
                 self._json({"agent": agent, "skills": list_skills(agent, pane_cwd(name))})
+            elif u.path == "/api/term/stream":
+                self._term_stream(q)
             elif u.path == "/api/term":
                 name = q.get("name", [""])[0]
                 if not valid_target(name):
@@ -2330,6 +2461,92 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"error": "not found"}, 404)
         except Exception as e:  # noqa: BLE001
             self._json({"error": str(e)}, 500)
+
+    def _term_stream(self, q):
+        name = q.get("name", [""])[0]
+        if not valid_target(name):
+            return self._json({"error": "invalid terminal"}, 400)
+        if not any(t["name"] == name for t in list_terminals()):
+            return self._json({"error": "The terminal does not exist"}, 404)
+        try:
+            cols, rows = clamp_size(int(q.get("cols", ["80"])[0]), int(q.get("rows", ["24"])[0]))
+        except ValueError:
+            cols, rows = 80, 24
+        st = open_stream(name, cols, rows)
+        if st is None:
+            return self._json({"error": "Too many open terminals"}, 429)
+        try:
+            self.connection.settimeout(15)
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Accel-Buffering", "no")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.close_connection = True
+            self.wfile.write(f"event: hello\ndata: {json.dumps({'id': st.id})}\n\n".encode())
+            self.wfile.flush()
+            last = time.time()
+            while True:
+                st.beat = time.time()
+                r, _, _ = select.select([st.fd, self.connection], [], [], 1)
+                if self.connection in r:
+                    try:
+                        if not self.connection.recv(1, socket.MSG_PEEK):
+                            break
+                    except (BlockingIOError, InterruptedError):
+                        pass
+                if st.fd in r:
+                    try:
+                        data = os.read(st.fd, 65536)
+                    except BlockingIOError:
+                        data = None
+                    except OSError:
+                        break
+                    if data == b"":
+                        break
+                    if data:
+                        self.wfile.write(b"data: " + base64.b64encode(data) + b"\n\n")
+                        self.wfile.flush()
+                        last = time.time()
+                if st.proc.poll() is not None and st.fd not in r:
+                    break
+                if time.time() - last >= 15:
+                    self.wfile.write(b": hb\n\n")
+                    self.wfile.flush()
+                    last = time.time()
+            try:
+                self.wfile.write(b"event: end\ndata: {}\n\n")
+                self.wfile.flush()
+            except OSError:
+                pass
+        except OSError:
+            pass
+        finally:
+            st.close()
+
+    def _term_write(self, u, b):
+        st = get_stream(b.get("id"))
+        if st is None:
+            return self._json({"error": "unknown stream"}, 404)
+        if u.path == "/api/term/input":
+            data = b.get("data")
+            if not isinstance(data, str):
+                return self._json({"error": "data must be a string"}, 400)
+            raw = data.encode()
+            if len(raw) > MAX_INPUT:
+                return self._json({"error": "input too large"}, 413)
+            try:
+                st.write(raw)
+            except OSError as e:
+                return self._json({"error": str(e)}, 503)
+        else:
+            try:
+                cols, rows = clamp_size(b.get("cols"), b.get("rows"))
+            except ValueError as e:
+                return self._json({"error": str(e)}, 400)
+            st.resize(cols, rows)
+        self._json({"ok": True})
 
     def _file(self, path):
         size = path.stat().st_size
@@ -2405,6 +2622,8 @@ class Handler(BaseHTTPRequestHandler):
                 if not valid_target(b.get("name", "")):
                     return self._json({"error": "invalid terminal"}, 400)
                 return self._json(pc_capture(b["name"], b.get("what")))
+            if u.path in ("/api/term/input", "/api/term/resize"):
+                return self._term_write(u, b)
             if u.path == "/api/sidebar":
                 return self._json(save_sidebar(b))
             if u.path == "/api/continue":
@@ -2516,6 +2735,7 @@ def main():
     except Exception as exc:
         print(f"Could not restore sessions: {exc}", flush=True)
     threading.Thread(target=keep_open_saved, daemon=True).start()
+    threading.Thread(target=stream_janitor, daemon=True).start()
     threading.Thread(target=watch_reload, args=(srv,), daemon=True).start()
     print(f"{APP_NAME} listening on {host}:{port}  (run `{CLI_NAME} url` for the link)", flush=True)
     srv.serve_forever()

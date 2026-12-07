@@ -3,6 +3,14 @@
 ## 0.1.0 (unreleased)
 
 ### Added
+- Real terminal on the desktop layout: the terminal view now uses xterm.js (vendored under `ui/vendor/xterm/`, MIT,
+  xterm 6.0.0 + fit addon 0.11.0, no CDN, loaded only when that view opens) and fills the whole main area with
+  direct typing, copy/paste, colours and 5000 lines of scrollback. The server streams each viewer's tmux client over
+  SSE (`GET /api/term/stream`) with `POST /api/term/input` and `POST /api/term/resize`; at most 8 streams, cleaned up
+  on disconnect. The floating key bar and the message box are gone in that view; phones keep the previous terminal
+  view. Why: the polled screen capture used a fixed tmux size, wasted most of the window, lagged and could not take
+  direct typing. The window follows the most recent viewer's size (tmux default `window-size latest`). Third-party
+  notice: xterm.js is (c) The xterm.js authors, MIT.
 - Desktop sidebar rework: History grouped by project (collapsible, most recent first) or by date, agent filter
   (only agents present), pinned section, two-line rows (title and last-message preview or project), a distinct mark per
   agent (Gemini no longer shares Claude's), amber dot and tint for agents waiting for you, pulsing dot for running ones,

@@ -720,3 +720,10 @@ html.dsk .cap textarea:focus-visible{outline:none}
 .cx-bgl .bg-running .cx-dot{background:var(--cx-warn)}
 .cx-bgl .bg-error .cx-dot{background:var(--cx-bad)}
 .k-sheet .cx-body{margin:0 -16px}
+
+/* terminal real del escritorio (xterm.js) */
+html.dsk .tpane.xt{padding:8px 0 0 12px;overflow:hidden;white-space:normal;bottom:0}
+html.dsk .xt-body{position:absolute;inset:8px 0 0 12px}
+html.dsk .xt-ban{position:absolute;left:50%;top:12px;transform:translateX(-50%);z-index:5;display:flex;align-items:center;gap:12px;padding:6px 8px 6px 14px;border-radius:10px;background:#1c1d21;border:1px solid var(--d-bd);color:#e4e6e1;font-size:13px}
+html.dsk .xt-ban[hidden]{display:none}
+html.dsk .xterm .xterm-viewport{background:#0f0f10!important}
