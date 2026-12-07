@@ -226,7 +226,7 @@ function after(){barSync();schedule();saveHash();emitAgents(lastTerms);markSel()
 function markSel(){const c=topOf(tab);
   for(const id in T)T[id].box.firstElementChild.querySelectorAll(".k-row[data-term],.k-row[data-sess]").forEach(r=>{
     const on=!!c&&id===tab&&(c.kind==="term"?r.dataset.term===c.name:c.kind==="sess"&&r.dataset.sess===c.id);
-    r.classList.toggle("sel",on);if(on)r.setAttribute("aria-current","true");else r.removeAttribute("aria-current")})}
+    r.classList.toggle("sel",on);if(on)r.setAttribute("aria-current","true");else r.removeAttribute("aria-current")});dskMark()}
 /* PC: el chat nuevo sustituye al de la derecha en vez de apilarse encima */
 function replacing(){if(wide()&&T[tab].views.length)popToRoot(tab)}
 function saveHash(){const s={tab,v:T[tab].views.map(c=>c.key)};try{history.replaceState(null,"","#"+encodeURIComponent(JSON.stringify(s)))}catch{}}
@@ -242,6 +242,8 @@ document.addEventListener("keydown",e=>{if(e.key!=="Escape"||e.defaultPrevented)
   if(!document.querySelector(".k-sheet,.k-cmenu,.lb")&&T[tab].views.length)T[tab].st.pop()});
 /* título en línea con una segunda línea (agente · carpeta), como Mensajes */
 function navSet(ent,patch){if(patch)ent.nav.set(patch);const t=ent.nav.el.querySelector(".k-ttl");if(!t)return;
+  if(dsk){const p=(ent._s||"").split(" · ").filter(Boolean);
+    t.replaceChildren(el("span",{class:"h-t"},ent._t||""),...(p.length?[el("span",{class:"h-b"},p[0]),el("small",{},p.slice(1).join(" · "))]:[]));return}
   t.replaceChildren(el("span",{},ent._t||""),el("small",{},ent._s||""))}
 function navTitle(ent,title,sub){if(ent._t===title&&ent._s===sub)return;const ch=ent._t!==title;ent._t=title;ent._s=sub;
   if(ch)ent.nav.set({title});navSet(ent)}
@@ -265,7 +267,7 @@ function schedule(){clearInterval(loopT);clearInterval(islT);clearInterval(rootT
 K.onVisibility(v=>{schedule();atlasEmit("visibility",v);emitAgents(lastTerms)});
 
 let cache=null,lastErr="";
-async function refresh(){const d=await api("/api/sessions");cache=d;setAgentCatalog(d.agents);emitAgents(d.terminals);
+async function refresh(){const d=await api("/api/sessions");cache=d;setAgentCatalog(d.agents);emitAgents(d.terminals);dskPaint();
   const n=d.terminals.filter(wants).length;
   appBar.badge("home",n?String(n):"");
   document.title=(n?`(${n}) `:"")+"Atlas Command";return d}
@@ -910,13 +912,102 @@ $("#p0-home").append(K.empty({icon:"bubble",title:"Ningún chat abierto",text:"E
 $("#p0-hist").append(K.empty({icon:"clock",title:"Ninguna sesión abierta",text:"Elige una conversación del historial para leerla aquí."}));
 K.onDevice&&K.onDevice(()=>{barSync();schedule();markSel()});
 
+
+/* ---------- Escritorio (>= 1024 px con ratón): barra lateral, área principal y panel de contexto ----------
+   Reutiliza los datos de «refresh» y las funciones openTerm/openSess/openLaunch; por debajo de 1024 px no se construye nada. */
+const DSK_MQ=matchMedia("(min-width:1024px)");
+let dsk=false,dskEls=null,dskQ="",dskKey="";
+const dskWant=()=>DSK_MQ.matches&&!!K.device&&K.device.kind==="pc";
+const dskFlag=(cls,on)=>document.documentElement.classList.toggle(cls,on);
+const dskTog=(k,cls)=>{const v=!store.get(k,k==="side");store.set(k,v);dskFlag(cls,v);return v};
+const PANEL=(a)=>SVG('<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="'+a+'"/>',1.8);
+const IC_SIDE=PANEL("M9.5 4.5v15"),IC_CTX=PANEL("M14.5 4.5v15");
+function dskBuild(){
+  const btn=(cls,label,html,fn,extra={})=>el("button",Object.assign({class:cls,type:"button","aria-label":label,title:label,html,onclick:fn},extra));
+  const search=el("input",{type:"search",placeholder:"Buscar",autocomplete:"off",spellcheck:"false","aria-label":"Buscar en agentes e historial",
+    oninput:()=>{dskQ=search.value;dskKey="";dskPaint()}});
+  const list=el("div",{class:"d-list",id:"d-list"});
+  const side=el("aside",{id:"dsk-side","aria-label":"Conversaciones"},
+    el("div",{class:"d-head"},el("span",{class:"d-brand"},"Atlas Command"),btn("d-ib","Ocultar la barra lateral (Ctrl/Cmd+B)",IC_SIDE,()=>dskToggleSide())),
+    el("div",{class:"d-top"},
+      el("button",{class:"d-new",type:"button",onclick:()=>openLaunch(),title:"Nuevo chat (Alt+N)"},el("span",{html:K.icons.compose,"aria-hidden":"true"}),el("span",{},"Nuevo chat"),el("kbd",{},"Alt N")),
+      el("label",{class:"d-search"},el("span",{html:K.icons.search,"aria-hidden":"true"}),search,el("kbd",{},isMac?"⌘K":"Ctrl K"))),
+    list,
+    el("div",{class:"d-foot"},el("button",{class:"d-set",type:"button",onclick:dskAbout},el("span",{html:K.icons.gear,"aria-hidden":"true"}),el("span",{},"Ajustes y atajos"))));
+  const ctxSec=(t)=>el("section",{class:"d-sec"},el("h3",{},t),el("p",{},"Próximamente"));
+  const ctx=el("aside",{id:"dsk-ctx","aria-label":"Contexto"},el("div",{class:"d-head"},el("span",{class:"d-brand"},"Contexto")),ctxSec("Sesión"),ctxSec("Actividad"),ctxSec("Archivos"));
+  const tgS=btn("d-fab d-fab-side","Mostrar la barra lateral (Ctrl/Cmd+B)",IC_SIDE,()=>dskToggleSide());
+  const tgC=btn("d-fab d-fab-ctx","Panel de contexto (Ctrl/Cmd+.)",IC_CTX,()=>dskToggleCtx());
+  document.body.append(side,ctx,tgS,tgC);
+  dskEls={side,ctx,search,list,tgC};
+  $("#p0-home").append(dskEmpty());
+}
+const isMac=/Mac|iPhone|iPad/.test(navigator.platform||"");
+function dskToggleSide(){dskTog("side","side-off");const on=store.get("side",true);dskFlag("side-off",!on)}
+function dskToggleCtx(){const v=dskTog("ctx","ctx-on");dskEls.tgC.setAttribute("aria-pressed",String(v))}
+function dskEmpty(){
+  const box=el("div",{class:"d-empty",id:"d-empty"},el("h2",{},"Empieza un chat nuevo"),el("p",{},"Elige un agente o abre una conversación de la barra lateral."),el("div",{class:"d-agents",id:"d-agents"}));
+  return box}
+function dskAgents(){const box=$("#d-agents");if(!box)return;
+  const ch=AGENT_CATALOG.filter(a=>a.installed),key=ch.map(a=>a.id).join();if(box.dataset.k===key)return;box.dataset.k=key;
+  box.replaceChildren(...ch.map(a=>el("button",{class:"d-ag",type:"button",onclick:()=>{store.set("agent",a.id);openLaunch()}},av(a.id),el("span",{},a.label))))}
+function dskAbout(){
+  const rows=[["Nuevo chat","Alt N"],["Buscar","Ctrl/Cmd K"],["Barra lateral","Ctrl/Cmd B"],["Panel de contexto","Ctrl/Cmd ."],["Cerrar diálogo o chat","Esc"]];
+  const s=K.sheet({title:"Ajustes y atajos",detents:["medium"],content:el("div",{class:"d-about"},el("p",{},"Atlas Command controla agentes de Claude Code, Codex y Gemini en sesiones tmux. El aspecto sigue el modo claro u oscuro del sistema."),
+    el("div",{class:"k-sec"},el("span",{},"Atajos de teclado")),el("dl",{},...rows.flatMap(([a,b])=>[el("dt",{},a),el("dd",{},el("kbd",{},b))])))});
+  return s}
+const dskStatus=t=>wants(t)?"wait":(t.working||bgRun(t.bg)>0)?"work":"idle";
+function dskGroup(sec){const n=Math.round((()=>{const a=new Date();a.setHours(0,0,0,0);const b=new Date(sec*1000);b.setHours(0,0,0,0);return(a-b)/864e5})());
+  return n<=0?"Hoy":n===1?"Ayer":n<7?"Últimos 7 días":"Anteriores"}
+function dskRow(kind,x){
+  const t=kind==="term",title=t?trName(x):x.title,st=t?dskStatus(x):(x.live?"live":"");
+  const row=el("button",{class:"d-row"+(t?" d-term":""),type:"button","data-d":t?x.name:x.id,"data-kind":kind,
+    onclick:()=>t?openTerm(x):openAny(x)},
+    el("span",{class:"d-mk "+(x.agent||"claude"),html:MARK[x.agent]||MARK.claude,"aria-hidden":"true"}),
+    el("span",{class:"d-tt"},title),
+    t?el("span",{class:"d-dot "+st,role:"img","aria-label":st==="wait"?"Te espera":st==="work"?"Trabajando":"Libre"}):(st?el("span",{class:"d-dot live",role:"img","aria-label":"En vivo"}):null),
+    el("span",{class:"d-tm"},ago(t?x.created:x.mtime)));
+  row.title=title+" · "+short(x.cwd);
+  K.contextMenu(row,()=>t?termMenu(x):sessMenu(x),{radius:8});
+  return row}
+function dskPaint(){
+  if(!dsk||!dskEls||!cache)return;dskAgents();
+  const q=dskQ.trim().toLowerCase(),hit=(...a)=>!q||a.join(" ").toLowerCase().includes(q);
+  const terms=cache.terminals.filter(t=>hit(trName(t),t.cwd,agentLabel(t.agent)));
+  const linked=new Set(cache.terminals.map(t=>t.session).filter(Boolean));
+  const sess=cache.sessions.filter(s=>!linked.has(s.id)&&hit(s.title,s.cwd,s.preview));
+  const key=JSON.stringify([q,terms.map(t=>[t.name,trName(t),dskStatus(t),ago(t.created)]),sess.map(s=>[s.id,s.title,s.live,s.term,ago(s.mtime),dskGroup(s.mtime)])]);
+  if(key===dskKey||document.querySelector(".k-cmenu"))return;dskKey=key;
+  const out=[];
+  if(terms.length){out.push(el("div",{class:"d-sec"},"Agentes"));terms.forEach(t=>out.push(dskRow("term",t)))}
+  const g=new Map();for(const s of sess){const k=dskGroup(s.mtime);if(!g.has(k))g.set(k,[]);g.get(k).push(s)}
+  if(sess.length)out.push(el("div",{class:"d-sec"},"Historial"));
+  for(const[k,arr]of g){out.push(el("div",{class:"d-sub"},k));arr.forEach(s=>out.push(dskRow("sess",s)))}
+  if(!out.length)out.push(el("p",{class:"d-none"},q?"Sin resultados.":"Aún no hay agentes ni historial."));
+  const sc=dskEls.list.scrollTop;dskEls.list.replaceChildren(...out);dskEls.list.scrollTop=sc;dskMark()}
+function dskMark(){if(!dsk||!dskEls)return;const c=topOf(tab);
+  dskEls.list.querySelectorAll(".d-row").forEach(r=>{const on=!!c&&(c.kind==="term"?r.dataset.kind==="term"&&r.dataset.d===c.name:c.kind==="sess"&&r.dataset.kind==="sess"&&r.dataset.d===c.id);
+    r.classList.toggle("sel",on);if(on)r.setAttribute("aria-current","true");else r.removeAttribute("aria-current")})}
+function dskSync(){const w=dskWant();if(w===dsk)return;dsk=w;dskFlag("dsk",w);
+  if(w){if(!dskEls)dskBuild();dskFlag("side-off",!store.get("side",true));dskFlag("ctx-on",!!store.get("ctx",false));
+    dskEls.tgC.setAttribute("aria-pressed",String(!!store.get("ctx",false)));if(tab!=="home")showTab("home");dskPaint();after()}
+  else{after()}}
+document.addEventListener("keydown",e=>{if(!dsk||e.defaultPrevented||e.isComposing)return;
+  const mod=e.ctrlKey||e.metaKey,k=e.code;
+  if(e.altKey&&!mod&&!e.shiftKey&&k==="KeyN"){e.preventDefault();document.activeElement?.blur?.();openLaunch()}
+  else if(mod&&!e.altKey&&!e.shiftKey&&k==="KeyK"){e.preventDefault();if(!store.get("side",true))dskToggleSide();dskEls.search.focus();dskEls.search.select()}
+  else if(mod&&!e.altKey&&!e.shiftKey&&k==="KeyB"){e.preventDefault();dskToggleSide()}
+  else if(mod&&!e.altKey&&!e.shiftKey&&k==="Period"){e.preventDefault();dskToggleCtx()}});
+DSK_MQ.addEventListener("change",dskSync);K.onDevice&&K.onDevice(dskSync);
+
 /* ---------- arranque ---------- */
 $("#home-body").append(skelRows(3));$("#hist-body").append(skelRows(4));
 let start={tab:"home",v:[]};
 try{if(location.hash){const s=JSON.parse(decodeURIComponent(location.hash.slice(1)));
   if(s.tab)start=s;else if(s.t==="hist")start={tab:"hist",v:[]};else if(s.t==="term"||s.t==="sess")start={tab:"home",v:[s]}}}catch{}
 document.documentElement.classList.add("boot");
-if(start.tab==="hist")showTab("hist");
+dskSync();
+if(start.tab==="hist"&&!dsk)showTab("hist");
 for(const s of (start.v||[]).slice(0,4)){if(s.t==="term"&&s.name)openTerm({name:s.name,agent:s.agent});else if(s.t==="sess"&&s.id)openSess(s.id)}
 after();
 requestAnimationFrame(()=>requestAnimationFrame(()=>document.documentElement.classList.remove("boot")));

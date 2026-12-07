@@ -41,6 +41,23 @@ copy it to `~/.config/systemd/user/` and `systemctl --user enable --now atlas-co
 | `ATLAS_DEBUG` | unset | Log every request |
 | `XDG_CONFIG_HOME`, `XDG_STATE_HOME` | `~/.config`, `~/.local/state` | Token in `$XDG_CONFIG_HOME/atlas-command/`, state in `$XDG_STATE_HOME/atlas-command/` |
 
+## Desktop layout & shortcuts
+
+On a window at least 1024 px wide with a mouse, the UI becomes a desktop workspace: a left sidebar (new chat,
+search, live agents with a status dot, history grouped by date, settings), the conversation filling the main
+area under a 48 px header, and an optional right context panel (placeholder for now). Narrower windows and
+touch devices keep the phone layout. Sheets open as centred dialogs.
+
+| Shortcut | Action |
+| --- | --- |
+| Alt+N | New chat (Ctrl/Cmd+N is reserved by browsers) |
+| Ctrl/Cmd+K | Focus the sidebar search |
+| Ctrl/Cmd+B | Show or hide the sidebar |
+| Ctrl/Cmd+. | Show or hide the context panel |
+| Esc | Close the dialog or the open chat |
+
+Sidebar and panel state are remembered in `localStorage` (`atlas.side`, `atlas.ctx`).
+
 ## Extensions
 
 Drop `*.js` files into `$XDG_CONFIG_HOME/atlas-command/extensions/` (or the directory named by

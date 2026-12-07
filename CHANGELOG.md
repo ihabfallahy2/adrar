@@ -3,6 +3,11 @@
 ## 0.1.0 (unreleased)
 
 ### Added
+- Desktop workspace for windows >= 1024 px with a mouse: collapsible sidebar (new chat, search, live agents with
+  working/waiting/idle dot, history grouped by date, settings and shortcuts), 48 px header with agent/model badge
+  and working directory, optional right context panel (placeholder), neutral dark and light palette, centred
+  dialogs. Shortcuts: Alt+N, Ctrl/Cmd+K, Ctrl/Cmd+B, Ctrl/Cmd+., Esc. Why: the "pc" mode was the phone UI stretched
+  (stacked navigation, large titles, bottom tab bar). Narrower windows and touch devices are unchanged.
 - Initial import of the standalone core: web UI, session/transcript reader for Claude Code, Codex
   and Gemini (agy), tmux control, uploads, token authentication, `atlas-command` and
   `atlas-command-run` launchers, systemd user unit and tests. Server messages are in English;
@@ -13,6 +18,10 @@
   served at `/ext/<name>` to authenticated clients only and injected into the page; `window.Atlas` offers
   `on`/`off` for the `agents` and `visibility` events, `openTerminal` and `version`. Lets a private deployment add
   integrations without patching the core. Documented in the README, with tests.
+
+### Changed
+- The page's inline CSS and JS moved to `ui/app.css` and `ui/app.js` (served like `ui.css`/`ui.js`) so the UI can
+  be worked on in parts; no behaviour change.
 
 ### Security
 Defaults are now safe for a tool whose token controls the whole user account, and for a codebase
