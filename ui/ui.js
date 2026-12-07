@@ -1,5 +1,5 @@
 /* Atlas UI — iOS 26 style navigation bar + tab bar and components (pairs with ui.css).
-   window.AtlasUI = { icons, chev, navBar(opts), tabBar(opts), appBar(opts), visible, onVisibility(cb), perf, onPerf(cb), perfAllows(tier),
+   window.AtlasUI = { icons, chev, navBar(opts), tabBar(opts), appBar(opts), visible, onVisibility(cb), setVisibility(v|null), registerBarHost(host), getBarState(), perf, onPerf(cb), perfAllows(tier),
                       stack(o), sheet(o), seg(o), search(o), contextMenu(el, items), swipe(row, o), empty(o), hero(o), … }
    Behaviour follows the HIG:
    - Tab bar floats in Liquid Glass; scrolling down minimises it to the selected tab, scrolling up
@@ -336,7 +336,9 @@
     /* how much bottom padding content needs so nothing hides under the bar */
     /* Bottom inset for the content. It does NOT change when the bar minimises (like iOS): if it did, the
        page would get shorter, iOS would move the scroll, and that move would expand the bar again. */
+    let hostPx = null;   // bottom space an embedding host reserves instead of this bar (null = the bar is local)
     function space() {
+      if (hostPx !== null) { root.style.setProperty('--k-bar-space', hostPx + 'px'); return; }
       const acc = st.accessory ? ' + var(--k-acc-h) + 10px' : '';
       root.style.setProperty('--k-bar-space', `calc(var(--k-tab-h) + var(--k-bottom) + 16px${acc})`);
     }
@@ -451,6 +453,8 @@
       accessory: a => set({ accessory: a }),
       action: a => set({ action: a }),
       tint, scheme,
+      hostSpace(px) { hostPx = px === null ? null : Math.max(0, +px || 0); space(); },
+      repaint() { paintSel(true); space(); },
       get state() { return st; },
       get minimized() { return min; },
     };
@@ -463,7 +467,8 @@
     if (!(t && t.closest('.k-zoom'))) e.preventDefault();
   }, { passive: false });
   const vis = { last: null, subs: new Set() };
-  const visibleNow = () => document.visibilityState !== 'hidden';
+  let visOverride = null;   // set by an embedding host (setVisibility); null = follow the document
+  const visibleNow = () => visOverride !== null ? visOverride : document.visibilityState !== 'hidden';
   function emitVis() {
     const v = visibleNow();
     if (v === vis.last) return;
@@ -472,6 +477,10 @@
   }
   vis.last = visibleNow();
   document.addEventListener('visibilitychange', emitVis);
+  /* setVisibility(true|false|null): a host that knows better than the document (e.g. the page is in an iframe
+     the host has hidden) overrides it; null goes back to document.visibilityState. Everything that follows
+     visibility (visible, onVisibility) honours it. */
+  function setVisibility(v) { visOverride = v === null || v === undefined ? null : !!v; emitVis(); }
   /* onVisibility(cb): cb(visible) on every change; returns an unsubscribe function. */
   function onVisibility(cb) { vis.subs.add(cb); return () => vis.subs.delete(cb); }
 
@@ -482,6 +491,7 @@
   const LEVELS = ['low', 'medium', 'high'];
   const perf = { level: 'high', subs: new Set() };
   function setPerf(level) {
+    if (level === null) level = perfBase;   // back to the level the page started with
     if (!LEVELS.includes(level)) return;
     if (level === perf.level && document.documentElement.dataset.kPerf === level) return;
     perf.level = level; document.documentElement.dataset.kPerf = level;
@@ -489,7 +499,8 @@
   }
   /* start level: one the page already set on <html>, else high */
   const preset = document.documentElement.dataset.kPerf;
-  setPerf(LEVELS.includes(preset) ? preset : 'high');
+  const perfBase = LEVELS.includes(preset) ? preset : 'high';
+  setPerf(perfBase);
   /* onPerf(cb): cb(level) on every change; returns an unsubscribe function. */
   function onPerf(cb) { perf.subs.add(cb); return () => perf.subs.delete(cb); }
   /* perfAllows('medium') → true when the current level keeps the styles of that group. */
@@ -524,12 +535,35 @@
      accessory, scroller, tint) and always draws the bar in the page itself. */
   function appBar(o) {
     let st = { tabs: o.tabs || [], selected: o.selected, badges: o.badges || {}, action: o.action || null, accessory: o.accessory || null, tint: o.tint || '', hidden: !!o.hidden, scheme: o.scheme || '' };
-    const local = tabBar(Object.assign({}, o, { onSelect: id => { st.selected = id; o.onSelect && o.onSelect(id); } }));
+    const local = tabBar(Object.assign({}, o, { onSelect: id => { st.selected = id; notify(); o.onSelect && o.onSelect(id); } }));
+    const home = local.el.parentNode;
+    let queued = false;
+    /* the same plain data the bar keeps, without callbacks: what an embedding host receives */
+    const plain = () => JSON.parse(JSON.stringify({ tabs: st.tabs, selected: st.selected, badges: st.badges, tint: st.tint, hidden: st.hidden, scheme: st.scheme, action: st.action, accessory: st.accessory }));
+    function notify() {
+      if (!barHost || queued) return;
+      queued = true;
+      queueMicrotask(() => {
+        queued = false;
+        if (!barHost) return;
+        try { barHost.host.update(plain()); } catch (err) { setTimeout(() => { throw err; }); }
+      });
+    }
     function set(n) {
       Object.assign(st, n);
       local.set(n); if ('tint' in n) local.tint(n.tint); if ('scheme' in n) local.scheme(n.scheme);
+      notify();
     }
-    return {
+    /* the host drives the bar: the local element leaves the page (state keeps flowing into it) */
+    function hostOn() { local.el.remove(); local.hostSpace(0); notify(); }
+    function hostOff() { if (home && !local.el.isConnected) home.appendChild(local.el); local.hostSpace(null); local.repaint(); }
+    function tap(what, id, i) {
+      if (what === 'tab') { if (id !== st.selected) set({ selected: id }); notify(); o.onSelect && o.onSelect(id); }
+      else if (what === 'action') { st.action && st.action.onTap && st.action.onTap(); }
+      else if (what === 'acc') { st.accessory && st.accessory.onTap && st.accessory.onTap(); }
+      else if (what === 'accbtn') { const b = st.accessory && st.accessory.buttons && st.accessory.buttons[+i]; b && b.onTap && b.onTap(); }
+    }
+    const api = {
       set, attach: s => local.attach(s),
       select: id => set({ selected: id }),
       badge: (id, v) => set({ badges: Object.assign({}, st.badges, { [id]: v }) }),
@@ -537,7 +571,37 @@
       action: a => set({ action: a }),
       hide: v => set({ hidden: !!v }),
     };
+    if (!barApp) { barApp = { hostOn, hostOff, tap, setSpace: px => local.hostSpace(px), state: plain }; if (barHost) hostOn(); }
+    return api;
   }
+
+  /* ------------------------------------------------------------- embedding: bar host
+     registerBarHost(host) hands the app bar to a host shell: host = { update(state), detach?() }. The local bar
+     leaves the page and the host gets the plain bar state on every change (batched per microtask), also right
+     after registering, whenever that happens. Returns { tap(what, id, i), setSpace(px), unregister() }:
+     tap('tab'|'action'|'acc'|'accbtn', ...) runs what the local bar would run, setSpace(px) is the bottom
+     space the host covers (--k-bar-space), unregister() brings the local bar back. One host at a time:
+     a new one replaces the previous (which gets detach()). */
+  let barApp = null, barHost = null;
+  function dropHost(rec) {
+    if (!rec.live) return;
+    rec.live = false;
+    if (barHost === rec) { barHost = null; barApp && barApp.hostOff(); }
+    try { rec.host.detach && rec.host.detach(); } catch (err) { setTimeout(() => { throw err; }); }
+  }
+  function registerBarHost(host) {
+    if (!host || typeof host.update !== 'function') throw new TypeError('registerBarHost: host.update(state) is required');
+    if (barHost) dropHost(barHost);
+    const rec = { host, live: true };
+    barHost = rec;
+    barApp && barApp.hostOn();
+    return {
+      tap: (what, id, i) => { if (rec.live && barApp) barApp.tap(what, id, i); },
+      setSpace: px => { if (rec.live && barApp) barApp.setSpace(px); },
+      unregister: () => dropHost(rec),
+    };
+  }
+  const getBarState = () => barApp ? barApp.state() : null;
 
   /* ------------------------------------------------------------- components (opt-in)
      stack(o) push navigation · sheet(o) detents · seg(o) segmented control · search(o) field ·
@@ -899,7 +963,7 @@
     return { el, update: () => { h = 0; last = ''; update(); } };
   }
 
-  window.AtlasUI = { icons, chev, esc, navBar, tabBar, appBar, cssOk, version: 1, onVisibility,
+  window.AtlasUI = { icons, chev, esc, navBar, tabBar, appBar, cssOk, version: 1, onVisibility, setVisibility, registerBarHost, getBarState,
     stack, sheet, seg, search, contextMenu, swipe, empty, hero,
     get visible() { return visibleNow(); }, onPerf, perfAllows, setPerf, levels: LEVELS.slice(),
     get perf() { return perf.level; },

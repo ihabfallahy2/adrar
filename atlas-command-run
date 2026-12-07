@@ -24,7 +24,9 @@ for a in "$@"; do
   previous="$a"
 done
 base="$(basename "$PWD" | tr -c 'A-Za-z0-9_-' '-' | cut -c1-20)"
-name="atlas-${agent}-${base%-}-$(printf '%04x' $RANDOM)"
+prefix="${ATLAS_TMUX_PREFIX:-atlas-}"
+if ! [[ "$prefix" =~ ^[A-Za-z0-9_-]+$ ]]; then echo "ATLAS_TMUX_PREFIX has an invalid value" >&2; exit 2; fi
+name="${prefix}${agent}-${base%-}-$(printf '%04x' $RANDOM)"
 cmd="$command"
 if [ "$agent" = gemini ] && [ "$mode_seen" = 0 ]; then cmd+=" --mode accept-edits"; fi
 for a in "$@"; do cmd+=" $(printf '%q' "$a")"; done

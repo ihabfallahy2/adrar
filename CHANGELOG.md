@@ -3,6 +3,14 @@
 ## 0.1.0 (unreleased)
 
 ### Added
+- Deployment options (defaults unchanged): `ATLAS_TMUX_PREFIX`, `ATLAS_COOKIE`, `ATLAS_DIR_NAME`,
+  `ATLAS_UPLOADS_DIRNAME`, `ATLAS_APP_NAME`, validated at start-up. Why: a deployment that already has sessions,
+  a token and a cookie under other names must be able to keep them without patching the core.
+- Embedding hooks in the UI layer, also on `window.Atlas`: `registerBarHost` (the host receives the plain app bar
+  state and sends taps back, can reserve bottom space and unregister at any time), `setVisibility`, `setPerf`,
+  `getBarState`. Without a registered host nothing changes. Why: lets an embedding host shell own the bar and
+  visibility of the page it frames. Documented in the README ("Embedding"); a headless-browser check lives in
+  `tests/embed_check.mjs`.
 - Context panel (desktop) and "Details" sheet (phone): per-session transparency from `GET /api/context`
   (`?term=` or `?session=`): agent, model, effort, folder, local git branch and changed-file count, start,
   duration, turns, token usage and estimated context use, tool-call counts and a timeline of the last 30, files

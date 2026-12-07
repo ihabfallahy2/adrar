@@ -38,6 +38,11 @@ copy it to `~/.config/systemd/user/` and `systemctl --user enable --now atlas-co
 | `ATLAS_TRUST_PROXY` | unset | `1` = trust `X-Forwarded-Proto: https` from a reverse proxy (marks the cookie `Secure`) |
 | `ATLAS_TMUX_SOCKET` | default tmux server | tmux socket name (`tmux -L`) |
 | `ATLAS_EXTENSIONS_DIR` | `$XDG_CONFIG_HOME/atlas-command/extensions` | Directory with optional extension scripts (see Extensions) |
+| `ATLAS_TMUX_PREFIX` | `atlas-` | Prefix of the tmux sessions that are listed and driven (`[A-Za-z0-9_-]+`; also read by `atlas-command-run`) |
+| `ATLAS_COOKIE` | `atlas_command` | Name of the authentication cookie (cookie token characters only) |
+| `ATLAS_DIR_NAME` | `atlas-command` | Name of the subdirectory under `XDG_CONFIG_HOME` and `XDG_STATE_HOME` (token, `open.json`, extensions) |
+| `ATLAS_UPLOADS_DIRNAME` | `.atlas-command` | Folder created in the project for attachments (`<cwd>/<name>/uploads`); only files under it are served |
+| `ATLAS_APP_NAME` | `Atlas Command` | Name shown in the page title, the manifest, the sidebar and the 401 page (up to 40 characters, no `<` or `>`) |
 | `ATLAS_DEBUG` | unset | Log every request |
 | `XDG_CONFIG_HOME`, `XDG_STATE_HOME` | `~/.config`, `~/.local/state` | Token in `$XDG_CONFIG_HOME/atlas-command/`, state in `$XDG_STATE_HOME/atlas-command/` |
 
@@ -124,6 +129,34 @@ Atlas.on("agents", list => {
 **Security:** an extension runs with the full privileges of the page, so it can read the token-authenticated API and
 control every session. Only install files you wrote or trust.
 
+## Embedding
+
+Atlas Command can run inside another page (an iframe in a host shell) and let an extension hand the app bar and
+visibility to that host. Nothing changes until an extension calls these functions. Combine them with the deployment
+options above (`ATLAS_TMUX_PREFIX`, `ATLAS_COOKIE`, `ATLAS_DIR_NAME`, `ATLAS_UPLOADS_DIRNAME`, `ATLAS_APP_NAME`) to keep
+existing sessions, token and folders, and with `ATLAS_ALLOWED_HOSTS` / `ATLAS_TRUST_PROXY` for the names and proxy the
+host uses.
+
+| API | Meaning |
+|---|---|
+| `Atlas.registerBarHost(host)` | `host = { update(state), detach?() }`. The local tab bar is removed from the page and `update(state)` is called with the bar state on registration and after every change (batched per microtask). Works at any time, also when the extension loads after start-up. One host at a time: a new one replaces the previous, which gets `detach()`. Returns `{ tap(what, id, i), setSpace(px), unregister() }`. |
+| `state` | Plain data, no functions: `{ tabs: [{id, label, icon}], selected, badges: {id: text}, tint, hidden, scheme, action: {icon, label, badge} \| null, accessory: {icon, title, subtitle, iconBg, image, buttons: [{icon, text, label, x}]} \| null }`. |
+| `handle.tap(what, id, i)` | Runs what the local bar would: `what` is `"tab"` (with the tab `id`), `"action"`, `"acc"` (the accessory) or `"accbtn"` (accessory button number `i`). |
+| `handle.setSpace(px)` | Bottom space the host covers; sets the `--k-bar-space` CSS variable (0 by default while hosted). |
+| `handle.unregister()` | Brings the local bar back (the host gets `detach()`). |
+| `Atlas.getBarState()` | The current state (same shape), for an initial sync; `null` before the bar exists. |
+| `Atlas.setVisibility(true\|false\|null)` | Overrides `document.visibilityState` (for a page the host has hidden). Polling, the `visibility` event and the context panel all honour it; `null` follows the document again. |
+| `Atlas.setPerf("low"\|"medium"\|"high"\|null)` | Sets `<html data-k-perf>` (the CSS drops costly effects at `low`); `null` returns to the level the page started with. |
+
+On the desktop layout (`html.dsk`) there is no bottom bar; a registered host still receives the state and the page
+shows nothing extra.
+
+```js
+const h = Atlas.registerBarHost({ update: s => hostShell.draw(s), detach: () => hostShell.clear() });
+hostShell.onTab = id => h.tap("tab", id);
+h.setSpace(hostShell.height);
+```
+
 ## Security model
 
 - **The token is full control of your user account.** Anyone holding it can make an agent run
@@ -136,7 +169,7 @@ control every session. Only install files you wrote or trust.
   require `Content-Type: application/json`.
 - The cookie is `HttpOnly; SameSite=Strict`, plus `Secure` over HTTPS.
 - Tokens are compared in constant time; `--dangerously-skip-permissions` and agy auto mode are
-  refused; uploads go only to a per-project `.atlas-command/uploads` folder with a size cap.
+  refused; uploads go only to a per-project `.atlas-command/uploads` folder (name configurable) with a size cap.
 - To reach it from another device, prefer an SSH tunnel or a private network (VPN/Tailscale) and
   keep the default loopback bind, or put a TLS reverse proxy in front with `ATLAS_ALLOWED_HOSTS`
   and `ATLAS_TRUST_PROXY=1`. Do not expose the plain HTTP port to the internet.

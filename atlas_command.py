@@ -2,7 +2,7 @@
 """Atlas Command: local web panel to view and control Claude Code, Codex and Gemini.
 
 - History: reads Claude/Codex transcripts and agy SQLite databases (read-only).
-- Control: agents launched in tmux sessions named "atlas-*" can be viewed and driven
+- Control: agents launched in tmux sessions named "<prefix>*" ("atlas-" by default) can be viewed and driven
   (send text, keys, interrupt, close) from the browser.
 - Token-protected access (cookie). Python standard library only.
 """
@@ -10,6 +10,7 @@ import argparse
 import calendar
 import glob
 import hmac
+import html
 import ipaddress
 import json
 import mimetypes
@@ -37,13 +38,26 @@ CODEX_DIR = HOME / ".codex" / "sessions"
 AGY_DIR = HOME / ".gemini" / "antigravity-cli"
 CONFIG_HOME = Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config")
 STATE_HOME = Path(os.environ.get("XDG_STATE_HOME") or HOME / ".local" / "state")
-CONF_DIR = CONFIG_HOME / "atlas-command"
-STATE_DIR = STATE_HOME / "atlas-command"
+
+
+def env_name(var, default, pattern):
+    """Deployment option from the environment: the default when unset or empty, a hard error when invalid
+    (a wrong name would silently split sessions, cookies or folders)."""
+    value = (os.environ.get(var) or "").strip() or default
+    if not re.fullmatch(pattern, value):
+        raise SystemExit(f"{var} has an invalid value: {value!r}")
+    return value
+
+
+DIR_NAME = env_name("ATLAS_DIR_NAME", "atlas-command", r"[A-Za-z0-9][A-Za-z0-9._-]*")
+CONF_DIR = CONFIG_HOME / DIR_NAME
+STATE_DIR = STATE_HOME / DIR_NAME
 TOKEN_FILE = CONF_DIR / "token"
-PREFIX = "atlas-"
+PREFIX = env_name("ATLAS_TMUX_PREFIX", "atlas-", r"[A-Za-z0-9_-]+")
+APP_NAME = env_name("ATLAS_APP_NAME", "Atlas Command", r"[^\x00-\x1f<>]{1,40}")
 LIVE_SECONDS = 120
 MAX_TEXT = 4000
-COOKIE = "atlas_command"
+COOKIE = env_name("ATLAS_COOKIE", "atlas_command", r"[A-Za-z0-9!#$%&'*+.^_`|~-]+")
 AGY_SAFE_MODE = "accept-edits"
 AGY_SAFE_MODE_NOTE = ("By default Atlas Command starts agy with --mode accept-edits. Edits are accepted; "
                       "other tools must ask for review in the CLI. "
@@ -1875,7 +1889,10 @@ def agent_catalog():
 
 # ---------------------------------------------------------------- adjuntos
 
-UPLOADS = Path(".atlas-command") / "uploads"
+UPLOADS_DIRNAME = env_name("ATLAS_UPLOADS_DIRNAME", ".atlas-command", r"[A-Za-z0-9._-]+")
+if UPLOADS_DIRNAME in (".", ".."):
+    raise SystemExit("ATLAS_UPLOADS_DIRNAME has an invalid value")
+UPLOADS = Path(UPLOADS_DIRNAME) / "uploads"
 MAX_UPLOAD = 100 * 1024 * 1024
 
 
@@ -1896,7 +1913,7 @@ def upload_dir(name):
         git = root / ".git"
         if git.is_dir():
             ex = git / "info" / "exclude"
-            rel = os.path.relpath(cwd / ".atlas-command", root)
+            rel = os.path.relpath(cwd / UPLOADS_DIRNAME, root)
             line = "/" + rel.replace(os.sep, "/") + "/"
             try:
                 cur = ex.read_text() if ex.exists() else ""
@@ -1967,7 +1984,7 @@ ICON = (b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect wi
         b'<path d="M140 180l80 76-80 76" fill="none" stroke="#e07a44" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"/>'
         b'<path d="M252 332h120" stroke="#5b93f0" stroke-width="40" stroke-linecap="round"/></svg>')
 MANIFEST = json.dumps({
-    "name": "Atlas Command", "short_name": "Atlas Command", "start_url": "/", "display": "standalone",
+    "name": APP_NAME, "short_name": APP_NAME, "start_url": "/", "display": "standalone",
     "background_color": "#14161a", "theme_color": "#14161a",
     "icons": [{"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable"}],
 }).encode()
@@ -1985,7 +2002,7 @@ EXT_MAX = 2_000_000
 
 
 def extensions_dir():
-    return Path(os.environ.get("ATLAS_EXTENSIONS_DIR") or CONFIG_HOME / "atlas-command" / "extensions")
+    return Path(os.environ.get("ATLAS_EXTENSIONS_DIR") or CONF_DIR / "extensions")
 
 
 def list_extensions():
@@ -2023,6 +2040,12 @@ def read_extension(name):
 def page_html():
     """index.html with one <script defer> per extension before </body>; unchanged when there are none."""
     body = INDEX.read_bytes()
+    if APP_NAME != "Atlas Command" or PREFIX != "atlas-":   # defaults are what index.html and the UI already assume
+        body = body.replace(
+            b"<title>Atlas Command</title>",
+            b"<title>" + html.escape(APP_NAME).encode() + b"</title>\n"
+            b'<meta name="atlas-app-name" content="' + html.escape(APP_NAME, quote=True).encode() + b'">\n'
+            b'<meta name="atlas-tmux-prefix" content="' + html.escape(PREFIX, quote=True).encode() + b'">', 1)
     names = list_extensions()
     if not names:
         return body
@@ -2142,7 +2165,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self._authed():
             body = ("<!doctype html><meta name=viewport content='width=device-width'>"
                     "<body style='font-family:sans-serif;background:#111;color:#eee;padding:24px'>"
-                    "<h2>Atlas Command</h2><p>Unauthorized. Open the link with the token that "
+                    "<h2>" + html.escape(APP_NAME) + "</h2><p>Unauthorized. Open the link with the token that "
                     "<code>atlas-command url</code> prints on the host machine.</p>").encode()
             self.send_response(401)
             self.send_header("Content-Type", "text/html; charset=utf-8")
