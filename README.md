@@ -5,7 +5,8 @@ side by side from a browser, using the subscriptions you already have. Agents ru
 sessions named `atlas-*`; Atlas Command reads their transcripts and lets you send text and keys,
 launch new sessions, attach files and close sessions.
 
-Python standard library only; no dependencies to install.
+Python standard library only on the server; nothing to install. The desktop terminal view ships a vendored copy of
+xterm.js (see [Third-party software](#third-party-software)).
 
 ## Documentation site
 
@@ -107,6 +108,30 @@ file list or timestamps; Codex has no background tracking; Claude has no effort 
 `GET /api/context?term=<terminal>` or `?session=<id>` returns the data as JSON (same authentication as the other
 endpoints). Transcripts are parsed incrementally and cached by file size and modification time, and `git` runs at
 most once every 10 s per folder.
+
+## Terminal on desktop
+
+On the desktop layout, the terminal view of an agent is a real terminal (xterm.js) that fills the main area: type
+directly, 5000 lines of scrollback, colours, `Ctrl+Shift+C` copies the selection, `Ctrl+Shift+V` or right-click
+pastes. The page only loads xterm.js when you open that view; phones and narrow windows keep the screen-capture view
+with its key bar.
+
+How it works: each open view runs its own `tmux attach-session -t =<name>` client on a pty (Python `os.openpty`, no
+extra packages) and streams its output to the browser as Server-Sent Events (`GET /api/term/stream?name=`; the first
+event `hello` carries the stream id). Keystrokes go to `POST /api/term/input` (`{id, data}`, at most 64 KB) and the
+size to `POST /api/term/resize` (`{id, cols, rows}`, 20-500 by 5-200). Same token/cookie and Host/Origin checks as
+every other endpoint; ids are random 128-bit values; at most 8 streams at once (HTTP 429 beyond that); a closed
+page, a dropped connection or an ended session kills only that viewer's tmux client, never the session or other
+clients. If the connection drops the page shows "Disconnected / Reconnect" and retries with backoff.
+
+tmux's default `window-size latest` is left untouched: the window follows the size of the most recent viewer, so two
+browsers (or a browser and a real terminal) attached to the same session resize it back and forth.
+
+## Third-party software
+
+`ui/vendor/xterm/` contains unmodified copies of [xterm.js](https://github.com/xtermjs/xterm.js) 6.0.0 and its fit
+addon 0.11.0 (MIT licence, copyright The xterm.js authors; licence texts next to the files). Versions and the
+registry integrity hashes are in `ui/vendor/xterm/VERSIONS`. They are served locally; nothing is loaded from a CDN.
 
 ## Languages
 

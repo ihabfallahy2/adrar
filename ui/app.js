@@ -569,6 +569,49 @@ function typingRow(){const txt=el("small");const n=el("div",{class:"typing",hidd
   return{node:n,set(on,s){n.hidden=!on;if(on&&txt.textContent!==s)txt.textContent=s}}}
 
 /* ---------- agente controlable: conversación / terminal ---------- */
+/* ---------- terminal real del escritorio (xterm.js, cargado solo aquí) ---------- */
+let xtLoad=null;
+function loadXterm(){
+  if(window.Terminal&&window.FitAddon)return Promise.resolve();
+  if(xtLoad)return xtLoad;
+  const script=src=>new Promise((ok,ko)=>{const s=document.createElement("script");s.src=src;s.onload=ok;s.onerror=()=>ko(new Error(src));document.head.append(s)});
+  document.head.append(el("link",{rel:"stylesheet",href:"/ui/vendor/xterm/xterm.css"}));
+  xtLoad=script("/ui/vendor/xterm/xterm.js").then(()=>script("/ui/vendor/xterm/addon-fit.js")).catch(e=>{xtLoad=null;throw e});
+  return xtLoad}
+function XTerm(name,host,banner){
+  const cs=getComputedStyle(document.documentElement);
+  const term=new Terminal({fontFamily:cs.getPropertyValue("--k-mono").trim()||"monospace",fontSize:13,scrollback:5000,cursorBlink:true,allowProposedApi:true,
+    theme:{background:"#0f0f10",foreground:cs.getPropertyValue("--term-tx").trim()||"#d6d9d3",cursor:"#d6d9d3",selectionBackground:"#3a4a63"}});
+  const fit=new FitAddon.FitAddon();term.loadAddon(fit);term.open(host);
+  let es=null,id=null,dead=false,tries=0,timer=null,rsz=null,sent=[0,0],buf="",busy=false,flushT=null;
+  const post=(path,body)=>fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  const fitNow=()=>{try{fit.fit()}catch{}};
+  const sendSize=()=>{if(!id||term.cols===sent[0]&&term.rows===sent[1])return;sent=[term.cols,term.rows];post("/api/term/resize",{id,cols:term.cols,rows:term.rows}).catch(()=>{})};
+  async function flush(){flushT=null;if(busy||!buf||!id)return;busy=true;const data=buf.slice(0,16384);buf=buf.slice(data.length);
+    try{await post("/api/term/input",{id,data})}catch{}busy=false;if(buf)flush()}
+  term.onData(d=>{buf+=d;if(!flushT&&!busy)flushT=setTimeout(flush,10)});
+  const paste=async()=>{try{const t=await navigator.clipboard.readText();if(t)term.paste(t)}catch{}};
+  term.attachCustomKeyEventHandler(e=>{
+    if(e.type==="keydown"&&e.ctrlKey&&e.shiftKey&&!e.altKey){
+      if(e.code==="KeyC"){const t=term.getSelection();if(t)navigator.clipboard?.writeText(t).catch(()=>{});return false}
+      if(e.code==="KeyV")return false}   // el navegador lanza el evento paste, que xterm ya gestiona
+    return true});
+  host.addEventListener("contextmenu",e=>{e.preventDefault();paste()});
+  function connect(){
+    clearTimeout(timer);if(dead)return;es?.close();id=null;
+    fitNow();sent=[term.cols,term.rows];
+    es=new EventSource(`/api/term/stream?name=${encodeURIComponent(name)}&cols=${term.cols}&rows=${term.rows}`);
+    es.addEventListener("hello",e=>{id=JSON.parse(e.data).id;tries=0;banner(false);term.reset();if(buf)flush()});
+    es.onmessage=e=>{const b=atob(e.data),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);term.write(u)};
+    es.addEventListener("end",()=>drop());
+    es.onerror=()=>drop()}
+  function drop(){es?.close();es=null;id=null;banner(true);
+    timer=setTimeout(connect,Math.min(10000,500*2**tries++))}
+  const ro=new ResizeObserver(()=>{clearTimeout(rsz);rsz=setTimeout(()=>{fitNow();sendSize()},80)});ro.observe(host);
+  fitNow();connect();term.focus();
+  return{term,reconnect(){tries=0;connect()},focus:()=>term.focus(),
+    destroy(){dead=true;clearTimeout(timer);clearTimeout(rsz);clearTimeout(flushT);ro.disconnect();es?.close();term.dispose()}}}
+
 function TermView(ent,name,agent0,mode0){
   const namedAgent=name.match(new RegExp("^"+PREFIX+"([^-]+)-"))?.[1];
   const agent=agent0||(AGENT_CATALOG.some(a=>a.id===namedAgent)||AG[namedAgent]?namedAgent:"claude");
@@ -766,7 +809,16 @@ const srcL=x=>SRCL[x]?tr(SRCL[x]):x;
     renderTray()}
 
   // ---- contenidos: conversación o terminal a pantalla completa
-  let chat=null,pre=null;
+  let chat=null,pre=null,xt=null,xtHost=null;
+  // escritorio: terminal real a pantalla completa (sin barra de teclas ni compositor); el servidor reparte la salida en directo
+  function openXterm(){
+    footer.style.display="none";
+    const host=xtHost=el("div",{class:"tpane xt"});
+    const ban=el("div",{class:"xt-ban",hidden:true},el("span",{},tr("xt.off")),el("button",{class:"k-btn k-gray k-sm",type:"button",onclick:()=>xt?.reconnect()},tr("xt.reconnect")));
+    v.insertBefore(host,footer);host.append(ban);
+    const body=el("div",{class:"xt-body"});host.prepend(body);
+    loadXterm().then(()=>{if(xtHost!==host)return;xt=XTerm(name,body,on=>{ban.hidden=!on})}).catch(()=>{ban.hidden=false})}
+
   const bgp=BgPanel(),typing=typingRow();
   const tail=el("div",{class:"tail"},bgp.node,typing.node);
   jumpButton(ent);
@@ -776,14 +828,16 @@ const srcL=x=>SRCL[x]?tr(SRCL[x]):x;
   function moreItems(){const tools=store.get("tools",true);
     const common=[{label:tr("cx.details"),icon:ICON.lines,onTap:()=>openDetails({kind:"term",name})},{label:tr("mdl.title"),icon:ICON.spark,onTap:openModel},agent==="claude"?{label:tr("m.perm"),icon:ICON.shield,onTap:()=>key("BTab")}:null,
       {label:tr("m.copycmd"),icon:ICON.pc,onTap:()=>copyAttach(name)},"-",{label:tr("m.kill"),icon:ICON.power,destructive:true,onTap:kill}];
-    return (mode==="term"?[{label:tr("m.bigger"),icon:ICON.textUp,onTap:()=>zoom(1)},{label:tr("m.smaller"),icon:ICON.textDn,onTap:()=>zoom(-1)},
+    return (mode==="term"&&xtHost?[]:mode==="term"?[{label:tr("m.bigger"),icon:ICON.textUp,onTap:()=>zoom(1)},{label:tr("m.smaller"),icon:ICON.textDn,onTap:()=>zoom(-1)},
       {label:fitted?tr("m.orig"):tr("m.fit"),icon:ICON.fit,onTap:()=>fit(!fitted)}]:
       [{label:tools?tr("m.hidetools"):tr("m.showtools"),icon:ICON.wrench,onTap:()=>{chat&&chat.setTools(!tools)}}]).concat(common).filter(Boolean)}
   function setMode(m){mode=m;store.set("mode",m);lastScreen="";since=0;liveKey="";
     v.classList.toggle("tmode",m==="term");v.classList.toggle("k-scheme-dark",m==="term");
-    keys.hidden=m!=="term";pre?.remove();pre=null;sc.replaceChildren();chat=null;
+    xt?.destroy();xt=null;xtHost?.remove();xtHost=null;footer.style.display="";
+    keys.hidden=m!=="term"||dsk;pre?.remove();pre=null;sc.replaceChildren();chat=null;
     navSet(ent,{actions:navActs()});updSend();
-    if(m==="term"){pre=el("pre",{class:"tpane k-select",style:`--fs:${fs}px`},tr("c.connecting"));v.insertBefore(pre,footer)}
+    if(m==="term"&&dsk)openXterm();
+    else if(m==="term"){pre=el("pre",{class:"tpane k-select",style:`--fs:${fs}px`},tr("c.connecting"));v.insertBefore(pre,footer)}
     else{chat=newChat();sc.append(chat.node,tail);showPending()}
     tick();
   }
@@ -878,7 +932,7 @@ const srcL=x=>SRCL[x]?tr(SRCL[x]):x;
   // el modelo de la sesión sale de la transcripción (último mensaje de Claude); lo recién elegido manda hasta que cambie
   function modelLbl(r){if(modelNow&&r.model!==modelNow.was)modelNow=null;return modelNow?modelNow.label:r.model||""}
   const tick=guarded(async()=>{if(dead)return;
-    let r;try{r=await api("/api/term?name="+encodeURIComponent(name)+(mode==="term"?"&ansi=1":""))}
+    let r;try{r=await api("/api/term?name="+encodeURIComponent(name)+(mode==="term"&&!xtHost?"&ansi=1":""))}
     catch(e){if(e.status===404){dead=true;ta.disabled=true;renderLive();updSend();typing.set(false);if(chat&&!chat.count)chat.node.replaceChildren()}return}
     state=r;bgp.set(r.bg);
     // segunda línea del título: agente, modo de permisos (Claude) y carpeta; en la terminal, su tamaño
@@ -890,7 +944,7 @@ const srcL=x=>SRCL[x]?tr(SRCL[x]):x;
     else if(chat){if(r.session!==sid){sid=r.session;since=0;chat.reset();showPending()}chat.sid=sid;await loadChat()}
   });
   ctl.tick=tick;
-  ctl.destroy=()=>{ro.disconnect();rec?.stop()};
+  ctl.destroy=()=>{ro.disconnect();rec?.stop();xt?.destroy()};
   setMode(mode);
   if(chat&&!pend.length)chat.node.append(el("div",{class:"k-skel",style:"width:62%;height:40px;border-radius:20px;margin:14px 0 8px auto"}),el("div",{class:"k-skel",style:"width:80%;height:84px;border-radius:20px"}));
   return ctl;

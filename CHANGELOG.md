@@ -3,6 +3,14 @@
 ## 0.1.0 (unreleased)
 
 ### Added
+- Real terminal on the desktop layout: the terminal view now uses xterm.js (vendored under `ui/vendor/xterm/`, MIT,
+  xterm 6.0.0 + fit addon 0.11.0, no CDN, loaded only when that view opens) and fills the whole main area with
+  direct typing, copy/paste, colours and 5000 lines of scrollback. The server streams each viewer's tmux client over
+  SSE (`GET /api/term/stream`) with `POST /api/term/input` and `POST /api/term/resize`; at most 8 streams, cleaned up
+  on disconnect. The floating key bar and the message box are gone in that view; phones keep the previous terminal
+  view. Why: the polled screen capture used a fixed tmux size, wasted most of the window, lagged and could not take
+  direct typing. The window follows the most recent viewer's size (tmux default `window-size latest`). Third-party
+  notice: xterm.js is (c) The xterm.js authors, MIT.
 - Opt-in GitHub section in the session details (desktop panel and mobile sheet), enabled with `ATLAS_GITHUB=1` (off by
   default; then no `gh` call is ever made): repository link, pull request of the current branch (state, review decision,
   checks summary, issues it closes), the last workflow runs for the branch and open PR/issue counts. It is the only
