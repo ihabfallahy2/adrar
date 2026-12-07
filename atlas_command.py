@@ -157,10 +157,14 @@ def denial(text):
     if not m:
         return None
     if "safety check" in m.group(1):
-        return "Comprobación de seguridad de Claude Code"
+        return "Claude Code safety check"
     r = DENY_REASON.search(text)
-    why = (r.group(1).strip().strip("[]") if r else "") or "Clasificador del modo auto"
-    return why if len(why) <= 120 else "Clasificador del modo auto"
+    why = (r.group(1).strip().strip("[]") if r else "") or "Auto mode classifier"
+    return why if len(why) <= 120 else "Auto mode classifier"
+
+
+BLOCK_OK_PREFIXES = ("I approve the action Claude Code just blocked", "Apruebo la acción que Claude Code acaba de bloquear")
+BLOCK_NO_PREFIXES = ("I do not approve the blocked action", "No apruebo la acción bloqueada")
 
 
 def pending_block(events):
@@ -178,7 +182,22 @@ def pending_block(events):
 
 # ---------------------------------------------------------------- compactación → sesión nueva
 
-HANDOFF = "Vengo de otra sesión de este proyecto que se compactó."
+# The first message of a continued session starts with a stable marker line; the UI detects and strips it, so the rest
+# of the text can be in any language. HANDOFF_LEGACY is the opening of the (older) text without the marker, kept only
+# so that histories written before the marker existed are still recognised.
+HANDOFF_MARK = "[atlas:handoff]"
+HANDOFF_LEGACY = "Vengo de otra sesión de este proyecto que se compactó."
+
+
+def is_handoff(text):
+    return text.startswith((HANDOFF_MARK, HANDOFF_LEGACY))
+
+
+def handoff_text(summary, path):
+    return (f"{HANDOFF_MARK}\nI am continuing from an earlier session of this project that was compacted. "
+            f"This is its summary:\n\n{summary}\n\n"
+            f"The full transcript is at {path} in case you need any detail. "
+            "Tell me in two lines what was still pending and wait for my instructions.")
 
 
 def compact_core(text):
@@ -225,9 +244,7 @@ def continue_new(sid):
     name = launch("claude", cwd or "~", "")
     if not claude_ready(name):
         return {"name": name, "sent": False}
-    send_text(name, f"{HANDOFF} Este es su resumen:\n\n{summary}\n\n"
-                    f"La transcripción completa está en {path} por si necesitas algún detalle. "
-                    "Dime en dos líneas qué quedaba pendiente y espera mis instrucciones.")
+    send_text(name, handoff_text(summary, path))
     return {"name": name, "sent": True}
 
 
@@ -269,7 +286,7 @@ def parse_claude(path):
                     # aviso interno de Claude Code: un proceso en segundo plano ha terminado (no lo escribió el usuario)
                     m = re.search(r"<summary>(.*?)</summary>", content, re.S)
                     events.append({"k": "info", "ts": ts, "text": clip(m.group(1).strip() if m else
-                                                                       "Proceso en segundo plano terminado", 300)})
+                                                                       "Background process finished", 300)})
                     continue
                 if isinstance(content, str):
                     if not noise(content):
@@ -280,7 +297,7 @@ def parse_claude(path):
                     if bt == "text" and not noise(b.get("text", "")):
                         events.append({"k": "user", "ts": ts, "text": clip(unpaste(b["text"]), 20000)})
                     elif bt == "image":
-                        events.append({"k": "user", "ts": ts, "text": "[imagen]"})
+                        events.append({"k": "user", "ts": ts, "text": "[image]"})
                     elif bt == "tool_result":
                         c = b.get("content")
                         if isinstance(c, list):
@@ -322,7 +339,7 @@ def parse_codex(path):
                         title = title or text.strip().splitlines()[0][:120]
                         events.append({"k": "user", "ts": ts, "text": clip(text, 20000)})
             elif t == "event_msg" and pt == "turn_aborted":
-                events.append({"k": "info", "ts": ts, "text": "Turno interrumpido"})
+                events.append({"k": "info", "ts": ts, "text": "Turn interrupted"})
             elif t == "event_msg" and pt == "task_complete" and (p.get("error") or {}).get("message"):
                 events.append({"k": "result", "ts": ts, "error": True, "text": clip(p["error"]["message"], 800)})
             elif t == "response_item":
@@ -583,11 +600,11 @@ def register_agents():
     AGENTS.update({
         "claude": AgentAdapter(
             "claude", "Claude", "claude", (CLAUDE_DIR / "*" / "*.jsonl"), parse_claude,
-            models=({"id": "", "label": "Predeterminado", "desc": "El que usa Claude Code si no eliges"},
-                    {"id": "opus", "label": "Opus", "desc": "Para trabajo complejo y el día a día"},
-                    {"id": "sonnet", "label": "Sonnet", "desc": "Rápido y eficiente para tareas sencillas"},
-                    {"id": "fable", "label": "Fable", "desc": "El más capaz, para lo más difícil y largo"},
-                    {"id": "haiku", "label": "Haiku", "desc": "El más rápido, para respuestas cortas"}),
+            models=({"id": "", "label": "Default", "desc": "The one Claude Code uses if you do not choose"},
+                    {"id": "opus", "label": "Opus", "desc": "For complex work and everyday use"},
+                    {"id": "sonnet", "label": "Sonnet", "desc": "Fast and efficient for simple tasks"},
+                    {"id": "fable", "label": "Fable", "desc": "The most capable, for the hardest and longest work"},
+                    {"id": "haiku", "label": "Haiku", "desc": "The fastest, for short answers"}),
             efforts=EFFORTS,
             capabilities=("history", "resume", "launch_model", "launch_effort", "session_model", "approvals"),
             commands=CLAUDE_COMMANDS),
@@ -597,11 +614,11 @@ def register_agents():
             skill_sigil="$"),
         "gemini": AgentAdapter(
             "gemini", "Gemini", "agy", (AGY_DIR / "conversations" / "*.db"), parse_agy,
-            models=({"id": "", "label": "Predeterminado", "desc": "El que usa agy si no eliges"},
-                    {"id": "gemini-4-hydrogen-high", "label": "Gemini 4 Hydrogen (High)", "desc": "Razonamiento alto"},
-                    {"id": "gemini-4-hydrogen-xhigh", "label": "Gemini 4 Hydrogen (XHigh)", "desc": "Razonamiento muy alto"},
-                    {"id": "gemini-4-hydrogen-medium", "label": "Gemini 4 Hydrogen (Medium)", "desc": "Razonamiento medio"},
-                    {"id": "gemini-4-hydrogen-low", "label": "Gemini 4 Hydrogen (Low)", "desc": "Razonamiento bajo"}),
+            models=({"id": "", "label": "Default", "desc": "The one agy uses if you do not choose"},
+                    {"id": "gemini-4-hydrogen-high", "label": "Gemini 4 Hydrogen (High)", "desc": "High reasoning"},
+                    {"id": "gemini-4-hydrogen-xhigh", "label": "Gemini 4 Hydrogen (XHigh)", "desc": "Very high reasoning"},
+                    {"id": "gemini-4-hydrogen-medium", "label": "Gemini 4 Hydrogen (Medium)", "desc": "Medium reasoning"},
+                    {"id": "gemini-4-hydrogen-low", "label": "Gemini 4 Hydrogen (Low)", "desc": "Low reasoning"}),
             efforts=EFFORTS,
             capabilities=("history", "resume", "launch_model", "launch_effort"),
             unsupported=("approvals", "cost", "session_model"),
@@ -610,16 +627,16 @@ def register_agents():
 
 
 CLAUDE_COMMANDS = (
-    {"id": "model", "label": "Modelo y esfuerzo", "display": "/model", "kind": "model"},
-    {"id": "permissions", "label": "Cambiar modo de permisos", "display": "⇧Tab", "kind": "key", "key": "BTab"},
-    {"id": "compact", "label": "Compactar conversación", "display": "/compact", "kind": "send", "text": "/compact"},
-    {"id": "clear", "label": "Nueva conversación", "display": "/clear", "kind": "send", "text": "/clear", "confirm": True},
+    {"id": "model", "label": "Model and effort", "display": "/model", "kind": "model"},
+    {"id": "permissions", "label": "Change permission mode", "display": "⇧Tab", "kind": "key", "key": "BTab"},
+    {"id": "compact", "label": "Compact conversation", "display": "/compact", "kind": "send", "text": "/compact"},
+    {"id": "clear", "label": "New conversation", "display": "/clear", "kind": "send", "text": "/clear", "confirm": True},
 )
 CODEX_COMMANDS = (
-    {"id": "compact", "label": "Compactar conversación", "display": "/compact", "kind": "send", "text": "/compact"},
-    {"id": "new", "label": "Nueva conversación", "display": "/new", "kind": "send", "text": "/new"},
-    {"id": "model", "label": "Modelo y razonamiento", "display": "/model", "kind": "send", "text": "/model"},
-    {"id": "approvals", "label": "Permisos", "display": "/approvals", "kind": "send", "text": "/approvals"},
+    {"id": "compact", "label": "Compact conversation", "display": "/compact", "kind": "send", "text": "/compact"},
+    {"id": "new", "label": "New conversation", "display": "/new", "kind": "send", "text": "/new"},
+    {"id": "model", "label": "Model and reasoning", "display": "/model", "kind": "send", "text": "/model"},
+    {"id": "approvals", "label": "Permissions", "display": "/approvals", "kind": "send", "text": "/approvals"},
 )
 EFFORTS = ["low", "medium", "high", "xhigh", "max"]
 register_agents()
@@ -712,7 +729,7 @@ def _bg_line(c, line):
         m = _RX["tuid"].search(s)
         title = (None if shell else r.get("description")) or (c["uses"].get(m.group(1)) if m else "")
         tasks[tid] = {"id": tid, "kind": "shell" if shell else "agent",
-                      "title": (title or ("Comando" if shell else "Subagente"))[:140],
+                      "title": (title or ("Command" if shell else "Subagent"))[:140],
                       "state": "running", "since": ts, "end": None, "stopped": False}
         return
     for blk in _RX["notif"].findall(s):
@@ -846,17 +863,17 @@ def list_sessions(limit=60):
         last = next((e for e in reversed(d["events"]) if e["k"] in ("agent", "user")), None)
         if last and last["k"] == "user":
             # respuestas que envía la tarjeta de acción bloqueada: en el resumen, una frase corta
-            if last["text"].startswith("Apruebo la acción que Claude Code acaba de bloquear"):
-                last = {"text": "Aprobaste una acción bloqueada"}
-            elif last["text"].startswith("No apruebo la acción bloqueada"):
-                last = {"text": "Rechazaste una acción bloqueada"}
-            elif last["text"].startswith(HANDOFF):
-                last = {"text": "Contexto traído de una sesión compactada"}
+            if last["text"].startswith(BLOCK_OK_PREFIXES):
+                last = {"text": "You approved a blocked action"}
+            elif last["text"].startswith(BLOCK_NO_PREFIXES):
+                last = {"text": "You rejected a blocked action"}
+            elif is_handoff(last["text"]):
+                last = {"text": "Context brought from a compacted session"}
         sid = sid_for(agent, f)
         # solo las sesiones con su proceso vivo pueden tener algo en marcha (los terminales ya lo traen aparte)
         bg = background(sid, f) if agent == "claude" and claude_alive(Path(f).stem) else []
         result.append({
-            "id": sid_for(agent, f), "agent": agent, "title": d["title"] or "(sin título)",
+            "id": sid_for(agent, f), "agent": agent, "title": d["title"] or "(untitled)",
             "cwd": d["cwd"], "mtime": mtime, "live": now - mtime < LIVE_SECONDS,
             "count": len(d["events"]), "bg": sum(t["state"] == "running" for t in bg),
             "preview": (last["text"][:160] if last else ""),
@@ -1332,21 +1349,21 @@ def send_text(name, text, enter=True):
 # Catálogo para el selector del compositor: solo lectura de los SKILL.md / comandos .md que el agente ya usa.
 
 CLAUDE_BUILTIN = [
-    ("compact", "Resume la conversación para liberar contexto"), ("clear", "Empieza una conversación nueva"),
-    ("model", "Cambia el modelo"), ("effort", "Cambia el nivel de esfuerzo"),
-    ("context", "Muestra cuánto contexto se está usando"), ("permissions", "Reglas de permisos y acciones bloqueadas"),
-    ("init", "Crea un CLAUDE.md con la documentación del proyecto"),
-    ("code-review", "Revisa los cambios en busca de errores"), ("simplify", "Revisa y simplifica el código cambiado"),
-    ("security-review", "Revisión de seguridad de los cambios pendientes"),
-    ("loop", "Repite una tarea cada cierto tiempo"), ("schedule", "Programa agentes en la nube"),
-    ("resume", "Retoma una conversación anterior"), ("memory", "Edita la memoria (CLAUDE.md)"),
-    ("agents", "Gestiona los subagentes"), ("mcp", "Servidores MCP"), ("status", "Estado de la sesión y la cuenta"),
+    ("compact", "Summarises the conversation to free up context"), ("clear", "Starts a new conversation"),
+    ("model", "Changes the model"), ("effort", "Changes the effort level"),
+    ("context", "Shows how much context is in use"), ("permissions", "Permission rules and blocked actions"),
+    ("init", "Creates a CLAUDE.md documenting the project"),
+    ("code-review", "Reviews the changes for bugs"), ("simplify", "Reviews and simplifies the changed code"),
+    ("security-review", "Security review of the pending changes"),
+    ("loop", "Repeats a task at an interval"), ("schedule", "Schedules agents in the cloud"),
+    ("resume", "Resumes an earlier conversation"), ("memory", "Edits memory (CLAUDE.md)"),
+    ("agents", "Manages subagents"), ("mcp", "MCP servers"), ("status", "Session and account status"),
 ]
 CODEX_BUILTIN = [
-    ("model", "Cambia el modelo y el razonamiento"), ("approvals", "Qué puede hacer Codex sin preguntar"),
-    ("compact", "Resume la conversación para liberar contexto"), ("new", "Empieza una conversación nueva"),
-    ("review", "Revisa los cambios"), ("diff", "Muestra el diff de git"), ("init", "Crea un AGENTS.md"),
-    ("status", "Configuración y uso de la sesión"),
+    ("model", "Changes the model and reasoning"), ("approvals", "What Codex may do without asking"),
+    ("compact", "Summarises the conversation to free up context"), ("new", "Starts a new conversation"),
+    ("review", "Reviews the changes"), ("diff", "Shows the git diff"), ("init", "Creates an AGENTS.md"),
+    ("status", "Session settings and usage"),
 ]
 
 
@@ -1385,18 +1402,18 @@ def skill_dirs(agent, cwd):
     roots = [here, *here.parents] if here else []
     for root in roots:
         if agent == "claude":
-            out += [(root / ".claude" / "skills", "skill", "Proyecto", ""),
-                    (root / ".claude" / "commands", "cmd", "Proyecto", "")]
+            out += [(root / ".claude" / "skills", "skill", "Project", ""),
+                    (root / ".claude" / "commands", "cmd", "Project", "")]
         elif agent == "codex":
-            out.append((root / ".codex" / "skills", "skill", "Proyecto", ""))
+            out.append((root / ".codex" / "skills", "skill", "Project", ""))
         else:
-            out.append((root / ".gemini" / "skills", "skill", "Proyecto", ""))
+            out.append((root / ".gemini" / "skills", "skill", "Project", ""))
         if root == HOME or (root / ".git").exists():
             break
     if agent == "claude":
         out += [(HOME / ".claude" / "skills", "skill", "Personal", ""), (HOME / ".claude" / "commands", "cmd", "Personal", "")]
         for d in sorted((HOME / ".claude" / "skills" / "synced").glob("*")):
-            out.append((d, "skill", "Sincronizada", "anthropic-skills:"))
+            out.append((d, "skill", "Synced", "anthropic-skills:"))
         try:
             inst = json.loads((HOME / ".claude" / "plugins" / "installed_plugins.json").read_text()).get("plugins") or {}
             enabled = json.loads((HOME / ".claude" / "settings.json").read_text()).get("enabledPlugins") or {}
@@ -1436,7 +1453,7 @@ def list_skills(agent, cwd):
     builtin = CLAUDE_BUILTIN if agent == "claude" else CODEX_BUILTIN if agent == "codex" else []
     for name, desc in builtin:
         if name not in seen:
-            items.append({"name": name, "desc": desc, "src": "Integrado", "kind": "builtin"})
+            items.append({"name": name, "desc": desc, "src": "Built-in", "kind": "builtin"})
     # Codex invoca las skills mencionándolas con $nombre; los comandos van con /
     sigil = {"skill": "$" if agent == "codex" else "/", "command": "/", "builtin": "/"}
     for it in items:
@@ -1681,7 +1698,8 @@ MANIFEST = json.dumps({
 PUBLIC = {"/icon.svg": ("image/svg+xml", ICON), "/manifest.webmanifest": ("application/manifest+json", MANIFEST)}
 # Own UI layer (tab bar, sheets, stack navigation...), shipped with the page.
 for _name, _ctype in (("ui.css", "text/css; charset=utf-8"), ("ui.js", "text/javascript; charset=utf-8"),
-               ("app.css", "text/css; charset=utf-8"), ("app.js", "text/javascript; charset=utf-8")):
+               ("app.css", "text/css; charset=utf-8"), ("app.js", "text/javascript; charset=utf-8"),
+               ("i18n.js", "text/javascript; charset=utf-8")):
     PUBLIC["/ui/" + _name] = (_ctype, (Path(__file__).with_name("ui") / _name).read_bytes())
 
 # Extensions: optional *.js files the owner drops in a directory; they are served to authenticated clients only and

@@ -56,6 +56,46 @@ class AgentRegistry(unittest.TestCase):
         self.assertIn("review", gemini["launchModeNote"])
         self.assertNotIn("--dangerously-skip-permissions", json.dumps(gemini))
 
+    def test_handoff_text_starts_with_stable_marker_and_is_recognised(self):
+        text = self.m.handoff_text("Did A and B.", "/tmp/x.jsonl")
+        self.assertTrue(text.startswith(self.m.HANDOFF_MARK + "\n"))
+        self.assertIn("Did A and B.", text)
+        self.assertIn("/tmp/x.jsonl", text)
+        self.assertTrue(self.m.is_handoff(text))
+        # histories written before the marker existed are still recognised
+        self.assertTrue(self.m.is_handoff(self.m.HANDOFF_LEGACY + " Este es su resumen: ..."))
+        self.assertFalse(self.m.is_handoff("Please explain this handoff"))
+
+    def test_continue_new_sends_marked_handoff(self):
+        sent = []
+        self.m.last_compact = lambda sid: ("/tmp", "/tmp/s.jsonl", "The summary")
+        self.m.launch = lambda *a, **k: "atlas-claude-test"
+        self.m.claude_ready = lambda name: True
+        self.m.send_text = lambda name, text: sent.append((name, text))
+        self.assertEqual(self.m.continue_new("claude:abc"), {"name": "atlas-claude-test", "sent": True})
+        self.assertEqual(sent[0][0], "atlas-claude-test")
+        self.assertTrue(sent[0][1].startswith(self.m.HANDOFF_MARK))
+        self.assertIn("The summary", sent[0][1])
+
+    def test_server_labels_are_language_neutral_english(self):
+        import re
+        catalog = self.m.agent_catalog()
+        blob = json.dumps(catalog, ensure_ascii=False)
+        self.assertNotRegex(blob, r"[áéíóúñ¿¡]")
+        claude = next(a for a in catalog if a["id"] == "claude")
+        self.assertEqual(claude["models"][0]["label"], "Default")
+        self.assertEqual({c["id"] for c in claude["commands"]}, {"model", "permissions", "compact", "clear"})
+        self.assertEqual(self.m.denial("Permission for this action was denied by a built-in Claude Code safety check."),
+                         "Claude Code safety check")
+        self.assertEqual(self.m.denial("Permission for this action was denied by the Claude Code auto mode classifier."),
+                         "Auto mode classifier")
+        self.assertFalse(re.search(r"[áéíóúñ¿¡]", " ".join(t for _, t in self.m.CLAUDE_BUILTIN)))
+
+    def test_blocked_reply_prefixes_cover_current_and_old_texts(self):
+        self.assertTrue("I approve the action Claude Code just blocked (Bash). Retry it as is:".startswith(self.m.BLOCK_OK_PREFIXES))
+        self.assertTrue("Apruebo la acción que Claude Code acaba de bloquear (Bash).".startswith(self.m.BLOCK_OK_PREFIXES))
+        self.assertTrue("I do not approve the blocked action (Bash). Continue".startswith(self.m.BLOCK_NO_PREFIXES))
+
     def test_agy_history_is_read_from_sqlite_and_metadata(self):
         conversations = self.m.AGY_DIR / "conversations"
         conversations.mkdir(parents=True)

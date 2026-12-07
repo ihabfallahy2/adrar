@@ -10,8 +10,7 @@
   (stacked navigation, large titles, bottom tab bar). Narrower windows and touch devices are unchanged.
 - Initial import of the standalone core: web UI, session/transcript reader for Claude Code, Codex
   and Gemini (agy), tmux control, uploads, token authentication, `atlas-command` and
-  `atlas-command-run` launchers, systemd user unit and tests. Server messages are in English;
-  the web UI is still Spanish and will be translated separately.
+  `atlas-command-run` launchers, systemd user unit and tests.
 - HTTP tests (ephemeral port, temporary HOME/XDG).
 
 - Extension point: `*.js` files in `$XDG_CONFIG_HOME/atlas-command/extensions/` (or `ATLAS_EXTENSIONS_DIR`) are
@@ -19,9 +18,33 @@
   `on`/`off` for the `agents` and `visibility` events, `openTerminal` and `version`. Lets a private deployment add
   integrations without patching the core. Documented in the README, with tests.
 
+- Desktop conversation (html.dsk only): the chat is a centred document column (820 px) with the user's turns as a
+  subtle right-aligned block and assistant turns without a bubble; markdown with heading sizes, tables and code
+  blocks with a header (language + copy); tool calls, background processes, compaction notices, denied-action
+  notices and approvals as compact cards, pending approvals highlighted in amber; a bottom-docked composer with one
+  field that grows to 40 % of the window, attach / skills and commands / model picker inside it, Enter to send and
+  Shift+Enter for a new line; desktop-style buttons, segmented controls, menus and dialogs (8 px radius, 32 px);
+  an empty new-chat state with suggestion cards. Why: after the desktop shell the conversation still looked like a
+  phone messaging app. Mobile keeps its look.
+- UI languages: English (default) and Spanish through `ui/i18n.js` (`t(key, vars)`). The language comes from
+  `localStorage["atlas.lang"]`, else from the browser language; Settings & shortcuts has an Auto / English /
+  Espanol selector (it reloads the page). `<html lang>` follows it. Why: the UI was Spanish only, which blocked
+  use by others.
+
 ### Changed
+- All user-visible strings of `ui/app.js` and `ui/ui.js` moved to the dictionaries.
+- Language-neutral server labels: model, command, skill-source and built-in command descriptions, "(untitled)",
+  denial reasons, notices and list previews are sent in English (ids stay stable) and the UI translates them by
+  text. The texts the UI itself sends to the agent (blocked-action replies, attachment marker) are English; the
+  Spanish versions written by earlier releases are still recognised in existing histories.
+- Compaction hand-off: the first message of a continued session now starts with the marker line `[atlas:handoff]`,
+  which the UI detects and strips, so the rest of the text can be in any language. Text without the marker that
+  starts with the old Spanish opening is still recognised for histories written before this change.
 - The page's inline CSS and JS moved to `ui/app.css` and `ui/app.js` (served like `ui.css`/`ui.js`) so the UI can
   be worked on in parts; no behaviour change.
+
+### Fixed
+- `ui/ui.js` referenced an undefined `$wide` while the tab bar minimised on scroll (a console error on desktop).
 
 ### Security
 Defaults are now safe for a tool whose token controls the whole user account, and for a codebase

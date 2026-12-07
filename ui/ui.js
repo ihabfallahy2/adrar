@@ -251,7 +251,7 @@
       const b = st.back, acts = st.actions || [];
       const plain = acts.filter(a => !a.prom), prom = acts.filter(a => a.prom);
       el.innerHTML =
-        (b ? `<button class="k-nbtn k-back k-glass k-press ${b.label ? '' : 'k-circle'}" data-k="back" aria-label="${esc(b.label || 'Atrás')}">${icons.back}${b.label ? `<span>${esc(b.label)}</span>` : ''}</button>` : '') +
+        (b ? `<button class="k-nbtn k-back k-glass k-press ${b.label ? '' : 'k-circle'}" data-k="back" aria-label="${esc(b.label || window.AtlasI18n.t('ui.back'))}">${icons.back}${b.label ? `<span>${esc(b.label)}</span>` : ''}</button>` : '') +
         '<span class="k-sp"></span>' +
         (plain.length > 1 ? `<div class="k-ngrp k-glass">${plain.map(a => btn(a, true)).join('')}</div>` : plain.map(a => btn(a)).join('')) +
         prom.map(a => btn(a)).join('') +
@@ -388,7 +388,6 @@
         }
       }
       if (accOn) go($acc, [{ opacity: 0, transform: 'scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 280, delay: 120, easing: 'ease-out', fill: 'backwards' });
-      if (!$wide.hidden) go($wide, [{ opacity: 0, transform: 'scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 280, delay: 120, easing: 'ease-out', fill: 'backwards' });
     }
     function minimize(v) {
       v = !!v && st.minimize !== false;
@@ -623,7 +622,7 @@
   /* sheet({content, title, detents: ['medium','large'] | fractions | px, detent, close, dismissible, onClose}):
      slides up over everything (the tab bar does not move); drag the grabber between detents or down to close. */
   function sheet(o = {}) {
-    const bg = mk('div', 'k-scrim'), sh = mk('div', 'k-sheet', `<div class="k-shd">${o.title ? `<b class="k-sttl">${esc(o.title)}</b>` : ''}${o.close !== false ? `<button class="k-sclose" aria-label="Cerrar">${icons.close}</button>` : ''}</div><div class="k-sbody"></div>`);
+    const bg = mk('div', 'k-scrim'), sh = mk('div', 'k-sheet', `<div class="k-shd">${o.title ? `<b class="k-sttl">${esc(o.title)}</b>` : ''}${o.close !== false ? `<button class="k-sclose" aria-label="${esc(window.AtlasI18n.t('ui.close'))}">${icons.close}</button>` : ''}</div><div class="k-sbody"></div>`);
     sh.setAttribute('role', 'dialog'); sh.setAttribute('aria-modal', 'true'); if (o.title) sh.setAttribute('aria-label', o.title);
     const body = sh.querySelector('.k-sbody'), hd = sh.querySelector('.k-shd'), dismiss = o.dismissible !== false;
     const dets = (o.detents || ['large']).map(d => d === 'medium' ? 0.5 : d === 'large' ? 1 : +d).filter(d => d > 0).sort((a, b) => a - b);
@@ -698,7 +697,7 @@
      capsule field; on focus a Cancel button slides in. With scroller it fades as it scrolls under the bar (nav);
      tuck: starts scrolled out of sight above the content, a pull down brings it back. */
   function search(o = {}) {
-    const el = mk('div', 'k-search', `${icons.search}<input type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="${esc(o.placeholder || 'Buscar')}" aria-label="${esc(o.placeholder || 'Buscar')}"><button class="k-sx" aria-label="Borrar" hidden>${icons['x-circle.fill']}</button><button class="k-scancel">${esc(o.cancel || 'Cancelar')}</button>`);
+    const el = mk('div', 'k-search', `${icons.search}<input type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="${esc(o.placeholder || window.AtlasI18n.t('ui.search'))}" aria-label="${esc(o.placeholder || window.AtlasI18n.t('ui.search'))}"><button class="k-sx" aria-label="Borrar" hidden>${icons['x-circle.fill']}</button><button class="k-scancel">${esc(o.cancel || 'Cancelar')}</button>`);
     el.setAttribute('role', 'search');
     const inp = el.querySelector('input'), x = el.querySelector('.k-sx'), cancel = el.querySelector('.k-scancel');
     const emit = () => { x.hidden = !inp.value; o.onInput && o.onInput(inp.value); };

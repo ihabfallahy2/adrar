@@ -185,10 +185,12 @@ class Http(unittest.TestCase):
         tags = b'<script src="/ext/a.js" defer></script>\n<script src="/ext/b.js" defer></script>\n'
         self.assertEqual(page, plain.replace(b"</body>", tags + b"</body>"))
         self.assertLess(page.index(b"/ui/ui.js"), page.index(b"/ext/a.js"))
+        self.assertLess(page.index(b"/ui/i18n.js"), page.index(b"/ui/app.js"))
 
     def test_ui_assets(self):
         for name, ctype in (("ui.css", "text/css"), ("ui.js", "text/javascript"),
-                            ("app.css", "text/css"), ("app.js", "text/javascript")):
+                            ("app.css", "text/css"), ("app.js", "text/javascript"),
+                            ("i18n.js", "text/javascript")):
             r, body = self.req("GET", "/ui/" + name)
             self.assertEqual(r.status, 200, name)
             self.assertTrue(r.getheader("Content-Type").startswith(ctype), name)
