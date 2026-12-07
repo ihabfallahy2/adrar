@@ -732,7 +732,7 @@ def parsed(agent, path):
 # Se lee solo lo añadido desde la última vez (desplazamiento por fichero) y solo se decodifican las líneas que
 # contienen esas marcas: sin cambios, el coste por sondeo es un os.stat.
 
-BG_KEEP_DONE = 15 * 60   # los terminados se siguen enseñando 15 min
+BG_KEEP_DONE = 10 * 60   # los terminados se siguen enseñando 10 min
 BG_MAX = 10
 _bg = {}
 _RX = {k: re.compile(v) for k, v in {
@@ -1823,7 +1823,104 @@ def clean(line):
 MODE = re.compile(r"(?:⏵⏵|⏸)\s*([a-z][a-z ]*?)\s+(?:mode\s+)?on\b", re.I)
 
 
-def parse_screen(screen):
+# ---- live card: input box, footer, ghost suggestion, working line ----
+ANSI_SGR = re.compile(r"\x1b\[([0-9;]*)m")
+ANSI_ANY = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
+SEP_LINE = re.compile(r"^[─━═]{20,}$")
+INPUT_LINE = re.compile(r"^[❯›]\s?(?!\d+[.)]\s)(.*)$")
+WORK_LINE = re.compile(r"^[✻✶✳✢✽·*∗✹✸]\s+(\S.*(?:…|\.\.\.).*|Waiting for .+)$")
+ELAPSED = re.compile(r"\b(?:\d+h\s*)?(?:\d+m\s*)?\d+s\b")
+UPDATE_NOTICE = re.compile(r"(Update available.*?)\s*$", re.I)
+FOOT_BRANCH = re.compile(r"^[●○◯◐]\s+([\w./-]+)$")
+FOOT_BG = re.compile(r"^[●○◯◐]\s+(\S+)\s+(.+?)\s+((?:\d+h\s*)?(?:\d+m\s*)?\d+s)(?:\s*[·•]\s*[↓↑]\s*([\d.]+k?)\s*tokens)?\s*$")
+FOOT_MODE = re.compile(r"(?:⏵⏵|⏸)\s*([a-z][a-z ]*?\s+mode)\s+on\b", re.I)
+
+
+def styled_segments(line):
+    """[(placeholder_style, text)] for one ANSI line: dim, gray or inverse-video text counts as placeholder."""
+    segs, dim, pos = [], False, 0
+    for m in ANSI_SGR.finditer(line):
+        segs.append((dim, ANSI_ANY.sub("", line[pos:m.start()])))
+        pos = m.end()
+        codes = m.group(1).split(";") or ["0"]
+        i = 0
+        while i < len(codes):
+            c = codes[i] or "0"
+            if c in ("0", "22", "27", "39"):
+                dim = False
+            elif c in ("2", "7", "90"):
+                dim = True
+            elif c == "38" and codes[i + 1:i + 2] == ["5"]:
+                v = int(codes[i + 2]) if i + 2 < len(codes) and codes[i + 2].isdigit() else 0
+                dim = 232 <= v <= 250 or v in (8, 59, 60, 102, 145)
+                i += 2
+            i += 1
+    segs.append((dim, ANSI_ANY.sub("", line[pos:])))
+    return [(d, t) for d, t in segs if t]
+
+
+def ghost_suggestion(ansi, plain_input):
+    """The input box text when it is placeholder-styled (nothing typed); '' otherwise or without colours."""
+    if not ansi or not plain_input:
+        return ""
+    for ln in ansi.splitlines():
+        flat = ANSI_ANY.sub("", ln).replace("\xa0", " ").strip()
+        if INPUT_LINE.match(flat) and flat[1:].strip() == plain_input:
+            segs = styled_segments(ln.split(flat[0], 1)[-1])
+            typed = "".join(t for d, t in segs if not d).replace("\xa0", " ").strip()
+            return "" if typed else "".join(t for _, t in segs).replace("\xa0", " ").strip()
+    return ""
+
+
+def find_input_box(raw):
+    """(top, bottom, input_lines) of the input box, or None. A screen with a menu has no input box."""
+    idx = [i for i, ln in enumerate(raw) if SEP_LINE.match(clean(ln))]
+    for b in range(len(idx) - 1, 0, -1):
+        top, bot = idx[b - 1], idx[b]
+        if len(raw) - bot > 8:
+            break
+        inner = [clean(ln) for ln in raw[top + 1:bot] if clean(ln)]
+        if inner and INPUT_LINE.match(inner[0]) and len(inner) <= 8:
+            return top, bot, inner
+    nonempty = [i for i, ln in enumerate(raw) if clean(ln)]   # no separators (Codex): prompt line near the bottom
+    for i in reversed(nonempty[-4:]):
+        if INPUT_LINE.match(clean(raw[i])):
+            return i, i, [clean(raw[i])]
+    return None
+
+
+def parse_footer(lines):
+    out = {"mode_label": "", "branch": "", "background": [], "notices": []}
+    for ln in lines:
+        c = clean(ln)
+        m = FOOT_MODE.search(c)
+        if m:
+            out["mode_label"] = m.group(1).strip().lower()
+            continue
+        m = FOOT_BRANCH.match(c)
+        if m:
+            out["branch"] = m.group(1)
+            continue
+        m = FOOT_BG.match(c)
+        if m:
+            out["background"].append({"name": m.group(1), "activity": m.group(2).strip(" …."),
+                                      "elapsed": m.group(3), "tokens": m.group(4) or ""})
+    return out
+
+
+def menu_starts_at_one(tail, idx):
+    """The last run of numbered options (consecutive) must begin at 1."""
+    num = lambda i: int(OPTION.match(tail[i]).group(1))
+    first = idx[-1]
+    for i in reversed(idx[:-1]):
+        if num(i) == num(first) - 1 and first - i <= 6:
+            first = i
+        else:
+            break
+    return num(first) == 1
+
+
+def parse_screen(screen, ansi=None):
     """Interpreta la pantalla visible: ¿trabajando?, ¿pide algo?, opciones."""
     pairs, seps = [], []
     for raw in screen.splitlines():
@@ -1851,9 +1948,37 @@ def parse_screen(screen):
         state["status"] = st.strip(" ·•")[:160]
     m = next((MODE.search(ln) for ln in reversed(tail[-4:]) if MODE.search(ln)), None)
     state["mode"] = m.group(1).strip().lower() if m else ""
+    raw = screen.splitlines()
+    box = find_input_box(raw)
+    if box:
+        state["attention"] = False   # the input box is on screen: no menu is waiting for a choice
+    foot = parse_footer(raw[box[1] + 1:] if box else [])
+    if box:
+        for ln in raw[max(0, box[0] - 2):box[0]]:
+            m = UPDATE_NOTICE.search(clean(ln))
+            if m:
+                foot["notices"].append(m.group(1).strip())
+    wl = next((WORK_LINE.match(clean(ln)) for ln in reversed(raw[-14:]) if WORK_LINE.match(clean(ln))), None)
+    if wl:
+        state["working"] = True
+        if not state["status"]:
+            state["status"] = wl.group(1)[:160]
+    working = None
+    if state["working"]:
+        src = wl.group(1) if wl else state["status"]
+        e = ELAPSED.search(src)
+        label = re.sub(r"\s*\(.*$", "", src).strip(" ·•")
+        working = {"label": label[:120], "elapsed": e.group(0) if e else ""}
+    inp = ""
+    if box and len(box[2]) == 1:
+        inp = INPUT_LINE.match(box[2][0]).group(1).strip()
+    state["live"] = {"mode": "working" if working else "input", "question": [], "options": [],
+                     "suggestion": ghost_suggestion(ansi, inp), "footer": foot, "working": working}
     if state["attention"] and not state["working"]:
         idx = [i for i, ln in enumerate(tail) if OPTION.match(ln)]
         options, question = [], []
+        if idx and not menu_starts_at_one(tail, idx):
+            idx = []   # a real menu is numbered from 1: anything else is stray text
         if idx:
             # último bloque de opciones numeradas seguidas (1, 2, 3…); entre una y otra puede haber
             # líneas de descripción más sangradas y, en selección múltiple, la línea «Submit».
@@ -1888,10 +2013,14 @@ def parse_screen(screen):
             multi = any("checked" in o for o in options)
             top = max([0, block[0] - 6] + [i for i in seps if i <= block[0]])
             question = [ln for ln in tail[top:block[0]] if not ln.startswith("←")]
+            ask = [i for i, ln in enumerate(question) if ln.endswith(("?", ":", "？"))]
+            question = question[ask[-1]:] if ask else question[-2:]   # no leftovers of the previous message
             snippet = []
             state["prompt"] = {"question": question, "options": options, "snippet": snippet, "multi": multi,
                                "submit": ({"move": items.index(submit) - cursor}
                                           if multi and submit is not None and cursor is not None else None)}
+            state["live"].update(mode="menu", question=question,
+                                 options=[{"n": o["key"], "label": o["label"]} for o in options])
             return state
         else:
             snippet = tail[-12:]
@@ -1915,6 +2044,8 @@ def parse_screen(screen):
                     question = tail[max(0, lo - 4):lo]
                     snippet = []
         state["prompt"] = {"question": question, "options": options, "snippet": snippet}
+        if options:
+            state["live"].update(mode="menu", question=question, options=[{"n": None, "label": o["label"]} for o in options])
     return state
 
 
@@ -2031,7 +2162,11 @@ def list_terminals():
             screen = capture(name, 0, ansi=False)
         except ValueError:
             screen = ""
-        st = parse_screen(screen)
+        try:
+            colour = capture(name, 0, ansi=True) if screen else ""
+        except ValueError:
+            colour = ""
+        st = parse_screen(screen, colour)
         out.append({"name": name, "agent": agent, "cwd": cwd, "pid": int(pane_pid or 0),
                     "created": int(created or 0), "attached": attached not in ("", "0"),
                     "dead": dead == "1", **st, "session": None, "title": None, "bg": [], "blocked": None, "model": ""})
