@@ -3,6 +3,13 @@
 ## 0.1.0 (unreleased)
 
 ### Added
+- Opt-in GitHub section in the session details (desktop panel and mobile sheet), enabled with `ATLAS_GITHUB=1` (off by
+  default; then no `gh` call is ever made): repository link, pull request of the current branch (state, review decision,
+  checks summary, issues it closes), the last workflow runs for the branch and open PR/issue counts. It is the only
+  network access, done by your own authenticated `gh` CLI with read-only commands (arguments validated, 8 s timeout),
+  cached 60 s per repository and branch with one background refresh at a time; a missing `gh`, a non-GitHub folder or
+  an error shows a muted line and never blocks the panel. `/api/context` gains a `github` object. Why: the PR and CI
+  of the repository an agent works in are part of its context and needed a separate browser tab.
 - Desktop sidebar rework: History grouped by project (collapsible, most recent first) or by date, agent filter
   (only agents present), pinned section, two-line rows (title and last-message preview or project), a distinct mark per
   agent (Gemini no longer shares Claude's), amber dot and tint for agents waiting for you, pulsing dot for running ones,

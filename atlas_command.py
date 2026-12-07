@@ -1074,6 +1074,146 @@ def ctx_usage(agent, c):
     return off
 
 
+# ---------- GitHub (opt-in: ATLAS_GITHUB=1). Read-only, through the user's own `gh` login ----------
+GH_TTL = 60
+GH_TIMEOUT = 8
+_gh = {}
+_gh_lock = threading.Lock()
+GH_OWNER = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
+GH_REPO = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]{0,99}")
+GH_BRANCH = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._/-]{0,199}")
+GH_REMOTE = re.compile(r"^(?:https?://(?:[^/@\s]+@)?github\.com/|ssh://git@github\.com(?::\d+)?/|git@github\.com:)"
+                       r"([^/\s]+)/([^/\s]+?)(?:\.git)?/?$")
+GH_BAD = {"FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE", "STALE"}
+GH_OK = {"SUCCESS", "NEUTRAL", "SKIPPED"}
+
+
+def github_enabled():
+    return os.environ.get("ATLAS_GITHUB") == "1"
+
+
+def parse_github_remote(url):
+    """(owner, repo) for a github.com remote URL (https or ssh), else None. Both parts are validated strictly."""
+    m = GH_REMOTE.match((url or "").strip())
+    if not m or m.group(2).endswith(".git"):
+        return None
+    o, r = m.group(1), m.group(2)
+    if not GH_OWNER.fullmatch(o) or not GH_REPO.fullmatch(r) or r in (".", ".."):
+        return None
+    return o, r
+
+
+def valid_gh_branch(b):
+    return bool(b) and bool(GH_BRANCH.fullmatch(b)) and ".." not in b and not b.endswith(("/", ".lock"))
+
+
+def _run(cmd, cwd=None, timeout=GH_TIMEOUT):
+    return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout,
+                          env={**os.environ, "GIT_OPTIONAL_LOCKS": "0", "GH_PROMPT_DISABLED": "1", "NO_COLOR": "1"})
+
+
+def gh_checks(rollup):
+    out = {"passed": 0, "failed": 0, "pending": 0}
+    for c in rollup or []:
+        if c.get("status") and c.get("status") != "COMPLETED":
+            v = ""
+        else:
+            v = str(c.get("conclusion") or c.get("state") or "").upper()
+        out["passed" if v in GH_OK else "failed" if v in GH_BAD else "pending"] += 1
+    return out
+
+
+class GhError(Exception):
+    pass
+
+
+def gh_json(args):
+    try:
+        r = _run(["gh", *args])
+    except subprocess.TimeoutExpired:
+        raise GhError("timeout")
+    except OSError:
+        raise GhError("gh failed")
+    if r.returncode != 0:
+        raise GhError((r.stderr or "").strip()[:160] or "gh failed")
+    try:
+        return json.loads(r.stdout or "null")
+    except ValueError:
+        raise GhError("bad output")
+
+
+def gh_fetch(owner, repo, branch):
+    slug = f"{owner}/{repo}"
+    pr = None
+    try:
+        d = gh_json(["pr", "view", branch, "-R", slug, "--json",
+                     "number,title,state,isDraft,url,reviewDecision,statusCheckRollup,closingIssuesReferences,mergeable"])
+        refs = [{"number": i.get("number"), "url": i.get("url")} for i in d.get("closingIssuesReferences") or []
+                if isinstance(i.get("number"), int)]
+        pr = {"number": d.get("number"), "title": d.get("title"), "state": d.get("state"), "draft": bool(d.get("isDraft")),
+              "url": d.get("url"), "review": d.get("reviewDecision") or None, "mergeable": d.get("mergeable"),
+              "checks": gh_checks(d.get("statusCheckRollup")), "closes": refs}
+    except GhError as e:
+        if "no pull requests found" not in str(e).lower():
+            raise
+    runs = [{"id": r.get("databaseId"), "name": r.get("name"), "status": r.get("status"), "conclusion": r.get("conclusion") or None,
+             "url": r.get("url"), "created": r.get("createdAt"), "event": r.get("event")}
+            for r in gh_json(["run", "list", "-R", slug, "--branch", branch, "--limit", "5", "--json",
+                              "databaseId,name,status,conclusion,url,createdAt,event"]) or []]
+    n_pr = len(gh_json(["pr", "list", "-R", slug, "--state", "open", "--limit", "100", "--json", "number"]) or [])
+    n_is = len(gh_json(["issue", "list", "-R", slug, "--state", "open", "--limit", "100", "--json", "number"]) or [])
+    return {"pr": pr, "runs": runs, "open_prs": n_pr, "open_issues": n_is}
+
+
+def _gh_refresh(key):
+    try:
+        val = {"available": True, **gh_fetch(*key)}
+    except Exception as e:   # never raise: shown as unavailable
+        val = {"available": False, "reason": "error", "message": str(e)[:160]}
+    with _gh_lock:
+        _gh[key] = {"t": time.time(), "val": val, "busy": False}
+
+
+def github_info(cwd):
+    """The "github" section of /api/context. Cached per (owner, repo, branch) for GH_TTL s; one refresh in flight per key."""
+    if not github_enabled():
+        return {"available": False, "reason": "disabled"}
+    try:
+        if not cwd or not os.path.isdir(cwd):
+            return {"available": False, "reason": "no-repo"}
+        if not shutil.which("gh"):
+            return {"available": False, "reason": "gh-missing"}
+        if _run(["git", "rev-parse", "--is-inside-work-tree"], cwd, 2).stdout.strip() != "true":
+            return {"available": False, "reason": "no-repo"}
+        remotes = _run(["git", "remote"], cwd, 2).stdout.split()
+        for name in sorted(remotes, key=lambda n: n != "origin"):
+            u = _run(["git", "remote", "get-url", name], cwd, 2).stdout.strip()
+            hit = parse_github_remote(u)
+            if hit:
+                break
+        else:
+            return {"available": False, "reason": "no-github"}
+        branch = _run(["git", "branch", "--show-current"], cwd, 2).stdout.strip()
+        if not valid_gh_branch(branch):
+            return {"available": False, "reason": "no-branch"}
+    except (OSError, subprocess.SubprocessError):
+        return {"available": False, "reason": "error", "message": "git failed"}
+    key = (hit[0], hit[1], branch)
+    with _gh_lock:
+        ent = _gh.get(key)
+        start = False
+        if not ent or (time.time() - ent["t"] >= GH_TTL and not ent["busy"]):
+            _gh[key] = ent = {"t": ent["t"] if ent else 0, "val": ent["val"] if ent else None, "busy": True}
+            start = True
+        val, busy = ent["val"], ent["busy"]
+    if start:
+        threading.Thread(target=_gh_refresh, args=(key,), daemon=True).start()
+    base = {"repo": f"{hit[0]}/{hit[1]}", "branch": branch, "refreshing": busy}
+    if val is None:
+        return {"available": True, **base, "pr": None, "runs": [], "open_prs": None, "open_issues": None, "loading": True}
+    return {**val, **base}
+
+
 def context_summary(agent, path, sid=None, cwd_hint=None):
     """Resumen JSON de una sesión (ver /api/context). agent/path salen de find_session."""
     mt = os.path.getmtime(path)
@@ -1106,7 +1246,7 @@ def context_summary(agent, path, sid=None, cwd_hint=None):
                          "recent": [{"time": None, "name": e["name"], "summary": " ".join(e["text"].split())[:160],
                                      "status": None} for e in reversed(recent[-CTX_RECENT:])]},
                "files": {"available": False, "items": None}}
-    return {"agent": agent, "session": sid, **out, "git": git_info(out["cwd"]), "started": first, "last_activity": last,
+    return {"agent": agent, "session": sid, **out, "git": git_info(out["cwd"]), "github": github_info(out["cwd"]), "started": first, "last_activity": last,
             "duration_s": int(last - first) if first and last and last >= first else None,
             "background": background(sid, path) if sid else [], "pending_approval": pend}
 
@@ -1115,7 +1255,7 @@ def context_terminal(t):
     """Un terminal sin transcripción enlazada: solo se conocen el agente y el directorio."""
     empty = ctx_usage("none", ctx_new())
     return {"agent": t["agent"], "session": None, "model": None, "effort": None, "cwd": t["cwd"] or None,
-            "git": git_info(t["cwd"]), "started": t["created"] or None, "last_activity": None, "duration_s": None,
+            "git": git_info(t["cwd"]), "github": github_info(t["cwd"]), "started": t["created"] or None, "last_activity": None, "duration_s": None,
             "turns": {"user": None, "assistant": None}, "usage": empty,
             "tools": {"available": False, "counts": None, "recent": None}, "files": {"available": False, "items": None},
             "background": [], "pending_approval": None}
