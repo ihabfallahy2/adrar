@@ -10,6 +10,8 @@ const atlasEmit=(()=>{
     off(ev,fn){subs[ev]&&subs[ev].delete(fn)},
     registerBarHost:h=>K.registerBarHost(h),getBarState:()=>K.getBarState(),
     setVisibility:v=>K.setVisibility(v),setPerf:l=>K.setPerf(l==null?null:l),
+    current:()=>{const c=current();return{tab,kind:c?c.kind:null,terminal:c&&c.kind==="term"?c.name:null}},   // kind: home | hist | term | sess | …
+    showHome:()=>{showTab("home");popToRoot("home")},
     openTerminal(name){const t=lastTerms.find(x=>x.name===name)||{name};if(tab!=="home")showTab("home");const c=topOf("home");
       if(!(c&&c.kind==="term"&&c.name===name)){popToRoot("home");setTimeout(()=>openTerm(t),0)}},
     };
@@ -300,7 +302,8 @@ function agentSummary(t){
   const b=!t.attention&&blk(t),waiting=wants(t),working=!waiting&&(t.working||bgRun(t.bg)>0);
   const doing=(t.status||"").replace(/^[^\p{L}\p{N}]+/u,"").replace(/\s*\(.*$/,"").trim();   // «✻ Pensando… (12s · ↑ 3k)» → «Pensando…»
   const text=waiting?(b?tr("blk.title")+" · "+(b.text||b.tool).split("\n")[0]:(t.ask??t.prompt?.question?.slice(-1)[0])||""):working?doing:"";
-  return{name:t.name,agent:t.agent,title:trName(t),state:waiting?"waiting":working?"working":"idle",text:text||"",background:bgRun(t.bg)}}
+  return{name:t.name,agent:t.agent,label:agentLabel(t.agent),title:trName(t),state:waiting?"waiting":working?"working":"idle",text:text||"",background:bgRun(t.bg),
+    working:!!t.working,attention:!!t.attention}}
 function emitAgents(terms){
   if(!Array.isArray(terms))return;
   lastTerms=terms;atlasEmit("agents",terms.map(agentSummary));

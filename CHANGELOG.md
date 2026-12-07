@@ -8,6 +8,8 @@
   a token and a cookie under other names must be able to keep them without patching the core.
 - `ATLAS_TLS_RELAY=1`: accept an `https://` Origin for the same Host when a loopback TLS relay that sends no
   `X-Forwarded-Proto` fronts the server (otherwise every POST through it is refused).
+- `Atlas.current()` and `Atlas.showHome()`, and `label`, `working`, `attention` in the `agents` event, so an extension
+  can tell which view is on screen and react to a finished run.
 - Embedding hooks in the UI layer, also on `window.Atlas`: `registerBarHost` (the host receives the plain app bar
   state and sends taps back, can reserve bottom space and unregister at any time), `setVisibility`, `setPerf`,
   `getBarState`, plus optional host callbacks `minimize(v)` and `modal(open)`. Without a registered host nothing changes. Why: lets an embedding host shell own the bar and

@@ -113,9 +113,11 @@ The page exposes `window.Atlas`:
 | API | Meaning |
 |---|---|
 | `Atlas.on(event, fn)` / `Atlas.off(event, fn)` | Subscribe / unsubscribe. A listener added late is called once at once with the latest value, if any. Errors thrown by listeners are caught and logged to the console. |
-| event `"agents"` | Array with one summary per terminal: `{name, agent, title, state, text, background}`. `state` is `"working"`, `"waiting"` (needs your answer or has a blocked action) or `"idle"`; `text` is what it is doing or asking (may be empty); `background` is the number of background processes. Emitted whenever the page receives fresh terminal status. |
+| event `"agents"` | Array with one summary per terminal: `{name, agent, label, title, state, text, background, working, attention}` (`working` and `attention` are the raw flags: `state` also counts background processes and blocked actions). `state` is `"working"`, `"waiting"` (needs your answer or has a blocked action) or `"idle"`; `text` is what it is doing or asking (may be empty); `background` is the number of background processes. Emitted whenever the page receives fresh terminal status. |
 | event `"visibility"` | `true` / `false` when the page becomes visible or hidden. |
 | `Atlas.openTerminal(name)` | Opens that terminal in the Agents tab. |
+| `Atlas.showHome()` | Goes to the Agents list. |
+| `Atlas.current()` | `{tab, kind, terminal}` of the view on screen (`kind` is `"home"`, `"hist"`, `"term"`, `"sess"`…; `terminal` is the open terminal's name or `null`). |
 | `Atlas.version` | Atlas Command version string. |
 
 Minimal example (`~/.config/atlas-command/extensions/title.js`) that shows how many agents wait for you in the tab title:
