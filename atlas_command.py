@@ -1680,7 +1680,8 @@ MANIFEST = json.dumps({
 }).encode()
 PUBLIC = {"/icon.svg": ("image/svg+xml", ICON), "/manifest.webmanifest": ("application/manifest+json", MANIFEST)}
 # Own UI layer (tab bar, sheets, stack navigation...), shipped with the page.
-for _name, _ctype in (("ui.css", "text/css; charset=utf-8"), ("ui.js", "text/javascript; charset=utf-8")):
+for _name, _ctype in (("ui.css", "text/css; charset=utf-8"), ("ui.js", "text/javascript; charset=utf-8"),
+               ("app.css", "text/css; charset=utf-8"), ("app.js", "text/javascript; charset=utf-8")):
     PUBLIC["/ui/" + _name] = (_ctype, (Path(__file__).with_name("ui") / _name).read_bytes())
 
 # Extensions: optional *.js files the owner drops in a directory; they are served to authenticated clients only and
