@@ -134,6 +134,21 @@ open PRs, open issues (labels, assignees) and recent workflow runs. Agent action
 review", "Prepare merge", "Work on #N", "Investigate this failure") only put a prepared prompt in the message box of the
 live agent: nothing is sent until you press send, and Atlas Command itself stays read-only on GitHub.
 
+**Extra terminals ("+")**: the "+" at the end of the tab strip opens "Shell here" (your `$SHELL -l` in the session folder)
+or "Run command..." (one line, up to 500 characters, e.g. a dev server). Each becomes its own tab ("Shell" / "Run:
+<command>") with the live xterm stream, a status dot (running / exited N; the output stays after the command ends) and
+a close button that asks first and then kills it. They are plain tmux sessions named `<prefix>run-<id>` (a user option
+`@atlas_parent` ties them to the session they were opened from, so the tabs survive reloads); they are listed apart from
+agents (`shells` in `/api/sessions`), are never treated as agents (no transcript, no attention state, not restored) and
+need no extra setting. Security: `POST /api/run {cwd, command, label, parent}` has the same token and Host/Origin guard as
+`/api/launch` and the same power (it runs what you type as your user); `cwd` must be an existing folder and the command is
+passed to the shell as one argument, never through a string built by the server.
+
+With `ATLAS_GITHUB=1` the PR author, reviewers and the PR / issue list authors and assignees get 20 px round avatars
+loaded from `https://github.com/<login>.png?size=40` (login validated, lazy, no referrer, the initial as fallback). Without
+`ATLAS_GITHUB` no external image URL is ever used. In the read-only session view the agent actions also appear when the
+session has a live terminal: they open its live view and prefill the message box (still no auto-send).
+
 Data is fetched only while the panel is open, the page is visible and something is selected: every 4 s for live
 terminals, once for history. On a phone, "Details" in the session or terminal menu opens Overview, Changes (tap a file
 for its diff), PR and GitHub as sections of a sheet (no terminal tab).

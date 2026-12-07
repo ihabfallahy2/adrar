@@ -852,6 +852,22 @@ html.dsk .wbchips:not([hidden]){display:flex;gap:6px;max-width:860px;margin:0 au
 .cx-sec .wb-card,.cx-sec .wb-row,.cx-sec .wb-seg,.cx-sec .wb-prh,.cx-sec .wb-repo,.cx-sec .wb-gl{margin-left:0;margin-right:0}
 .cx-sec .wb-prh,.cx-sec .wb-repo,.cx-sec .wb-gl{padding-left:0;padding-right:0}
 
+.wb-plus{font-size:16px;padding:0 10px}
+.wb-tabw{display:inline-flex;align-items:center;flex:none;border-radius:8px}
+.wb-tabw.on{background:var(--d-sel)}
+.wb-tabw .wb-tab{padding-right:2px}
+.wb-tabw .wb-tab.on{background:none}
+.wb-tx{all:unset;box-sizing:border-box;width:20px;height:20px;margin-right:4px;border-radius:5px;display:grid;place-items:center;font-size:14px;line-height:1;color:var(--d-mut);cursor:pointer}
+.wb-tx:hover{background:var(--d-hover);color:var(--d-tx)}
+.wb-tx:focus-visible{outline:2px solid var(--k-tint)}
+.wb-sd{width:7px;height:7px;border-radius:50%;background:#3fb950;flex:none}
+.wb-sd.done{background:var(--d-mut)}
+.wb-sd.bad{background:#f85149}
+.wb-av{position:relative;overflow:hidden;flex:none}
+.wb-av img{position:absolute;inset:0;width:100%;height:100%;border-radius:50%;object-fit:cover;background:var(--cx-surf)}
+.cx-ts .wb-av,.wb-avn .wb-av{display:inline-grid;vertical-align:middle;margin-right:5px}
+.wb-avs{display:inline-flex;flex-wrap:wrap;gap:4px 10px}
+.wb-avn{display:inline-flex;align-items:center}
 /* ---------- Inicio (PC): saludo, compositor y paneles; mismos tokens --d-* ---------- */
 .d-home.sel{background:var(--d-sel);border-color:transparent}
 .hm{padding:56px 32px 64px}

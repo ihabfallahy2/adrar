@@ -3,6 +3,15 @@
 ## 0.1.0 (unreleased)
 
 ### Added
+- Workbench "+" tabs: "Shell here" and "Run command..." open a plain shell or one command (e.g. a dev server) in a new
+  tmux terminal (`POST /api/run`, same guard and power as `/api/launch`, command up to 500 characters, output kept after
+  exit) shown as its own closable tab with the live xterm view and a running / exited N status; they are listed apart
+  from agents (`shells` in `/api/sessions`, `agent: "shell"`, never matched as agents, not restored) and tied to their
+  session by the tmux user option `@atlas_parent`, so the tabs persist across reloads. With `ATLAS_GITHUB=1`, 20 px
+  GitHub avatars (initial as fallback, no avatars or external images otherwise) for the PR author, reviewers and the PR /
+  issue lists. The agent actions now also show in the read-only session view when a live terminal is linked: they open
+  that terminal and prefill its message box. Why: completes the workbench (run a dev server or a quick shell next to the
+  agent, see who is behind a PR, act from the transcript view).
 - Home on the desktop (main area when nothing is open; "Home" at the top of the sidebar; Alt+H): greeting and status
   line, a large composer (agent, folder, model/effort, Enter sends) that launches a session and types the first
   message once the agent is ready, "Needs your attention", "Running now", "Projects" (six recent folders with branch,
