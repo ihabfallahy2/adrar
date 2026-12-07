@@ -1,12 +1,11 @@
-/* PC Hub Kit — iOS 26 navigation bar + tab bar for PC Hub and its apps (pairs with ios.css).
-   window.PCKit = { icons, chev, navBar(opts), tabBar(opts), appBar(opts), activity(id, a), notify(n), visible, onVisibility(cb), perf, onPerf(cb), perfAllows(tier),
-                    stack(o), sheet(o), seg(o), search(o), contextMenu(el, items), swipe(row, o), empty(o), hero(o), … }
+/* Atlas UI — iOS 26 style navigation bar + tab bar and components (pairs with ui.css).
+   window.AtlasUI = { icons, chev, navBar(opts), tabBar(opts), appBar(opts), visible, onVisibility(cb), perf, onPerf(cb), perfAllows(tier),
+                      stack(o), sheet(o), seg(o), search(o), contextMenu(el, items), swipe(row, o), empty(o), hero(o), … }
    Behaviour follows the HIG:
    - Tab bar floats in Liquid Glass; scrolling down minimises it to the selected tab, scrolling up
      (or reaching the top, or tapping it) expands it again.
    - Optional accessory (e.g. now playing / an alert) sits above the bar, and inline when minimised.
    - Optional trailing action circle (search-style) for the one action that is not a destination.
-   - Island: activities in progress and short notices live inside the bar (see PCKit.activity/notify).
    - Nav bar: content scrolls under it with a soft edge effect; the inline title appears once the
      large title has scrolled away; back + actions are glass buttons. */
 (function () {
@@ -289,10 +288,10 @@
     el.className = 'k-tabbar';
     const mount = o.mount || document.body;
     if (mount !== document.body) el.classList.add('k-in');
-    el.innerHTML = '<div class="k-islbg" hidden></div><div class="k-trow"><div class="k-acc k-glass" hidden></div><div class="k-acc k-iwide k-glass" hidden></div><button class="k-act k-lead k-glass k-press" hidden></button><nav class="k-tabs" role="tablist"><span class="k-gl k-gl-l"></span><span class="k-gl k-gl-m"></span><span class="k-gl k-gl-r"></span><span class="k-sel"></span></nav><button class="k-act k-trail k-glass k-press" hidden></button><button class="k-act k-isl k-glass k-press" hidden></button><div class="k-isln k-glass" role="status" hidden></div><div class="k-islc k-glass" role="dialog" aria-label="En curso" hidden></div></div>';
+    el.innerHTML = '<div class="k-trow"><div class="k-acc k-glass" hidden></div><button class="k-act k-lead k-glass k-press" hidden></button><nav class="k-tabs" role="tablist"><span class="k-gl k-gl-l"></span><span class="k-gl k-gl-m"></span><span class="k-gl k-gl-r"></span><span class="k-sel"></span></nav><button class="k-act k-trail k-glass k-press" hidden></button></div>';
     mount.appendChild(el);
     const $t = el.querySelector('.k-tabs'), $sel = el.querySelector('.k-sel'), $acc = el.querySelector('.k-acc'), $act = el.querySelector('.k-trail'), $lead = el.querySelector('.k-lead');
-    const $row = el.querySelector('.k-trow'), $isl = el.querySelector('.k-isl'), $note = el.querySelector('.k-isln'), $card = el.querySelector('.k-islc'), $bg = el.querySelector('.k-islbg'), $wide = el.querySelector('.k-iwide');
+    const $row = el.querySelector('.k-trow');
     const safe = !!o.safe, I = v => ico(v, safe);
     let st = { tabs: [], selected: null, badges: {}, action: null, accessory: null }, min = false, unwatch = null;
     const root = o.varsOn || document.documentElement;
@@ -302,7 +301,7 @@
       $t.insertAdjacentHTML('beforeend', st.tabs.map(t => `<button class="k-tab" role="tab" data-tab="${esc(t.id)}" aria-label="${esc(t.label)}"><span class="k-ico">${tabIco(t.icon)}<i class="k-badge" hidden></i></span><b>${esc(t.label)}</b></button>`).join(''));
       paintSel(); paintBadges();
     }
-    /* a kit icon name gets its outline and filled forms; the selected tab shows the filled one (CSS) */
+    /* a named icon gets its outline and filled forms; the selected tab shows the filled one (CSS) */
     const tabIco = v => typeof v === 'string' && Object.prototype.hasOwnProperty.call(ICONS_REG, v) ? icons[v].replace('<svg', '<svg class="k-ir"') + icons[v + '.fill'].replace('<svg', '<svg class="k-if"') : I(v);
     function paintSel(instant) {
       let on = null;
@@ -343,9 +342,9 @@
     }
     /* Minimise/expand as GPU-only animations (transform/opacity, like iOS): the layout switches at once and
        every visible piece is animated from where it was to where it lands (FLIP). Measured on a phone, the
-       old width animation re-laid out and re-blurred the bar each frame and dragged the framed app to 20 fps.
+       old width animation re-laid out and re-blurred the bar each frame and dragged the page to 20 fps.
        - glass: left/right caps move and scale uniformly (ends never deform), the middle stretches;
-       - circles (PC Hub, action) move and scale; the current tab's icon glides to its new place;
+       - circles (lead button, action) move and scale; the current tab's icon glides to its new place;
        - the other tabs fade where they were (minimise) or fade in once there is room (expand);
        - the accessory changes place with a soft fade. */
     const MORPH = { duration: 420, easing: 'cubic-bezier(.32,.72,0,1)' };
@@ -354,7 +353,7 @@
     function morph(change) {
       const calm = !$t.animate || matchMedia('(prefers-reduced-motion: reduce)').matches;
       const tabs = [...$t.querySelectorAll('.k-tab')], on = $t.querySelector('.k-tab.k-on'), icon = on && on.querySelector('svg');
-      const flipNodes = [...$t.querySelectorAll('.k-gl'), $lead, $act, $isl, icon].filter(Boolean), label = on && on.querySelector('b'), labelBefore = box(label);
+      const flipNodes = [...$t.querySelectorAll('.k-gl'), $lead, $act, icon].filter(Boolean), label = on && on.querySelector('b'), labelBefore = box(label);
       const before = flipNodes.map(box), tabsBefore = tabs.map(box), accOn = !$acc.hidden, wasMin = el.classList.contains('k-min');
       running.forEach(a => a.cancel()); running = [];
       change();
@@ -394,12 +393,11 @@
     function minimize(v) {
       v = !!v && st.minimize !== false;
       if (v === min) return;
-      min = v; morph(() => { el.classList.toggle('k-min', min); if (o.wideIsland) islDraw(); });
+      min = v; morph(() => { el.classList.toggle('k-min', min); });
       if (!min) setTimeout(() => paintSel(true), 30);
       space();
     }
     el.addEventListener('click', e => {
-      if (islClick(e)) return;
       const t = e.target.closest('.k-tab');
       if (t) {
         if (min) { minimize(false); return; }
@@ -424,139 +422,15 @@
       st = Object.assign({}, st, n);
       if (tabsChanged) drawTabs(); else { if ('selected' in n) paintSel(); if ('badges' in n) paintBadges(); }
       if ('action' in n) drawAction();
-      if ('accessory' in n) { drawAcc(); if (o.wideIsland) islDraw(); }
+      if ('accessory' in n) drawAcc();
       if ('hidden' in n) el.hidden = !!n.hidden;
       if (n.tabs || 'action' in n) density();
       $t.hidden = !st.tabs.length;
     }
-    /* Many pieces (e.g. 5 tabs + «PC Hub» + an action) leave ~47 px per tab: long labels overlap and the
+    /* Many pieces (e.g. 5 tabs + a lead button + an action) leave ~47 px per tab: long labels overlap and the
        selection lens turns into a squeezed circle. Dense mode trims circles and gaps so each tab gets ~53 px. */
-    function density() { el.classList.toggle('k-dense', st.tabs.length + (o.lead ? 1 : 0) + (st.action ? 1 : 0) + ($isl.hidden ? 0 : 1) >= 7); }
+    function density() { el.classList.toggle('k-dense', st.tabs.length + (o.lead ? 1 : 0) + (st.action ? 1 : 0) >= 7); }
 
-    /* Island: what the apps are doing (PCKit.activity) and what has just happened (PCKit.notify), inside the
-       bar. Nothing in progress: the bar is exactly as before. One item at a time is shown (needs attention >
-       audio > progress) with a count; tapping it opens a card with all of them. A notice stretches over the
-       bar for a few seconds and folds back. Only transform/opacity animate, and an update that changes
-       nothing visible touches no DOM (progress may arrive several times a second). */
-    let items = [], islKey = '', cardKey = '', notes = [], noteOn = null, noteT = 0, fading = false;
-    $isl.addEventListener('animationend', e => { if (e.target === $isl) $isl.classList.remove('k-inew'); });
-    const calm = () => !el.animate || matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const EASE = 'cubic-bezier(.32,.72,0,1)';
-    const rank = x => x.attention ? 0 : x.kind === 'audio' ? 1 : 2;
-    const bgOf = x => { const c = safe ? cssOk(x.iconBg) : x.iconBg; return c ? 'background:' + esc(c) : ''; };
-    const eq = '<span class="k-ieq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>';
-    function island(list) {
-      items = (Array.isArray(list) ? list : []).filter(x => x && x.title).map((x, k) => [x, k])
-        .sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(p => p[0]);
-      islDraw();
-    }
-    /* wideIsland: with the bar minimised and the accessory slot free, the island unfolds inline in that slot
-       (icon, title, progress and the item's buttons) instead of being a circle. With the bar expanded it stays a
-       circle at the end, so it never takes a row above the bar or covers content. */
-    function islDraw() {
-      const top = items[0], wide = !!(top && o.wideIsland && !st.accessory && min);
-      drawWide(wide ? top : null);
-      if (!top) closeCard(); else if (!$card.hidden) drawCard();
-      if (!top || wide) { if (!$isl.hidden) { $isl.hidden = true; islKey = ''; density(); } return; }
-      const wasOn = !$isl.hidden;
-      const p = pct(top.progress), playing = top.kind === 'audio' && top.playing !== false;
-      const key = [top.key, top.icon, top.iconBg, top.tint, playing, !!top.attention, p === null, items.length].join('\n');
-      if (key !== islKey) {
-        islKey = key;
-        const tn = safe ? cssOk(top.tint) : top.tint;
-        $isl.innerHTML = (p !== null ? `<svg class="k-iring" viewBox="0 0 62 62" aria-hidden="true"${tn ? ` style="color:${esc(tn)}"` : ''}><circle cx="31" cy="31" r="27" pathLength="100"/><circle class="k-iv" cx="31" cy="31" r="27" pathLength="100"/></svg>` : '') +
-          `<span class="k-iai" style="${bgOf(top)}">${playing ? eq : I(top.icon || 'bell')}</span>` +
-          (top.attention ? '<i class="k-idot"></i>' : '') + (items.length > 1 ? `<i class="k-icnt">${items.length}</i>` : '');
-      }
-      if (p !== null) { const v = $isl.querySelector('.k-iv'); const off = String(Math.round((100 - p * 100) * 10) / 10); if (v.style.strokeDashoffset !== off) v.style.strokeDashoffset = off; }
-      const lbl = [top.title, top.subtitle].filter(Boolean).join(' · ') + (items.length > 1 ? ` · ${items.length} en curso` : '');
-      if ($isl.getAttribute('aria-label') !== lbl) $isl.setAttribute('aria-label', lbl);
-      if (!wasOn) { $isl.hidden = false; $isl.classList.add('k-inew'); density(); }
-    }
-    let wideKey = '';
-    function drawWide(top) {
-      if (!top) { if (!$wide.hidden) { $wide.hidden = true; wideKey = ''; $row.classList.remove('k-iwon'); space(); } return; }
-      const p = pct(top.progress), playing = top.kind === 'audio' && top.playing !== false, btns = (top.buttons || []).slice(0, 1);   // inline there is room for the main one only; the card has all
-      const key = [top.key, top.icon, top.iconBg, playing, !!top.attention, p === null, items.length, btns.map(b => b.icon).join()].join('\n');
-      if (key !== wideKey) {
-        wideKey = key;
-        $wide.innerHTML = `<span class="k-aic k-iaw" style="${bgOf(top)}">${playing ? eq : I(top.icon || 'bell')}${top.attention ? '<i class="k-idot"></i>' : ''}</span>` +
-          `<span class="k-at"><b></b><small></small>${p !== null ? '<span class="k-ibar"><i></i></span>' : ''}</span>` +
-          (items.length > 1 ? `<button class="k-iwn k-tap" aria-label="${items.length - 1} más en curso">+${items.length - 1}</button>` : '') +
-          btns.map((b, j) => `<button class="k-abtn k-tap" data-ib="0.${j}" aria-label="${esc(b.label || '')}">${I(b.icon)}</button>`).join('');
-      }
-      const b = $wide.querySelector('b'), s = $wide.querySelector('small'), bar = $wide.querySelector('.k-ibar i');
-      if (b.textContent !== String(top.title || '')) b.textContent = top.title || '';
-      const sub = top.wideSubtitle != null ? top.wideSubtitle : top.subtitle;   // shorter text the host may give for the inline slot
-      if (s.textContent !== String(sub || '')) s.textContent = sub || '';
-      if (bar) { const tf = `scaleX(${p})`; if (bar.style.transform !== tf) bar.style.transform = tf; }
-      if ($wide.hidden) { $wide.hidden = false; $row.classList.add('k-iwon'); space(); }
-    }
-    /* The card lists every item; with the wide island it lists only the others (the first is already shown
-       in full right below it), stacked just above. */
-    function drawCard() {
-      const off = $wide.hidden ? 0 : 1, list = items.slice(off);
-      if (!list.length) return closeCard();
-      const key = off + '\n' + list.map(x => [x.key, x.icon, x.iconBg, pct(x.progress) === null, (x.buttons || []).map(b => b.icon).join()].join('\t')).join('\n');
-      if (key !== cardKey) {
-        cardKey = key;
-        $card.innerHTML = list.map((x, k) => [x, k + off]).map(([x, i]) => `<div class="k-icr"><button class="k-icm k-tap" data-io="${i}"><span class="k-iai" style="${bgOf(x)}">${I(x.icon || 'bell')}</span><span class="k-at"><b></b><small></small>${pct(x.progress) !== null ? '<span class="k-ibar"><i></i></span>' : ''}</span></button>` +
-          (x.buttons || []).slice(0, 2).map((b, j) => `<button class="k-ibtn k-press" data-ib="${i}.${j}" aria-label="${esc(b.label || '')}">${I(b.icon)}</button>`).join('') + '</div>').join('');
-      }
-      [...$card.children].forEach((r, k) => {           // texts and progress change in place: a button being pressed survives
-        const x = items[k + off], b = r.querySelector('b'), s = r.querySelector('small'), bar = r.querySelector('.k-ibar i');
-        if (b.textContent !== String(x.title || '')) b.textContent = x.title || '';
-        if (s.textContent !== String(x.subtitle || '')) s.textContent = x.subtitle || '';
-        if (bar) { const tf = `scaleX(${pct(x.progress)})`; if (bar.style.transform !== tf) bar.style.transform = tf; }
-      });
-    }
-    function openCard() {
-      const wide = !$wide.hidden;
-      if (items.length <= (wide ? 1 : 0)) return;
-      cardKey = ''; $card.hidden = false; $bg.hidden = false; drawCard();
-      if (calm()) return;
-      $card.animate(wide ? [{ opacity: 0, transform: 'translateY(14px) scale(.96)' }, { opacity: 1, transform: 'none' }]   // the stack unfolds upwards
-        : [{ opacity: 0, transform: 'scale(.4)' }, { opacity: 1, transform: 'none' }], { duration: 380, easing: EASE });
-    }
-    function closeCard() { if ($card.hidden) return; $card.hidden = true; $bg.hidden = true; }
-    function notice(n) {
-      if (!n || !n.title) return;
-      notes.push(Object.assign({ at: Date.now() }, n)); if (notes.length > 3) notes.shift();
-      if (!noteOn && !fading) nextNote();
-    }
-    function nextNote() {
-      let n; while ((n = notes.shift()) && Date.now() - n.at > 15000);   // stale: the page was in the background
-      if (!n) return;
-      noteOn = n; closeCard();
-      $note.innerHTML = `<span class="k-iai" style="${bgOf(n)}">${I(n.icon || 'bell')}</span><span class="k-at"><b>${esc(n.title)}</b>${n.body ? `<small>${esc(n.body)}</small>` : ''}</span>` +
-        (n.action && n.action.text ? `<button class="k-inbtn k-press">${esc(n.action.text)}</button>` : '');
-      $note.hidden = false; $row.classList.add('k-noting');
-      if (!calm()) $note.animate([{ opacity: 0, transform: 'scale(.82,.9)' }, { opacity: 1, transform: 'none' }], { duration: 380, easing: EASE });
-      clearTimeout(noteT); noteT = setTimeout(hideNote, n.action && n.action.text ? 5000 : 3200);
-    }
-    function hideNote() {
-      clearTimeout(noteT); if (!noteOn) return;
-      noteOn = null; fading = true;
-      const done = () => { if (!fading) return; $note.hidden = true; $row.classList.remove('k-noting'); fading = false; setTimeout(() => { if (!noteOn && !fading) nextNote(); }, 180); };
-      if (calm()) return done();
-      const a = $note.animate([{ opacity: 1 }, { opacity: 0, transform: 'scale(.94)' }], { duration: 220, easing: 'ease-in' });
-      a.onfinish = done; a.oncancel = done;
-    }
-    function islClick(e) {
-      const ib = e.target.closest('[data-ib]');
-      if (ib) { const [i, j] = ib.dataset.ib.split('.').map(Number), b = items[i] && (items[i].buttons || [])[j]; b && b.onTap && b.onTap(); return true; }
-      const io = e.target.closest('[data-io]');
-      if (io) { const x = items[+io.dataset.io]; closeCard(); x && x.onTap && x.onTap(); return true; }
-      if (e.target.closest('.k-isl, .k-iwn')) { if ($card.hidden) openCard(); else closeCard(); return true; }
-      if (e.target.closest('.k-iwide')) { const x = items[0]; closeCard(); x && x.onTap && x.onTap(); return true; }   // like iOS «Now Playing»: opens it
-      if (e.target.closest('.k-islbg')) { closeCard(); return true; }
-      if (e.target.closest('.k-isln')) {
-        const n = noteOn, btn = !!e.target.closest('.k-inbtn'); hideNote();
-        if (n) { const f = btn ? n.action && n.action.onTap : n.onTap; f && f(); }
-        return true;
-      }
-      return false;
-    }
     function drawLead() { const l = o.lead; $lead.hidden = !l; if (l) { $lead.setAttribute('aria-label', l.label || ''); $lead.innerHTML = I(l.icon); } }
     function scheme(v) { el.classList.toggle('k-scheme-dark', v === 'dark'); el.classList.toggle('k-scheme-light', v === 'light'); }
     function tint(v) { const c = safe ? cssOk(v) : v; if (c) el.style.setProperty('--k-tint', c); else el.style.removeProperty('--k-tint'); }
@@ -572,7 +446,7 @@
     requestAnimationFrame(() => paintSel(true));
     attach(o.scroller || null);
     return {
-      el, set, attach, minimize, island, notice,
+      el, set, attach, minimize,
       select: id => set({ selected: id }),
       badge: (id, v) => set({ badges: Object.assign({}, st.badges, { [id]: v }) }),
       accessory: a => set({ accessory: a }),
@@ -583,36 +457,14 @@
     };
   }
 
-  /* ------------------------------------------------------------- app bar + hub bridge
-     PCKit.appBar(opts) takes the same options as tabBar (tabs, selected, onSelect, badges, action,
-     accessory, scroller, tint). Opened on its own, the app draws the bar itself. Framed by PC Hub,
-     the app hands its bar to the hub, which draws ONE bar for hub + app:
-       app -> hub  {pckit:1,type:'hello'} | {type:'bar',state} | {type:'min',v}
-       hub -> app  {pckit:1,type:'welcome'} | {type:'tap',what:'tab'|'action'|'acc'|'accbtn',id,i} | {type:'space',px}
-     (plus the signals above, for any page: {type:'visibility',visible}, {type:'perf',level}). See docs/kit.md.
-     Only plain data crosses: labels, icon names, colours. Callbacks stay in the app. */
-  const PROTO = 1;
-
-  /* ------------------------------------------------------------- signals from the hub
-     Any page that loads the kit listens, with or without appBar:
-       hub -> app  {pckit:1,type:'visibility',visible} | {pckit:1,type:'perf',level:'low'|'medium'|'high'}
-     Inside PC Hub a hidden app keeps document.hidden === false (its iframe is only display:none), so its
-     timers would keep running on the main thread the hub and every other app share. The hub says when the
-     app is shown or hidden; PCKit.visible combines that with the page's own visibility (the PWA going to
-     the background). Opened on its own, only document.visibilityState counts. */
   /* native feel: pinching never zooms the screen (iOS ignores user-scalable=no); inside .k-zoom it still
-     does (e.g. a reader). Inside the hub the zoom would be the hub's, so every framed page has to block it. */
+     does (e.g. a reader). */
   document.addEventListener('gesturestart', e => {
     const t = e.target && (e.target.closest ? e.target : e.target.parentElement);
     if (!(t && t.closest('.k-zoom'))) e.preventDefault();
   }, { passive: false });
-  const framed = window.parent !== window;
-  const fromHub = e => {
-    if (!framed || e.source !== window.parent) return false;
-    try { return e.origin === location.origin || new URL(e.origin).hostname === location.hostname; } catch (_) { return false; }
-  };
-  const vis = { hub: true, last: null, subs: new Set() };
-  const visibleNow = () => vis.hub && document.visibilityState !== 'hidden';
+  const vis = { last: null, subs: new Set() };
+  const visibleNow = () => document.visibilityState !== 'hidden';
   function emitVis() {
     const v = visibleNow();
     if (v === vis.last) return;
@@ -621,45 +473,34 @@
   }
   vis.last = visibleNow();
   document.addEventListener('visibilitychange', emitVis);
-  addEventListener('message', e => {
-    const m = e.data;
-    if (!m || m.pckit !== PROTO || !fromHub(e)) return;
-    if (m.type === 'visibility' && typeof m.visible === 'boolean') { vis.hub = m.visible; emitVis(); }
-    else if (m.type === 'perf') setPerf(m.level, true);
-  });
   /* onVisibility(cb): cb(visible) on every change; returns an unsubscribe function. */
   function onVisibility(cb) { vis.subs.add(cb); return () => vis.subs.delete(cb); }
 
-  /* Visual performance level, chosen in the hub (low < medium < high; high = every effect, the default).
+  /* Visual performance level, chosen by the page (low < medium < high; high = every effect, the default).
      Each app sorts its styles into the three groups and keeps only those the level allows: with 'medium'
      the low and medium groups apply. The level is written to <html data-k-perf> so CSS can drop the costly
-     effects (html[data-k-perf=low] .card{box-shadow:none}); the last level the hub sent is remembered per
-     app so the next load does not flash the heavier styles. Opened on its own, an app uses 'high'. */
-  const LEVELS = ['low', 'medium', 'high'], PERF_KEY = 'pckit-perf';
+     effects (html[data-k-perf=low] .card{box-shadow:none}). The default is 'high'. */
+  const LEVELS = ['low', 'medium', 'high'];
   const perf = { level: 'high', subs: new Set() };
-  function setPerf(level, remember) {
+  function setPerf(level) {
     if (!LEVELS.includes(level)) return;
-    if (remember) { try { localStorage.setItem(PERF_KEY, level); } catch (_) { /* storage blocked */ } }
     if (level === perf.level && document.documentElement.dataset.kPerf === level) return;
     perf.level = level; document.documentElement.dataset.kPerf = level;
     perf.subs.forEach(cb => { try { cb(level); } catch (err) { setTimeout(() => { throw err; }); } });
   }
-  /* start level: what the hub last sent (framed apps), else one the page already set on <html> (the hub's
-     own page gets it from its server), else high */
-  let savedPerf = null;
-  if (framed) { try { savedPerf = localStorage.getItem(PERF_KEY); } catch (_) { /* storage blocked */ } }
+  /* start level: one the page already set on <html>, else high */
   const preset = document.documentElement.dataset.kPerf;
-  setPerf(LEVELS.includes(savedPerf) ? savedPerf : LEVELS.includes(preset) ? preset : 'high', false);
+  setPerf(LEVELS.includes(preset) ? preset : 'high');
   /* onPerf(cb): cb(level) on every change; returns an unsubscribe function. */
   function onPerf(cb) { perf.subs.add(cb); return () => perf.subs.delete(cb); }
   /* perfAllows('medium') → true when the current level keeps the styles of that group. */
   const perfAllows = tier => LEVELS.indexOf(perf.level) >= LEVELS.indexOf(tier) && LEVELS.includes(tier);
 
   /* ------------------------------------------------------------- device: PC or phone
-     PCKit.device = { kind: 'phone'|'tablet'|'pc', touch, standalone }, also on <html data-k-device=kind>
+     AtlasUI.device = { kind: 'phone'|'tablet'|'pc', touch, standalone }, also on <html data-k-device=kind>
      and data-k-touch. It is decided by capabilities (width, pointer), never by user-agent, so a narrow
      window on the PC lays out like a phone and an iPad like a tablet. onDevice(cb) fires when it changes
-     (rotation, resizing). It changes no styles by itself; apps and the hub opt in to it. */
+     (rotation, resizing). It changes no styles by itself; pages opt in to it. */
   const device = { kind: 'phone', touch: false, standalone: false };
   const devSubs = new Set();
   function readDevice() {
@@ -679,242 +520,34 @@
   window.addEventListener('resize', readDevice, { passive: true });
   function onDevice(cb) { devSubs.add(cb); return () => devSubs.delete(cb); }
 
-  /* ------------------------------------------------------------- island: activities and notices
-     PCKit.activity(id, a | null) and PCKit.notify(n), from any page that loads the kit.
-     - Framed by a hub that announced {type:'hub', feats:['isl']}, they travel to it and the hub shows them
-       in its bar wherever the user is:  app -> hub {type:'activity', id, a} | {type:'notify', id, n};
-       hub -> app {type:'tap', what:'isl', id, i} (i = button index, -1 = the item) | {type:'tap', what:'note', id, btn}.
-     - Otherwise they go to the app's own bar (appBar drawn by the app) or, for a notice with no bar, a
-       small toast. An old hub never announces, so nothing changes there.
-     Progress is sent at most every 250 ms per activity (the last state wins) and only when it changed. */
-  const plainIcon = v => typeof v === 'string' && !v.trim().startsWith('<') ? v.slice(0, 24) : '';
-  const txt = (v, n) => v == null ? '' : String(v).slice(0, n);
-  const plainAct = a => ({ title: txt(a.title, 80), subtitle: txt(a.subtitle, 120), progress: pct(a.progress), kind: a.kind === 'audio' ? 'audio' : 'progress',
-    playing: a.playing !== false, attention: !!a.attention, icon: plainIcon(a.icon), tint: cssOk(a.tint),
-    buttons: (Array.isArray(a.buttons) ? a.buttons : []).slice(0, 2).map(b => ({ icon: plainIcon(b && b.icon), label: txt(b && b.label, 40) })) });
-  const isl = { hub: null, feats: [], acts: new Map(), sent: new Map(), thr: new Map(), notes: new Map(), nid: 0, wait: [], sink: null, gaveUp: !framed, drawQ: false, toastEl: null, toastT: 0 };
-  const islPost = m => { try { isl.hub.win.postMessage(Object.assign({ pckit: PROTO }, m), isl.hub.origin); } catch (_) { /* hub gone */ } };
-  function islSend(id) {
-    const a = isl.acts.get(id), p = a ? JSON.stringify(plainAct(a)) : null;
-    if (p === (isl.sent.has(id) ? isl.sent.get(id) : null)) { isl.thr.delete(id); return; }
-    if (p === null) isl.sent.delete(id); else isl.sent.set(id, p);
-    islPost({ type: 'activity', id, a: p && JSON.parse(p) });
-    isl.thr.set(id, setTimeout(() => islSend(id), 250));
-  }
-  const localItems = () => [...isl.acts].map(([id, a]) => Object.assign({}, a, { key: id, iconBg: a.iconBg || a.tint || '' }));
-  function islLocal() {
-    if (isl.drawQ) return; isl.drawQ = true;
-    (window.requestAnimationFrame || setTimeout)(() => { isl.drawQ = false; if (!isl.hub && isl.sink) isl.sink.island(localItems()); });
-  }
-  function toastLocal(n) {
-    let t = isl.toastEl;
-    if (!t) { t = isl.toastEl = document.createElement('div'); t.className = 'k-toast k-glass'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
-    t.textContent = n.body ? `${n.title} · ${n.body}` : n.title; t.classList.add('k-on');
-    clearTimeout(isl.toastT); isl.toastT = setTimeout(() => t.classList.remove('k-on'), 3200);
-  }
-  function showLocal(n) {
-    if (isl.sink && !isl.sink.el.hidden) isl.sink.notice(Object.assign({}, n, { iconBg: n.iconBg || n.tint || '' }));
-    else if (document.body) toastLocal(n);
-  }
-  function activity(id, a) {
-    id = String(id);
-    if (a && typeof a === 'object') isl.acts.set(id, a); else if (!isl.acts.delete(id)) return;
-    if (!isl.hub) return islLocal();
-    if (!isl.thr.has(id)) islSend(id);
-  }
-  function notify(n) {
-    if (!n || typeof n !== 'object' || !n.title) return;
-    if (isl.hub) {
-      const id = ++isl.nid; isl.notes.set(id, n);
-      if (isl.notes.size > 20) isl.notes.delete(isl.notes.keys().next().value);
-      islPost({ type: 'notify', id, n: { title: txt(n.title, 80), body: txt(n.body, 140), icon: plainIcon(n.icon), action: n.action && n.action.text ? { text: txt(n.action.text, 24) } : null } });
-    } else if (!isl.gaveUp) { isl.wait.push(n); if (isl.wait.length > 3) isl.wait.shift(); }
-    else showLocal(n);
-  }
-  /* framed: give the hub a moment to announce itself (it does when the page has loaded), then show locally */
-  if (framed) setTimeout(() => { if (isl.hub) return; isl.gaveUp = true; isl.wait.splice(0).forEach(showLocal); }, 3000);
-  addEventListener('message', e => {
-    const m = e.data;
-    if (!m || m.pckit !== PROTO || !fromHub(e)) return;
-    if (m.type === 'hub' && Array.isArray(m.feats) && m.feats.includes('isl')) {
-      const first = !isl.hub || isl.hub.origin !== e.origin;
-      isl.hub = { win: e.source, origin: e.origin };
-      isl.feats = m.feats.filter(f => typeof f === 'string').slice(0, 16);
-      if (modals > 0 && isl.feats.includes('modal')) islPost({ type: 'modal', v: true });   // a sheet was already open
-      if (!first) return;
-      if (isl.sink) isl.sink.island([]);
-      isl.sent.clear(); isl.thr.forEach(clearTimeout); isl.thr.clear();
-      isl.acts.forEach((_, id) => islSend(id));
-      const w = isl.wait.splice(0); w.forEach(notify);
-      return;
-    }
-    if (m.type !== 'tap' || !isl.hub || e.origin !== isl.hub.origin) return;
-    if (m.what === 'isl') {
-      const a = isl.acts.get(String(m.id)); if (!a) return;
-      const f = m.i >= 0 ? a.buttons && a.buttons[m.i] && a.buttons[m.i].onTap : a.onTap; f && f();
-    } else if (m.what === 'note') {
-      const n = isl.notes.get(m.id); if (!n) return;
-      const f = m.btn ? n.action && n.action.onTap : n.onTap; f && f();
-    }
-  });
-  /* appBar drawing its own bar hands it here, so activities and notices show in it */
-  function islSink(bar) { isl.sink = bar; if (bar) islLocal(); }
-
+  /* ------------------------------------------------------------- app bar
+     appBar(opts) takes the same options as tabBar (tabs, selected, onSelect, badges, action,
+     accessory, scroller, tint) and always draws the bar in the page itself. */
   function appBar(o) {
     let st = { tabs: o.tabs || [], selected: o.selected, badges: o.badges || {}, action: o.action || null, accessory: o.accessory || null, tint: o.tint || '', hidden: !!o.hidden, scheme: o.scheme || '' };
-    let local = null, hub = null, sc = o.scroller || null, unwatch = null, min = false, queued = false, appTrace = null;
-    const root = document.documentElement;
-    const plain = () => ({
-      tabs: st.tabs.map(t => ({ id: String(t.id), label: String(t.label || ''), icon: typeof t.icon === 'string' && !t.icon.trim().startsWith('<') ? t.icon : '' })),
-      selected: st.selected, badges: st.badges, tint: st.tint, hidden: !!st.hidden, scheme: st.scheme === 'dark' || st.scheme === 'light' ? st.scheme : '',
-      action: st.action && { icon: st.action.icon, label: st.action.label, badge: st.action.badge },
-      accessory: st.accessory && { icon: st.accessory.icon, iconBg: st.accessory.iconBg, title: st.accessory.title, subtitle: st.accessory.subtitle,
-        buttons: (st.accessory.buttons || []).map(b => ({ icon: b.icon, text: b.text, label: b.label, x: b.x })) },
-    });
-    const post = m => { if (hub) hub.win.postMessage(Object.assign({ pckit: PROTO }, m), hub.origin); };
-    const push = () => { if (!hub || queued) return; queued = true; queueMicrotask(() => { queued = false; post({ type: 'bar', state: plain() }); }); };
-    function goLocal() {
-      if (local || hub) return;
-      if (unwatch) { unwatch(); unwatch = null; }
-      local = tabBar(Object.assign({}, o, st, { onSelect: id => { st.selected = id; o.onSelect && o.onSelect(id); }, scroller: sc }));
-      islSink(local);
-    }
-    function onMsg(e) {
-      const m = e.data;
-      if (!framed || e.source !== window.parent || !m || m.pckit !== PROTO) return;
-      let host = ''; try { host = new URL(e.origin).hostname; } catch (_) { return; }
-      if (e.origin !== location.origin && host !== location.hostname) return;
-      if (m.type === 'welcome' && !hub) {
-        if (local) { if (isl.sink === local) islSink(null); local.el.remove(); local = null; }
-        hub = { win: e.source, origin: e.origin };
-        root.classList.add('k-bridged');
-        push(); return;
-      }
-      if (!hub || e.origin !== hub.origin) return;
-      if (m.type === 'trace') {
-        if (m.on && typeof m.start === 'number') {
-          appTrace = appTrace || tracer({
-            every: 500,
-            targets: () => ({ bar: document.querySelector('.k-tabbar:not([hidden]) .k-trow'), tabs: document.querySelector('.k-tabbar:not([hidden]) .k-tabs'),
-              hdr: document.querySelector('header, #hdr, .top'),
-              dlg: document.querySelector('[role=dialog]:not([hidden]), .sheet.open, .scrim, .sbg, #menu.on, #np.on') }),
-            extra: () => ({ space: getComputedStyle(root).getPropertyValue('--k-bar-space').trim(), cls: root.className, kmin: min }),
-            sink: s => post({ type: 'trace', s }),
-          });
-          appTrace.begin(m.start);
-        } else if (appTrace) appTrace.end();
-        return;
-      }
-      if (m.type === 'space' && typeof m.px === 'number') root.style.setProperty('--k-bar-space', Math.max(0, Math.min(400, m.px)) + 'px');
-      else if (m.type === 'tap') {
-        if (m.what === 'tab') { const t = st.tabs.find(x => String(x.id) === String(m.id)); if (t) { st.selected = t.id; push(); o.onSelect && o.onSelect(t.id); } }
-        else if (m.what === 'action') st.action && st.action.onTap && st.action.onTap();
-        else if (m.what === 'acc') st.accessory && st.accessory.onTap && st.accessory.onTap();
-        else if (m.what === 'accbtn') { const b = st.accessory && (st.accessory.buttons || [])[m.i]; b && b.onTap && b.onTap(); }
-      }
-    }
-    addEventListener('message', onMsg);
-    function attach(s) {
-      sc = s;
-      if (local) return local.attach(s);
-      if (unwatch) unwatch();
-      unwatch = s ? watchScroll(s, v => { if (hub && v !== min) { min = v; post({ type: 'min', v }); } }) : null;
-    }
-    attach(sc);
-    if (framed) { try { window.parent.postMessage({ pckit: PROTO, type: 'hello' }, '*'); } catch (_) {} setTimeout(() => { if (!hub) goLocal(); }, 700); }
-    else goLocal();
+    const local = tabBar(Object.assign({}, o, { onSelect: id => { st.selected = id; o.onSelect && o.onSelect(id); } }));
     function set(n) {
       Object.assign(st, n);
-      if (local) { local.set(n); if ('tint' in n) local.tint(n.tint); if ('scheme' in n) local.scheme(n.scheme); } else push();
+      local.set(n); if ('tint' in n) local.tint(n.tint); if ('scheme' in n) local.scheme(n.scheme);
     }
     return {
-      set, attach,
+      set, attach: s => local.attach(s),
       select: id => set({ selected: id }),
       badge: (id, v) => set({ badges: Object.assign({}, st.badges, { [id]: v }) }),
       accessory: a => set({ accessory: a }),
       action: a => set({ action: a }),
       hide: v => set({ hidden: !!v }),
-      get bridged() { return !!hub; },
     };
   }
 
-  /* ------------------------------------------------------------- screen diagnostic trace
-     tracer({targets, extra, sink, every}) records, every animation frame, only what changed:
-     viewport (inner, visualViewport, scroll), the rects of the given elements, extra values, plus
-     touches, scrolls of any element and long frames (jank). Times are absolute (timeOrigin + now)
-     minus `start`, so hub and framed apps line up on one timeline. sink(chunk) is called every
-     `every` ms with the new samples. */
-  const now = () => performance.timeOrigin + performance.now();
-  const r1 = v => Math.round(v * 10) / 10;
-  function rectOf(el) {
-    if (!el || !el.isConnected) return null;
-    if (el.hidden || getComputedStyle(el).display === 'none') return 0;
-    const b = el.getBoundingClientRect(), op = +getComputedStyle(el).opacity;
-    return op < 1 ? [r1(b.x), r1(b.y), r1(b.width), r1(b.height), +op.toFixed(2)] : [r1(b.x), r1(b.y), r1(b.width), r1(b.height)];
-  }
-  const elName = el => !el || el === document || el === document.scrollingElement ? 'doc'
-    : (el.id ? '#' + el.id : el.tagName.toLowerCase() + (el.classList[0] ? '.' + el.classList[0] : ''));
-  function tracer(o) {
-    let on = false, start = 0, raf = 0, timer = 0, last = {}, buf = [], lastT = 0, beat = 0, pendTouch = null, pendScroll = new Map();
-    const t = () => r1(now() - start);
-    const push = x => { buf.push(x); if (buf.length > 20000) buf.splice(0, 5000); };
-    const ev = (e, data) => { if (on) push(Object.assign({ t: t(), e }, data)); };
-    function frame() {
-      if (!on) return;
-      const tt = t(), dt = tt - lastT; lastT = tt;
-      const vv = window.visualViewport, se = document.scrollingElement;
-      const cur = { vp: [innerWidth, innerHeight, vv ? r1(vv.width) : 0, vv ? r1(vv.height) : 0, vv ? r1(vv.offsetTop) : 0, vv ? +vv.scale.toFixed(3) : 1, se ? r1(se.scrollTop) : 0] };
-      const tg = o.targets ? o.targets() : {};
-      for (const k in tg) cur[k] = rectOf(tg[k]);
-      const ex = o.extra ? o.extra() : {};
-      for (const k in ex) cur[k] = ex[k];
-      const s = { t: tt };
-      let changed = false;
-      for (const k in cur) { const j = JSON.stringify(cur[k]); if (j !== last[k]) { last[k] = j; s[k] = cur[k]; changed = true; } }
-      if (dt > 25 && beat) { s.jank = r1(dt); changed = true; }
-      if (pendTouch) { s.touch = pendTouch; pendTouch = null; changed = true; }
-      if (pendScroll.size) { s.scroll = Object.fromEntries(pendScroll); pendScroll.clear(); changed = true; }
-      if (changed || s.jank || tt - beat > 1000) { push(s); beat = tt; }
-      raf = requestAnimationFrame(frame);
-    }
-    const tp = (p, e) => { if (!on) return; const x = e.changedTouches[0]; if (!x) return; const v = [p, r1(x.clientX), r1(x.clientY), e.touches.length]; if (p === 'm') pendTouch = v; else push({ t: t(), touch: v }); };
-    const onTs = e => tp('s', e), onTm = e => tp('m', e), onTe = e => tp('e', e), onTc = e => tp('c', e);
-    const onScroll = e => { if (!on) return; const el = e.target === document ? document.scrollingElement : e.target; if (el && typeof el.scrollTop === 'number') pendScroll.set(elName(el), r1(el.scrollTop)); };
-    const onResize = () => ev('resize', {});
-    const flush = () => { if (buf.length && o.sink) o.sink(buf.splice(0)); };
-    function begin(at) {
-      if (on) return; on = true; start = at || now(); last = {}; lastT = t(); beat = 0;
-      addEventListener('touchstart', onTs, { capture: true, passive: true }); addEventListener('touchmove', onTm, { capture: true, passive: true });
-      addEventListener('touchend', onTe, { capture: true, passive: true }); addEventListener('touchcancel', onTc, { capture: true, passive: true });
-      document.addEventListener('scroll', onScroll, { capture: true, passive: true }); addEventListener('resize', onResize);
-      raf = requestAnimationFrame(frame); timer = setInterval(flush, o.every || 2000);
-      ev('start', { href: location.href.split('?')[0] });
-    }
-    function end() {
-      if (!on) return; ev('stop', {}); on = false; cancelAnimationFrame(raf); clearInterval(timer);
-      removeEventListener('touchstart', onTs, true); removeEventListener('touchmove', onTm, true); removeEventListener('touchend', onTe, true); removeEventListener('touchcancel', onTc, true);
-      document.removeEventListener('scroll', onScroll, true); removeEventListener('resize', onResize); flush();
-    }
-    return { begin, end, ev, flush, get on() { return on; }, get start() { return start; }, t };
-  }
-
-  /* ------------------------------------------------------------- components (opt-in, see docs/kit.md)
+  /* ------------------------------------------------------------- components (opt-in)
      stack(o) push navigation · sheet(o) detents · seg(o) segmented control · search(o) field ·
      contextMenu(el, items) long-press menu · swipe(row, o) row actions · empty(o) · hero(o) detail header.
-     Built from transform/opacity only; costly effects follow the perf level in ios.css. */
+     Built from transform/opacity only; costly effects follow the perf level in ui.css. */
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const mk = (tag, cls, html) => { const n = document.createElement(tag); n.className = cls; if (html != null) n.innerHTML = html; return n; };
   const fill = (box, c, arg) => { const v = typeof c === 'function' ? c(arg) : c; if (typeof v === 'string') box.innerHTML = v; else if (v) box.appendChild(v); };
   const later = (f, ms) => setTimeout(f, ms);
-  /* Bridge: while a sheet or a menu covers a framed app, a hub that announced feats:['modal'] fades its bar
-     ({type:'modal', v}). An old hub does not announce it: the bar stays, and sheets keep their content
-     above it (k-padbar). Optional both ways. */
-  let modals = 0;
-  const hubHas = f => isl.feats.includes(f);
-  function modal(v) {
-    const was = modals > 0; modals = Math.max(0, modals + (v ? 1 : -1));
-    if (was !== modals > 0 && isl.hub && hubHas('modal')) islPost({ type: 'modal', v: modals > 0 });
-  }
   /* one-pointer drag with an axis lock: o.down(e) (false = ignore), o.begin(), o.move(dx, dy), o.end(dx, dy, vx, vy) */
   function drag(el, o) {
     let id = null, on = false, x0, y0, lx, ly, lt, vx, vy;
@@ -1001,12 +634,11 @@
     const api = { el: sh, body, close, detent: i => { i = typeof i === 'string' ? dets.indexOf(i === 'medium' ? 0.5 : 1) : i; if (i >= 0 && i < dets.length && open) { cur = i; go(off(i)); } },
       get index() { return cur; }, get open() { return open; } };
     fill(body, o.content, api);
-    if (document.documentElement.classList.contains('k-bridged') && !hubHas('modal')) sh.classList.add('k-padbar');
     const dlg = device.kind === 'pc';   // desktop: centred dialog instead of a bottom sheet (no detents, no drag)
     if (dlg) { sh.classList.add('k-dlg'); sh.style.removeProperty('transform'); }
     const onKey = e => { if (e.key === 'Escape' && dismiss) { e.stopPropagation(); close(); } };
     function close() {
-      if (!open) return; open = false; modal(false);
+      if (!open) return; open = false;
       sh.style.transform = ''; sh.classList.remove('k-on'); bg.classList.remove('k-on'); bg.style.opacity = '';
       removeEventListener('resize', fit); removeEventListener('keydown', onKey, true);
       later(() => { sh.remove(); bg.remove(); }, 520);
@@ -1031,7 +663,7 @@
     hd.addEventListener('click', e => { if (e.target.closest('.k-sclose')) close(); });
     bg.addEventListener('click', () => { if (dismiss) close(); });
     addEventListener('resize', fit); if (dlg) addEventListener('keydown', onKey, true);
-    document.body.append(bg, sh); modal(true);
+    document.body.append(bg, sh);
     void sh.offsetHeight; go(off(cur)); bg.classList.add('k-on'); if (dlg) sh.classList.add('k-on');
     return api;
   }
@@ -1139,12 +771,12 @@
     const left = clamp(r.left + r.width / 2 < vw / 2 ? r.left : r.right - mw, M, vw - M - mw);
     Object.assign(menu.style, { left: left + 'px', top: top + 'px' });
     menu.style.setProperty('--k-cmo', `${r.left + r.width / 2 < vw / 2 ? '0' : '100%'} ${top < r.top ? '100%' : '0'}`);
-    src.style.visibility = 'hidden'; modal(true);
+    src.style.visibility = 'hidden';
     void menu.offsetWidth;
     bg.classList.add('k-on'); menu.classList.add('k-on'); pv.style.transform = `translateY(${shift}px) scale(${r.width > vw - 40 ? 1.015 : 1.04})`;
     let done = false;
     const close = () => {
-      if (done) return; done = true; cmClose = null; modal(false);
+      if (done) return; done = true; cmClose = null;
       bg.classList.remove('k-on'); menu.classList.remove('k-on'); pv.style.transform = '';
       removeEventListener('resize', close);
       later(() => { bg.remove(); menu.remove(); pv.remove(); src.style.visibility = ''; }, 320);
@@ -1167,10 +799,10 @@
     const top = py + mh > vh - M ? Math.max(M, (pt ? pt.y - 2 : r.top - 4) - mh) : py;
     Object.assign(menu.style, { left: left + 'px', top: top + 'px' });
     menu.style.setProperty('--k-cmo', `0 ${top < py ? '100%' : '0'}`);
-    modal(true); void menu.offsetWidth; menu.classList.add('k-on');
+    void menu.offsetWidth; menu.classList.add('k-on');
     let done = false;
     const close = () => {
-      if (done) return; done = true; cmClose = null; modal(false);
+      if (done) return; done = true; cmClose = null;
       menu.classList.remove('k-on'); removeEventListener('resize', close); removeEventListener('keydown', key, true);
       later(() => { bg.remove(); menu.remove(); }, 160);
     };
@@ -1268,9 +900,9 @@
     return { el, update: () => { h = 0; last = ''; update(); } };
   }
 
-  window.PCKit = { icons, chev, esc, navBar, tabBar, appBar, tracer, now, cssOk, version: PROTO, onVisibility, activity, notify,
+  window.AtlasUI = { icons, chev, esc, navBar, tabBar, appBar, cssOk, version: 1, onVisibility,
     stack, sheet, seg, search, contextMenu, swipe, empty, hero,
-    get visible() { return visibleNow(); }, onPerf, perfAllows, setPerf: level => setPerf(level, false), levels: LEVELS.slice(),
+    get visible() { return visibleNow(); }, onPerf, perfAllows, setPerf, levels: LEVELS.slice(),
     get perf() { return perf.level; },
     device, onDevice };
 })();

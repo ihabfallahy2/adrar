@@ -130,6 +130,62 @@ class Http(unittest.TestCase):
         finally:
             os.environ.pop("ATLAS_TRUST_PROXY")
 
+    def ext_dir(self):
+        d = Path(tempfile.mkdtemp(dir=self.tmp))
+        self.addCleanup(shutil.rmtree, d, True)
+        os.environ["ATLAS_EXTENSIONS_DIR"] = str(d)
+        self.addCleanup(os.environ.pop, "ATLAS_EXTENSIONS_DIR", None)
+        return d
+
+    def test_extension_discovery(self):
+        d = self.ext_dir()
+        outside = Path(tempfile.mkdtemp(dir=self.tmp))
+        (outside / "secret.js").write_text("secret")
+        (d / "b.js").write_text("// b")
+        (d / "a.js").write_text("// a")
+        (d / "notes.txt").write_text("x")
+        (d / "bad name.js").write_text("x")
+        (d / ".hidden.js").write_text("x")
+        (d / "sub.js").mkdir()
+        (d / "escape.js").symlink_to(outside / "secret.js")
+        (d / "inside.js").symlink_to(d / "a.js")
+        self.assertEqual(self.m.list_extensions(), ["a.js", "b.js", "inside.js"])
+        self.assertIsNone(self.m.read_extension("escape.js"))
+        self.assertIsNone(self.m.read_extension("../x.js"))
+
+    def test_no_extensions_dir(self):
+        os.environ["ATLAS_EXTENSIONS_DIR"] = str(self.tmp / "missing")
+        self.addCleanup(os.environ.pop, "ATLAS_EXTENSIONS_DIR", None)
+        self.assertEqual(self.m.list_extensions(), [])
+
+    def test_ext_requires_auth_and_serves_js(self):
+        d = self.ext_dir()
+        (d / "x.js").write_text("window.x=1")
+        r, _ = self.req("GET", "/ext/x.js")
+        self.assertEqual(r.status, 401)
+        h = {"X-Atlas-Token": self.token}
+        r, body = self.req("GET", "/ext/x.js", h)
+        self.assertEqual(r.status, 200)
+        self.assertEqual(body, b"window.x=1")
+        self.assertTrue(r.getheader("Content-Type").startswith("text/javascript"))
+        self.assertEqual(r.getheader("Cache-Control"), "no-store")
+        r, _ = self.req("GET", "/ext/nope.js", h)
+        self.assertEqual(r.status, 404)
+        r, _ = self.req("GET", "/ext/x.js", {**h, "Host": "evil.example"})
+        self.assertEqual(r.status, 403)
+
+    def test_page_injection(self):
+        d = self.ext_dir()
+        h = {"X-Atlas-Token": self.token}
+        r, plain = self.req("GET", "/", h)
+        self.assertEqual(plain, (ROOT / "index.html").read_bytes())
+        (d / "b.js").write_text("1")
+        (d / "a.js").write_text("2")
+        r, page = self.req("GET", "/", h)
+        tags = b'<script src="/ext/a.js" defer></script>\n<script src="/ext/b.js" defer></script>\n'
+        self.assertEqual(page, plain.replace(b"</body>", tags + b"</body>"))
+        self.assertLess(page.index(b"/ui/ui.js"), page.index(b"/ext/a.js"))
+
 
 if __name__ == "__main__":
     unittest.main()

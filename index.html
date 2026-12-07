@@ -12,10 +12,10 @@
 <link rel="icon" href="/icon.svg">
 <link rel="apple-touch-icon" href="/icon.svg">
 <title>Atlas Command</title>
-<link rel="stylesheet" href="/pckit/ios.css">
+<link rel="stylesheet" href="/ui/ui.css">
 <style>
-/* Rediseño en familia de the host hub: todo el marco usa los tokens del kit (--k-*) y sigue el modo claro u oscuro del sistema.
-   Acento naranja de Atlas Command; html:root:not() gana a las reglas del kit en los dos modos. La conversación es como Mensajes. */
+/* Todo el marco usa los tokens de la capa de interfaz (--k-*) y sigue el modo claro u oscuro del sistema.
+   Acento naranja de Atlas Command; html:root:not() gana a las reglas de ui.css en los dos modos. La conversación es como Mensajes. */
 html:root:not(.k-x){--k-tint:#e07a44}
 :root{--chat-bg:#fff;--bub-in:#e9e9eb;--card:#f2f2f7;--blue:#007aff;--term-tx:#d6d9d3;--code-bg:#1c1d21;--code-tx:#e4e6e1}
 @media (prefers-color-scheme:dark){:root:not(.k-scheme-light){--chat-bg:#000;--bub-in:#262628;--card:#1c1c1e;--blue:#0a84ff}}
@@ -35,7 +35,7 @@ h1,h2,h3,p{margin:0}
 .k-btn.k-gray.dng{color:var(--k-red)}
 .k-btn:disabled{opacity:.5}
 
-/* ---------- armazón: una vista por pestaña, cada una con su pila (PCKit.stack) y su scroll ---------- */
+/* ---------- armazón: una vista por pestaña, cada una con su pila (AtlasUI.stack) y su scroll ---------- */
 .tabv{position:fixed;left:0;right:0;top:0;bottom:var(--kb,0px)}
 .k-vsc{overflow-x:hidden}
 .pg{max-width:720px;margin:0 auto;padding:0 calc(var(--k-margin) + var(--k-sar)) 28px calc(var(--k-margin) + var(--k-sal))}
@@ -310,7 +310,7 @@ html.kb .composer{padding-bottom:8px}
   padding:6px calc(12px + var(--k-sar)) 12px calc(12px + var(--k-sal));white-space:pre;color:var(--term-tx);font:var(--fs,12px)/1.32 var(--k-mono);letter-spacing:0;tab-size:4;background:var(--k-bg)}
 .sessv.tmode>.k-vsc,.sessv.tmode>.jump{display:none}
 
-/* ---------- hojas (PCKit.sheet) ---------- */
+/* ---------- hojas (AtlasUI.sheet) ---------- */
 .k-sbody .k-list{margin-top:4px}
 .k-sbody .k-sec{margin:24px 16px 7px}
 .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:18px 8px;padding:8px 0 2px}
@@ -336,7 +336,7 @@ html.kb .composer{padding-bottom:8px}
 .cnf p{margin:2px 8px 18px;text-align:center;color:var(--k-label2);font-size:15px;line-height:20px}
 .cnf .k-btn{width:100%;margin-top:10px}
 .agsel .k-seg{height:40px}
-/* PC: las hojas del kit salen como diálogos centrados (sin agarradero ni deslizamiento desde abajo) */
+/* PC: las hojas salen como diálogos centrados (sin agarradero ni deslizamiento desde abajo) */
 html[data-k-device=pc] .k-sheet{top:50%;bottom:auto;height:auto;max-height:min(760px,calc(100% - 64px));border-radius:22px;opacity:0;
   transform:translateY(-50%) scale(.96)!important;transition:opacity .2s var(--k-ease),transform .3s var(--k-morph);box-shadow:0 0 0 .5px var(--k-glass-rim),0 24px 64px rgba(0,0,0,.35)}
 html[data-k-device=pc] .k-scrim.k-on+.k-sheet{opacity:1;transform:translateY(-50%)!important}
@@ -397,10 +397,22 @@ html[data-k-device=pc] .fchip:hover{background:var(--k-fill3)}
   <div id="hist-body"></div>
 </div></div></section><div class="pane0" id="p0-hist"></div></div>
 <div class="k-toast k-glass" id="toast" role="status" aria-live="polite"></div>
-<script src="/pckit/kit.js"></script>
+<script src="/ui/ui.js"></script>
 <script>
 "use strict";
-const K=window.PCKit;
+const K=window.AtlasUI;
+/* Punto de extensión: los .js del directorio de extensiones se cargan después de este script y se suscriben aquí. */
+const atlasEmit=(()=>{
+  const subs={},last={};
+  window.Atlas={version:"0.1.0",
+    on(ev,fn){if(typeof fn!=="function")return;(subs[ev]=subs[ev]||new Set()).add(fn);
+      if(ev in last){try{fn(last[ev])}catch(e){console.error("Atlas listener",e)}}},   // quien llega tarde recibe el último valor
+    off(ev,fn){subs[ev]&&subs[ev].delete(fn)},
+    openTerminal(name){const t=lastTerms.find(x=>x.name===name)||{name};if(tab!=="home")showTab("home");const c=topOf("home");
+      if(!(c&&c.kind==="term"&&c.name===name)){popToRoot("home");setTimeout(()=>openTerm(t),0)}},
+    };
+  return(ev,v)=>{last[ev]=v;for(const fn of [...(subs[ev]||[])]){try{fn(v)}catch(e){console.error("Atlas listener",e)}}};
+})();
 const $=s=>document.querySelector(s);
 const AG={shell:"Shell",claude:"Claude",codex:"Codex",gemini:"Gemini"};
 let AGENT_CATALOG=[];
@@ -457,7 +469,7 @@ function el(tag,attrs={},...kids){const e=document.createElement(tag);
     if(k==="class")e.className=v;else if(k==="html")e.innerHTML=v;else if(k==="style")e.style.cssText=v;
     else if(k.startsWith("on"))e.addEventListener(k.slice(2),v);else e.setAttribute(k,v===true?"":v)}
   for(const c of kids.flat()){if(c==null||c===false)continue;e.append(c.nodeType?c:document.createTextNode(String(c)))}return e}
-const store={get(k,d){try{const v=localStorage.getItem("deck."+k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem("deck."+k,JSON.stringify(v))}catch{}}};
+const store={get(k,d){try{const v=localStorage.getItem("atlas."+k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem("atlas."+k,JSON.stringify(v))}catch{}}};
 let toastT=0;
 function toast(msg,err){const t=$("#toast");t.textContent=msg;t.classList.toggle("err",!!err);t.classList.add("k-on");clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove("k-on"),err?4000:2000)}
 let online=true;
@@ -467,7 +479,7 @@ async function api(path,body){
   setOnline(true);
   const j=await r.json().catch(()=>({error:"Respuesta inválida"}));
   if(r.status===401)location.reload();
-  if(j.terms)islandFeed(j.terms);
+  if(j.terms)emitAgents(j.terms);
   if(!r.ok||j.error){const e=new Error(j.error||("Error "+r.status));e.status=r.status;throw e}return j}
 function setOnline(v){if(v===online)return;online=v;paintLeads()}
 function ago(sec){const d=Date.now()/1000-sec;if(d<45)return"ahora";if(d<3600)return Math.round(d/60)+" min";if(d<86400)return Math.round(d/3600)+" h";const n=Math.round(d/86400);return n===1?"ayer":n+" d"}
@@ -582,11 +594,11 @@ function confirmSheet({title,text,ok,destructive=true}){
 const TABS={home:{title:"Agentes"},hist:{title:"Historial"}};
 let tab="home";
 const scheme=()=>isDark()?"dark":"light";
-/* Barra del kit de the host hub: sola la dibuja la página; dentro de the host hub, el hub. «Nuevo chat» es la acción de Agentes.
+/* Barra de la capa de interfaz, dibujada por la página. «Nuevo chat» es la acción de Agentes.
    Se oculta dentro de una sesión y con el teclado abierto. */
 const newChat={icon:"compose",label:"Nuevo chat",onTap:()=>openLaunch()};
 const appBar=K.appBar({tabs:[{id:"home",label:"Agentes",icon:"bubble"},{id:"hist",label:"Historial",icon:"clock"}],
-  selected:"home",tint:TINT,scheme:scheme(),scroller:$("#sc-home"),action:newChat,wideIsland:true,
+  selected:"home",tint:TINT,scheme:scheme(),scroller:$("#sc-home"),action:newChat,
   onSelect:id=>{if(id===tab){if(!popToRoot(id))T[id].sc.scrollTo({top:0,behavior:"smooth"})}else showTab(id)}});
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change",()=>appBar.set({scheme:scheme()}));
 const T={};
@@ -610,7 +622,7 @@ function popToRoot(id){const t=T[id];if(!t.views.length)return false;
   const gone=t.views.slice(0,-1);t.views=t.views.slice(-1);gone.forEach(c=>c.destroy&&c.destroy());t.st.popToRoot();return true}
 function showTab(id){tab=id;for(const k in T)T[k].box.hidden=k!==id;appBar.select(id);const top=topOf(id);appBar.attach((top&&top.sc)||T[id].sc);
   if(id==="hist")histTuck();after()}
-function after(){barSync();schedule();saveHash();islandFeed(isl.terms);markSel()}
+function after(){barSync();schedule();saveHash();emitAgents(lastTerms);markSel()}
 /* PC: marca en la lista el agente o la sesión abiertos a la derecha */
 function markSel(){const c=topOf(tab);
   for(const id in T)T[id].box.firstElementChild.querySelectorAll(".k-row[data-term],.k-row[data-sess]").forEach(r=>{
@@ -634,16 +646,16 @@ function navSet(ent,patch){if(patch)ent.nav.set(patch);const t=ent.nav.el.queryS
   t.replaceChildren(el("span",{},ent._t||""),el("small",{},ent._s||""))}
 function navTitle(ent,title,sub){if(ent._t===title&&ent._s===sub)return;const ch=ent._t!==title;ent._t=title;ent._s=sub;
   if(ch)ent.nav.set({title});navSet(ent)}
-/* el botón «…» de la barra abre un menú del kit junto a él */
+/* el botón «…» de la barra abre un menú junto a él */
 function navMenu(ent,id,items){const b=ent.nav.el.querySelector(`[data-k="${id}"]`);if(!b)return;
   const off=K.contextMenu(b,items);b.dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,cancelable:true}));off()}
 
 /* ---------- sondeos: solo la vista que se ve y solo con la app delante ----------
-   Con la app oculta (otra app del hub, o el hub en segundo plano) no se pinta nada. Si algún agente trabaja o espera,
-   un sondeo lento (15 s) de /api/sessions sigue alimentando la isla; al volver, un refresco inmediato. */
+   Con la página oculta no se pinta nada. Si algún agente trabaja o espera,
+   un sondeo lento (15 s) de /api/sessions sigue alimentando el evento «agents» de las extensiones; al volver, un refresco inmediato. */
 const visible=()=>K.visible!==false;
 let loopT=0,islT=0,rootT=0;
-const busyAny=()=>isl.terms.some(t=>t.working||wants(t)||bgRun(t.bg));
+const busyAny=()=>lastTerms.some(t=>t.working||wants(t)||bgRun(t.bg));
 function schedule(){clearInterval(loopT);clearInterval(islT);clearInterval(rootT);loopT=islT=rootT=0;
   const c=current(),r=ROOT[tab];
   if(visible()){if(c){c.tick();loopT=setInterval(()=>{if(visible())c.tick()},c.ms)}
@@ -651,61 +663,34 @@ function schedule(){clearInterval(loopT);clearInterval(islT);clearInterval(rootT
     if(wide()&&r&&c!==r){r.tick();rootT=setInterval(()=>{if(visible())r.tick()},r.ms)}}
   else if(busyAny())islT=setInterval(()=>{if(!busyAny()){clearInterval(islT);islT=0;return}refresh().catch(()=>{})},15000);
 }
-K.onVisibility(()=>{schedule();islandFeed(isl.terms)});
+K.onVisibility(v=>{schedule();atlasEmit("visibility",v);emitAgents(lastTerms)});
 
 let cache=null,lastErr="";
-async function refresh(){const d=await api("/api/sessions");cache=d;setAgentCatalog(d.agents);islandFeed(d.terminals);
+async function refresh(){const d=await api("/api/sessions");cache=d;setAgentCatalog(d.agents);emitAgents(d.terminals);
   const n=d.terminals.filter(wants).length;
   appBar.badge("home",n?String(n):"");
   document.title=(n?`(${n}) `:"")+"Atlas Command";return d}
 
-/* ---------- isla de the host hub (kit: PCKit.activity / PCKit.notify) ----------
+/* ---------- estado de los agentes para extensiones (window.Atlas, evento «agents») ----------
    Se alimenta solo del estado que la app ya pide: /api/sessions (Agentes, Historial) y el resumen "terms"
-   que traen /api/term y /api/session (dentro de un chat o una sesión).
-   - Un agente espera tu respuesta: una actividad con atención por agente (salvo el que tienes delante).
-   - Un agente termina (de trabajando a libre, confirmado en una lectura posterior pasados 2,5 s) y no lo estás
-     mirando: un aviso corto con «Abrir».
-   - Trabajando: una sola actividad para todos los que trabajan (salvo el que tienes delante): con uno, su nombre y
-     lo que está haciendo; con varios, «N agentes trabajando». Lo que pide atención va siempre antes en la isla. */
-const isl={terms:[],acts:new Set(),busy:{},idle:{}};
-const islName=t=>t.title||"Nuevo chat · "+base(t.cwd);   // como en la lista de agentes
+   que traen /api/term y /api/session (dentro de un chat o una sesión). Cada vez que llega, se emite «agents» con
+   un resumen por terminal: state = waiting (pide respuesta o tiene una acción bloqueada), working (trabaja o tiene
+   procesos en segundo plano) o idle. */
+let lastTerms=[];
+const trName=t=>t.title||"Nuevo chat · "+base(t.cwd);   // como en la lista de agentes
 /* Acción bloqueada por Claude Code (modo auto) a la que aún no has respondido; «Ocultar» la descarta en este aparato. */
 const blkOff=()=>store.get("blkoff",[]);
 const blk=t=>t&&t.blocked&&!blkOff().includes(t.blocked.id)?t.blocked:null;
 const wants=t=>!!(t.attention||blk(t));
 function blkHide(id){store.set("blkoff",[id,...blkOff().filter(x=>x!==id)].slice(0,60))}
-const islOpen=t=>()=>{if(tab!=="home")showTab("home");const c=topOf("home");if(!(c&&c.kind==="term"&&c.name===t.name)){popToRoot("home");setTimeout(()=>openTerm(t),T.home.views.length?0:0)}};
-const onScreen=name=>{const c=current();return visible()&&c&&c.kind==="term"&&c.name===name};
-const watching=name=>visible()&&current()===ROOT.home||onScreen(name);
-function islandFeed(terms){
-  if(!K||!K.activity||!Array.isArray(terms))return;
-  isl.terms=terms;const asks=new Set(),now=Date.now();
-  for(const t of terms){
-    if(wants(t)&&!onScreen(t.name)){asks.add(t.name);const b=!t.attention&&blk(t);
-      K.activity("ask:"+t.name,{title:islName(t),subtitle:b?"Acción bloqueada · "+(b.text||b.tool).split("\n")[0]:(t.ask??t.prompt?.question?.slice(-1)[0])||(agentLabel(t.agent)||"El agente")+" espera tu respuesta",
-        attention:true,icon:"bubble",tint:TINT,onTap:islOpen(t)})}
-    if(t.working){isl.busy[t.name]=1;delete isl.idle[t.name]}
-    else if(isl.busy[t.name]){
-      if(t.attention){delete isl.busy[t.name];delete isl.idle[t.name]}   // pide algo: ya lo cuenta la actividad
-      else if(!isl.idle[t.name])isl.idle[t.name]=now;
-      else if(now-isl.idle[t.name]>=2500){delete isl.busy[t.name];delete isl.idle[t.name];
-        if(!watching(t.name))K.notify({title:islName(t),body:(agentLabel(t.agent)||"El agente")+" ha terminado",icon:"bubble",
-          action:{text:"Abrir",onTap:islOpen(t)},onTap:islOpen(t)})}
-    }
-  }
-  // también cuentan los que, libres o no, tienen procesos en segundo plano (subagentes, comandos)
-  const work=terms.filter(t=>(t.working||bgRun(t.bg))&&!wants(t)&&!onScreen(t.name));
-  if(work.length){const t=work[0],one=work.length===1,bg=work.reduce((n,x)=>n+bgRun(x.bg),0),busy=work.filter(x=>x.working).length;
-    const doing=(t.status||"").replace(/^[^\p{L}\p{N}]+/u,"").replace(/\s*\(.*$/,"").trim();   // «✻ Pensando… (12s · ↑ 3k)» → «Pensando…»
-    const bgTxt=bg?bg+" en segundo plano":"";
-    K.activity("work",{title:one?islName(t):busy?bgN(busy,"agente trabajando","agentes trabajando"):"Procesos en segundo plano",
-      subtitle:one?(t.working?[(agentLabel(t.agent)||"Agente")+" · "+(doing||"trabajando"),bgTxt].filter(Boolean).join(" · "):bgN(bg,"proceso","procesos")+" en segundo plano")
-        :[bgTxt,...work.map(islName)].filter(Boolean).join(" · "),
-      icon:"sparkles",tint:TINT,onTap:one?islOpen(t):()=>{showTab("home");popToRoot("home")}})}
-  else K.activity("work",null);
-  for(const n of isl.acts)if(!asks.has(n))K.activity("ask:"+n,null);
-  isl.acts=asks;
-  for(const n in isl.busy)if(!terms.some(t=>t.name===n)){delete isl.busy[n];delete isl.idle[n]}
+function agentSummary(t){
+  const b=!t.attention&&blk(t),waiting=wants(t),working=!waiting&&(t.working||bgRun(t.bg)>0);
+  const doing=(t.status||"").replace(/^[^\p{L}\p{N}]+/u,"").replace(/\s*\(.*$/,"").trim();   // «✻ Pensando… (12s · ↑ 3k)» → «Pensando…»
+  const text=waiting?(b?"Acción bloqueada · "+(b.text||b.tool).split("\n")[0]:(t.ask??t.prompt?.question?.slice(-1)[0])||""):working?doing:"";
+  return{name:t.name,agent:t.agent,title:trName(t),state:waiting?"waiting":working?"working":"idle",text:text||"",background:bgRun(t.bg)}}
+function emitAgents(terms){
+  if(!Array.isArray(terms))return;
+  lastTerms=terms;atlasEmit("agents",terms.map(agentSummary));
 }
 
 /* ---------- procesos en segundo plano (subagentes y comandos que la sesión ha dejado corriendo) ----------
@@ -1199,7 +1184,7 @@ function TermView(ent,name,agent0,mode0){
     const t=ok?`Apruebo la acción que Claude Code acaba de bloquear (${b.tool||"herramienta"}). Vuelve a intentarla tal cual:`+fence
       :`No apruebo la acción bloqueada (${b.tool||"herramienta"}). Sigue sin ella o dime qué alternativa propones.`;
     try{await api("/api/send",{name,text:t});blkHide(b.id);pend.push({text:t,at:Date.now()});vibe();liveKey="";renderLive();
-      if(mode==="chat"&&chat){showPending();sc.scrollTop=sc.scrollHeight}islandFeed(isl.terms);setTimeout(tick,300)}catch(e){toast(e.message,true)}}
+      if(mode==="chat"&&chat){showPending();sc.scrollTop=sc.scrollHeight}emitAgents(lastTerms);setTimeout(tick,300)}catch(e){toast(e.message,true)}}
   async function choose(o){
     if(o.key)return key(o.key);
     try{const k=o.move<0?"Up":"Down";for(let i=0;i<Math.abs(o.move);i++)await api("/api/key",{name,key:k});await key("Enter")}catch(e){toast(e.message,true)}}
@@ -1244,7 +1229,7 @@ function TermView(ent,name,agent0,mode0){
         el("div",{class:"row2"},
           el("button",{class:"k-btn k-sm k-press",onclick:()=>blkAnswer(b,true)},"Aprobar y reintentar"),
           el("button",{class:"k-btn k-gray k-sm k-press",onclick:()=>blkAnswer(b,false)},"No, sigue sin ella"),
-          el("button",{class:"k-btn k-gray k-sm k-press",onclick:()=>{blkHide(b.id);liveKey="";renderLive();islandFeed(isl.terms)}},"Ocultar"))));
+          el("button",{class:"k-btn k-gray k-sm k-press",onclick:()=>{blkHide(b.id);liveKey="";renderLive();emitAgents(lastTerms)}},"Ocultar"))));
     }
     live.replaceChildren(...out);live.hidden=!out.length;
   }

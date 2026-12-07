@@ -1,4 +1,4 @@
-/* PC Hub Kit — iOS 26 look shared by PC Hub and every app it hosts.
+/* Atlas UI — iOS 26 look used by the whole page.
    Source of truth: Apple Human Interface Guidelines (system colors, typography, tab bars, toolbars,
    navigation bars, materials/Liquid Glass). Liquid Glass is approximated: blur + saturation +
    specular edge; real refraction is not possible on the web.
@@ -22,7 +22,7 @@
   --k-nav-h:52px;                                    /* nav bar row under the status bar */
   --k-tab-h:62px; --k-tab-min:48px; --k-acc-h:48px;
   --k-bottom:max(calc(var(--k-sab) - 12px), 12px);   /* tab bar floats just above the home indicator */
-  --k-bar-space:calc(var(--k-tab-h) + var(--k-bottom) + 16px); /* set live by kit.js */
+  --k-bar-space:calc(var(--k-tab-h) + var(--k-bottom) + 16px); /* set live by ui.js */
   /* motion */
   --k-spring:cubic-bezier(.3,1.32,.55,1); --k-ease:cubic-bezier(.25,.1,.25,1);
   /* geometry morphs (bar minimise/expand): smooth, no overshoot, like iOS' bar transitions */
@@ -31,7 +31,7 @@
   --k-mono:ui-monospace,"SF Mono",Menlo,monospace;
 }
 /* the scheme follows the system; an app with its own themes forces it with .k-scheme-dark / .k-scheme-light
-   (on <html>, or on a bar the hub draws for that app) */
+   (on <html>) */
 @media (prefers-color-scheme:dark){:root:not(.k-scheme-light){
   --k-bg:#000; --k-bg2:#1c1c1e; --k-bg3:#2c2c2e;
   --k-label:#fff; --k-label2:#ebebf599; --k-label3:#ebebf54d;
@@ -57,14 +57,14 @@
    - the page itself never rubber-bands (a native screen doesn't come loose when dragged); scrollers
      inside it keep their own bounce. overscroll-behavior only counts on html, not body.
    - no double-tap zoom, no text selection or long-press callout (link preview, "Save image"), no image
-     dragging. Opt back in with .k-select (selectable, copyable text) and .k-zoom (pinch allowed, kit.js).
+     dragging. Opt back in with .k-select (selectable, copyable text) and .k-zoom (pinch allowed, ui.js).
    :where() keeps these at zero specificity so an app's own rules win. */
 html{overscroll-behavior:none;-webkit-text-size-adjust:100%;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 :where(body){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 :where(img,svg,a){-webkit-user-drag:none}
 :where(input,textarea,select,[contenteditable]:not([contenteditable=false]),.k-select){-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 :where(.k-root),:where(.k-root) *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-/* desktop (kit.js sets <html data-k-device=pc>: wide window and a mouse): text is selectable like on any desktop
+/* desktop (ui.js sets <html data-k-device=pc>: wide window and a mouse): text is selectable like on any desktop
    page (controls are not), controls get a hand cursor and a hover tint, scrollbars are thin, and sheets are a
    narrow card at the bottom centre instead of a full-width strip. Phones and tablets are not affected. */
 :where(html[data-k-device=pc] body){-webkit-user-select:text;user-select:text}
@@ -99,7 +99,7 @@ html[data-k-device=pc] .k-sheet{left:0;right:0;margin:0 auto;width:min(520px,cal
 .k-glass{background:var(--k-glass);-webkit-backdrop-filter:var(--k-glass-blur);backdrop-filter:var(--k-glass-blur);
   box-shadow:var(--k-shadow),inset 0 0 0 .5px var(--k-glass-rim),inset 0 1px 0 var(--k-glass-edge);}
 
-/* Visual performance level (kit.js sets <html data-k-perf>, chosen in PC Hub). The default, high, is the
+/* Visual performance level (ui.js sets <html data-k-perf>). The default, high, is the
    full look. Each effect belongs to the lowest level that keeps it:
    - high:   glass blur (backdrop-filter re-blurs what is behind on every frame that moves under it);
    - medium: drop shadows of the glass;
@@ -150,7 +150,7 @@ html[data-k-device=pc] .k-sheet{left:0;right:0;margin:0 auto;width:min(520px,cal
 .k-tabbar .k-trow>*{pointer-events:auto}
 .k-tabs{position:relative;flex:1 1 auto;max-width:100%;height:var(--k-tab-h);--r:calc(var(--k-tab-h)/2);padding:4px;display:flex}
 /* The capsule's glass is three GPU layers (left cap · stretchable middle · right cap) so minimise/expand
-   only moves and scales layers (kit.js morph) and the rounded ends never deform. */
+   only moves and scales layers (ui.js morph) and the rounded ends never deform. */
 .k-gl{position:absolute;top:0;bottom:0;z-index:0;pointer-events:none;background:var(--k-glass);-webkit-backdrop-filter:var(--k-glass-blur);backdrop-filter:var(--k-glass-blur);
   border:.5px solid var(--k-glass-rim);box-shadow:inset 0 1px 0 var(--k-glass-edge),0 8px 22px rgba(0,0,0,.09);will-change:transform}
 .k-gl-l{left:0;width:var(--r);border-right:0;border-radius:var(--r) 0 0 var(--r)}
@@ -177,14 +177,12 @@ html[data-k-device=pc] .k-sheet{left:0;right:0;margin:0 auto;width:min(520px,cal
 .k-tabbar[hidden],.k-tabs[hidden]{display:none}
 .k-tabs[hidden]~.k-trail{margin-left:auto}
 .k-tabbar.k-min .k-act.k-lead{order:0}
-/* dense: 7+ pieces in the bar (see kit.js density) */
+/* dense: 7+ pieces in the bar (see ui.js density) */
 .k-tabbar.k-dense{padding-left:calc(16px + var(--k-sal));padding-right:calc(16px + var(--k-sar))}
 .k-tabbar.k-dense .k-trow{gap:8px}
 .k-tabbar.k-dense:not(.k-min) .k-trow{align-items:center}
 .k-tabbar.k-dense:not(.k-min) .k-act{width:54px;height:54px}
 .k-tabbar.k-dense .k-tab b{letter-spacing:-.35px}
-/* bridged: the hub draws the bar, the app only reserves space */
-.k-bridged .k-tabbar{display:none}
 /* accessory: above the bar when expanded, inline between when minimised */
 .k-acc{position:absolute;left:0;right:0;bottom:calc(var(--k-tab-h) + 10px);height:var(--k-acc-h);border-radius:calc(var(--k-acc-h)/2);
   display:flex;align-items:center;gap:10px;padding:0 6px 0 8px;min-width:0;animation:k-pop .45s var(--k-spring)}
@@ -208,59 +206,7 @@ html[data-k-device=pc] .k-sheet{left:0;right:0;margin:0 auto;width:min(520px,cal
 .k-tabbar.k-min .k-act{order:2}
 @keyframes k-pop{from{opacity:0;transform:scale(.92) translateY(6px)}}
 
-/* island (kit.js PCKit.activity / notify): a circle at the end of the bar with what the apps are doing;
-   a notice stretches over the bar, and tapping the circle opens a card above it. Only transform/opacity move. */
-.k-isl.k-inew{animation:k-pop .45s var(--k-spring)}
-.k-isl .k-iring{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg);color:var(--k-tint);pointer-events:none}
-.k-iring circle{fill:none;stroke:var(--k-fill2);stroke-width:3.5}
-.k-iring .k-iv{stroke:currentColor;stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:100;transition:stroke-dashoffset .4s var(--k-ease)}
-.k-iai{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;flex:none;overflow:hidden;background:var(--k-tint);color:#fff;font-size:20px;line-height:1}
-.k-iai svg{width:20px;height:20px;display:block}
-.k-tabbar.k-min .k-isl .k-iai{width:32px;height:32px;font-size:16px}
-.k-tabbar.k-min .k-isl .k-iai svg{width:17px;height:17px}
-.k-idot{position:absolute;top:6px;right:6px;width:12px;height:12px;border-radius:50%;background:var(--k-orange);box-shadow:0 0 0 2px var(--k-glass-solid)}
-.k-icnt{position:absolute;top:-4px;left:-4px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--k-label);color:var(--k-bg2);
-  font-size:12px;line-height:20px;font-weight:600;text-align:center;letter-spacing:0}
-.k-ieq{display:flex;align-items:flex-end;gap:3px;height:16px}
-.k-ieq i{width:3px;height:16px;border-radius:2px;background:currentColor;transform-origin:50% 100%;animation:k-eq .9s ease-in-out infinite alternate}
-.k-ieq i:nth-child(2){animation-delay:-.45s}.k-ieq i:nth-child(3){animation-delay:-.2s}.k-ieq i:nth-child(4){animation-delay:-.65s}
-@keyframes k-eq{from{transform:scaleY(.3)}to{transform:scaleY(1)}}
-:root[data-k-perf=low] .k-ieq i{animation:none;transform:scaleY(.6)}
-.k-isln{position:absolute;left:0;right:0;bottom:0;z-index:2;height:var(--k-tab-h);border-radius:calc(var(--k-tab-h)/2);display:flex;align-items:center;gap:12px;
-  padding:0 8px 0 11px;transform-origin:calc(100% - 31px) 50%}
-.k-tabbar.k-min .k-isln{height:var(--k-tab-min);border-radius:calc(var(--k-tab-min)/2);padding-left:6px}
-.k-tabbar.k-min .k-isln .k-iai{width:36px;height:36px}
-.k-isln[hidden],.k-islc[hidden],.k-islbg[hidden]{display:none}
-/* wide island (tabBar wideIsland): the accessory slot shows the item in full */
-.k-iwide .k-iaw{position:relative;border-radius:50%;overflow:visible;background:var(--k-tint);color:#fff}
-.k-iwide .k-iaw svg{width:19px;height:19px;display:block}
-.k-iwide .k-iaw .k-ieq{height:14px}
-.k-iwide .k-iaw .k-idot{top:-2px;right:-2px}
-.k-iwide .k-ibar{display:block;height:3px;border-radius:2px;background:var(--k-fill2);margin-top:3px;overflow:hidden}
-.k-iwide .k-ibar i{display:block;height:100%;border-radius:2px;background:var(--k-tint);transform-origin:0 50%;transform:scaleX(0);transition:transform .4s var(--k-ease)}
-.k-iwide{gap:8px;padding-right:4px}
-.k-iwide .k-abtn{min-width:34px;padding:0 6px}
-.k-iwn{flex:none;min-width:32px;height:28px;padding:0 7px;border-radius:14px;font-size:13px;font-weight:600;color:var(--k-label);background:var(--k-fill3)}
-.k-tabbar.k-min .k-trow.k-iwon .k-islc{transform-origin:50% 100%}
 .k-trow>.k-tabs{transition:opacity .2s}
-.k-trow.k-noting>:is(.k-tabs,.k-act,.k-iwide){opacity:0;pointer-events:none}
-:is(.k-isln,.k-islc) .k-at{flex:1;min-width:0;line-height:1.2;text-align:left}
-:is(.k-isln,.k-islc) .k-at b{display:block;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-:is(.k-isln,.k-islc) .k-at small{display:block;font-size:13px;color:var(--k-label2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.k-islc .k-at small:empty{display:none}
-.k-inbtn{height:44px;padding:0 16px;border-radius:22px;background:var(--k-tint);color:#fff;font-size:15px;font-weight:600;flex:none;white-space:nowrap}
-.k-tabbar.k-min .k-inbtn{height:36px;padding:0 13px}
-.k-islc{position:absolute;left:0;right:0;bottom:calc(100% + 10px);z-index:3;border-radius:30px;padding:6px;max-height:min(60vh,430px);overflow-y:auto;
-  -webkit-overflow-scrolling:touch;overscroll-behavior:contain;transform-origin:calc(100% - 31px) 100%;background:var(--k-glass-solid)}
-.k-icr{display:flex;align-items:center;gap:8px;padding-right:6px}
-.k-icr+.k-icr{box-shadow:inset 0 .5px 0 var(--k-sep)}
-.k-icm{flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:10px 6px 10px 8px;border-radius:24px}
-.k-ibar{display:block;height:4px;border-radius:2px;background:var(--k-fill2);margin-top:6px;overflow:hidden}
-.k-ibar i{display:block;height:100%;border-radius:2px;background:var(--k-tint);transform-origin:0 50%;transform:scaleX(0);transition:transform .4s var(--k-ease)}
-.k-ibtn{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--k-fill3);color:var(--k-label);flex:none}
-.k-ibtn svg{width:20px;height:20px;display:block}
-.k-islbg{position:fixed;top:0;left:0;right:0;bottom:-200px;background:rgba(0,0,0,.12);pointer-events:auto}
-/* a notice with no bar to stretch over (page without appBar) */
 .k-toast{position:fixed;left:50%;top:calc(var(--k-sat) + 10px);z-index:2147483000;transform:translate(-50%,-30px) scale(.9);opacity:0;visibility:hidden;
   padding:11px 18px;border-radius:999px;font:15px/1.3 var(--k-font);letter-spacing:-.24px;color:var(--k-label);max-width:calc(100% - 32px);text-align:center;pointer-events:none;
   transition:transform .5s var(--k-spring),opacity .25s,visibility 0s .5s}
@@ -312,19 +258,15 @@ button.k-row:active,a.k-row:active{background:var(--k-fill3)}
 .k-dot{width:10px;height:10px;border-radius:50%;background:var(--k-label3);flex:none;display:inline-block}
 .k-dot.k-ok{background:var(--k-green)}.k-dot.k-warn{background:var(--k-orange)}.k-dot.k-bad{background:var(--k-red)}
 
-/* ---------- components for detail views, sheets, search and states (opt-in; kit.js + docs/kit.md) ----------
+/* ---------- components for detail views, sheets, search and states (opt-in; ui.js) ----------
    Only transform/opacity animate. Blurs are high-level only, big shadows medium and up (see perf above). */
 .k-sheet,.k-cmenu,.k-seg,.k-search,.k-swpa,.k-empty,.k-hero{font-family:var(--k-font);-webkit-font-smoothing:antialiased;letter-spacing:-.41px}
 .k-sheet *,.k-cmenu *,.k-seg *,.k-search *,.k-swp *,.k-hero *,.k-view *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 :is(.k-seg,.k-search,.k-cmenu,.k-swpa,.k-shd) :where(button){font:inherit;letter-spacing:inherit;color:inherit;border:0;background:none;padding:0;margin:0;cursor:pointer;-webkit-appearance:none;appearance:none}
-/* bridge: a sheet or menu is open in a framed app, the hub fades its bar (layout and bar space unchanged) */
-.k-tabbar.k-under{opacity:0;visibility:hidden;transition:opacity .3s var(--k-ease),visibility 0s .3s}
-.k-tabbar.k-under .k-trow>*{pointer-events:none}
-
 /* large title (navBar largeEl): grows from its leading edge when pulled down, fades under the bar */
 .k-large.k-lt{transform-origin:0 100%}
 
-/* push navigation stack (PCKit.stack): detail slides in from the right, the view below moves a third */
+/* push navigation stack (AtlasUI.stack): detail slides in from the right, the view below moves a third */
 .k-stack{position:relative;overflow:hidden;isolation:isolate}
 .k-view{position:absolute;inset:0;background:var(--k-bg);transition:transform .5s var(--k-morph)}
 .k-view::after{content:"";position:absolute;inset:0;z-index:40;background:#000;opacity:var(--k-shade,0);pointer-events:none;transition:opacity .5s var(--k-morph)}
@@ -337,7 +279,7 @@ button.k-row:active,a.k-row:active{background:var(--k-fill3)}
 .k-vedge{position:absolute;left:0;top:0;bottom:0;width:22px;z-index:31;touch-action:none}
 :root[data-k-perf=low] .k-view.k-pv{box-shadow:0 0 0 .5px var(--k-glass-rim)}
 
-/* sheet with detents (PCKit.sheet): over everything, the tab bar stays where it is */
+/* sheet with detents (AtlasUI.sheet): over everything, the tab bar stays where it is */
 .k-scrim{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.28);opacity:0;transition:opacity .45s var(--k-ease)}
 .k-scrim.k-on{opacity:1}
 .k-sheet{position:fixed;left:0;right:0;bottom:0;z-index:51;height:calc(100% - var(--k-sat) - 10px);display:flex;flex-direction:column;color:var(--k-label);font-size:17px;line-height:1.29;
@@ -349,10 +291,9 @@ button.k-row:active,a.k-row:active{background:var(--k-fill3)}
 .k-shd .k-sclose{position:absolute;right:12px;top:12px;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--k-fill3);color:var(--k-label2)}
 .k-shd .k-sclose svg{width:18px;height:18px;display:block}
 .k-sbody{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:0 var(--k-margin) calc(var(--k-sab) + 20px)}
-.k-sheet.k-padbar .k-sbody{padding-bottom:calc(var(--k-bar-space) + 20px)}
 :root[data-k-perf=low] .k-sheet{box-shadow:0 0 0 .5px var(--k-glass-rim)}
 
-/* segmented control (PCKit.seg) */
+/* segmented control (AtlasUI.seg) */
 .k-seg{position:relative;display:flex;height:36px;padding:2px;border-radius:18px;background:var(--k-fill3);color:var(--k-label)}
 .k-seg button{position:relative;z-index:1;flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:center;gap:5px;padding:0 10px;border-radius:16px;
   font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .2s}
@@ -363,7 +304,7 @@ button.k-row:active,a.k-row:active{background:var(--k-fill3)}
   transition:transform .45s var(--k-spring)}
 :root[data-k-perf=low] .k-segsel{box-shadow:0 0 0 .5px var(--k-glass-rim)}
 
-/* search field (PCKit.search): the cancel button slides in, the field's capsule is clipped (no relayout) */
+/* search field (AtlasUI.search): the cancel button slides in, the field's capsule is clipped (no relayout) */
 .k-search{position:relative;display:flex;align-items:center;height:40px;font-size:17px;color:var(--k-label)}
 .k-search::before{content:"";position:absolute;inset:0;border-radius:20px;background:var(--k-fill3);clip-path:inset(0 0 0 0 round 20px);transition:clip-path .4s var(--k-morph)}
 .k-search.k-on{padding-right:var(--k-cw,80px)}
@@ -378,7 +319,7 @@ button.k-row:active,a.k-row:active{background:var(--k-fill3)}
 .k-search .k-scancel{position:absolute;right:0;top:0;bottom:0;padding:0 2px 0 12px;color:var(--k-tint);opacity:0;transform:translateX(16px);pointer-events:none;transition:opacity .25s,transform .4s var(--k-morph)}
 .k-search.k-on .k-scancel{opacity:1;transform:none;pointer-events:auto}
 
-/* context menu (PCKit.contextMenu): the pressed element lifts over a blurred scrim, the menu pops next to it */
+/* context menu (AtlasUI.contextMenu): the pressed element lifts over a blurred scrim, the menu pops next to it */
 .k-cmbg{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.16);-webkit-backdrop-filter:blur(14px) saturate(150%);backdrop-filter:blur(14px) saturate(150%);opacity:0;transition:opacity .3s var(--k-ease)}
 .k-cmbg.k-on{opacity:1}
 .k-cmpv{position:fixed!important;z-index:61;margin:0!important;border-radius:var(--k-cm-r,20px);overflow:hidden;pointer-events:none;transform-origin:50% 50%;
@@ -396,7 +337,7 @@ button.k-row:active,a.k-row:active{background:var(--k-fill3)}
 :root:is([data-k-perf=medium],[data-k-perf=low]) .k-cmbg{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(0,0,0,.32)}
 :root[data-k-perf=low] .k-cmpv{box-shadow:none}
 
-/* swipe actions on list rows (PCKit.swipe): the row slides over its action buttons */
+/* swipe actions on list rows (AtlasUI.swipe): the row slides over its action buttons */
 .k-swp{position:relative;overflow:hidden}
 .k-swp>.k-row{z-index:1;background:var(--k-bg2);touch-action:pan-y;transition:transform .42s var(--k-morph)}
 .k-swp.k-drag>.k-row{transition:none}
@@ -423,7 +364,7 @@ button.k-row:active,a.k-row:active{background:var(--k-fill3)}
 .k-empty p{margin:0;max-width:300px}
 .k-empty .k-btn{margin-top:14px}
 
-/* large detail header (PCKit.hero): art that parallaxes, stretches when pulled and fades/blurs under the bar */
+/* large detail header (AtlasUI.hero): art that parallaxes, stretches when pulled and fades/blurs under the bar */
 .k-hero{position:relative;height:var(--k-hero-h,calc(var(--k-sat) + 320px));display:flex;flex-direction:column;justify-content:flex-end;color:#fff;clip-path:inset(-100vh 0 0 0)}
 .k-hart{position:absolute;inset:0;background:var(--k-fill) center/cover no-repeat;transform-origin:50% 100%}
 .k-hart.k-hblur{filter:blur(24px) saturate(140%);opacity:0;inset:-24px}
