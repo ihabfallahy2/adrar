@@ -8,12 +8,18 @@ const atlasEmit=(()=>{
     on(ev,fn){if(typeof fn!=="function")return;(subs[ev]=subs[ev]||new Set()).add(fn);
       if(ev in last){try{fn(last[ev])}catch(e){console.error("Atlas listener",e)}}},   // quien llega tarde recibe el último valor
     off(ev,fn){subs[ev]&&subs[ev].delete(fn)},
+    registerBarHost:h=>K.registerBarHost(h),getBarState:()=>K.getBarState(),
+    setVisibility:v=>K.setVisibility(v),setPerf:l=>K.setPerf(l==null?null:l),
+    current:()=>{const c=current();return{tab,kind:c?c.kind:null,terminal:c&&c.kind==="term"?c.name:null}},   // kind: home | hist | term | sess | …
+    showHome:()=>{showTab("home");popToRoot("home")},
     openTerminal(name){const t=lastTerms.find(x=>x.name===name)||{name};if(tab!=="home")showTab("home");const c=topOf("home");
       if(!(c&&c.kind==="term"&&c.name===name)){popToRoot("home");setTimeout(()=>openTerm(t),0)}},
     };
   return(ev,v)=>{last[ev]=v;for(const fn of [...(subs[ev]||[])]){try{fn(v)}catch(e){console.error("Atlas listener",e)}}};
 })();
 const $=s=>document.querySelector(s);
+const meta=(n,d)=>document.querySelector('meta[name="'+n+'"]')?.content||d;
+const APP=meta("atlas-app-name","Atlas Command"),PREFIX=meta("atlas-tmux-prefix","atlas-").replace(/[^A-Za-z0-9_-]/g,"");
 const AG={shell:"Shell",claude:"Claude",codex:"Codex",gemini:"Gemini"};
 let AGENT_CATALOG=[];
 let histSegCtl=null;
@@ -278,7 +284,7 @@ let cache=null,lastErr="";
 async function refresh(){const d=await api("/api/sessions");cache=d;setAgentCatalog(d.agents);emitAgents(d.terminals);dskPaint();
   const n=d.terminals.filter(wants).length;
   appBar.badge("home",n?String(n):"");
-  document.title=(n?`(${n}) `:"")+"Atlas Command";return d}
+  document.title=(n?`(${n}) `:"")+APP;return d}
 
 /* ---------- estado de los agentes para extensiones (window.Atlas, evento «agents») ----------
    Se alimenta solo del estado que la app ya pide: /api/sessions (Agentes, Historial) y el resumen "terms"
@@ -296,7 +302,8 @@ function agentSummary(t){
   const b=!t.attention&&blk(t),waiting=wants(t),working=!waiting&&(t.working||bgRun(t.bg)>0);
   const doing=(t.status||"").replace(/^[^\p{L}\p{N}]+/u,"").replace(/\s*\(.*$/,"").trim();   // «✻ Pensando… (12s · ↑ 3k)» → «Pensando…»
   const text=waiting?(b?tr("blk.title")+" · "+(b.text||b.tool).split("\n")[0]:(t.ask??t.prompt?.question?.slice(-1)[0])||""):working?doing:"";
-  return{name:t.name,agent:t.agent,title:trName(t),state:waiting?"waiting":working?"working":"idle",text:text||"",background:bgRun(t.bg)}}
+  return{name:t.name,agent:t.agent,label:agentLabel(t.agent),title:trName(t),state:waiting?"waiting":working?"working":"idle",text:text||"",background:bgRun(t.bg),
+    working:!!t.working,attention:!!t.attention}}
 function emitAgents(terms){
   if(!Array.isArray(terms))return;
   lastTerms=terms;atlasEmit("agents",terms.map(agentSummary));
@@ -563,7 +570,7 @@ function typingRow(){const txt=el("small");const n=el("div",{class:"typing",hidd
 
 /* ---------- agente controlable: conversación / terminal ---------- */
 function TermView(ent,name,agent0,mode0){
-  const namedAgent=name.match(/^atlas-([^-]+)-/)?.[1];
+  const namedAgent=name.match(new RegExp("^"+PREFIX+"([^-]+)-"))?.[1];
   const agent=agent0||(AGENT_CATALOG.some(a=>a.id===namedAgent)||AG[namedAgent]?namedAgent:"claude");
   const v=ent.el,sc=ent.sc;
   let mode=mode0||store.get("mode","chat"),fs=store.get("fs",12),fitted=false,lastScreen="",sid=null,since=0,state={},liveKey="",dead=false;
@@ -1018,7 +1025,7 @@ function dskBuild(){
     oninput:()=>{dskQ=search.value;dskKey="";dskPaint()}});
   const list=el("div",{class:"d-list",id:"d-list"});
   const side=el("aside",{id:"dsk-side","aria-label":tr("d.convs")},
-    el("div",{class:"d-head"},el("span",{class:"d-brand"},"Atlas Command"),btn("d-ib",tr("d.hidesb"),IC_SIDE,()=>dskToggleSide())),
+    el("div",{class:"d-head"},el("span",{class:"d-brand"},APP),btn("d-ib",tr("d.hidesb"),IC_SIDE,()=>dskToggleSide())),
     el("div",{class:"d-top"},
       el("button",{class:"d-new",type:"button",onclick:()=>openLaunch(),title:tr("newchat")+" (Alt+N)"},el("span",{html:K.icons.compose,"aria-hidden":"true"}),el("span",{},tr("newchat")),el("kbd",{},"Alt N")),
       el("label",{class:"d-search"},el("span",{html:K.icons.search,"aria-hidden":"true"}),search,el("kbd",{},isMac?"⌘K":"Ctrl K"))),
@@ -1038,16 +1045,16 @@ function dskToggleCtx(){const v=dskTog("ctx","ctx-on");dskEls.tgC.setAttribute("
 /* El panel solo pide datos con el panel abierto, la página visible y algo seleccionado; al cambiar de selección se cancela lo anterior. */
 let ctxCur=null,ctxKey="";
 function ctxSync(){
-  const c=dsk&&dskEls?topOf(tab):null,want=dsk&&dskEls&&store.get("ctx",false)&&!document.hidden&&c&&(c.kind==="term"||c.kind==="sess");
+  const c=dsk&&dskEls?topOf(tab):null,want=dsk&&dskEls&&store.get("ctx",false)&&K.visible!==false&&c&&(c.kind==="term"||c.kind==="sess");
   const key=want?(c.kind==="term"?"t:"+c.name:"s:"+c.id):"";
   if(key===ctxKey)return;
   ctxCur&&ctxCur.stop();ctxCur=null;ctxKey=key;
   if(!dsk||!dskEls)return;
-  if(!key){if(!(dsk&&store.get("ctx",false)&&!document.hidden))return;dskEls.ctxBody.replaceChildren(ctxMuted(tr("cx.pick")));return}
+  if(!key){if(!(dsk&&store.get("ctx",false)&&K.visible!==false))return;dskEls.ctxBody.replaceChildren(ctxMuted(tr("cx.pick")));return}
   dskEls.ctxBody.replaceChildren(el("div",{class:"k-skel",style:"height:120px;border-radius:12px"}));
   const t=c.kind==="term"?{kind:"term",name:c.name}:{kind:"sess",id:c.id};
   ctxCur=ctxFeed(dskEls.ctxBody,t,ctxLive(t))}
-document.addEventListener("visibilitychange",ctxSync);
+K.onVisibility(ctxSync);
 function dskEmpty(){
   const box=el("div",{class:"d-empty",id:"d-empty"},el("h2",{},tr("d.empty")),el("p",{},tr("d.empty.t")),el("div",{class:"d-agents",id:"d-agents"}));
   return box}

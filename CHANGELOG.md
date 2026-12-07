@@ -3,6 +3,18 @@
 ## 0.1.0 (unreleased)
 
 ### Added
+- Deployment options (defaults unchanged): `ATLAS_TMUX_PREFIX`, `ATLAS_COOKIE`, `ATLAS_DIR_NAME`,
+  `ATLAS_UPLOADS_DIRNAME`, `ATLAS_APP_NAME`, validated at start-up. Why: a deployment that already has sessions,
+  a token and a cookie under other names must be able to keep them without patching the core.
+- `ATLAS_TLS_RELAY=1`: accept an `https://` Origin for the same Host when a loopback TLS relay that sends no
+  `X-Forwarded-Proto` fronts the server (otherwise every POST through it is refused).
+- `Atlas.current()` and `Atlas.showHome()`, and `label`, `working`, `attention` in the `agents` event, so an extension
+  can tell which view is on screen and react to a finished run.
+- Embedding hooks in the UI layer, also on `window.Atlas`: `registerBarHost` (the host receives the plain app bar
+  state and sends taps back, can reserve bottom space and unregister at any time), `setVisibility`, `setPerf`,
+  `getBarState`, plus optional host callbacks `minimize(v)` and `modal(open)`. Without a registered host nothing changes. Why: lets an embedding host shell own the bar and
+  visibility of the page it frames. Documented in the README ("Embedding"); a headless-browser check lives in
+  `tests/embed_check.mjs`.
 - Static documentation site in `site/` (English and Spanish): home with screenshots, install, configuration,
   security, extensions and FAQ. Screenshots are generated from synthetic data. A manual-only Pages workflow
   (`.github/workflows/pages.yml`) is included but not enabled. Why: people evaluating the project need
