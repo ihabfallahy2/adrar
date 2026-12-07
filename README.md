@@ -47,7 +47,7 @@ copy it to `~/.config/systemd/user/` and `systemctl --user enable --now atlas-co
 | `ATLAS_HOST` | `127.0.0.1` | Address to bind (also `serve --host`) |
 | `ATLAS_PORT` | `8790` | Port |
 | `ATLAS_ALLOWED_HOSTS` | empty | Extra Host names accepted, comma separated (needed behind a proxy or on a LAN name) |
-| `ATLAS_GITHUB` | unset | `1` = show a read-only GitHub section (PR, checks, runs, issues) in the session details. Privacy: the only network access Atlas Command makes, done by your own authenticated `gh` CLI (`pr view`, `run list`, `pr list`, `issue list`); results are cached 60 s |
+| `ATLAS_GITHUB` | unset | `1` = show a read-only GitHub section (PR, checks, runs, issues) in the workbench panel and the session details. Privacy: the only network access Atlas Command makes, done by your own authenticated `gh` CLI (`pr view`, `run list`, `pr list`, `issue list`); results are cached 60 s |
 | `ATLAS_TRUST_PROXY` | unset | `1` = trust `X-Forwarded-Proto: https` from a reverse proxy (marks the cookie `Secure`) |
 | `ATLAS_TLS_RELAY` | unset | `1` = a TLS relay on this machine forwards decrypted bytes from loopback without `X-Forwarded-Proto`: an `Origin` of `https://<Host>` is then accepted too (only for loopback peers; the cookie is not marked `Secure`) |
 | `ATLAS_TMUX_SOCKET` | default tmux server | tmux socket name (`tmux -L`) |
@@ -73,7 +73,7 @@ touch devices keep the phone layout. Sheets open as centred dialogs.
 | Alt+N | New chat (Ctrl/Cmd+N is reserved by browsers) |
 | Ctrl/Cmd+K | Focus the sidebar search |
 | Ctrl/Cmd+B | Show or hide the sidebar |
-| Ctrl/Cmd+. | Show or hide the context panel |
+| Ctrl/Cmd+. | Show or hide the workbench panel |
 | Esc | Close the dialog or the open chat |
 
 Sidebar and panel state are remembered in `localStorage` (`atlas.side`, `atlas.ctx`, and `atlas.sb*` for the agent
@@ -85,19 +85,37 @@ link, and identical titles within a project collapse into one row with a count. 
 "..." button) renames, pins or hides a session; those choices live in `$XDG_CONFIG_HOME/atlas-command/sidebar.json`
 (`ATLAS_DIR_NAME`), so they are shared by every device that opens the app. Drag the sidebar edge to resize it.
 
-## Context panel
+## Workbench panel
 
-The right panel (Ctrl/Cmd+.) shows what the selected chat or session has done, read from the local transcript
-and the working directory only (no network):
+The right panel (Ctrl/Cmd+.) is a tabbed workbench for the selected chat or session. Drag its left edge to resize it
+(320 px to 70 % of the window, remembered; double-click resets), use the expand button for full screen (Esc returns).
+The active tab is remembered per session.
 
-- **Session**: agent, model, effort (Codex), folder, git branch with a "N changed" chip, start time, duration and turns.
-- **Usage**: context bar plus input / output / cache tokens.
-- **Activity**: tool-call counts and a timeline of the last 30 calls with status (ok, error, denied, running).
-- **Files**: files read / edited / written (R / E / W badges, relative to the folder; click to copy the path).
-- **Background**: background commands and subagents, and a banner when an approval is pending.
+- **Overview**: session (agent, model, effort, folder, branch, start, duration, turns), usage (context bar and tokens),
+  activity as one line ("N actions, top 3 tools") plus the last 3 actions with "Show all", background work and a banner
+  when an approval is pending. Read from the local transcript, no network.
+- **Changes +a -d**: the git work tree of the session folder against HEAD (modified / added / untracked / deleted files
+  with +/- bars, files this session touched marked with a dot) and the commits ahead of the base branch. Click a file
+  for a coloured unified diff with line numbers and hunk headers (wrap toggle). Local `git` only.
+- **#N** (only when the branch has a pull request) and **GitHub**: see below. They need `ATLAS_GITHUB=1`.
+- **Terminal**: the same xterm.js view as the full terminal, for the live terminal of this session; it disconnects when
+  you leave the tab.
 
-It only fetches while the panel is open, the page is visible and something is selected: every 4 s for live
-terminals, once for history. On a phone, "Details" in the session or terminal menu opens the same sections in a sheet.
+Above the desktop message box, chips "Changes +a -d" and "#N" open the panel on that tab. With `ATLAS_GITHUB=1` the PR
+tab shows the title, state, author and age, the description (markdown, sanitised like the chat), checks grouped into
+failed / pending / successful with links, review decision, mergeability, comments and changed files; the GitHub tab lists
+open PRs, open issues (labels, assignees) and recent workflow runs. Agent actions ("Fix failing checks", "Address
+review", "Prepare merge", "Work on #N", "Investigate this failure") only put a prepared prompt in the message box of the
+live agent: nothing is sent until you press send, and Atlas Command itself stays read-only on GitHub.
+
+Data is fetched only while the panel is open, the page is visible and something is selected: every 4 s for live
+terminals, once for history. On a phone, "Details" in the session or terminal menu opens Overview, Changes (tap a file
+for its diff), PR and GitHub as sections of a sheet (no terminal tab).
+
+`GET /api/changes?term=<terminal>` or `?session=<id>` returns branch, base, ahead/behind, up to 500 files and up to 50
+commits ahead of the base (cached 5 s per folder, `GIT_OPTIONAL_LOCKS=0`). `GET /api/diff?...&path=<file>` returns the
+diff of one file of that list (200 KB cap; untracked files are shown as all added; binary files are flagged; any other
+path is refused).
 
 The context percentage is an **estimate**. Claude Code does not record the model's context window, so it is
 assumed to be 200k tokens (1M if the model id contains `[1m]` or the last turn already exceeds 200k) and the used

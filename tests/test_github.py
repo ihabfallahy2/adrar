@@ -12,7 +12,9 @@ PR = {"number": 7, "title": "Add x", "state": "OPEN", "isDraft": False, "url": "
       "reviewDecision": "APPROVED", "mergeable": "MERGEABLE",
       "statusCheckRollup": [{"status": "COMPLETED", "conclusion": "SUCCESS"}, {"status": "COMPLETED", "conclusion": "FAILURE"},
                             {"status": "IN_PROGRESS", "conclusion": ""}, {"state": "SUCCESS"}],
-      "closingIssuesReferences": [{"number": 3, "url": "https://github.com/o/r/issues/3"}]}
+      "closingIssuesReferences": [{"number": 3, "url": "https://github.com/o/r/issues/3"}],
+      "body": "## Hi\n- x", "author": {"login": "ana"}, "createdAt": "2026-01-01T00:00:00Z", "comments": [{}, {}],
+      "changedFiles": 4, "additions": 23, "deletions": 9, "baseRefName": "main"}
 RUNS = [{"databaseId": 1, "name": "ci", "status": "completed", "conclusion": "success", "url": "u", "createdAt": "t", "event": "push"}]
 
 
@@ -62,8 +64,8 @@ esac
 case "$1 $2" in
 "pr view") if [ "$(cat {self.tmp}/pr.json)" = "null" ]; then echo "no pull requests found for branch" >&2; exit 1; fi; cat {self.tmp}/pr.json;;
 "run list") cat {self.tmp}/runs.json;;
-"pr list") echo '[{{"number":1}},{{"number":2}}]';;
-"issue list") echo '[{{"number":1}}]';;
+"pr list") echo '[{{"number":1,"title":"A","author":{{"login":"bo"}},"isDraft":true,"updatedAt":"t","reviewDecision":""}},{{"number":2}}]';;
+"issue list") echo '[{{"number":1,"title":"I","labels":[{{"name":"bug"}}],"assignees":[{{"login":"cy"}}],"updatedAt":"t"}}]';;
 esac
 ''')
 
@@ -108,6 +110,26 @@ esac
         self.assertEqual((d["open_prs"], d["open_issues"]), (2, 1))
         self.assertIn("pr view feat/x -R o/r --json", self.calls()[0])
 
+    def test_extended_details_and_lists(self):
+        self.m.github_info(str(self.work))
+        d = self.settled()
+        pr = d["pr"]
+        self.assertEqual((pr["author"], pr["comments"], pr["changed_files"], pr["additions"], pr["deletions"]), ("ana", 2, 4, 23, 9))
+        self.assertTrue(pr["body"].startswith("## Hi"))
+        self.assertEqual([c["group"] for c in pr["check_items"]], ["passed", "failed", "pending", "passed"])
+        self.assertEqual(d["prs"][0], {"number": 1, "title": "A", "author": "bo", "draft": True, "updated": "t", "review": None, "url": None})
+        self.assertEqual(d["issues"][0]["labels"], ["bug"])
+        self.assertEqual(d["issues"][0]["assignees"], ["cy"])
+        self.assertEqual(len(d["repo_runs"]), 1)
+        self.assertTrue(any(c.startswith("run list -R o/r --limit 10") for c in self.calls()))
+        self.assertTrue(any(c.startswith("pr list -R o/r --state open --limit 100") for c in self.calls()))
+
+    def test_check_items_urls_only_https(self):
+        items = self.m.gh_check_items([{"name": "a", "status": "COMPLETED", "conclusion": "FAILURE", "detailsUrl": "javascript:x"},
+                                       {"context": "b", "state": "SUCCESS", "targetUrl": "https://ci.example/b"}])
+        self.assertIsNone(items[0]["url"])
+        self.assertEqual((items[1]["name"], items[1]["url"], items[1]["group"]), ("b", "https://ci.example/b", "passed"))
+
     def test_no_pr(self):
         self.gh(pr=None)
         self.m.github_info(str(self.work))
@@ -120,7 +142,7 @@ esac
         self.m.github_info(str(self.work))
         self.settled()
         n = len(self.calls())
-        self.assertEqual(n, 4)
+        self.assertEqual(n, 5)
         self.assertFalse(self.m.github_info(str(self.work))["refreshing"])
         self.assertEqual(len(self.calls()), n)
         for e in self.m._gh.values():
