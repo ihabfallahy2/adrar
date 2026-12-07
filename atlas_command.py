@@ -55,6 +55,7 @@ STATE_DIR = STATE_HOME / DIR_NAME
 TOKEN_FILE = CONF_DIR / "token"
 PREFIX = env_name("ATLAS_TMUX_PREFIX", "atlas-", r"[A-Za-z0-9_-]+")
 APP_NAME = env_name("ATLAS_APP_NAME", "Atlas Command", r"[^\x00-\x1f<>]{1,40}")
+CLI_NAME = env_name("ATLAS_CLI_NAME", "atlas-command", r"[A-Za-z0-9][A-Za-z0-9._-]{0,40}")
 LIVE_SECONDS = 120
 MAX_TEXT = 4000
 COOKIE = env_name("ATLAS_COOKIE", "atlas_command", r"[A-Za-z0-9!#$%&'*+.^_`|~-]+")
@@ -265,7 +266,7 @@ def continue_new(sid):
 # ---------------------------------------------------------------- parsers
 
 def parse_claude(path):
-    events, title, cwd, last_prompt, model = [], None, None, None, None
+    events, title, cwd, last_prompt, model, entry = [], None, None, None, None, None
     with open(path, encoding="utf-8", errors="replace") as fh:
         for line in fh:
             try:
@@ -273,6 +274,7 @@ def parse_claude(path):
             except ValueError:
                 continue
             t = d.get("type")
+            entry = entry or d.get("entrypoint")
             if t == "ai-title":
                 title = d.get("aiTitle") or title
                 continue
@@ -329,11 +331,13 @@ def parse_claude(path):
                     elif bt == "tool_use":
                         events.append({"k": "tool", "ts": ts, "name": b.get("name", "?"), "id": b.get("id"),
                                        "text": short_input(b.get("name"), b.get("input"))})
-    return {"title": title or last_prompt, "cwd": cwd, "events": events, "model": model}
+    # Claude Code records "entrypoint": "cli" for the interactive TUI and "sdk-*" for non-interactive (-p / SDK) runs
+    return {"title": title or last_prompt, "cwd": cwd, "events": events, "model": model,
+            "auto": bool(entry and entry != "cli")}
 
 
 def parse_codex(path):
-    events, title, cwd = [], None, None
+    events, title, cwd, auto = [], None, None, False
     with open(path, encoding="utf-8", errors="replace") as fh:
         for line in fh:
             try:
@@ -344,6 +348,8 @@ def parse_codex(path):
             pt = p.get("type")
             if t == "session_meta":
                 cwd = p.get("cwd") or cwd
+                # `codex exec` (non-interactive) writes originator "codex_exec" / source "exec"
+                auto = auto or p.get("originator") == "codex_exec" or p.get("source") == "exec"
             elif t == "event_msg" and pt == "item_completed":
                 item = p.get("item") or {}
                 if item.get("type") == "UserMessage":
@@ -371,7 +377,7 @@ def parse_codex(path):
                     if isinstance(out, list):
                         out = "\n".join(x.get("text", "") for x in out if isinstance(x, dict))
                     events.append({"k": "result", "ts": ts, "text": clip(out or "", 1500)})
-    return {"title": title, "cwd": cwd, "events": events}
+    return {"title": title, "cwd": cwd, "events": events, "auto": auto}
 
 
 def agy_metadata():
@@ -1132,6 +1138,14 @@ def find_session(sid):
     return (agent, hits[0]) if hits else (None, None)
 
 
+def one_line(text, n):
+    return re.sub(r"\s+", " ", text or "").strip()[:n]
+
+
+def project_name(cwd):
+    return Path(cwd).name or "/" if cwd else ""
+
+
 def list_sessions(limit=60):
     rows = []
     now = time.time()
@@ -1159,6 +1173,7 @@ def list_sessions(limit=60):
                 last = {"text": "You rejected a blocked action"}
             elif is_handoff(last["text"]):
                 last = {"text": "Context brought from a compacted session"}
+        turns = sum(e["k"] == "user" for e in d["events"])
         sid = sid_for(agent, f)
         # solo las sesiones con su proceso vivo pueden tener algo en marcha (los terminales ya lo traen aparte)
         bg = background(sid, f) if agent == "claude" and claude_alive(Path(f).stem) else []
@@ -1166,9 +1181,62 @@ def list_sessions(limit=60):
             "id": sid_for(agent, f), "agent": agent, "title": d["title"] or "(untitled)",
             "cwd": d["cwd"], "mtime": mtime, "live": now - mtime < LIVE_SECONDS,
             "count": len(d["events"]), "bg": sum(t["state"] == "running" for t in bg),
-            "preview": (last["text"][:160] if last else ""),
+            "preview": one_line(last["text"], 120) if last else "",
+            "project": project_name(d["cwd"]), "user_turns": turns,
+            "kind": "automated" if d.get("auto") or not turns else "interactive",
         })
     return result
+
+
+# ---------------------------------------------------------------- sidebar prefs (names, pins, hidden)
+
+SIDEBAR_FILE = CONF_DIR / "sidebar.json"
+SIDEBAR_MAX = 500
+_SID = re.compile(r"[a-z]+:[A-Za-z0-9_.-]{1,120}")
+
+
+def read_sidebar():
+    try:
+        d = json.loads(SIDEBAR_FILE.read_text())
+    except (OSError, ValueError):
+        d = {}
+    d = d if isinstance(d, dict) else {}
+    names = d.get("names") if isinstance(d.get("names"), dict) else {}
+    return {"names": {k: v for k, v in names.items() if isinstance(v, str)},
+            "pinned": [x for x in d.get("pinned", []) if isinstance(x, str)] if isinstance(d.get("pinned"), list) else [],
+            "hidden": [x for x in d.get("hidden", []) if isinstance(x, str)] if isinstance(d.get("hidden"), list) else []}
+
+
+def save_sidebar(body):
+    """Validate and atomically store the sidebar preferences. Keys omitted from the body stay as they were."""
+    if not isinstance(body, dict):
+        raise ValueError("invalid body")
+    cur = read_sidebar()
+    if "names" in body:
+        names = body["names"]
+        if not isinstance(names, dict) or len(names) > SIDEBAR_MAX:
+            raise ValueError("invalid names")
+        out = {}
+        for k, v in names.items():
+            if not _SID.fullmatch(str(k)) or not isinstance(v, str) or "\x00" in v:
+                raise ValueError("invalid name entry")
+            v = one_line(v, 120)
+            if v:
+                out[k] = v
+        cur["names"] = out
+    for key in ("pinned", "hidden"):
+        if key in body:
+            ids = body[key]
+            if not isinstance(ids, list) or len(ids) > SIDEBAR_MAX or not all(
+                    isinstance(x, str) and _SID.fullmatch(x) for x in ids):
+                raise ValueError(f"invalid {key}")
+            cur[key] = list(dict.fromkeys(ids))
+    CONF_DIR.mkdir(parents=True, exist_ok=True)
+    tmp = SIDEBAR_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(cur, indent=1, ensure_ascii=False))
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, SIDEBAR_FILE)
+    return cur
 
 
 # ---------------------------------------------------------------- tmux
@@ -2201,7 +2269,8 @@ class Handler(BaseHTTPRequestHandler):
                 sessions = list_sessions()
                 for x in sessions:
                     x["term"] = linked.get(x["id"])
-                self._json({"agents": agent_catalog(), "sessions": sessions, "terminals": terms})
+                self._json({"agents": agent_catalog(), "sessions": sessions, "terminals": terms,
+                            "sidebar": read_sidebar()})
             elif u.path == "/api/agents":
                 self._json({"agents": agent_catalog()})
             elif u.path == "/api/session":
@@ -2336,6 +2405,8 @@ class Handler(BaseHTTPRequestHandler):
                 if not valid_target(b.get("name", "")):
                     return self._json({"error": "invalid terminal"}, 400)
                 return self._json(pc_capture(b["name"], b.get("what")))
+            if u.path == "/api/sidebar":
+                return self._json(save_sidebar(b))
             if u.path == "/api/continue":
                 return self._json(continue_new(b.get("id", "")))
             if u.path == "/api/launch":
@@ -2446,7 +2517,7 @@ def main():
         print(f"Could not restore sessions: {exc}", flush=True)
     threading.Thread(target=keep_open_saved, daemon=True).start()
     threading.Thread(target=watch_reload, args=(srv,), daemon=True).start()
-    print(f"Atlas Command listening on {host}:{port}  (run `atlas-command url` for the link)", flush=True)
+    print(f"{APP_NAME} listening on {host}:{port}  (run `{CLI_NAME} url` for the link)", flush=True)
     srv.serve_forever()
 
 

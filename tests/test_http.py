@@ -107,6 +107,19 @@ class Http(unittest.TestCase):
         r, _ = self.req("POST", "/api/key", h, "{}")
         self.assertEqual(r.status, 415)
 
+    def test_sidebar_endpoint(self):
+        body = json.dumps({"pinned": ["claude:abc"], "names": {"claude:abc": "Mine"}})
+        r, _ = self.req("POST", "/api/sidebar", {"Content-Type": "application/json"}, body)
+        self.assertIn(r.status, (401, 403))
+        h = {"X-Atlas-Token": self.token, "Content-Type": "application/json"}
+        r, data = self.req("POST", "/api/sidebar", h, body)
+        self.assertEqual(r.status, 200)
+        self.assertEqual(json.loads(data)["names"], {"claude:abc": "Mine"})
+        r, data = self.req("GET", "/api/sessions", {"X-Atlas-Token": self.token})
+        self.assertEqual(json.loads(data)["sidebar"]["pinned"], ["claude:abc"])
+        r, _ = self.req("POST", "/api/sidebar", h, json.dumps({"pinned": ["bad id"]}))
+        self.assertEqual(r.status, 400)
+
     def test_post_unauthenticated_401(self):
         r, _ = self.req("POST", "/api/key", {"Content-Type": "application/json"}, "{}")
         self.assertIn(r.status, (401, 403))

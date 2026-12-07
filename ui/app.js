@@ -66,7 +66,7 @@ const ICON={
   hand:SVG('<path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11M11 10V4.5a1.5 1.5 0 0 1 3 0V11M14 10.5V6a1.5 1.5 0 0 1 3 0v7.5c0 4-2.5 7-6.5 7-2.6 0-4.2-1.2-5.6-3.4L3.4 13.6a1.5 1.5 0 0 1 2.5-1.6L8 14.5"/>',1.7),
 };
 /* marcas de cada agente dentro de su círculo */
-const MARK={claude:ICON.spark,codex:SVG('<path d="m7 9 3.2 3L7 15M12.5 15.5H17"/>',2.2),gemini:ICON.spark,shell:SVG('<path d="m7 9 3.2 3L7 15M12.5 15.5H17"/>',2.2)};
+const MARK={claude:ICON.spark,codex:SVG('<path d="m7 9 3.2 3L7 15M12.5 15.5H17"/>',2.2),gemini:SVG('<path d="M12 3.5c.7 4.8 3.7 7.8 8.5 8.5-4.8.7-7.8 3.7-8.5 8.5-.7-4.8-3.7-7.8-8.5-8.5 4.8-.7 7.8-3.7 8.5-8.5Z"/>',1.9),shell:SVG('<path d="m7 9 3.2 3L7 15M12.5 15.5H17"/>',2.2)};
 const TINT="#e07a44";
 const isDark=()=>matchMedia("(prefers-color-scheme: dark)").matches;
 
@@ -1024,19 +1024,23 @@ function dskBuild(){
   const search=el("input",{type:"search",placeholder:tr("search"),autocomplete:"off",spellcheck:"false","aria-label":tr("d.searchall"),
     oninput:()=>{dskQ=search.value;dskKey="";dskPaint()}});
   const list=el("div",{class:"d-list",id:"d-list"});
+  const agents=el("div",{class:"d-seg d-agf",role:"group","aria-label":tr("sb.agents"),hidden:true});
+  const grp=el("div",{class:"d-seg d-grpf",role:"group","aria-label":tr("sb.group")},
+    ...[["project",tr("sb.byproj")],["date",tr("sb.bydate")]].map(([g,l])=>el("button",{type:"button","data-g":g,onclick:()=>{store.set("sbGroup",g);dskKey="";dskCtl();dskPaint()}},l)));
+  const grip=sbGrip();
   const side=el("aside",{id:"dsk-side","aria-label":tr("d.convs")},
     el("div",{class:"d-head"},el("span",{class:"d-brand"},APP),btn("d-ib",tr("d.hidesb"),IC_SIDE,()=>dskToggleSide())),
     el("div",{class:"d-top"},
       el("button",{class:"d-new",type:"button",onclick:()=>openLaunch(),title:tr("newchat")+" (Alt+N)"},el("span",{html:K.icons.compose,"aria-hidden":"true"}),el("span",{},tr("newchat")),el("kbd",{},"Alt N")),
       el("label",{class:"d-search"},el("span",{html:K.icons.search,"aria-hidden":"true"}),search,el("kbd",{},isMac?"⌘K":"Ctrl K"))),
-    list,
+    agents,grp,list,grip,
     el("div",{class:"d-foot"},el("button",{class:"d-set",type:"button",onclick:dskAbout},el("span",{html:K.icons.gear,"aria-hidden":"true"}),el("span",{},tr("set.title")))));
   const ctxBody=el("div",{class:"cx-body",id:"dsk-ctx-body"},ctxMuted(tr("cx.pick")));
   const ctx=el("aside",{id:"dsk-ctx","aria-label":tr("d.ctx")},el("div",{class:"d-head"},el("span",{class:"d-brand"},tr("d.ctx"))),ctxBody);
   const tgS=btn("d-fab d-fab-side",tr("d.showsb"),IC_SIDE,()=>dskToggleSide());
   const tgC=btn("d-fab d-fab-ctx",tr("d.ctxpanel"),IC_CTX,()=>dskToggleCtx());
   document.body.append(side,ctx,tgS,tgC);
-  dskEls={side,ctx,search,list,tgC,ctxBody};
+  dskEls={side,ctx,search,list,tgC,ctxBody,agents,grp};
   $("#p0-home").append(dskEmpty());
 }
 const isMac=/Mac|iPhone|iPad/.test(navigator.platform||"");
@@ -1073,35 +1077,119 @@ function dskAbout(){
 const dskStatus=t=>wants(t)?"wait":(t.working||bgRun(t.bg)>0)?"work":"idle";
 function dskGroup(sec){const n=Math.round((()=>{const a=new Date();a.setHours(0,0,0,0);const b=new Date(sec*1000);b.setHours(0,0,0,0);return(a-b)/864e5})());
   return n<=0?tr("today"):n===1?tr("yesterday"):n<7?tr("d.last7"):tr("d.older")}
-function dskRow(kind,x){
-  const t=kind==="term",title=t?trName(x):srv(x.title),st=t?dskStatus(x):(x.live?"live":"");
-  const row=el("button",{class:"d-row"+(t?" d-term":""),type:"button","data-d":t?x.name:x.id,"data-kind":kind,
-    onclick:()=>t?openTerm(x):openAny(x)},
-    el("span",{class:"d-mk "+(x.agent||"claude"),html:MARK[x.agent]||MARK.claude,"aria-hidden":"true"}),
-    el("span",{class:"d-tt"},title),
-    t?el("span",{class:"d-dot "+st,role:"img","aria-label":st==="wait"?tr("st.waiting"):st==="work"?tr("st.working"):tr("st.free")}):(st?el("span",{class:"d-dot live",role:"img","aria-label":tr("f.live")}):null),
-    el("span",{class:"d-tm"},ago(t?x.created:x.mtime)));
+/* Barra lateral: preferencias locales en localStorage (atlas.sb*) y las compartidas (nombres, fijadas, ocultas) en el servidor (/api/sidebar). */
+const SB_AGENTS=["claude","codex","gemini"];
+let sbOpen=new Set();   // grupos de duplicados desplegados (solo en memoria)
+const sbPrefs=()=>(cache&&cache.sidebar)||{names:{},pinned:[],hidden:[]};
+function sbSave(patch){const cur=sbPrefs();if(cache)cache.sidebar=Object.assign(cur,patch);dskKey="";dskPaint();
+  api("/api/sidebar",patch).then(r=>{if(cache)cache.sidebar=r;dskKey="";dskPaint()}).catch(e=>toast(e.message,true))}
+const sbToggle=(key,id)=>{const l=sbPrefs()[key];return l.includes(id)?l.filter(x=>x!==id):[id,...l]};
+const sbSeen=()=>store.get("seen",null);
+function sbRename(s){
+  const cur=sbPrefs().names[s.id]||"",inp=el("input",{class:"d-rn",type:"text",maxlength:"120",value:cur,placeholder:srv(s.title),"aria-label":tr("sb.rename")});
+  const go=()=>{const v=inp.value.trim(),names=Object.assign({},sbPrefs().names);if(v)names[s.id]=v;else delete names[s.id];sh.close();sbSave({names})};
+  inp.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.isComposing){e.preventDefault();go()}});
+  const sh=K.sheet({title:tr("sb.rename"),detents:[220],content:el("div",{class:"cnf"},inp,el("button",{class:"k-btn k-lg k-press",onclick:go},tr("sb.save")),
+    el("button",{class:"k-btn k-lg k-gray k-press",onclick:()=>sh.close()},tr("cancel")))});
+  setTimeout(()=>{inp.focus();inp.select()},60)}
+const IC_PIN=SVG('<path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7"/>',1.8),IC_HIDE=K.icons["eye-off"]||ICON.eye;
+const sbMenu=s=>{const p=sbPrefs(),pin=p.pinned.includes(s.id),hid=p.hidden.includes(s.id);
+  return[...sessMenu(s),"-",{label:tr("sb.rename"),icon:K.icons.pencil||ICON.eye,onTap:()=>sbRename(s)},
+    {label:pin?tr("sb.unpin"):tr("sb.pin"),icon:IC_PIN,onTap:()=>sbSave({pinned:sbToggle("pinned",s.id)})},
+    {label:hid?tr("sb.unhide"):tr("sb.hide"),icon:hid?ICON.eye:IC_HIDE,onTap:()=>sbSave({hidden:sbToggle("hidden",s.id)})}]};
+function dskRow(kind,x,o={}){
+  const t=kind==="term",p=sbPrefs(),seen=sbSeen()||{};
+  const title=t?trName(x):(p.names[x.id]||srv(x.title));
+  const st=t?dskStatus(x):(x.live?"work":"");
+  const unread=!t&&!x.live&&seen[x.id]!=null&&x.mtime>seen[x.id]+1;
+  const proj=t?base(x.cwd):(x.project||base(x.cwd));
+  const sum=t&&st==="wait"?agentSummary(x).text:"";
+  const pv=t?"":clean(srv(x.preview||"").replace(/\s*\[(?:Attachments|Adjuntos)[\s\S]*$/,""));
+  const sub=t?(sum||proj):((o.date&&proj?proj+(pv?" · ":""):"")+(pv||(o.date?"":proj)));
+  const more=el("button",{class:"d-more",type:"button","aria-label":tr("sb.more"),title:tr("sb.more"),html:K.icons.more,
+    onclick:e=>{e.stopPropagation();const r=more.getBoundingClientRect();row.dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,cancelable:true,clientX:r.left,clientY:r.bottom+4}))},
+    onpointerdown:e=>e.stopPropagation()});
+  const row=el("div",{class:"d-row"+(t?" d-term":"")+(st==="wait"?" d-wait":"")+(o.dim?" d-dim":"")+(o.sub?" d-subrow":""),role:"button",tabindex:"0","data-d":t?x.name:x.id,"data-kind":kind,
+    onclick:()=>t?openTerm(x):openAny(x),
+    onkeydown:e=>{if((e.key==="Enter"||e.key===" ")&&e.target===row){e.preventDefault();row.click()}}},
+    el("span",{class:"d-mk "+(x.agent||"claude"),"aria-hidden":"true",title:agentLabel(x.agent)},el("span",{class:"d-mi",html:MARK[x.agent]||MARK.claude}),
+      st?el("span",{class:"d-dot "+st,role:"img","aria-label":st==="wait"?tr("st.waiting"):st==="work"?tr("st.working"):tr("st.free")}):
+        unread?el("span",{class:"d-dot new",role:"img","aria-label":tr("sb.unread")}):null),
+    el("span",{class:"d-tx"},
+      el("span",{class:"d-l1"},el("span",{class:"d-tt"},title),el("span",{class:"d-tm"},ago(t?x.created:x.mtime)),t?null:more),
+      sub||o.n>1?el("span",{class:"d-l2"},el("span",{class:"d-sb"},sub),
+        o.n>1?el("button",{class:"d-n",type:"button","aria-expanded":String(sbOpen.has(o.key)),title:tr("sb.dups",{n:o.n}),
+          onclick:e=>{e.stopPropagation();sbOpen.has(o.key)?sbOpen.delete(o.key):sbOpen.add(o.key);dskKey="";dskPaint()}},"×"+o.n):null):null));
   row.title=title+" · "+short(x.cwd);
-  K.contextMenu(row,()=>t?termMenu(x):sessMenu(x),{radius:8});
+  K.contextMenu(row,()=>t?termMenu(x):sbMenu(x),{radius:8});
   return row}
+function sbBtn(txt,fn){return el("button",{class:"d-lnk",type:"button",onclick:fn},txt)}
+function dskCtl(){if(!dskEls)return;const{agents,grp}=dskEls;
+  const present=SB_AGENTS.filter(a=>(cache?.sessions||[]).some(s=>s.agent===a)||(cache?.terminals||[]).some(t=>t.agent===a));
+  let cur=store.get("sbAgent","all");if(cur!=="all"&&!present.includes(cur))cur="all";
+  const key=present.join()+"|"+cur;if(agents.dataset.k!==key){agents.dataset.k=key;agents.hidden=present.length<2;
+    agents.replaceChildren(...["all",...present].map(a=>el("button",{type:"button",class:a===cur?"on":"","aria-pressed":String(a===cur),onclick:()=>{store.set("sbAgent",a);dskKey="";dskCtl();dskPaint()}},a==="all"?tr("f.all"):agentLabel(a))))}
+  const g=store.get("sbGroup","project");[...grp.children].forEach(b=>{b.classList.toggle("on",b.dataset.g===g);b.setAttribute("aria-pressed",String(b.dataset.g===g))})}
 function dskPaint(){
-  if(!dsk||!dskEls||!cache)return;dskAgents();
+  if(!dsk||!dskEls||!cache)return;dskAgents();dskCtl();
   const q=dskQ.trim().toLowerCase(),hit=(...a)=>!q||a.join(" ").toLowerCase().includes(q);
-  const terms=cache.terminals.filter(t=>hit(trName(t),t.cwd,agentLabel(t.agent)));
+  const ag=store.get("sbAgent","all"),okA=a=>ag==="all"||a===ag,mode=store.get("sbGroup","project"),showAuto=store.get("sbAuto",false),showHid=store.get("sbHid",false);
+  const p=sbPrefs(),col=store.get("sbCol",{});
+  let seen=sbSeen();
+  if(!seen){seen={};for(const s of cache.sessions)seen[s.id]=s.mtime;store.set("seen",seen)}
+  const cur=topOf(tab);if(cur&&cur.kind==="sess"){const s=cache.sessions.find(x=>x.id===cur.id);if(s&&(seen[s.id]||0)<s.mtime){seen[s.id]=s.mtime;store.set("seen",seen)}}
+  const terms=cache.terminals.filter(t=>okA(t.agent)&&hit(trName(t),t.cwd,agentLabel(t.agent)));
   const linked=new Set(cache.terminals.map(t=>t.session).filter(Boolean));
-  const sess=cache.sessions.filter(s=>!linked.has(s.id)&&hit(s.title,s.cwd,s.preview));
-  const key=JSON.stringify([q,terms.map(t=>[t.name,trName(t),dskStatus(t),ago(t.created)]),sess.map(s=>[s.id,s.title,s.live,s.term,ago(s.mtime),dskGroup(s.mtime)])]);
-  if(key===dskKey||document.querySelector(".k-cmenu"))return;dskKey=key;
-  const out=[];
+  const nm=s=>p.names[s.id]||srv(s.title);
+  let sess=cache.sessions.filter(s=>!linked.has(s.id)&&okA(s.agent)&&hit(nm(s),s.cwd,s.project,s.preview));
+  const nHid=sess.filter(s=>p.hidden.includes(s.id)).length;
+  if(!showHid)sess=sess.filter(s=>!p.hidden.includes(s.id));
+  const pinned=sess.filter(s=>p.pinned.includes(s.id));
+  sess=sess.filter(s=>!p.pinned.includes(s.id));
+  const nAuto=sess.filter(s=>s.kind==="automated").length;
+  if(!showAuto)sess=sess.filter(s=>s.kind!=="automated");
+  const key=JSON.stringify([q,ag,mode,showAuto,showHid,p,col,[...sbOpen],Object.keys(seen).length,terms.map(t=>[t.name,trName(t),dskStatus(t),ago(t.created),t.agent]),
+    pinned.concat(sess).map(s=>[s.id,nm(s),s.live,s.term,ago(s.mtime),s.preview,s.kind,s.project,seen[s.id]<s.mtime])]);
+  if(key===dskKey||document.querySelector(".k-cmenu,.k-pop"))return;dskKey=key;
+  const out=[],dimOf=s=>p.hidden.includes(s.id);
   if(terms.length){out.push(el("div",{class:"d-sec"},tr("tab.agents")));terms.forEach(t=>out.push(dskRow("term",t)))}
-  const g=new Map();for(const s of sess){const k=dskGroup(s.mtime);if(!g.has(k))g.set(k,[]);g.get(k).push(s)}
-  if(sess.length)out.push(el("div",{class:"d-sec"},tr("tab.history")));
-  for(const[k,arr]of g){out.push(el("div",{class:"d-sub"},k));arr.forEach(s=>out.push(dskRow("sess",s)))}
-  if(!out.length)out.push(el("p",{class:"d-none"},q?tr("d.nores"):tr("d.nothing")));
+  const rows=(arr,gk)=>{   // duplicados exactos (mismo título y proyecto) -> una fila con ×N que despliega el resto
+    const m=new Map();for(const s of arr){const k=(s.cwd||"")+"\0"+nm(s);if(!m.has(k))m.set(k,[]);m.get(k).push(s)}
+    const o=[];for(const[k,l]of m){const dk=gk+"\0"+k,[first,...rest]=l;
+      o.push(dskRow("sess",first,{n:l.length,key:dk,date:mode==="date",dim:dimOf(first)}));
+      if(l.length>1&&sbOpen.has(dk))rest.forEach(s=>o.push(dskRow("sess",s,{sub:true,date:mode==="date",dim:dimOf(s)})))}
+    return o};
+  if(pinned.length){out.push(el("div",{class:"d-sec"},tr("sb.pinned")));pinned.forEach(s=>out.push(dskRow("sess",s,{date:mode==="date",dim:dimOf(s)})))}
+  if(sess.length||nAuto||nHid)out.push(el("div",{class:"d-sec"},tr("tab.history")));
+  if(mode==="project"){const g=new Map();for(const s of sess){const k=s.cwd||"";if(!g.has(k))g.set(k,[]);g.get(k).push(s)}
+    for(const[k,arr]of g){const closed=!!col[k]&&!q;
+      out.push(el("button",{class:"d-grp",type:"button","aria-expanded":String(!closed),title:short(k),
+        onclick:()=>{const c=Object.assign({},store.get("sbCol",{}));if(c[k])delete c[k];else c[k]=1;store.set("sbCol",c);dskKey="";dskPaint()}},
+        el("span",{class:"d-ch",html:ICON.chev,"aria-hidden":"true"}),el("span",{class:"d-gn"},arr[0].project||tr("sb.noproj")),el("span",{class:"d-gc"},arr.length)));
+      if(!closed)out.push(...rows(arr,k))}}
+  else{const g=new Map();for(const s of sess){const k=dskGroup(s.mtime);if(!g.has(k))g.set(k,[]);g.get(k).push(s)}
+    for(const[k,arr]of g){out.push(el("div",{class:"d-sub"},k));out.push(...rows(arr,k))}}
+  const notes=[];
+  if(nAuto)notes.push(el("div",{class:"d-note"},tr("sb.auto",{n:nAuto})+" · ",sbBtn(showAuto?tr("sb.hideauto"):tr("sb.show"),()=>{store.set("sbAuto",!showAuto);dskKey="";dskPaint()})));
+  else if(showAuto&&cache.sessions.some(s=>s.kind==="automated"))notes.push(el("div",{class:"d-note"},sbBtn(tr("sb.hideauto"),()=>{store.set("sbAuto",false);dskKey="";dskPaint()})));
+  if(nHid||showHid&&p.hidden.length)notes.push(el("div",{class:"d-note"},(nHid?tr("sb.hid",{n:nHid})+" · ":"")+"",sbBtn(showHid?tr("sb.hidehid"):tr("sb.showhid"),()=>{store.set("sbHid",!showHid);dskKey="";dskPaint()})));
+  if(notes.length)out.push(el("div",{class:"d-notes"},...notes));
+  if(!terms.length&&!pinned.length&&!sess.length&&!nAuto&&!nHid)out.push(el("p",{class:"d-none"},q||ag!=="all"?tr("d.nores"):tr("d.nothing")));
   const sc=dskEls.list.scrollTop;dskEls.list.replaceChildren(...out);dskEls.list.scrollTop=sc;dskMark()}
 function dskMark(){if(!dsk||!dskEls)return;ctxSync();const c=topOf(tab);
   dskEls.list.querySelectorAll(".d-row").forEach(r=>{const on=!!c&&(c.kind==="term"?r.dataset.kind==="term"&&r.dataset.d===c.name:c.kind==="sess"&&r.dataset.kind==="sess"&&r.dataset.d===c.id);
-    r.classList.toggle("sel",on);if(on)r.setAttribute("aria-current","true");else r.removeAttribute("aria-current")})}
+    r.classList.toggle("sel",on);if(on)r.setAttribute("aria-current","true");else r.removeAttribute("aria-current")});
+  if(c&&c.kind==="sess"&&cache){const s=cache.sessions.find(x=>x.id===c.id),seen=sbSeen()||{};if(s&&(seen[s.id]||0)<s.mtime){seen[s.id]=s.mtime;store.set("seen",seen);dskKey="";dskPaint()}}}
+/* ancho de la barra: arrastrar el borde (200–480 px), doble clic lo restablece */
+const SB_W=[200,480,260];
+function sbWidth(w){w=Math.max(SB_W[0],Math.min(SB_W[1],Math.round(w)));document.documentElement.style.setProperty("--sbw",w+"px");return w}
+function sbGrip(){const g=el("div",{class:"d-grip",role:"separator","aria-orientation":"vertical","aria-label":tr("sb.resize"),title:tr("sb.resize")});
+  g.addEventListener("pointerdown",e=>{e.preventDefault();g.setPointerCapture(e.pointerId);dskFlag("d-drag",true);
+    const mv=ev=>sbWidth(ev.clientX),up=()=>{g.removeEventListener("pointermove",mv);g.removeEventListener("pointerup",up);g.removeEventListener("pointercancel",up);dskFlag("d-drag",false);
+      store.set("sbW",sbWidth(parseFloat(getComputedStyle(dskEls.side).width)))};
+    g.addEventListener("pointermove",mv);g.addEventListener("pointerup",up);g.addEventListener("pointercancel",up)});
+  g.addEventListener("dblclick",()=>{store.set("sbW",SB_W[2]);sbWidth(SB_W[2])});
+  sbWidth(store.get("sbW",SB_W[2]));return g}
 function dskSync(){const w=dskWant();if(w===dsk)return;dsk=w;dskFlag("dsk",w);
   if(w){if(!dskEls)dskBuild();dskFlag("side-off",!store.get("side",true));dskFlag("ctx-on",!!store.get("ctx",false));
     dskEls.tgC.setAttribute("aria-pressed",String(!!store.get("ctx",false)));if(tab!=="home")showTab("home");dskPaint();after()}
