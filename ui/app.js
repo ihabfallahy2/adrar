@@ -1095,11 +1095,216 @@ function wbDiffNode(res,wrap){
     else if(l!==""||rows.length)rows.push(el("div",{class:"wb-l"},el("span",{class:"ln"},o++),el("span",{class:"ln"},n++),el("span",{class:"tx"},l)));
     if(++count>4000){rows.push(ctxMuted(tr("wb.cut")));break}}
   box.append(...rows);if(res.truncated)box.append(ctxMuted(tr("wb.cut")));return box}
+/* ---------- Espacio de trabajo de GitHub (pestaña GitHub): detalle de PR/incidencia, Actions con registro, repositorio y acciones ----------
+   Lecturas: /api/gh/*. Escrituras (solo con ATLAS_GITHUB_WRITE=1, ctx.github.write): POST /api/gh/action, siempre tras un diálogo de confirmación
+   que dice exactamente qué se hará. El contenido del cuerpo se pinta con md() (escapa todo el HTML). */
+const GH_HEX=/^[0-9a-fA-F]{6}$/;
+function ghLabel(l){const n=typeof l==="string"?l:l.name,c=typeof l==="object"&&l.color&&GH_HEX.test(l.color)?l.color:null;
+  const s=el("span",{class:"cx-chip gh-lbl"},n);
+  if(c){const r=parseInt(c.slice(0,2),16),g=parseInt(c.slice(2,4),16),b=parseInt(c.slice(4,6),16),dark=(r*299+g*587+b*114)/1000<140;
+    s.style.cssText=`background:#${c};color:${dark?"#fff":"#1b1f24"}`}
+  return s}
+const ghStateOf=d=>d.kind==="pr"?(d.merged||d.state==="MERGED"?"merged":d.state==="CLOSED"?"closed":d.draft?"draft":"open"):(d.state==="CLOSED"?"closed":"open");
+const ghDur=s=>s==null?"":s<60?s+"s":Math.floor(s/60)+"m "+(s%60)+"s";
+const ghIcon=(st,cc)=>st&&st!=="completed"?["run","●"]:cc==="success"?["ok","✓"]:cc==="failure"||cc==="timed_out"||cc==="startup_failure"?["bad","✕"]:["na","–"];
+async function ghFetch(path,params,body){
+  let r;try{r=await fetch(body?path:path+"?"+new URLSearchParams(params),body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{cache:"no-store"})}
+  catch{throw new Error(tr("err.offline"))}
+  if(r.status===401)location.reload();
+  const j=await r.json().catch(()=>({}));if(!r.ok||j.error)throw new Error(j.error||tr("err.http",{n:r.status}));return j}
+/* formulario en hoja: devuelve los valores o null. Campos: text, area, radio, check, labels */
+function ghForm({title,fields,ok}){
+  return new Promise(res=>{let done=false;const fin=v=>{if(done)return;done=true;s.close();res(v)};
+    const rows=fields.map(f=>{
+      if(f.type==="area"||f.type==="text"){const i=el(f.type==="area"?"textarea":"input",{class:"gh-in",maxlength:String(f.max||65000),rows:f.type==="area"?"8":null,type:f.type==="text"?"text":null,placeholder:f.ph||"","aria-label":f.label,spellcheck:"false"});
+        i.value=f.value||"";return{f,row:el("label",{class:"gh-fl"},el("span",{},f.label),i),get:()=>i.value}}
+      if(f.type==="radio"){const n="r"+Math.random().toString(36).slice(2),cur=f.value||f.options[0][0];
+        const ins=f.options.map(([v])=>{const i=el("input",{type:"radio",name:n,value:v});i.checked=v===cur;return i});
+        return{f,row:el("div",{class:"gh-fl"},el("span",{},f.label),...ins.map((i,k)=>el("label",{class:"gh-ck"},i,f.options[k][1]))),get:()=>(ins.find(i=>i.checked)||{}).value}}
+      if(f.type==="check"){const i=el("input",{type:"checkbox"});i.checked=!!f.value;return{f,row:el("label",{class:"gh-ck"},i,f.label),get:()=>i.checked}}
+      const ins=(f.options||[]).map(o=>{const i=el("input",{type:"checkbox"});i.checked=(f.value||[]).includes(o.name);return[o,i]});
+      return{f,row:el("div",{class:"gh-fl"},el("span",{},f.label),ins.length?el("div",{class:"gh-lbls"},...ins.map(([o,i])=>el("label",{class:"gh-ck"},i,ghLabel(o)))):el("em",{class:"cx-mut"},tr("gh2.nolabels"))),
+        get:()=>ins.filter(([,i])=>i.checked).map(([o])=>o.name)}});
+    const next=el("button",{type:"button",class:"k-btn k-lg k-press gh-next",onclick:()=>{const v={};
+      for(const r of rows){v[r.f.k]=r.get();if(r.f.req&&!String(v[r.f.k]).trim()){toast(tr("gh2.req",{f:r.f.label}),true);return}}fin(v)}},ok);
+    const s=K.sheet({title,detents:["large"],content:el("div",{class:"gh-form"},...rows.map(r=>r.row),next,el("button",{type:"button",class:"k-btn k-lg k-gray k-press gh-cancel",onclick:()=>fin(null)},tr("cancel"))),
+      onClose:()=>{if(!done){done=true;res(null)}}})})}
+/* confirmación: qué, dónde y el texto exacto. warn = aviso rojo. */
+function ghConfirm({title,rows,preview,warn,ok,danger}){
+  return new Promise(res=>{let done=false;const fin=v=>{if(done)return;done=true;s.close();res(v)};
+    const s=K.sheet({title,detents:["large"],content:el("div",{class:"cnf gh-cnf"},warn?el("div",{class:"cx-warn gh-warn"},warn):null,
+      el("div",{class:"gh-kv"},...rows.map(([k,v])=>ctxKV(k,v))),
+      preview!=null?el("pre",{class:"gh-prev k-select"},preview||tr("gh2.empty")):null,
+      el("button",{type:"button",class:"k-btn k-lg k-press gh-ok"+(danger?" k-red":""),onclick:()=>fin(true)},ok),
+      el("button",{type:"button",class:"k-btn k-lg k-gray k-press gh-cancel",onclick:()=>fin(false)},tr("cancel"))),onClose:()=>{if(!done){done=true;res(false)}}})})}
+const ghBack=(fn)=>el("button",{type:"button",class:"d-ib gh-back",title:tr("wb.back2"),"aria-label":tr("wb.back2"),html:SVG('<path d="M15 5l-7 7 7 7"/>',2),onclick:fn});
+function GhWork(env){
+  let gd=null,nav=[],tmr=0,rv=null,seg=store.get("wbSeg","prs");const gf={prs:{state:"open",label:"",author:"",assignee:"",q:"",res:null,seq:0},issues:{state:"open",label:"",author:"",assignee:"",q:"",res:null,seq:0}},bars={};
+  const sess=()=>Object.fromEntries(new URLSearchParams(env.qs)),P=x=>({repo:env.g().repo,...sess(),...x});
+  const setGd=v=>{clearTimeout(tmr);gd=v;env.paint(true)};
+  const bust=()=>{rv=null;gf.prs.res=gf.issues.res=null;if(gd){const g=gd;if(g.t==="item")loadItem(g);else if(g.t==="run")loadRun(g,true)}env.refresh();env.paint(true)};
+  /* ---- carga ---- */
+  async function loadItem(me){try{const d=await ghFetch("/api/gh/item",P({kind:me.kind,n:me.n}));if(gd!==me)return;me.data=d;me.err=null}catch(e){if(gd!==me)return;me.err=e.message}env.paint(true)}
+  async function loadRun(me,quiet){try{const d=await ghFetch("/api/gh/run",P({id:me.id}));if(gd!==me)return;me.data=d;me.err=null;
+      if(d.status!=="completed"){clearTimeout(tmr);tmr=setTimeout(()=>{if(gd===me)loadRun(me,true)},5000)}}catch(e){if(gd!==me)return;me.err=e.message}env.paint(true)}
+  async function loadLog(me){me.log={loading:true};env.paint(true);try{me.log={data:await ghFetch("/api/gh/runlog",P({id:me.id}))}}catch(e){me.log={err:e.message}}if(gd===me)env.paint(true)}
+  async function loadList(kind){const f=gf[kind],me=++f.seq;f.res={loading:true};env.paint(true);
+    try{const d=await ghFetch("/api/gh/list",P({kind:kind==="prs"?"pr":"issue",state:f.state,label:f.label,author:f.author,assignee:f.assignee,q:f.q}));if(me!==f.seq)return;f.res={data:d}}catch(e){if(me!==f.seq)return;f.res={err:e.message}}env.paint(true)}
+  async function loadRepo(){rv={loading:true,t:Date.now()};try{rv={data:await ghFetch("/api/gh/repo",P({})),t:Date.now()}}catch(e){rv={err:e.message,t:Date.now()}}env.paint(true)}
+  const openItem=(kind,n)=>{if(gd)nav.push(gd);const me={t:"item",kind,n,data:null,err:null};setGd(me);loadItem(me)};
+  const openRun=id=>{if(!id)return;if(gd)nav.push(gd);const me={t:"run",id,data:null,err:null,log:null};setGd(me);loadRun(me)};
+  const back=()=>{setGd(nav.pop()||null)};
+  /* ---- escritura ---- */
+  async function act(body){try{const r=await ghFetch("/api/gh/action",null,{...sess(),repo:env.g().repo,...body});toast(tr("gh2.done"));bust();return r}catch(e){toast(e.message,true);return null}}
+  const repoRow=()=>[tr("gh2.repo"),env.g().repo];
+  async function doComment(kind,n){const v=await ghForm({title:tr("gh2.comment")+" #"+n,ok:tr("gh2.continue"),fields:[{k:"body",type:"area",label:tr("gh2.text"),req:true}]});if(!v)return;
+    if(await ghConfirm({title:tr("gh2.c.comment"),rows:[repoRow(),[tr(kind==="pr"?"gh2.pr":"gh2.issue"),"#"+n]],preview:v.body,ok:tr("gh2.comment")}))await act({action:"comment",kind,number:n,body:v.body})}
+  async function doNewIssue(){let labels=[];try{labels=(await ghFetch("/api/gh/labels",P({}))).labels}catch{}
+    const v=await ghForm({title:tr("gh2.newissue"),ok:tr("gh2.continue"),fields:[{k:"title",type:"text",label:tr("gh2.title"),req:true,max:256},{k:"body",type:"area",label:tr("gh2.text")},{k:"labels",type:"labels",label:tr("gh2.labels"),options:labels}]});if(!v)return;
+    if(await ghConfirm({title:tr("gh2.c.issue"),rows:[repoRow(),[tr("gh2.title"),v.title],[tr("gh2.labels"),v.labels.join(", ")||"–"]],preview:v.body,ok:tr("gh2.create")})){
+      const r=await act({action:"create_issue",title:v.title,body:v.body,labels:v.labels});if(r&&r.url)openUrl(r.url)}}
+  async function doNewPr(){let d;try{d=await ghFetch("/api/gh/prdraft",P({}))}catch(e){toast(e.message,true);return}
+    if(d.existing){toast(tr("gh2.prexists",{n:d.existing}),true);return}
+    if(!d.pushed){await ghConfirm({title:tr("gh2.pushfirst"),rows:[repoRow(),[tr("gh2.branch"),d.branch]],preview:d.push_cmd,warn:tr("gh2.pushhint"),ok:tr("gh2.copycmd")})&&copyText(d.push_cmd);return}
+    const v=await ghForm({title:tr("gh2.newpr"),ok:tr("gh2.continue"),fields:[{k:"title",type:"text",label:tr("gh2.title"),req:true,max:256,value:d.title},{k:"body",type:"area",label:tr("gh2.text"),value:d.body}]});if(!v)return;
+    if(await ghConfirm({title:tr("gh2.c.pr"),rows:[repoRow(),[tr("gh2.branch"),d.branch+" → "+d.base],[tr("gh2.title"),v.title]],preview:v.body,ok:tr("gh2.create")})){
+      const r=await act({action:"create_pr",title:v.title,body:v.body});if(r&&r.url)openUrl(r.url)}}
+  const openUrl=u=>{if(ghUrl(u))window.open(u,"_blank","noopener,noreferrer")};
+  async function doLabels(d){let all=[];try{all=(await ghFetch("/api/gh/labels",P({}))).labels}catch(e){toast(e.message,true);return}
+    const cur=d.labels.map(l=>l.name);const v=await ghForm({title:tr("gh2.labels")+" #"+d.number,ok:tr("gh2.continue"),fields:[{k:"labels",type:"labels",label:tr("gh2.labels"),options:all,value:cur}]});if(!v)return;
+    const add=v.labels.filter(x=>!cur.includes(x)),rem=cur.filter(x=>!v.labels.includes(x));if(!add.length&&!rem.length)return;
+    if(await ghConfirm({title:tr("gh2.c.labels"),rows:[repoRow(),[tr(d.kind==="pr"?"gh2.pr":"gh2.issue"),"#"+d.number],[tr("gh2.add"),add.join(", ")||"–"],[tr("gh2.rem"),rem.join(", ")||"–"]],ok:tr("gh2.apply")}))
+      await act({action:"labels",kind:d.kind,number:d.number,add,remove:rem})}
+  async function doReview(d,type){const lab=tr("gh2.r."+type);const v=await ghForm({title:lab+" #"+d.number,ok:tr("gh2.continue"),fields:[{k:"body",type:"area",label:tr("gh2.text"),req:type!=="approve"}]});if(!v)return;
+    if(await ghConfirm({title:tr("gh2.c.review"),rows:[repoRow(),[tr("gh2.pr"),"#"+d.number],[tr("gh2.review"),lab]],preview:v.body,ok:lab,danger:type==="request_changes"}))await act({action:"review",number:d.number,review:type,body:v.body})}
+  async function doMerge(d){
+    const v=await ghForm({title:tr("gh2.merge")+" #"+d.number,ok:tr("gh2.continue"),fields:[{k:"method",type:"radio",label:tr("gh2.method"),options:[["merge",tr("gh2.m.merge")],["squash",tr("gh2.m.squash")],["rebase",tr("gh2.m.rebase")]]},{k:"del",type:"check",label:tr("gh2.delbranch")}]});if(!v)return;
+    const ck=d.checks||{failed:0,pending:0},risky=ck.failed>0||ck.pending>0;
+    if(!await ghConfirm({title:tr("gh2.c.merge"),rows:[repoRow(),[tr("gh2.pr"),"#"+d.number+" "+(d.title||"")],[tr("gh2.branch"),d.head+" → "+d.base],[tr("gh2.method"),tr("gh2.m."+v.method)],[tr("gh2.delbranch"),v.del?tr("gh2.yes"):tr("gh2.no")]],
+      warn:risky?tr("gh2.checkwarn",{f:ck.failed,p:ck.pending}):null,ok:tr("gh2.merge"),danger:true}))return;
+    if(risky&&!await ghConfirm({title:tr("gh2.override"),rows:[repoRow(),[tr("gh2.pr"),"#"+d.number]],warn:tr("gh2.checkwarn2"),ok:tr("gh2.mergeanyway"),danger:true}))return;
+    await act({action:"merge",number:d.number,method:v.method,delete_branch:v.del,force:risky})}
+  async function doRerun(d){if(await ghConfirm({title:tr("gh2.c.rerun"),rows:[repoRow(),[tr("gh2.run"),"#"+d.id+" "+(d.name||"")]],ok:tr("gh2.rerun"),danger:false}))await act({action:"rerun",id:d.id})}
+  const btn=(label,fn,cls)=>el("button",{type:"button",class:"wb-act gh-w "+(cls||""),onclick:fn},label);
+  /* ---- vistas ---- */
+  const who=(l,t)=>[l?wbAv(l):null,el("b",{},l||"?"),t?el("span",{class:"cx-mut"},tsAgo(t)):null];
+  const head=(title,url,right)=>el("div",{class:"wb-dh gh-dh"},ghBack(back),el("b",{class:"gh-ttl"},title),right||null,ghLink(url,["↗"],"gh-ext",1));
+  function detail(){
+    if(gd.t==="run")return runView();
+    const d=gd.data,me=gd;
+    if(!d)return[head("#"+gd.n,null),gd.err?ctxMuted(gd.err):el("div",{class:"k-skel",style:"height:120px;border-radius:12px;margin:12px"})];
+    const st=ghStateOf(d),w=env.g().write,out=[head("#"+d.number,d.url,el("button",{type:"button",class:"d-ib",title:tr("retry"),"aria-label":tr("retry"),html:SVG('<path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/>',2),onclick:()=>{me.data=null;loadItem(me);env.paint(true)}}))];
+    out.push(el("div",{class:"wb-prh"},el("h2",{},d.title||"",el("span",{class:"wb-num"}," #"+d.number)),
+      el("div",{class:"wb-by"},el("span",{class:"cx-chip gh-"+(st==="draft"?"":st)},tr("gh.s."+st)),...who(d.author,d.created),el("span",{class:"cx-mut"},"· "+tr("gh2.updated",{t:tsAgo(d.updated)})))));
+    const meta=[];
+    if(d.labels.length)meta.push(el("div",{class:"cx-chips gh-meta"},...d.labels.map(ghLabel)));
+    if(d.assignees.length)meta.push(ctxKV(tr("gh2.assignees"),el("span",{class:"wb-avs"},...d.assignees.map(a=>el("span",{class:"wb-avn"},wbAv(a),a)))));
+    if(d.milestone)meta.push(ctxKV(tr("gh2.milestone"),d.milestone));
+    if(d.kind==="pr"){meta.push(ctxKV(tr("wb.mergeable"),d.mergeable?tr("wb.m."+String(d.mergeable).toLowerCase()):"–"),ctxKV(tr("wb.review"),d.review?tr("gh.r."+(d.review==="APPROVED"?"approved":d.review==="CHANGES_REQUESTED"?"changes":"required")):"–"),
+      ctxKV(tr("gh2.branch"),(d.head||"")+" → "+(d.base||"")),ctxKV(tr("wb.cfiles"),el("span",{},String((d.files||[]).length)+" ",...sgn(d.additions||0,d.deletions||0))))}
+    if(meta.length)out.push(el("div",{class:"wb-card"},...meta));
+    if(d.links.length)out.push(el("div",{class:"wb-card"},el("div",{class:"gh-lh"},tr("gh2.linked")),el("div",{class:"cx-chips"},...d.links.map(x=>
+      el("button",{type:"button",class:"cx-chip gh-link",onclick:()=>openItem(x.rel==="closed_by"?"pr":x.rel==="closes"&&d.kind==="pr"?"issue":d.kind==="pr"?"pr":"issue",x.number)},tr("gh2.rel."+x.rel,{n:x.number}))))));
+    out.push(el("div",{class:"wb-card wb-md"},d.body&&d.body.trim()?el("div",{class:"md k-select",html:md(d.body)}):el("span",{class:"cx-mut"},tr("wb.nodesc"))));
+    if(w){const a=[btn(tr("gh2.comment"),()=>doComment(d.kind,d.number)),btn(tr("gh2.labels"),()=>doLabels(d))];
+      if(d.kind==="pr"&&st==="open"){a.push(btn(tr("gh2.r.approve"),()=>doReview(d,"approve")),btn(tr("gh2.r.request_changes"),()=>doReview(d,"request_changes")),btn(tr("gh2.r.comment"),()=>doReview(d,"comment")));
+        const ok=d.mergeable==="MERGEABLE";a.push(el("button",{type:"button",class:"wb-act gh-w gh-merge",disabled:ok?null:"disabled",title:ok?"":tr("gh2.notmergeable"),onclick:()=>doMerge(d)},tr("gh2.merge")))}
+      out.push(el("div",{class:"wb-row gh-actions"},...a))}
+    if(d.kind==="pr"){
+      const items=d.check_items||[],by=k=>items.filter(c=>c.group===k),bad=by("failed"),pend=by("pending"),ok=by("passed");
+      if(items.length)out.push(el("div",{class:"wb-card"},el("div",{class:"wb-chk "+(bad.length?"bad":pend.length?"pe":"ok")},el("b",{},bad.length?tr("wb.failedn",{n:bad.length}):pend.length?tr("wb.pendn",{n:pend.length}):tr("wb.allok"))),
+        env.checkGroup(bad,"failed",true),env.checkGroup(pend,"pending",false),env.checkGroup(ok,"passed",false)));
+      if(d.reviews.length)out.push(el("div",{class:"wb-card"},el("div",{class:"gh-lh"},tr("gh2.reviews")+" ("+d.reviews.length+")"),...d.reviews.map(r=>el("div",{class:"gh-cm"},el("div",{class:"wb-by"},...who(r.author,r.created),el("span",{class:"cx-chip"},tr("gh2.rs."+String(r.state||"").toLowerCase()))),
+        r.body?el("div",{class:"md k-select",html:md(r.body)}):null))));
+      if(d.files.length)out.push(el("div",{class:"wb-card"},el("div",{class:"gh-lh"},tr("gh2.files")+" ("+d.files.length+")"),el("ul",{class:"cx-tl gh-files"},...d.files.map(f=>el("li",{},el("span",{class:"cx-tb"},el("span",{class:"gh-fp"},f.path)),el("span",{class:"wb-nums"},...sgn(f.add||0,f.del||0)))))));
+      if(d.commits.length)out.push(el("div",{class:"wb-card"},el("div",{class:"gh-lh"},tr("gh2.commits")+" ("+d.commits.length+")"),el("ul",{class:"cx-tl wb-cm"},...d.commits.map(c=>el("li",{},el("code",{class:"wb-h"},c.oid),el("span",{class:"cx-tb"},el("span",{},c.subject)),el("span",{class:"cx-tt"},tsAgo(c.time)))))))}
+    out.push(el("div",{class:"wb-card"},el("div",{class:"gh-lh"},tr("gh2.comments")+" ("+d.comments.length+")"),
+      ...(d.comments.length?d.comments.map(c=>el("div",{class:"gh-cm"},el("div",{class:"wb-by"},...who(c.author,c.created)),el("div",{class:"md k-select",html:md(c.body||"")}))):[el("span",{class:"cx-mut"},tr("gh2.nocomments"))])));
+    if(d.timeline.length>1)out.push(el("details",{class:"wb-card gh-tlw"},el("summary",{},tr("gh2.timeline")),el("ul",{class:"cx-tl gh-tl"},...d.timeline.map(e=>
+      el("li",{},el("span",{class:"cx-tb"},el("span",{},(e.who||"")+" "+tr("gh2.ev."+e.kind.split(":")[0])+(e.kind.startsWith("review:")?" ("+tr("gh2.rs."+e.kind.slice(7))+")":"")+(e.text?" · "+e.text:""))),el("span",{class:"cx-tt"},tsAgo(e.t)))))));
+    out.push(el("div",{class:"wb-row"},ghLink(d.url,[tr("wb.opengh")],"k-btn k-gray k-sm wb-open")));
+    return out}
+  function logView(me){const L=me.log;if(!L)return null;if(L.loading)return el("div",{class:"k-skel",style:"height:90px;border-radius:12px;margin:12px 0"});if(L.err)return ctxMuted(L.err);
+    const rows=[];let pj=null,ps=null;L.data.lines.forEach((l,i)=>{if(l.job!==pj||l.step!==ps){pj=l.job;ps=l.step;if(l.job||l.step)rows.push(el("div",{class:"gh-lg"},l.job+" › "+l.step))}
+      rows.push(el("div",{class:"gh-ll"},el("span",{class:"ln"},i+1),el("span",{class:"tx"},l.text)))});
+    return el("div",{class:"gh-log k-select",tabindex:"0"},L.data.truncated?el("div",{class:"gh-lg"},tr("gh2.logcut")):null,...(rows.length?rows:[el("div",{class:"gh-lg"},tr("gh2.nolog"))]))}
+  function runView(){
+    const d=gd.data,me=gd;
+    if(!d)return[head("#"+gd.id,null),gd.err?ctxMuted(gd.err):el("div",{class:"k-skel",style:"height:120px;border-radius:12px;margin:12px"})];
+    const [k,ic]=ghIcon(d.status,d.conclusion),live=d.status!=="completed",failed=d.jobs.some(j=>j.conclusion==="failure"||j.conclusion==="timed_out");
+    const out=[head(d.name||"#"+d.id,d.url),el("div",{class:"wb-prh"},el("h2",{},d.title||d.name||"",el("span",{class:"wb-num"}," #"+d.id)),
+      el("div",{class:"wb-by"},el("span",{class:"cx-gi gi-"+k},ic),el("b",{},live?tr("wb.inprog"):d.conclusion||d.status),el("span",{class:"cx-mut"},(d.branch||"")+" · "+(d.event||"")+" · "+tsAgo(d.created))))];
+    if(live&&d.steps_total)out.push(el("div",{class:"wb-card"},el("div",{class:"cx-ctx"},el("span",{},tr("gh2.progress")),el("b",{},d.steps_done+"/"+d.steps_total)),
+      el("div",{class:"cx-bar",role:"progressbar","aria-valuenow":String(d.steps_done),"aria-valuemax":String(d.steps_total)},el("i",{style:"width:"+Math.round(d.steps_done*100/d.steps_total)+"%"}))));
+    out.push(...d.jobs.map(j=>{const [jk,ji]=ghIcon(j.status,j.conclusion);
+      return el("details",{class:"wb-card gh-job",open:jk==="bad"||jk==="run"?"open":null},el("summary",{},el("span",{class:"cx-gi gi-"+jk},ji),el("b",{},j.name),el("span",{class:"cx-tt"},ghDur(j.secs))),
+        el("ul",{class:"cx-tl gh-steps"},...j.steps.map(s=>{const [sk,si]=ghIcon(s.status,s.conclusion);return el("li",{class:"gh-step"},el("span",{class:"cx-gi gi-"+sk},si),el("span",{class:"cx-tb"},el("span",{},s.name)),el("span",{class:"cx-tt"},ghDur(s.secs)))})))}));
+    const a=[];
+    if(!live&&failed)a.push(el("button",{type:"button",class:"wb-act gh-viewlog",onclick:()=>loadLog(me)},tr("gh2.viewlog")));
+    if(env.g().write&&!live&&failed)a.push(btn(tr("gh2.rerun"),()=>doRerun(d),"gh-rerun"));
+    a.push(ghLink(d.url,[tr("wb.opengh")],"k-btn k-gray k-sm wb-open"));
+    out.push(el("div",{class:"wb-row"},...a));
+    const lv=logView(me);if(lv)out.push(lv);
+    return out}
+  /* lista con buscador y filtros */
+  function listBar(kind){
+    if(bars[kind])return bars[kind];const f=gf[kind];
+    const inp=(k,ph,w)=>{const i=el("input",{type:"text",class:"gh-in gh-f-"+k,placeholder:ph,"aria-label":ph,maxlength:k==="q"?"200":"100",spellcheck:"false",autocomplete:"off"});i.style.width=w||"";
+      i.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.isComposing){e.preventDefault();apply()}});return i};
+    const q=inp("q",tr("gh2.search")),st=el("select",{class:"gh-in gh-f-state","aria-label":tr("gh2.state")},...(kind==="prs"?["open","closed","merged","all"]:["open","closed","all"]).map(s=>el("option",{value:s},tr("gh2.st."+s))));
+    const lb=inp("label",tr("gh2.labelf")),au=inp("author",tr("gh2.author")),as=inp("assignee",tr("gh2.assignee"));
+    const apply=()=>{Object.assign(f,{q:q.value.trim(),state:st.value,label:lb.value.trim(),author:au.value.trim(),assignee:as.value.trim()});
+      if(f.q||f.state!=="open"||f.label||f.author||f.assignee)loadList(kind);else{f.seq++;f.res=null;env.paint(true)}};
+    st.addEventListener("change",apply);
+    const b=el("div",{class:"gh-bar"},el("div",{class:"gh-row"},q,st,el("button",{type:"button",class:"wb-act gh-go",onclick:apply},tr("search"))),
+      el("div",{class:"gh-row gh-row2"},lb,au,as));
+    return bars[kind]=b}
+  const act2=(r)=>r.status!=="completed"?"run":r.conclusion==="success"?"ok":r.conclusion==="failure"?"bad":"na";
+  function lists(g){
+    const li=[];
+    if(seg==="prs"||seg==="issues"){const f=gf[seg],pr=seg==="prs";let rows=pr?g.prs||[]:g.issues||[],note=null;
+      if(f.res){if(f.res.loading)note=el("div",{class:"k-skel",style:"height:60px;border-radius:12px;margin:8px 0"});else if(f.res.err)note=ctxMuted(f.res.err);else rows=f.res.data.items}
+      rows.forEach(p=>{const kind=pr?"pr":"issue",cls=pr?"gi-"+(p.draft?"na":p.state==="MERGED"?"merged":p.state==="CLOSED"?"bad":"ok"):"gi-"+(p.state==="CLOSED"?"na":"ok");
+        li.push(el("li",{class:"wb-iss"},el("button",{type:"button",class:"cx-ghrow gh-row-open",onclick:()=>openItem(kind,p.number)},
+          el("span",{class:"cx-gi "+cls},pr?(p.draft?"◌":"●"):(p.state==="CLOSED"?"●":"○")),
+          el("span",{class:"cx-tb"},el("b",{},p.title||""),el("span",{class:"cx-ts"},p.author?wbAv(p.author):null,"#"+p.number+" · "+(p.author||"")+" · "+tsAgo(p.updated)+(p.review==="APPROVED"?" · "+tr("gh.r.approved"):p.review==="CHANGES_REQUESTED"?" · "+tr("gh.r.changes"):"")),
+            p.labels&&p.labels.length?el("span",{class:"cx-chips wb-lb"},...p.labels.map(l=>el("span",{class:"cx-chip"},l))):null)),ghLink(p.url,["↗"],"gh-ext",1),
+          !pr?wbAct(tr("wb.a.work",{n:p.number}),tr("wb.p.work",{n:p.number,t:p.title||""}),env.lk()):null))});
+      return[listBar(seg),note,li.length?el("ul",{class:"cx-tl wb-gl"},...li):(note?null:ctxMuted(tr("wb.empty")))]}
+    (g.repo_runs||[]).forEach(r=>{const k=act2(r);
+      li.push(el("li",{class:"wb-iss"},el("button",{type:"button",class:"cx-ghrow gh-row-open",onclick:()=>openRun(r.id)},el("span",{class:"cx-gi gi-"+k},k==="ok"?"✓":k==="bad"?"✕":k==="na"?"–":"●"),
+        el("span",{class:"cx-tb"},el("b",{},r.name||""),el("span",{class:"cx-ts"},(r.branch||"")+" · "+(r.status!=="completed"?tr("wb.inprog"):r.conclusion||"")+" · "+tsAgo(r.created)))),ghLink(r.url,["↗"],"gh-ext",1),
+        k==="bad"?wbAct(tr("wb.a.inv"),tr("wb.p.inv",{n:r.name||"",u:r.url||""}),env.lk()):null))});
+    return[li.length?el("ul",{class:"cx-tl wb-gl"},...li):ctxMuted(tr("wb.empty"))]}
+  function repoView(){
+    if(!rv||(!rv.loading&&Date.now()-rv.t>60000))loadRepo();
+    if(!rv||rv.loading&&!rv.data)return[el("div",{class:"k-skel",style:"height:120px;border-radius:12px;margin:12px 0"})];
+    if(rv.err&&!rv.data)return[ctxMuted(rv.err)];
+    const d=rv.data;if(!d)return[];
+    const sec=(t,...k)=>el("div",{class:"wb-card"},el("div",{class:"gh-lh"},t),...k);
+    return[el("div",{class:"wb-prh"},el("h2",{},d.repo),d.description?el("p",{class:"cx-mut"},d.description):null,
+      el("div",{class:"wb-by"},el("span",{class:"cx-chip"},tr("gh2.vis."+d.visibility)),el("span",{class:"cx-chip"},"★ "+(d.stars||0)),el("span",{class:"cx-chip"},el("span",{class:"cx-br",html:ICON.git}),d.default_branch||"–"))),
+      sec(tr("gh2.branches"),el("ul",{class:"cx-tl"},...d.branches.map(b=>el("li",{},el("span",{class:"cx-br",html:ICON.git}),el("span",{class:"cx-tb"},el("b",{},b.name)),
+        b.pr?el("button",{type:"button",class:"cx-chip gh-link",onclick:()=>openItem("pr",b.pr)},"#"+b.pr):null,el("span",{class:"cx-tt"},tsAgo(b.time)))))),
+      sec(tr("gh2.releases"),d.releases.length?el("ul",{class:"cx-tl"},...d.releases.map(r=>el("li",{},ghLink(r.url,[el("span",{class:"cx-tb"},el("b",{},r.name||r.tag),r.pre?el("span",{class:"cx-ts"},tr("gh2.pre")):null)],"cx-ghrow",1),el("span",{class:"cx-tt"},tsAgo(r.time))))):ctxMuted(tr("wb.empty"))),
+      sec(tr("gh2.milestones"),d.milestones.length?el("ul",{class:"cx-tl gh-ms"},...d.milestones.map(m=>{const t=m.open+m.closed,p=t?Math.round(m.closed*100/t):0;
+        return el("li",{},el("span",{class:"cx-tb"},ghLink(m.url,[el("b",{},m.title)],"cx-gh-a",1),el("div",{class:"cx-bar",role:"progressbar","aria-valuenow":String(p),"aria-valuemin":"0","aria-valuemax":"100"},el("i",{style:"width:"+p+"%"}))),el("span",{class:"cx-tt"},m.closed+"/"+t+" · "+p+"%"))})):ctxMuted(tr("wb.empty"))),
+      sec(tr("gh2.activity"),el("ul",{class:"cx-tl wb-cm"},...d.activity.map(c=>el("li",{},el("code",{class:"wb-h"},c.oid),el("span",{class:"cx-tb"},el("span",{},c.subject),el("span",{class:"cx-ts"},c.author||"")),el("span",{class:"cx-tt"},tsAgo(c.time))))))]}
+  return{
+    stop(){clearTimeout(tmr);tmr=0},
+    render(g){
+      if(gd)return detail();
+      const SEGS=[["prs",tr("wb.s.prs")+" "+(g.open_prs||0)],["issues",tr("wb.s.issues")+" "+(g.open_issues||0)],["runs",tr("wb.s.runs")],["repo",tr("gh2.repo")]];
+      const out=[el("div",{class:"wb-seg",role:"tablist"},...SEGS.map(([id,l])=>el("button",{type:"button",role:"tab",class:id===seg?"on":"","aria-selected":String(id===seg),onclick:()=>{seg=id;store.set("wbSeg",id);env.paint(true)}},l))),
+        el("div",{class:"wb-repo"},ghLink("https://github.com/"+g.repo,[g.repo],"cx-gh-a"))];
+      if(g.write){const a=[btn(tr("gh2.newissue"),doNewIssue,"gh-newissue")];if(g.branch&&!g.pr)a.push(btn(tr("gh2.newpr"),doNewPr,"gh-newpr"));out.push(el("div",{class:"wb-row gh-actions"},...a))}
+      out.push(...(seg==="repo"?repoView():lists(g)));return out}}}
 const WB_GROUPS=[["M","wb.g.mod"],["A","wb.g.add"],["??","wb.g.new"],["D","wb.g.del"],["*","wb.g.oth"]];
 function Workbench(box,target,opt){
   const mobile=!!opt.mobile,strip=opt.strip||null,qs=ctxQuery(target),skey=qs;
   let ctx=null,chg=null,tabId=null,diff=null,ac=null,timer=0,dead=false,seq=0,xt=null,xtName=null,all=false,failed=false;
-  let wrap=store.get("wbWrap",false),seg=store.get("wbSeg","prs");
+  let wrap=store.get("wbWrap",false);
+  let gw=null;
   const pane=el("div",{class:"wb-pane"}),termHost=el("div",{class:"wb-term",hidden:true});box.replaceChildren(pane,termHost);
   const termName=()=>target.kind==="term"?target.name:((lastTerms||[]).find(t=>t.session===target.id)||{}).name||null;
   const pr=()=>ctx&&ctx.github&&ctx.github.pr||null;
@@ -1247,22 +1452,7 @@ function Workbench(box,target,opt){
   function ghTab(){
     const g=ctx.github,gate=wbGate(g);
     if(gate)return[ctxSec("GitHub",ctxMuted(gate))];
-    const SEGS=[["prs",tr("wb.s.prs")+" "+(g.open_prs||0)],["issues",tr("wb.s.issues")+" "+(g.open_issues||0)],["runs",tr("wb.s.runs")]];
-    const out=[el("div",{class:"wb-seg",role:"tablist"},...SEGS.map(([id,l])=>el("button",{type:"button",role:"tab",class:id===seg?"on":"","aria-selected":String(id===seg),onclick:()=>{seg=id;store.set("wbSeg",id);paint()}},l))),
-      el("div",{class:"wb-repo"},ghLink("https://github.com/"+g.repo,[g.repo],"cx-gh-a"))];
-    const li=[];
-    if(seg==="prs")(g.prs||[]).forEach(p=>li.push(el("li",{},ghLink(p.url,[el("span",{class:"cx-gi gi-"+(p.draft?"na":"ok")},p.draft?"◌":"●"),
-      el("span",{class:"cx-tb"},el("b",{},p.title||""),el("span",{class:"cx-ts"},p.author?wbAv(p.author):null,"#"+p.number+" · "+(p.author||"")+" · "+tsAgo(p.updated)+(p.review==="APPROVED"?" · "+tr("gh.r.approved"):p.review==="CHANGES_REQUESTED"?" · "+tr("gh.r.changes"):"")))],"cx-ghrow"))));
-    else if(seg==="issues")(g.issues||[]).forEach(i=>li.push(el("li",{class:"wb-iss"},ghLink(i.url,[el("span",{class:"cx-gi gi-ok"},"○"),
-      el("span",{class:"cx-tb"},el("b",{},i.title||""),el("span",{class:"cx-ts"},"#"+i.number+" · "+tsAgo(i.updated)+(i.assignees&&i.assignees.length?" · ":""),...wbAvs(i.assignees),i.assignees&&i.assignees.length?i.assignees.join(", "):""),
-        i.labels&&i.labels.length?el("span",{class:"cx-chips wb-lb"},...i.labels.map(l=>el("span",{class:"cx-chip"},l))):null)],"cx-ghrow"),
-      wbAct(tr("wb.a.work",{n:i.number}),tr("wb.p.work",{n:i.number,t:i.title||""}),lk()))));
-    else(g.repo_runs||[]).forEach(r=>{const k=r.status!=="completed"?"run":r.conclusion==="success"?"ok":r.conclusion==="failure"?"bad":"na";
-      li.push(el("li",{class:"wb-iss"},ghLink(r.url,[el("span",{class:"cx-gi gi-"+k},k==="ok"?"✓":k==="bad"?"✕":k==="na"?"–":"●"),
-        el("span",{class:"cx-tb"},el("b",{},r.name||""),el("span",{class:"cx-ts"},(r.branch||"")+" · "+(r.status!=="completed"?tr("wb.inprog"):r.conclusion||"")+" · "+tsAgo(r.created)))],"cx-ghrow"),
-        k==="bad"?wbAct(tr("wb.a.inv"),tr("wb.p.inv",{n:r.name||"",u:r.url||""}),lk()):null))});
-    out.push(li.length?el("ul",{class:"cx-tl wb-gl"},...li):ctxMuted(tr("wb.empty")));
-    return out}
+    return gw.render(g)}
   /* --- Terminal --- */
   function mountTerm(){
     const name=tabId.startsWith("sh:")?tabId.slice(3):termName();if(!name)return;
@@ -1270,9 +1460,10 @@ function Workbench(box,target,opt){
     xt="loading";xtName=name;termHost.replaceChildren(el("div",{class:"wb-xt"}));
     loadXterm().then(()=>{if(dead||!(tabId==="terminal"||tabId.startsWith("sh:"))||xt!=="loading"||xtName!==name)return;xt=XTerm(name,termHost.firstChild,()=>{})}).catch(()=>{xt=null;termHost.replaceChildren(ctxMuted(tr("xt.off")))})}
   function unmountTerm(){if(xt&&xt!=="loading")xt.destroy();xt=null;xtName=null;termHost.replaceChildren()}
-  function paint(){
+  function paint(force){
     if(dead)return;
     if(!ctx){return}
+    const ae=document.activeElement;if(!force&&ae&&pane.contains(ae)&&/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))return;   // no robar el foco al buscador mientras se escribe
     const tabs=avail();
     if(!mobile&&!tabs.includes(tabId))tabId=tabs.includes(saved())?saved():"overview";
     drawStrip();
@@ -1293,9 +1484,10 @@ function Workbench(box,target,opt){
     if(c.status==="fulfilled"){ctx=c.value;failed=false;paint()}
     else if(!(c.reason&&c.reason.name==="AbortError")){failed=true;if(!ctx)pane.replaceChildren(ctxMuted(tr("cx.err")))}
     if(!dead&&opt.live&&me===seq)timer=setTimeout(go,4000)}
+  gw=GhWork({g:()=>ctx.github,qs,mobile,lk,paint:f=>paint(f),refresh:()=>go(),checkGroup});
   pane.replaceChildren(el("div",{class:"k-skel",style:"height:120px;border-radius:12px;margin:14px 16px"}));
   go();
-  return{repaint(){ctx&&paint()},stop(){dead=true;seq++;clearTimeout(timer);ac&&ac.abort();unmountTerm()},select(id){if(ctx&&avail().includes(id))select(id);else{const m=store.get("wbTabs",{});m[skey]=id;store.set("wbTabs",m);tabId=id}}}}
+  return{repaint(){ctx&&paint()},stop(){dead=true;seq++;clearTimeout(timer);ac&&ac.abort();gw&&gw.stop();unmountTerm()},select(id){if(ctx&&avail().includes(id))select(id);else{const m=store.get("wbTabs",{});m[skey]=id;store.set("wbTabs",m);tabId=id}}}}
 const ctxLive=t=>t.kind==="term"||!!(cache&&cache.sessions&&cache.sessions.some(s=>s.id===t.id&&s.live));
 /* Móvil: hoja con las mismas secciones (menú «más» de la vista de sesión o terminal) */
 function openDetails(target){

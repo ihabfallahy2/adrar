@@ -48,6 +48,7 @@ copy it to `~/.config/systemd/user/` and `systemctl --user enable --now atlas-co
 | `ATLAS_PORT` | `8790` | Port |
 | `ATLAS_ALLOWED_HOSTS` | empty | Extra Host names accepted, comma separated (needed behind a proxy or on a LAN name) |
 | `ATLAS_GITHUB` | unset | `1` = show a read-only GitHub section (PR, checks, runs, issues) in the workbench panel and the session details. Privacy: the only network access Atlas Command makes, done by your own authenticated `gh` CLI (`pr view`, `run list`, `pr list`, `issue list`); results are cached 60 s |
+| `ATLAS_GITHUB_WRITE` | unset | `1` (needs `ATLAS_GITHUB=1`) = allow GitHub write actions from the workbench: comment, create issue / PR, labels, review, merge, re-run failed jobs. Every action asks for an explicit confirmation that shows exactly what will be done. Off by default; see "GitHub workspace" below |
 | `ATLAS_TRUST_PROXY` | unset | `1` = trust `X-Forwarded-Proto: https` from a reverse proxy (marks the cookie `Secure`) |
 | `ATLAS_TLS_RELAY` | unset | `1` = a TLS relay on this machine forwards decrypted bytes from loopback without `X-Forwarded-Proto`: an `Origin` of `https://<Host>` is then accepted too (only for loopback peers; the cookie is not marked `Secure`) |
 | `ATLAS_TMUX_SOCKET` | default tmux server | tmux socket name (`tmux -L`) |
@@ -132,7 +133,7 @@ tab shows the title, state, author and age, the description (markdown, sanitised
 failed / pending / successful with links, review decision, mergeability, comments and changed files; the GitHub tab lists
 open PRs, open issues (labels, assignees) and recent workflow runs. Agent actions ("Fix failing checks", "Address
 review", "Prepare merge", "Work on #N", "Investigate this failure") only put a prepared prompt in the message box of the
-live agent: nothing is sent until you press send, and Atlas Command itself stays read-only on GitHub.
+live agent: nothing is sent until you press send. Atlas Command stays read-only on GitHub unless you also set `ATLAS_GITHUB_WRITE=1` (see below).
 
 **Extra terminals ("+")**: the "+" at the end of the tab strip opens "Shell here" (your `$SHELL -l` in the session folder)
 or "Run command..." (one line, up to 500 characters, e.g. a dev server). Each becomes its own tab ("Shell" / "Run:
@@ -143,6 +144,34 @@ agents (`shells` in `/api/sessions`), are never treated as agents (no transcript
 need no extra setting. Security: `POST /api/run {cwd, command, label, parent}` has the same token and Host/Origin guard as
 `/api/launch` and the same power (it runs what you type as your user); `cwd` must be an existing folder and the command is
 passed to the shell as one argument, never through a string built by the server.
+
+**GitHub workspace** (`ATLAS_GITHUB=1`, in the GitHub tab, all through your own `gh` login):
+- *Item detail*: click a PR or issue to open it inside the panel (back button): state, author, dates, coloured labels,
+  assignees, milestone, linked items (closing references, "Closes #N", mentions), the description and the comments
+  (markdown, sanitised), and for a PR the reviews, files changed (+/-), commits, checks and a compact timeline.
+  `GET /api/gh/item?repo=&kind=issue|pr&n=` (cached 30 s).
+- *Live Actions*: click a run to see its jobs and steps with status and duration; an in-progress run shows its progress
+  and refreshes every 5 s while open. "View log" shows the log of the failed steps (`gh run view --log-failed`, last
+  300 KB, ANSI stripped, monospace with line numbers). `GET /api/gh/run?repo=&id=`, `GET /api/gh/runlog?repo=&id=`.
+- *Repo* segment: description, default branch, visibility, stars, the 10 most recently updated branches (with their open
+  PR), the latest 5 releases, open milestones with progress and the latest commits on the default branch
+  (`GET /api/gh/repo`, one GraphQL query through `gh api graphql`, read-only).
+- *Search and filters* in the PR and issue lists: text, state, label, author and assignee (`GET /api/gh/list`). Each value
+  is validated and length-capped and passed to `gh` as a single argument.
+- *Write actions* (only with `ATLAS_GITHUB_WRITE=1`, `POST /api/gh/action`): comment on an issue or PR, create an issue
+  (title, text, labels from the repository), create a PR from the session's current branch (base = default branch,
+  title and text prefilled from the branch commits; if the branch is not pushed it says "push first" and never pushes),
+  add / remove labels, approve / request changes / review comment, merge (merge, squash or rebase, optional delete-branch;
+  the button is disabled unless GitHub reports the PR mergeable, and failing or pending checks need a second, explicit
+  confirmation) and re-run failed jobs. Each one first shows a dialog with the repository, the number and the exact text;
+  nothing happens until you confirm, and cancelling does nothing. The server checks again: flag, token, Host/Origin,
+  strict validation (repo `owner/name`, numbers, ids), size caps (text 65 KB, title 256 characters) and that the repository
+  is the session's own or one of your recent projects. Text reaches `gh` through a private temporary `--body-file` (removed
+  afterwards), never through a shell. After a success the related caches are dropped and the view refreshes. Texts are not logged.
+
+Security note for `ATLAS_GITHUB_WRITE=1`: anyone holding the Atlas Command token can then change your repositories with
+your `gh` permissions (comment, merge, re-run). Keep the server on loopback or behind your own trusted access, and leave
+the flag off unless you want this.
 
 With `ATLAS_GITHUB=1` the PR author, reviewers and the PR / issue list authors and assignees get 20 px round avatars
 loaded from `https://github.com/<login>.png?size=40` (login validated, lazy, no referrer, the initial as fallback). Without

@@ -961,3 +961,47 @@ button.sbc{cursor:pointer}
 .sbp .n{font-weight:600;flex:none}.sbp .a{flex:1;min-width:0;color:var(--k-label2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sbp .m{flex:none;margin-left:auto;color:var(--k-label3);font-variant-numeric:tabular-nums}
 :root.dsk .sbpop.k-glass{border:1px solid var(--d-bd);border-radius:12px;background:var(--d-surf);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+
+/* GitHub workspace: detail views, run log, filters, forms */
+.gh-dh{gap:6px}
+.gh-ttl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+.gh-ext{color:var(--cx-mut,inherit);text-decoration:none;padding:2px 6px;flex:none}
+.gh-row-open{all:unset;box-sizing:border-box;display:flex;gap:8px;align-items:flex-start;flex:1;min-width:0;cursor:pointer;color:inherit}
+.gh-row-open:focus-visible{outline:2px solid var(--k-tint,#e07a44);outline-offset:2px;border-radius:6px}
+.gh-lbl{font-weight:500}
+.gh-meta{margin:0 0 8px}
+.gh-link{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;padding:1px 8px;border-radius:99px;background:var(--cx-surf);font-size:11.5px;cursor:pointer;color:var(--d-accent,var(--k-accent,#0a84ff))}
+.gh-lh{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--cx-mut);margin-bottom:6px}
+.gh-cm{padding:8px 0;border-top:1px solid var(--cx-bd)}
+.gh-cm:first-of-type{border-top:0}
+.gh-cm .md{margin-top:6px;overflow-wrap:anywhere}
+.gh-fp{font:12px var(--k-mono,monospace);overflow-wrap:anywhere}
+.gh-files li,.gh-steps li{padding:3px 0}
+.gh-job summary{display:flex;gap:8px;align-items:center;cursor:pointer;list-style:none}
+.gh-job summary b{flex:1;min-width:0}
+.gh-steps{margin-top:6px}
+.gh-tlw summary{cursor:pointer;font-weight:600}
+.gh-actions{margin-top:4px}
+.gh-w[disabled]{opacity:.45;cursor:not-allowed}
+.gh-bar{padding:4px 16px 0;display:flex;flex-direction:column;gap:6px}
+.gh-row{display:flex;gap:6px;flex-wrap:wrap}
+.gh-row .gh-f-q{flex:1;min-width:120px}
+.gh-in{font:inherit;font-size:13px;padding:5px 9px;border-radius:8px;border:1px solid var(--cx-bd,var(--k-sep));background:var(--cx-surf,var(--k-fill3));color:inherit;min-width:0;box-sizing:border-box}
+.gh-row2 .gh-in{flex:1;min-width:90px}
+textarea.gh-in{width:100%;resize:vertical}
+.gh-form{display:flex;flex-direction:column;gap:12px;padding:4px 8px 16px}
+.gh-fl{display:flex;flex-direction:column;gap:4px;font-size:13px}
+.gh-fl>span:first-child{color:var(--k-label2)}
+.gh-ck{display:flex;gap:8px;align-items:center;font-size:14px}
+.gh-lbls{display:flex;flex-wrap:wrap;gap:6px 12px}
+.gh-form .k-btn,.gh-cnf .k-btn{width:100%}
+.gh-cnf{display:flex;flex-direction:column;gap:6px;padding:0 8px 12px}
+.gh-kv .cx-kv{padding:3px 0}
+.gh-prev{margin:8px 0;padding:10px;border-radius:10px;background:var(--k-fill3);font:12.5px/1.45 var(--k-mono,monospace);white-space:pre-wrap;overflow-wrap:anywhere;max-height:40vh;overflow:auto}
+.gh-warn{margin:6px 0}
+.gh-log{margin:12px 16px;border:1px solid var(--cx-bd);border-radius:10px;background:#0d1117;color:#d1d7e0;font:12px/1.5 var(--k-mono,monospace);max-height:60vh;overflow:auto}
+.gh-lg{position:sticky;top:0;padding:3px 10px;background:#161b22;color:#8b949e;font-weight:600}
+.gh-ll{display:flex;gap:10px;padding:0 10px}
+.gh-ll .ln{flex:none;width:4ch;text-align:right;color:#6e7681;user-select:none}
+.gh-ll .tx{white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
+.gh-ms .cx-bar{margin-top:4px}

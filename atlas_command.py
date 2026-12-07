@@ -1305,8 +1305,534 @@ def github_info(cwd):
         threading.Thread(target=_gh_refresh, args=(key,), daemon=True).start()
     base = {"repo": f"{hit[0]}/{hit[1]}", "branch": branch, "refreshing": busy}
     if val is None:
-        return {"available": True, **base, "pr": None, "runs": [], "repo_runs": [], "prs": [], "issues": [], "open_prs": None, "open_issues": None, "loading": True}
-    return {**val, **base}
+        return {"available": True, **base, "write": gh_write_enabled(), "pr": None, "runs": [], "repo_runs": [], "prs": [], "issues": [], "open_prs": None, "open_issues": None, "loading": True}
+    return {**val, **base, "write": gh_write_enabled()}
+
+
+# ---------- GitHub workspace: item detail, runs, repository view, write actions (all through the user's own `gh`) ----------
+# Reading needs ATLAS_GITHUB=1; writing additionally needs ATLAS_GITHUB_WRITE=1. Every value that reaches `gh` is validated here
+# and passed as its own argv element (never through a shell); free text goes through a private temporary --body-file.
+GH_ITEM_TTL = 30
+GH_RUN_TTL = 3
+GH_REPO_TTL = 60
+GH_LOG_MAX = 300 * 1024
+GH_TEXT_MAX = 65 * 1024
+GH_TITLE_MAX = 256
+GH_QUERY_MAX = 200
+GH_SLUG = re.compile(r"([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))/([A-Za-z0-9_][A-Za-z0-9._-]{0,99})")
+GH_LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})(?:\[bot\])?")
+GH_ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]")
+GH_CTRL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+GH_REF = re.compile(r"(?<![\w/&])#(\d{1,7})\b")
+GH_CLOSES = re.compile(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+#(\d{1,7})\b", re.I)
+GH_STATES = {"issue": ("open", "closed", "all"), "pr": ("open", "closed", "merged", "all")}
+GH_ACTIONS = ("comment", "create_issue", "create_pr", "labels", "review", "merge", "rerun")
+_ghc = {}
+
+
+class GhBad(Exception):
+    def __init__(self, msg, code=400):
+        super().__init__(msg)
+        self.code = code
+
+
+def gh_write_enabled():
+    return github_enabled() and os.environ.get("ATLAS_GITHUB_WRITE") == "1"
+
+
+def gh_cached(repo, key, ttl, fn):
+    k = (repo.lower(), key)
+    with _gh_lock:
+        hit = _ghc.get(k)
+    if hit and time.time() - hit[0] < ttl:
+        return hit[1]
+    val = fn()
+    with _gh_lock:
+        if len(_ghc) > 300:
+            _ghc.clear()
+        _ghc[k] = (time.time(), val)
+    return val
+
+
+def gh_invalidate(repo):
+    """After a write: forget everything cached for the repository (details, lists, runs, the per-session section, Home)."""
+    r = repo.lower()
+    with _gh_lock:
+        for k in [k for k in _ghc if k[0] == r]:
+            del _ghc[k]
+        for k, e in _gh.items():
+            if f"{k[0]}/{k[1]}".lower() == r:
+                e["t"] = 0
+    with _proj_lock:
+        _proj["t"] = 0
+    with _mywork_lock:
+        _mywork["t"] = 0
+
+
+def gh_slug(s):
+    if not isinstance(s, str) or not GH_SLUG.fullmatch(s) or s.split("/")[1] in (".", ".."):
+        raise GhBad("invalid repo")
+    return s
+
+
+def gh_num(v, what="number"):
+    if isinstance(v, bool) or not isinstance(v, (int, str)) or not re.fullmatch(r"[1-9][0-9]{0,9}", str(v)):
+        raise GhBad("invalid " + what)
+    return int(v)
+
+
+def gh_text(v, cap, what, required=False):
+    if v is None:
+        v = ""
+    if not isinstance(v, str):
+        raise GhBad("invalid " + what)
+    if len(v.encode("utf-8", "replace")) > cap:
+        raise GhBad(what + " too large")
+    if "\0" in v:
+        raise GhBad("invalid " + what)
+    if required and not v.strip():
+        raise GhBad(what + " is required")
+    return v
+
+
+def gh_label(v):
+    if not isinstance(v, str) or not v.strip() or len(v) > 100 or GH_CTRL.search(v) or "," in v:
+        raise GhBad("invalid label")
+    return v
+
+
+def gh_login(v):
+    if not isinstance(v, str) or not GH_LOGIN.fullmatch(v):
+        raise GhBad("invalid user")
+    return v
+
+
+def gh_allowed_repos(cwd):
+    out = set()
+    if cwd and os.path.isdir(cwd):
+        r = project_remote(cwd)
+        if r:
+            out.add(r.lower())
+    try:
+        out.update(p["repo"].lower() for p in projects_cached().get("projects", []) if p.get("repo"))
+    except Exception:
+        pass
+    return out
+
+
+def gh_check_repo(repo, cwd=None):
+    gh_slug(repo)
+    if repo.lower() not in gh_allowed_repos(cwd):
+        raise GhBad("repository not allowed", 403)
+    return repo
+
+
+def gh_run_text(args, timeout=20):
+    try:
+        r = _run(["gh", *args], timeout=timeout)
+    except subprocess.TimeoutExpired:
+        raise GhError("timeout")
+    except OSError:
+        raise GhError("gh failed")
+    if r.returncode != 0:
+        raise GhError(GH_ANSI.sub("", (r.stderr or "").strip())[:300] or "gh failed")
+    return r.stdout or ""
+
+
+def gh_user(x):
+    return gh_name(x) or None
+
+
+def gh_labels(rows):
+    out = []
+    for x in rows or []:
+        if isinstance(x, dict) and x.get("name"):
+            c = str(x.get("color") or "")
+            out.append({"name": str(x["name"])[:100], "color": c if re.fullmatch(r"[0-9a-fA-F]{6}", c) else None})
+    return out[:20]
+
+
+def gh_links(body, closing, kind, own):
+    """Linked items: closing references from gh, 'Closes #N' in the text, and plain #N mentions."""
+    seen, out = set(), []
+
+    def add(n, rel, url=None):
+        if isinstance(n, int) and n != own and n not in seen and len(out) < 30:
+            seen.add(n)
+            out.append({"number": n, "rel": rel, "url": gh_url(url)})
+    for i in closing or []:
+        if isinstance(i, dict):
+            add(i.get("number"), "closes" if kind == "pr" else "closed_by", i.get("url"))
+    for m in GH_CLOSES.finditer(body or ""):
+        add(int(m.group(1)), "closes")
+    for m in GH_REF.finditer(body or ""):
+        add(int(m.group(1)), "mentioned")
+    return out
+
+
+def gh_timeline(d, kind):
+    ev = [{"t": d.get("createdAt"), "kind": "opened", "who": gh_user(d.get("author")), "text": ""}]
+    for c in d.get("comments") or []:
+        if isinstance(c, dict):
+            ev.append({"t": c.get("createdAt"), "kind": "comment", "who": gh_user(c.get("author")), "text": ""})
+    for r in d.get("reviews") or []:
+        if isinstance(r, dict):
+            ev.append({"t": r.get("submittedAt"), "kind": "review:" + str(r.get("state") or "").lower(), "who": gh_user(r.get("author")), "text": ""})
+    for c in d.get("commits") or []:
+        if isinstance(c, dict):
+            a = (c.get("authors") or [{}])[0]
+            ev.append({"t": c.get("committedDate") or c.get("authoredDate"), "kind": "commit", "who": gh_user(a) if isinstance(a, dict) else None,
+                       "text": str(c.get("messageHeadline") or "")[:200]})
+    if d.get("closedAt"):
+        ev.append({"t": d.get("closedAt"), "kind": "merged" if d.get("mergedAt") else "closed", "who": None, "text": ""})
+    ev = [e for e in ev if e["t"]]
+    ev.sort(key=lambda e: e["t"])
+    return ev[-60:]
+
+
+def gh_item_fetch(repo, kind, n):
+    base = "number,title,state,author,createdAt,updatedAt,closedAt,labels,assignees,milestone,body,comments,url"
+    if kind == "issue":
+        d = gh_json(["issue", "view", str(n), "-R", repo, "--json", base + ",closedByPullRequestsReferences"])
+    else:
+        d = gh_json(["pr", "view", str(n), "-R", repo, "--json", base + ",isDraft,reviews,reviewRequests,files,commits,mergedAt,mergeable,"
+                     "reviewDecision,statusCheckRollup,closingIssuesReferences,baseRefName,headRefName,additions,deletions,changedFiles"])
+    if not isinstance(d, dict):
+        raise GhError("bad output")
+    body = clip(d.get("body") or "", 60000)
+    ms = d.get("milestone") if isinstance(d.get("milestone"), dict) else None
+    out = {"repo": repo, "kind": kind, "number": d.get("number"), "title": clip(str(d.get("title") or ""), 400), "state": d.get("state"),
+           "url": gh_url(d.get("url")), "author": gh_user(d.get("author")), "created": d.get("createdAt"), "updated": d.get("updatedAt"),
+           "labels": gh_labels(d.get("labels")), "assignees": [gh_name(x) for x in d.get("assignees") or []][:10],
+           "milestone": str(ms.get("title") or "")[:120] if ms else None, "body": body,
+           "comments": [{"author": gh_user(c.get("author")), "created": c.get("createdAt"), "body": clip(c.get("body") or "", 20000),
+                         "url": gh_url(c.get("url"))} for c in (d.get("comments") or [])[-100:] if isinstance(c, dict)],
+           "links": gh_links(body, d.get("closingIssuesReferences" if kind == "pr" else "closedByPullRequestsReferences"), kind, d.get("number")),
+           "timeline": gh_timeline(d, kind)}
+    if kind == "pr":
+        rv = [{"author": gh_user(r.get("author")), "state": r.get("state"), "created": r.get("submittedAt"), "body": clip(r.get("body") or "", 20000)}
+              for r in d.get("reviews") or [] if isinstance(r, dict)][-50:]
+        out.update({"draft": bool(d.get("isDraft")), "merged": bool(d.get("mergedAt")), "mergeable": d.get("mergeable"),
+                    "review": d.get("reviewDecision") or None, "base": d.get("baseRefName"), "head": d.get("headRefName"),
+                    "additions": d.get("additions"), "deletions": d.get("deletions"), "reviews": rv,
+                    "checks": gh_checks(d.get("statusCheckRollup")), "check_items": gh_check_items(d.get("statusCheckRollup")),
+                    "files": [{"path": str(f.get("path") or "")[:300], "add": f.get("additions"), "del": f.get("deletions")}
+                              for f in (d.get("files") or [])[:300] if isinstance(f, dict)],
+                    "commits": [{"oid": str(c.get("oid") or "")[:7], "subject": str(c.get("messageHeadline") or "")[:200],
+                                 "time": c.get("committedDate") or c.get("authoredDate")}
+                                for c in (d.get("commits") or [])[-100:] if isinstance(c, dict)]})
+    return out
+
+
+def gh_item(repo, kind, n):
+    if kind not in ("issue", "pr"):
+        raise GhBad("invalid kind")
+    n = gh_num(n)
+    return gh_cached(repo, ("item", kind, n), GH_ITEM_TTL, lambda: gh_item_fetch(repo, kind, n))
+
+
+def gh_dur(a, b):
+    try:
+        t0, t1 = calendar.timegm(time.strptime(a, "%Y-%m-%dT%H:%M:%SZ")), calendar.timegm(time.strptime(b, "%Y-%m-%dT%H:%M:%SZ"))
+        return max(0, t1 - t0) if t0 > 86400 and t1 > 86400 else None
+    except (TypeError, ValueError):
+        return None
+
+
+def gh_run_fetch(repo, rid):
+    d = gh_json(["run", "view", str(rid), "-R", repo, "--json",
+                 "databaseId,name,displayTitle,status,conclusion,url,createdAt,startedAt,updatedAt,event,headBranch,attempt,jobs"])
+    if not isinstance(d, dict):
+        raise GhError("bad output")
+    jobs = []
+    for j in d.get("jobs") or []:
+        if not isinstance(j, dict):
+            continue
+        steps = [{"n": s.get("number"), "name": str(s.get("name") or "")[:200], "status": s.get("status"), "conclusion": s.get("conclusion") or None,
+                  "secs": gh_dur(s.get("startedAt"), s.get("completedAt"))} for s in j.get("steps") or [] if isinstance(s, dict)][:100]
+        jobs.append({"id": j.get("databaseId"), "name": str(j.get("name") or "")[:200], "status": j.get("status"), "conclusion": j.get("conclusion") or None,
+                     "secs": gh_dur(j.get("startedAt"), j.get("completedAt")), "url": gh_url(j.get("url")), "steps": steps})
+    done = sum(1 for j in jobs for s in j["steps"] if s["status"] == "completed")
+    total = sum(len(j["steps"]) for j in jobs)
+    return {"repo": repo, "id": d.get("databaseId"), "name": d.get("name"), "title": str(d.get("displayTitle") or "")[:300],
+            "status": d.get("status"), "conclusion": d.get("conclusion") or None, "url": gh_url(d.get("url")), "created": d.get("createdAt"),
+            "started": d.get("startedAt"), "updated": d.get("updatedAt"), "event": d.get("event"), "branch": d.get("headBranch"),
+            "attempt": d.get("attempt"), "jobs": jobs[:50], "steps_done": done, "steps_total": total}
+
+
+def gh_run(repo, rid):
+    rid = gh_num(rid, "run id")
+    return gh_cached(repo, ("run", rid), GH_RUN_TTL, lambda: gh_run_fetch(repo, rid))
+
+
+def gh_runlog(repo, rid):
+    rid = gh_num(rid, "run id")
+
+    def fetch():
+        raw = gh_run_text(["run", "view", str(rid), "-R", repo, "--log-failed"])
+        raw = GH_CTRL.sub("", GH_ANSI.sub("", raw)).replace("\r", "")
+        cut = len(raw.encode("utf-8", "replace")) > GH_LOG_MAX
+        if cut:
+            raw = raw.encode("utf-8", "replace")[-GH_LOG_MAX:].decode("utf-8", "replace")   # the end of a failing log is what matters
+        lines = []
+        for ln in raw.split("\n"):
+            p = ln.split("\t", 2)
+            if len(p) == 3:
+                lines.append({"job": p[0][:120], "step": p[1][:120], "text": re.sub(r"^\d{4}-\d\d-\d\dT[\d:.]+Z ?", "", p[2])})
+            else:
+                lines.append({"job": "", "step": "", "text": ln})
+        while lines and not lines[-1]["text"]:
+            lines.pop()
+        return {"repo": repo, "id": rid, "lines": lines[:20000], "truncated": cut}
+    return gh_cached(repo, ("log", rid), GH_ITEM_TTL, fetch)
+
+
+LIST_FIELDS = {"issue": "number,title,state,labels,assignees,author,updatedAt,url",
+               "pr": "number,title,state,isDraft,author,labels,assignees,updatedAt,reviewDecision,url"}
+
+
+def gh_list(repo, kind, q):
+    if kind not in ("issue", "pr"):
+        raise GhBad("invalid kind")
+    state = (q.get("state") or ["open"])[0]
+    if state not in GH_STATES[kind]:
+        raise GhBad("invalid state")
+    args = [kind, "list", "-R", repo, "--state=" + state, "--limit", "50", "--json", LIST_FIELDS[kind]]
+    parts = []
+    for key, flag, chk in (("label", "label", gh_label), ("author", "author", gh_login), ("assignee", "assignee", gh_login)):
+        v = (q.get(key) or [""])[0]
+        if v:
+            args.append(f"--{flag}={chk(v)}")
+            parts.append(v)
+    s = (q.get("q") or [""])[0]
+    if s:
+        if len(s) > GH_QUERY_MAX or GH_CTRL.search(s) or "\n" in s:
+            raise GhBad("invalid search")
+        args.append("--search=" + s)
+        parts.append(s)
+
+    def fetch():
+        rows = gh_json(args) or []
+        return {"repo": repo, "kind": kind, "items": [
+            {"number": r.get("number"), "title": clip(str(r.get("title") or ""), 300), "state": r.get("state"), "draft": bool(r.get("isDraft")),
+             "author": gh_user(r.get("author")), "labels": [x["name"] for x in gh_labels(r.get("labels"))][:8],
+             "assignees": [gh_name(x) for x in r.get("assignees") or []][:5], "updated": r.get("updatedAt"),
+             "review": r.get("reviewDecision") or None, "url": gh_url(r.get("url"))} for r in rows[:50] if isinstance(r, dict)]}
+    return gh_cached(repo, ("list", kind, state, tuple(parts), tuple(a for a in args if a.startswith("--") and "=" in a)), GH_ITEM_TTL, fetch)
+
+
+def gh_labels_list(repo):
+    return gh_cached(repo, ("labels",), GH_REPO_TTL, lambda: {"labels": gh_labels(gh_json(["label", "list", "-R", repo, "--limit", "100", "--json", "name,color"]) or [])})
+
+
+REPO_QUERY = ("query($o:String!,$n:String!){repository(owner:$o,name:$n){nameWithOwner description url isPrivate stargazerCount "
+              "defaultBranchRef{name target{... on Commit{history(first:5){nodes{oid messageHeadline committedDate author{name user{login}}}}}}} "
+              "refs(refPrefix:\"refs/heads/\",first:10,orderBy:{field:TAG_COMMIT_DATE,direction:DESC}){nodes{name target{... on Commit{committedDate}} "
+              "associatedPullRequests(first:1,states:OPEN){nodes{number url}}}} "
+              "releases(first:5,orderBy:{field:CREATED_AT,direction:DESC}){nodes{name tagName publishedAt isPrerelease url}} "
+              "milestones(first:20,states:OPEN){nodes{title number dueOn url openIssues:issues(states:OPEN){totalCount} closedIssues:issues(states:CLOSED){totalCount}}}}}")
+
+
+def gh_repo_fetch(repo):
+    o, n = repo.split("/")
+    d = gh_json(["api", "graphql", "-f", "query=" + REPO_QUERY, "-f", "o=" + o, "-f", "n=" + n])
+    r = ((d or {}).get("data") or {}).get("repository") if isinstance(d, dict) else None
+    if not isinstance(r, dict):
+        raise GhError("repository not found")
+    nodes = lambda x: [i for i in ((x or {}).get("nodes") or []) if isinstance(i, dict)]   # noqa: E731
+    dflt = r.get("defaultBranchRef") or {}
+    return {"repo": repo, "description": clip(r.get("description") or "", 500), "url": gh_url(r.get("url")),
+            "visibility": "private" if r.get("isPrivate") else "public", "stars": r.get("stargazerCount"), "default_branch": dflt.get("name"),
+            "branches": [{"name": b.get("name"), "time": (b.get("target") or {}).get("committedDate"),
+                          "pr": (nodes(b.get("associatedPullRequests")) or [{}])[0].get("number"),
+                          "pr_url": gh_url((nodes(b.get("associatedPullRequests")) or [{}])[0].get("url"))} for b in nodes(r.get("refs"))],
+            "releases": [{"name": x.get("name") or x.get("tagName"), "tag": x.get("tagName"), "time": x.get("publishedAt"),
+                          "pre": bool(x.get("isPrerelease")), "url": gh_url(x.get("url"))} for x in nodes(r.get("releases"))],
+            "milestones": [{"title": m.get("title"), "number": m.get("number"), "due": m.get("dueOn"), "url": gh_url(m.get("url")),
+                            "open": (m.get("openIssues") or {}).get("totalCount", 0), "closed": (m.get("closedIssues") or {}).get("totalCount", 0)}
+                           for m in nodes(r.get("milestones"))],
+            "activity": [{"oid": str(c.get("oid") or "")[:7], "subject": str(c.get("messageHeadline") or "")[:200], "time": c.get("committedDate"),
+                          "author": ((c.get("author") or {}).get("user") or {}).get("login") or (c.get("author") or {}).get("name")}
+                         for c in nodes(((dflt.get("target") or {}).get("history")))]}
+
+
+def gh_repo(repo):
+    return gh_cached(repo, ("repo",), GH_REPO_TTL, lambda: gh_repo_fetch(repo))
+
+
+def gh_session_branch(cwd):
+    """(branch, base, pushed, commits) of the session folder for creating a PR."""
+    if not cwd or not os.path.isdir(cwd):
+        raise GhBad("no session folder")
+    branch = (_git_out(["branch", "--show-current"], cwd, 3) or "").strip()
+    if not valid_gh_branch(branch):
+        raise GhBad("no current branch")
+    return branch
+
+
+def gh_pr_draft(repo, cwd):
+    branch = gh_session_branch(cwd)
+    base = gh_repo(repo).get("default_branch") or "main"
+    pushed = _git_out(["rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{branch}"], cwd, 3) is not None
+    subs = [s for s in (_git_out(["log", f"origin/{base}..HEAD", "--format=%s", "-n", "30"], cwd, 5) or "").splitlines() if s.strip()]
+    title = subs[-1] if len(subs) == 1 else (subs[-1] if subs else branch.split("/")[-1].replace("-", " "))
+    body = "\n".join("- " + s for s in reversed(subs)) if len(subs) > 1 else ""
+    existing = None
+    try:
+        rows = gh_json(["pr", "list", "-R", repo, "--head", branch, "--state", "open", "--json", "number", "--limit", "1"]) or []
+        existing = rows[0].get("number") if rows and isinstance(rows[0], dict) else None
+    except GhError:
+        pass
+    return {"repo": repo, "branch": branch, "base": base, "pushed": pushed,
+            "title": title[:GH_TITLE_MAX], "body": body[:GH_TEXT_MAX], "existing": existing, "push_cmd": f"git push -u origin {branch}"}
+
+
+def gh_merge_check(repo, n):
+    d = gh_json(["pr", "view", str(n), "-R", repo, "--json", "state,isDraft,mergeable,statusCheckRollup"])
+    if not isinstance(d, dict):
+        raise GhError("bad output")
+    return {"state": d.get("state"), "draft": bool(d.get("isDraft")), "mergeable": d.get("mergeable"), "checks": gh_checks(d.get("statusCheckRollup"))}
+
+
+def gh_run_write(args, body=None):
+    """Run a `gh` write command; `body` goes through a private temp file named by --body-file (placeholder BODYFILE in args)."""
+    tmp = None
+    try:
+        if body is not None:
+            fd, tmp = tempfile.mkstemp(prefix="atlas-gh-", suffix=".md")
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(body)
+            args = [tmp if a == "\0BODYFILE" else a for a in args]
+        out = gh_run_text(args, timeout=60)
+    finally:
+        if tmp:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+    m = re.search(r"https://github\.com/\S+", out)
+    return {"ok": True, "url": gh_url(m.group(0)) if m else None}
+
+
+def gh_action(b, cwd=None):
+    """POST /api/gh/action. Raises GhBad (client error) / GhError (gh failed)."""
+    if not github_enabled():
+        raise GhBad("GitHub is disabled (ATLAS_GITHUB=1)", 403)
+    if not gh_write_enabled():
+        raise GhBad("GitHub write actions are disabled (ATLAS_GITHUB_WRITE=1)", 403)
+    if not shutil.which("gh"):
+        raise GhBad("GitHub CLI (gh) not found", 503)
+    act = b.get("action")
+    if act not in GH_ACTIONS:
+        raise GhBad("invalid action")
+    repo = gh_check_repo(b.get("repo"), cwd)
+    BF = "\0BODYFILE"
+    if act == "comment":
+        kind = b.get("kind")
+        if kind not in ("issue", "pr"):
+            raise GhBad("invalid kind")
+        n = gh_num(b.get("number"))
+        text = gh_text(b.get("body"), GH_TEXT_MAX, "comment", True)
+        res = gh_run_write([kind, "comment", str(n), "-R", repo, "--body-file", BF], text)
+    elif act == "create_issue":
+        title = gh_text(b.get("title"), GH_TITLE_MAX, "title", True)
+        if "\n" in title:
+            raise GhBad("invalid title")
+        text = gh_text(b.get("body"), GH_TEXT_MAX, "body")
+        labels = b.get("labels") or []
+        if not isinstance(labels, list) or len(labels) > 20:
+            raise GhBad("invalid labels")
+        known = {x["name"] for x in gh_labels_list(repo)["labels"]}
+        args = ["issue", "create", "-R", repo, "--title", title, "--body-file", BF]
+        for lb in labels:
+            if gh_label(lb) not in known:
+                raise GhBad("unknown label")
+            args += ["--label", lb]
+        res = gh_run_write(args, text)
+    elif act == "create_pr":
+        if not cwd:
+            raise GhBad("a session is required")
+        d = gh_pr_draft(repo, cwd)
+        if not d["pushed"]:
+            raise GhBad("the branch is not pushed: " + d["push_cmd"], 409)
+        if d["existing"]:
+            raise GhBad(f"a pull request already exists: #{d['existing']}", 409)
+        title = gh_text(b.get("title"), GH_TITLE_MAX, "title", True)
+        if "\n" in title:
+            raise GhBad("invalid title")
+        text = gh_text(b.get("body"), GH_TEXT_MAX, "body")
+        res = gh_run_write(["pr", "create", "-R", repo, "--head", d["branch"], "--base", d["base"], "--title", title, "--body-file", BF], text)
+    elif act == "labels":
+        kind = b.get("kind")
+        if kind not in ("issue", "pr"):
+            raise GhBad("invalid kind")
+        n = gh_num(b.get("number"))
+        add, rem = b.get("add") or [], b.get("remove") or []
+        if not isinstance(add, list) or not isinstance(rem, list) or not (add or rem) or len(add) + len(rem) > 20:
+            raise GhBad("invalid labels")
+        args = [kind, "edit", str(n), "-R", repo]
+        for lb in add:
+            args.append("--add-label=" + gh_label(lb))
+        for lb in rem:
+            args.append("--remove-label=" + gh_label(lb))
+        res = gh_run_write(args)
+    elif act == "review":
+        n = gh_num(b.get("number"))
+        kind = b.get("review")
+        flag = {"approve": "--approve", "request_changes": "--request-changes", "comment": "--comment"}.get(kind)
+        if not flag:
+            raise GhBad("invalid review")
+        text = gh_text(b.get("body"), GH_TEXT_MAX, "review", kind != "approve")
+        args = ["pr", "review", str(n), "-R", repo, flag]
+        if text.strip():
+            args += ["--body-file", BF]
+        res = gh_run_write(args, text if text.strip() else None)
+    elif act == "merge":
+        n = gh_num(b.get("number"))
+        method = {"merge": "--merge", "squash": "--squash", "rebase": "--rebase"}.get(b.get("method"))
+        if not method:
+            raise GhBad("invalid merge method")
+        st = gh_merge_check(repo, n)
+        if st["state"] != "OPEN" or st["draft"]:
+            raise GhBad("the pull request is not open or is a draft", 409)
+        if st["mergeable"] != "MERGEABLE" and not (st["mergeable"] == "UNKNOWN" and b.get("force") is True):
+            raise GhBad("the pull request is not mergeable (" + str(st["mergeable"]).lower() + ")", 409)
+        if (st["checks"]["failed"] or st["checks"]["pending"]) and b.get("force") is not True:
+            raise GhBad("checks are failing or pending: confirm the override", 409)
+        args = ["pr", "merge", str(n), "-R", repo, method]
+        if b.get("delete_branch") is True:
+            args.append("--delete-branch")
+        res = gh_run_write(args)
+    else:   # rerun
+        rid = gh_num(b.get("id"), "run id")
+        res = gh_run_write(["run", "rerun", str(rid), "-R", repo, "--failed"])
+    gh_invalidate(repo)
+    return res
+
+
+def gh_get(path, q, cwd):
+    """GET /api/gh/*: returns the JSON payload. Raises GhBad / GhError."""
+    if not github_enabled():
+        raise GhBad("GitHub is disabled (ATLAS_GITHUB=1)", 403)
+    if not shutil.which("gh"):
+        raise GhBad("GitHub CLI (gh) not found", 503)
+    one = lambda k: (q.get(k) or [""])[0]   # noqa: E731
+    repo = gh_check_repo(one("repo"), cwd)
+    if path == "/api/gh/item":
+        return gh_item(repo, one("kind"), one("n"))
+    if path == "/api/gh/run":
+        return gh_run(repo, one("id"))
+    if path == "/api/gh/runlog":
+        return gh_runlog(repo, one("id"))
+    if path == "/api/gh/list":
+        return gh_list(repo, one("kind"), q)
+    if path == "/api/gh/labels":
+        return gh_labels_list(repo)
+    if path == "/api/gh/repo":
+        return gh_repo(repo)
+    if path == "/api/gh/prdraft":
+        return gh_pr_draft(repo, cwd)
+    raise GhBad("not found", 404)
 
 
 # ---------- Home: recent project folders and my GitHub work ----------
@@ -3122,6 +3648,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"agents": agent_catalog(), "sessions": sessions,
                             "terminals": [t for t in terms if not t.get("run")], "shells": [t for t in terms if t.get("run")],
                             "sidebar": read_sidebar()})
+            elif u.path.startswith("/api/gh/"):
+                self._gh(lambda cwd: gh_get(u.path, q, cwd), q)
             elif u.path == "/api/agents":
                 self._json({"agents": agent_catalog()})
             elif u.path == "/api/projects":
@@ -3200,6 +3728,20 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"error": "not found"}, 404)
         except Exception as e:  # noqa: BLE001
             self._json({"error": str(e)}, 500)
+
+    def _gh(self, fn, q):
+        """Run a GitHub workspace call; the session (?term= / ?session=), when given, supplies the folder whose repo is allowed."""
+        cwd = None
+        if "term" in q or "session" in q:
+            cwd, _, err = self._work_dir(q)
+            if err:
+                return self._json(*err)
+        try:
+            self._json(fn(cwd))
+        except GhBad as e:
+            self._json({"error": str(e)}, e.code)
+        except GhError as e:
+            self._json({"error": str(e)}, 502)
 
     def _work_dir(self, q):
         """(cwd, touched absolute paths, None) for ?term= / ?session=, or (None, None, (body, status))."""
@@ -3385,6 +3927,9 @@ class Handler(BaseHTTPRequestHandler):
                 if not valid_target(b.get("name", "")):
                     return self._json({"error": "invalid terminal"}, 400)
                 return self._json(pc_capture(b["name"], b.get("what")))
+            if u.path == "/api/gh/action":
+                bq = {k: [b[k]] for k in ("term", "session") if isinstance(b.get(k), str)}
+                return self._gh(lambda cwd: gh_action(b, cwd), bq)
             if u.path in ("/api/term/input", "/api/term/resize"):
                 return self._term_write(u, b)
             if u.path == "/api/sidebar":
