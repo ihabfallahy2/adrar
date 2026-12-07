@@ -15,6 +15,10 @@
   `getBarState`, plus optional host callbacks `minimize(v)` and `modal(open)`. Without a registered host nothing changes. Why: lets an embedding host shell own the bar and
   visibility of the page it frames. Documented in the README ("Embedding"); a headless-browser check lives in
   `tests/embed_check.mjs`.
+- Static documentation site in `site/` (English and Spanish): home with screenshots, install, configuration,
+  security, extensions and FAQ. Screenshots are generated from synthetic data. A manual-only Pages workflow
+  (`.github/workflows/pages.yml`) is included but not enabled. Why: people evaluating the project need
+  a readable overview without cloning the repository; publication waits until the project is public.
 - Context panel (desktop) and "Details" sheet (phone): per-session transparency from `GET /api/context`
   (`?term=` or `?session=`): agent, model, effort, folder, local git branch and changed-file count, start,
   duration, turns, token usage and estimated context use, tool-call counts and a timeline of the last 30, files
