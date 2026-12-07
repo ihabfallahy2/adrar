@@ -186,6 +186,14 @@ class Http(unittest.TestCase):
         self.assertEqual(page, plain.replace(b"</body>", tags + b"</body>"))
         self.assertLess(page.index(b"/ui/ui.js"), page.index(b"/ext/a.js"))
 
+    def test_ui_assets(self):
+        for name, ctype in (("ui.css", "text/css"), ("ui.js", "text/javascript"),
+                            ("app.css", "text/css"), ("app.js", "text/javascript")):
+            r, body = self.req("GET", "/ui/" + name)
+            self.assertEqual(r.status, 200, name)
+            self.assertTrue(r.getheader("Content-Type").startswith(ctype), name)
+            self.assertEqual(body, (ROOT / "ui" / name).read_bytes())
+
 
 if __name__ == "__main__":
     unittest.main()
