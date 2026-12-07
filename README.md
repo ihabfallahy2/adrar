@@ -70,6 +70,7 @@ touch devices keep the phone layout. Sheets open as centred dialogs.
 
 | Shortcut | Action |
 | --- | --- |
+| Alt+H | Home (close the open chat) |
 | Alt+N | New chat (Ctrl/Cmd+N is reserved by browsers) |
 | Ctrl/Cmd+K | Focus the sidebar search |
 | Ctrl/Cmd+B | Show or hide the sidebar |
@@ -84,6 +85,31 @@ recognised by the transcript's `entrypoint`, `codex exec` runs recognised by `or
 link, and identical titles within a project collapse into one row with a count. The row menu (right click or the
 "..." button) renames, pins or hides a session; those choices live in `$XDG_CONFIG_HOME/atlas-command/sidebar.json`
 (`ATLAS_DIR_NAME`), so they are shared by every device that opens the app. Drag the sidebar edge to resize it.
+
+## Home
+
+With nothing open, the desktop main area is Home (also the "Home" item at the top of the sidebar, Alt+H):
+
+- a greeting by time of day and a one-line status ("1 agent running · 1 needs you");
+- a composer ("What should we work on?"): pick the agent, the folder (recent projects, or Browse) and, where the agent
+  supports it, model and effort. Enter sends, Shift+Enter adds a line. Sending launches a session with the normal
+  launch API, waits until the agent is ready and types the text as its first message, then opens it. If the agent never
+  becomes ready (for example it asks to trust the folder) nothing is typed and the text is put in the new chat's box;
+- "Needs your attention" (agents waiting for an approval or an answer, hidden when none), "Running now";
+- "Projects": the six most recent project folders with branch, uncommitted changes, last session and, with
+  `ATLAS_GITHUB=1`, a PR / CI badge; "New chat here" fills the composer, "Open last" reopens the last session;
+- "My work" (only with `ATLAS_GITHUB=1`): your open PRs, review requests and assigned issues, read-only through `gh`;
+  "Work on this" fills the composer (folder = the matching recent project when there is one);
+- "Recent sessions".
+
+`GET /api/projects` (per folder: name, cwd, branch, dirty count, last activity, session count, last session, remote,
+GitHub badge data; cached 10 s, git with short timeouts) and `GET /api/mywork` (cached 120 s, refreshed in the
+background, errors reported as unavailable) feed it; `POST /api/launch` accepts an optional `text` (first message,
+returns `sent`). On a phone the Agents list gets a "Needs your attention" block on top.
+
+Sessions in a temporary folder (under the system temp directory, `/tmp`, `/var/tmp`, or named like `tmp.XXXX`) have
+kind `temporary`: they are not Projects and the sidebar keeps them in one collapsed "Temporary" group, shown only after
+"Show" next to the hidden automated sessions.
 
 ## Workbench panel
 
