@@ -3,6 +3,10 @@
 ## 0.1.0 (unreleased)
 
 ### Added
+- Static documentation site in `site/` (English and Spanish): home with screenshots, install, configuration,
+  security, extensions and FAQ. Screenshots are generated from synthetic data. A manual-only Pages workflow
+  (`.github/workflows/pages.yml`) is included but not enabled. Why: people evaluating the project need
+  a readable overview without cloning the repository; publication waits until the project is public.
 - Context panel (desktop) and "Details" sheet (phone): per-session transparency from `GET /api/context`
   (`?term=` or `?session=`): agent, model, effort, folder, local git branch and changed-file count, start,
   duration, turns, token usage and estimated context use, tool-call counts and a timeline of the last 30, files

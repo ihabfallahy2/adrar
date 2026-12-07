@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Configuración · Atlas Command</title>
+<meta name="description" content="Variables de entorno y ubicación de archivos.">
+<meta name="color-scheme" content="dark light">
+<link rel="stylesheet" href="../style.css">
+<script src="../site.js" defer data-copy="Copiar" data-copied="Copiado"></script>
+</head>
+<body>
+<a class="skip" href="#main">Saltar al contenido</a>
+<header class="top"><div class="wrap bar"><a class="brand" href="index.html">Atlas Command</a><nav aria-label="Main"><a href="index.html">Inicio</a><a href="install.html">Instalar</a><a href="configuration.html" aria-current="page">Configuración</a><a href="security.html">Seguridad</a><a href="extensions.html">Extensiones</a><a href="faq.html">Preguntas</a></nav><a class="lang" href="../configuration.html" hreflang="en" lang="en">English</a></div></header>
+<main id="main" class="wrap">
+
+<h1>Configuración</h1>
+<p>Atlas Command no tiene archivo de configuración. El comportamiento se define con variables de entorno (en un servicio de systemd, añade líneas <code>Environment=NOMBRE=valor</code> a la unidad).</p>
+<h2>Variables de entorno</h2><div class="tw"><table><thead><tr><th>Variable</th><th>Por defecto</th><th>Significado</th></tr></thead><tbody><tr><td><code>ATLAS_HOST</code></td><td><code>127.0.0.1</code></td><td>Dirección en la que escuchar. También <code>serve --host</code> y <code>url --host</code>. Cualquier cosa distinta de loopback imprime un aviso.</td></tr><tr><td><code>ATLAS_PORT</code></td><td><code>8790</code></td><td>Puerto. También <code>--port</code>.</td></tr><tr><td><code>ATLAS_ALLOWED_HOSTS</code></td><td>vacío</td><td>Nombres de <code>Host</code> adicionales aceptados, separados por comas. Hace falta detrás de un proxy o con un nombre de la LAN.</td></tr><tr><td><code>ATLAS_TRUST_PROXY</code></td><td>sin definir</td><td><code>1</code> confía en <code>X-Forwarded-Proto: https</code> de un proxy inverso y marca la cookie como <code>Secure</code>.</td></tr><tr><td><code>ATLAS_TMUX_SOCKET</code></td><td>servidor tmux por defecto</td><td>Nombre del socket de tmux (<code>tmux -L</code>). Útil para separar las sesiones de Atlas Command de las tuyas.</td></tr><tr><td><code>ATLAS_EXTENSIONS_DIR</code></td><td><code>$XDG_CONFIG_HOME/atlas-command/extensions</code></td><td>Directorio con scripts de extensión opcionales.</td></tr><tr><td><code>ATLAS_DEBUG</code></td><td>sin definir</td><td>Registra cada petición.</td></tr></tbody></table></div>
+<h2>Archivos y directorios</h2><div class="tw"><table><thead><tr><th>Ruta</th><th>Contiene</th></tr></thead><tbody><tr><td><code>$XDG_CONFIG_HOME/atlas-command/</code> (por defecto <code>~/.config/atlas-command/</code>)</td><td>El <code>token</code> de acceso (modo 600) y el directorio <code>extensions/</code>.</td></tr><tr><td><code>$XDG_STATE_HOME/atlas-command/</code> (por defecto <code>~/.local/state/atlas-command/</code>)</td><td>Estado, como la lista de sesiones abiertas que se restauran.</td></tr><tr><td><code>&lt;proyecto&gt;/.atlas-command/uploads/</code></td><td>Archivos que adjuntas a un chat, por proyecto, con un límite de 100 MB por archivo.</td></tr><tr><td><code>localStorage</code> del navegador</td><td><code>atlas.side</code> y <code>atlas.ctx</code> (estado de la barra lateral y del panel), <code>atlas.lang</code> (<code>en</code> o <code>es</code>).</td></tr></tbody></table></div>
+<h2>Idioma</h2>
+<p>La interfaz está disponible en inglés y español. Sigue <code>atlas.lang</code> del navegador si está definido; si no, el idioma del navegador. En el diseño de escritorio, Ajustes tiene un selector Auto / English / Español.</p>
+<h2>Atajos de escritorio</h2><div class="tw"><table><thead><tr><th>Atajo</th><th>Acción</th></tr></thead><tbody><tr><td>Alt+N</td><td>Chat nuevo</td></tr><tr><td>Ctrl/Cmd+K</td><td>Enfocar la búsqueda de la barra lateral</td></tr><tr><td>Ctrl/Cmd+B</td><td>Mostrar u ocultar la barra lateral</td></tr><tr><td>Ctrl/Cmd+.</td><td>Mostrar u ocultar el panel de contexto</td></tr><tr><td>Esc</td><td>Cerrar el diálogo o el chat abierto</td></tr></tbody></table></div>
+<h2>Porcentaje de contexto</h2>
+<p>La barra de contexto es una <strong>estimación</strong>. Claude Code no registra la ventana de contexto del modelo, así que Atlas Command supone 200k tokens (1M si el id del modelo contiene <code>[1m]</code> o el último turno ya supera 200k). Codex informa de su propia ventana. Gemini (<code>agy</code>) no registra uso de tokens, lista de archivos ni marcas de tiempo, por lo que esos campos aparecen como no disponibles.</p>
+
+</main>
+<footer class="wrap foot"><p>Atlas Command es un proyecto independiente. Claude Code, Codex y Gemini CLI son productos de sus respectivos titulares y se usan aquí solo para describir la compatibilidad.</p></footer>
+</body>
+</html>
