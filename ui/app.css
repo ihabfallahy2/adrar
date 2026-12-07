@@ -477,3 +477,150 @@ html.dsk .k-scrim.k-on{background:rgba(0,0,0,.5)}
 @media (prefers-reduced-motion:reduce){html.dsk body,html.dsk #dsk-side,.d-row,.d-new,.d-ib,.d-fab,.d-ag,.d-set{transition:none}.d-dot.work{animation:none}}
 html.dsk #p0-home>:not(.d-empty),html:not(.dsk) .d-empty{display:none}
 html.dsk .k-nav .k-ngrp{height:32px;padding:0;align-items:center}
+
+/* ---------- Escritorio: la conversación como documento, tarjetas, compositor y controles ----------
+   Todo cuelga de html.dsk (>= 1024 px con ratón); sin esa clase el móvil queda como estaba. Mismos tokens --d-* que arriba. */
+.ctb{display:none}
+.d-langrow{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 4px 4px;font-size:14px}
+.d-lang{height:32px;border-radius:8px;border:1px solid var(--d-bd,var(--k-sep));background:var(--d-bg,var(--k-bg2));color:var(--d-tx,var(--k-label));padding:0 8px;font:inherit;font-size:13px}
+html.dsk{--d-col:820px}
+html.dsk input,html.dsk textarea{font-size:14px}
+/* columna de lectura */
+html.dsk :is(.chat,.tail){max-width:calc(var(--d-col) + 48px);padding-left:24px;padding-right:24px}
+html.dsk .chat{padding-top:20px}
+html.dsk .meta{text-align:left;margin:4px 0 8px}
+html.dsk .turn-time{margin:22px 0 10px;font-size:12px}
+html.dsk .msg{font-size:15px;line-height:1.6;letter-spacing:0}
+html.dsk .msg.user{max-width:80%;margin:8px 0 16px auto;padding:10px 14px;border-radius:12px;border:1px solid var(--d-bd);background:var(--d-surf);color:var(--d-tx)}
+html.dsk .msg.agent{max-width:none;width:100%;margin:0 0 4px;padding:0;border-radius:0;background:none}
+html.dsk .md p{margin:0 0 12px}
+html.dsk .md :is(ul,ol){margin:0 0 12px;padding-left:24px}
+html.dsk .md li{margin:4px 0}
+html.dsk .md h4{margin:22px 0 8px;font-size:16px;line-height:1.35;font-weight:600}
+html.dsk .md h4[data-l="1"]{font-size:21px}
+html.dsk .md h4[data-l="2"]{font-size:18px}
+html.dsk .md code{font:13px/1.4 var(--k-mono);padding:2px 6px;border-radius:6px;background:var(--d-surf);border:1px solid var(--d-bd)}
+html.dsk .cb{margin:12px 0;border:1px solid var(--d-bd);border-radius:8px;overflow:hidden;background:var(--code-bg)}
+html.dsk .cb::before{content:"";position:absolute;left:0;right:0;top:0;height:34px;background:rgba(255,255,255,.06);border-bottom:1px solid rgba(255,255,255,.08)}
+html.dsk .cb pre.code{padding:46px 16px 14px;border-radius:0;font:13px/1.55 var(--k-mono)}
+html.dsk .cb .lang{top:9px;left:14px;font-size:12px}
+html.dsk .cb .cpy{top:4px;right:6px;height:26px;padding:0 8px;border-radius:6px;font-size:12px}
+html.dsk .md table{display:table;width:auto;max-width:100%;margin:12px 0;border-collapse:separate;border-spacing:0;border:1px solid var(--d-bd);border-radius:8px;overflow:hidden;font-size:14px;line-height:1.5;letter-spacing:0}
+html.dsk .md :is(th,td){padding:8px 14px;border-bottom:1px solid var(--d-bd);border-right:1px solid var(--d-bd)}
+html.dsk .md :is(th,td):last-child{border-right:0}
+html.dsk .md tr:last-child>*{border-bottom:0}
+html.dsk .md th{background:var(--d-surf);font-weight:600}
+html.dsk .acts{margin:0 0 14px -6px}
+html.dsk .acts button{width:30px;height:28px;border-radius:8px}
+html.dsk .atts .thumb,html.dsk .atts video,html.dsk .fchip{border-radius:10px}
+html.dsk .typing .bub{border-radius:12px;background:var(--d-surf)}
+/* tarjetas: acciones, procesos en segundo plano, compactación, avisos */
+html.dsk :is(.tools,.bgp){max-width:none;margin:8px 0;border:1px solid var(--d-bd);border-radius:10px;background:var(--d-surf)}
+html.dsk .tools>summary{min-height:38px;padding:7px 12px;gap:8px;font-size:13px;letter-spacing:0}
+html.dsk .tools>summary .ic{width:16px;height:16px;color:var(--d-mut)}
+html.dsk .tools>summary .lbl{color:var(--d-tx);font-weight:500}
+html.dsk .tools>summary .chev,html.dsk .bgh .chev{color:var(--d-mut)}
+html.dsk details.tool{padding:0 12px 0 36px}
+html.dsk details.tool::before{left:36px;border-top:1px solid var(--d-bd)}
+html.dsk details.tool summary{min-height:34px;font-size:13px}
+html.dsk details.tool pre{border:1px solid var(--d-bd);border-radius:6px;background:var(--d-bg)}
+html.dsk .bgh{min-height:44px;padding:8px 12px;gap:10px}
+html.dsk .bgh b{font-size:13px;letter-spacing:0}
+html.dsk .bgh small{font-size:12px}
+html.dsk .bgi{padding:8px 12px}
+html.dsk .bgi::before{left:44px;border-top:1px solid var(--d-bd)}
+html.dsk .bgi .t1{font-size:13px;letter-spacing:0}
+html.dsk .bgi .t2{font-size:12px}
+html.dsk .cmark{margin:10px 0 14px;padding:10px 12px;border:1px solid var(--d-bd);border-radius:10px;background:var(--d-surf)}
+html.dsk .csum{font-size:14px}
+html.dsk .bmark{width:fit-content;max-width:100%;margin:6px 0 14px auto;padding:6px 10px;border:1px solid var(--d-bd);border-radius:8px;background:var(--d-surf)}
+html.dsk .sh{border-radius:8px}
+html.dsk .notice{margin:10px 0}
+html.dsk .notice.err{padding:8px 12px;text-align:left;border:1px solid color-mix(in srgb,var(--k-red) 40%,var(--d-bd));border-radius:10px;background:color-mix(in srgb,var(--k-red) 8%,transparent)}
+/* el agente espera algo: tarjeta resaltada; acción bloqueada en ámbar */
+:root.dsk :is(.ask,.gone,.sugs).k-glass{border:1px solid var(--d-bd);border-radius:12px;background:var(--d-surf);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+:root.dsk .ask.blk{border-color:color-mix(in srgb,var(--d-amber) 60%,transparent);background:color-mix(in srgb,var(--d-amber) 9%,var(--d-surf))}
+html.dsk .ask{margin-bottom:10px;padding:14px}
+html.dsk .ask.blk .bh{color:var(--d-amber);letter-spacing:.02em}
+html.dsk .ask .q{font-size:14px;line-height:1.5;letter-spacing:0}
+html.dsk .ask .q b{font-size:15px;line-height:1.4;letter-spacing:0}
+html.dsk .ask .opt{min-height:40px;padding:8px 12px;border-radius:8px;font-size:14px;letter-spacing:0}
+html.dsk .ask pre{border:1px solid var(--d-bd);border-radius:6px;background:var(--d-bg)}
+html.dsk .gone{padding:10px 14px;font-size:13px}
+html.dsk .sugs .k-row{min-height:40px}
+/* compositor: campo único pegado abajo, con los controles dentro */
+html.dsk .composer{padding:8px 24px 20px}
+html.dsk .composer::before{top:-28px;background:linear-gradient(transparent,var(--d-bg) 36px)}
+html.dsk .composer>*{max-width:var(--d-col)}
+html.dsk .crow{display:block}
+html.dsk .cplus{display:none}
+:root.dsk .cap.k-glass{display:grid;grid-template-columns:1fr auto;grid-template-areas:"tray tray" "ta ta" "tools btns";align-items:end;min-height:0;overflow:visible;border:1px solid var(--d-bd);border-radius:14px;background:var(--d-surf);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+html.dsk .cap:focus-within{border-color:color-mix(in srgb,var(--k-tint) 65%,var(--d-bd))}
+html.dsk .cin{display:contents}
+html.dsk .tray{grid-area:tray;padding:10px 12px 0}
+html.dsk .att{border-radius:10px}
+html.dsk .cap textarea{grid-area:ta;height:44px;min-height:44px;max-height:40vh;padding:14px 16px 6px;font-size:15px;line-height:24px;letter-spacing:0;overflow-y:auto}
+html.dsk .ctb{grid-area:tools;display:flex;align-items:center;gap:2px;padding:0 8px 8px}
+html.dsk .ctool{height:30px;min-width:30px;padding:0 6px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;gap:4px;color:var(--d-mut);font-size:13px;font-weight:500;letter-spacing:0;transition:background .15s,color .15s}
+html.dsk .ctool:hover{background:var(--d-hover);color:var(--d-tx)}
+html.dsk .ctool svg{width:18px;height:18px}
+html.dsk .cmodel{padding:0 8px}
+html.dsk .cml{max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html.dsk .cchev{display:grid}
+html.dsk .cchev svg{width:12px;height:12px}
+html.dsk .cbtns{grid-area:btns;width:32px;height:32px;margin:0 8px 8px 0}
+html.dsk .cbtns>button{inset:0;border-radius:8px}
+html.dsk .csend svg{width:17px;height:17px}
+html.dsk .csend:disabled{background:var(--d-sel);color:var(--d-mut)}
+html.dsk .cmic{color:var(--d-mut)}
+html.dsk .keys{padding:0 0 8px}
+html.dsk .keys button{height:28px;min-width:36px;padding:0 10px;border-radius:6px;border:1px solid var(--d-bd);background:var(--d-surf);font-size:12px}
+:root.dsk .jump.k-glass{border:1px solid var(--d-bd);background:var(--d-surf);box-shadow:0 4px 14px rgba(0,0,0,.25)}
+/* chat nuevo vacío */
+html.dsk .hello{padding:12vh 24px 12px;gap:6px}
+html.dsk .hello .av{width:48px;height:48px;margin-bottom:12px}
+html.dsk .hello .av svg{width:24px;height:24px}
+html.dsk .hello h2{font-size:26px;line-height:1.25;font-weight:600;letter-spacing:-.01em}
+html.dsk .hello p{font-size:14px;line-height:1.4}
+html.dsk .hello .k-list{max-width:640px;margin-top:28px;display:grid;grid-template-columns:repeat(3,1fr);gap:10px;background:none;border-radius:0;overflow:visible}
+html.dsk .hello .k-row{min-height:76px;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:10px;padding:12px;border:1px solid var(--d-bd);border-radius:10px;background:var(--d-surf);font-size:14px;letter-spacing:0;text-align:left}
+html.dsk .hello .k-row::before{display:none}
+html.dsk .hello .k-row:hover{background:var(--d-sel)}
+html.dsk .hello .k-row svg{width:18px;height:18px}
+/* terminal: ancho completo, siempre sobre fondo oscuro */
+html.dsk .tpane{padding:16px 24px;background:#0f0f10;color:var(--term-tx);font-family:var(--k-mono)}
+/* botones, segmentados, menús y diálogos */
+html.dsk .k-btn{min-height:32px;padding:0 14px;border-radius:8px;font-size:13px;font-weight:500;letter-spacing:0}
+html.dsk .k-btn.k-sm{min-height:30px;padding:0 12px}
+html.dsk .k-btn.k-lg{min-height:36px;padding:0 16px;font-size:14px}
+html.dsk .k-btn.k-gray{border:1px solid var(--d-bd);background:var(--d-surf);color:var(--d-tx)}
+html.dsk .k-btn.k-gray:hover{background:var(--d-sel);filter:none}
+html.dsk .k-btn.k-gray.dng{color:var(--k-red)}
+html.dsk .k-seg{height:32px;padding:2px;border-radius:8px;background:var(--d-surf);border:1px solid var(--d-bd)}
+html.dsk :is(.agsel,.mdeff) .k-seg{height:32px}
+html.dsk .k-seg button{padding:0 12px;border-radius:6px;font-size:13px;letter-spacing:0}
+html.dsk .k-segsel{top:2px;bottom:2px;border-radius:6px;background:var(--d-sel);box-shadow:none}
+:root.dsk .k-cmenu{width:240px;padding:4px;border-radius:8px;border:1px solid var(--d-bd);background:var(--d-surf);box-shadow:0 12px 32px rgba(0,0,0,.35);-webkit-backdrop-filter:none;backdrop-filter:none;font-size:13px;line-height:1.4;letter-spacing:0}
+html.dsk .k-cmenu button{min-height:32px;padding:6px 10px;gap:10px;border-radius:6px;font-size:13px}
+html.dsk .k-cmenu button:hover{background:var(--d-hover)}
+html.dsk .k-cmenu button svg{width:16px;height:16px}
+html.dsk .k-cmenu hr{height:1px;margin:4px 6px;background:var(--d-bd)}
+html.dsk .k-sttl{font-size:15px;letter-spacing:0}
+html.dsk .k-shd .k-sclose{width:32px;height:32px;top:12px;border-radius:8px;background:none}
+html.dsk .k-shd .k-sclose:hover{background:var(--d-hover)}
+html.dsk .k-sheet .k-list{border:1px solid var(--d-bd);border-radius:10px;background:var(--d-bg)}
+html.dsk .k-sheet .k-row{min-height:44px;padding:8px 14px;font-size:14px;letter-spacing:0}
+html.dsk .k-sheet .k-row .k-t small{font-size:13px;line-height:18px;letter-spacing:0}
+html.dsk .k-sheet .k-sec{margin:18px 4px 6px;font-size:12px;letter-spacing:.02em}
+html.dsk .k-sheet .foot{margin:8px 4px 0;font-size:12px}
+html.dsk .k-sheet .fld{min-height:36px;border:1px solid var(--d-bd);border-radius:8px;background:var(--d-bg)}
+html.dsk .k-sheet .fld input{padding:8px 0}
+html.dsk .tile .ti{width:48px;height:48px;border-radius:10px}
+html.dsk .tile .ti svg{width:24px;height:24px}
+html.dsk .tiles{gap:14px 8px}
+html.dsk .sbtn{margin-top:18px}
+html.dsk .k-toast{border-radius:8px;font-size:13px}
+html.dsk .mdeff .k-sec{margin:8px 4px 7px}
+html.dsk .mrow{min-height:48px}
+html.dsk .att .prog{background:rgba(0,0,0,.72)}
+html.dsk .cap textarea:focus-visible{outline:none}

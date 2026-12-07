@@ -58,6 +58,17 @@ touch devices keep the phone layout. Sheets open as centred dialogs.
 
 Sidebar and panel state are remembered in `localStorage` (`atlas.side`, `atlas.ctx`).
 
+## Languages
+
+The UI is available in English (default) and Spanish. The language is taken from `localStorage["atlas.lang"]`
+(`en` or `es`) when set, otherwise from the browser language (`es*` selects Spanish, anything else English).
+On the desktop layout, Settings & shortcuts has an Auto / English / Español selector that stores the choice and
+reloads the page; on other layouts set `atlas.lang` in the browser or rely on the browser language. Strings live in
+`ui/i18n.js` (`t(key, vars)`); to add a language, add a dictionary there and an entry to the list.
+
+The server sends language-neutral English labels and the UI translates them. The first message of a continued
+(compacted) session starts with the marker line `[atlas:handoff]`; the UI detects it and shows a collapsed summary.
+
 ## Extensions
 
 Drop `*.js` files into `$XDG_CONFIG_HOME/atlas-command/extensions/` (or the directory named by
