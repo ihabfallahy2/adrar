@@ -3,6 +3,20 @@
 ## 0.1.0 (unreleased)
 
 ### Added
+- Desktop sidebar rework: History grouped by project (collapsible, most recent first) or by date, agent filter
+  (only agents present), pinned section, two-line rows (title and last-message preview or project), a distinct mark per
+  agent (Gemini no longer shares Claude's), amber dot and tint for agents waiting for you, pulsing dot for running ones,
+  accent dot for activity since you last looked, "..." button and right-click menu (open, terminal, rename, pin, hide),
+  resizable width (200-480 px, double-click resets). Automated sessions (no user turns, `claude -p`/SDK runs, `codex
+  exec`) are hidden behind a "N automated sessions hidden" footer and exact duplicate titles in a project collapse
+  into one row with a count. Why: with real data every row looked alike, titles truncated early, History was flooded by
+  repeated automated runs and nothing showed the project.
+- `GET /api/sessions` items gain `project`, `user_turns` and `kind` (`interactive` or `automated`); `preview` is now a
+  single line of at most 120 characters. The response also carries `sidebar` (names, pinned, hidden) and the new
+  authenticated `POST /api/sidebar` stores them in `$XDG_CONFIG_HOME/<dir>/sidebar.json` (validated, size-capped,
+  atomic write) so they follow you across devices.
+- `ATLAS_CLI_NAME` (default `atlas-command`; the launcher sets it from its own file name): command name printed in the
+  start-up hint, which now also uses `ATLAS_APP_NAME`.
 - Deployment options (defaults unchanged): `ATLAS_TMUX_PREFIX`, `ATLAS_COOKIE`, `ATLAS_DIR_NAME`,
   `ATLAS_UPLOADS_DIRNAME`, `ATLAS_APP_NAME`, validated at start-up. Why: a deployment that already has sessions,
   a token and a cookie under other names must be able to keep them without patching the core.

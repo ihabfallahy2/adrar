@@ -55,6 +55,7 @@ copy it to `~/.config/systemd/user/` and `systemctl --user enable --now atlas-co
 | `ATLAS_DIR_NAME` | `atlas-command` | Name of the subdirectory under `XDG_CONFIG_HOME` and `XDG_STATE_HOME` (token, `open.json`, extensions) |
 | `ATLAS_UPLOADS_DIRNAME` | `.atlas-command` | Folder created in the project for attachments (`<cwd>/<name>/uploads`); only files under it are served |
 | `ATLAS_APP_NAME` | `Atlas Command` | Name shown in the page title, the manifest, the sidebar and the 401 page (up to 40 characters, no `<` or `>`) |
+| `ATLAS_CLI_NAME` | name of the launcher (`atlas-command`) | Command name printed in the startup hint (`<name> url`); the launcher script sets it from its own file name, so a renamed or symlinked launcher is shown as such (letters, digits, `.`, `_`, `-`) |
 | `ATLAS_DEBUG` | unset | Log every request |
 | `XDG_CONFIG_HOME`, `XDG_STATE_HOME` | `~/.config`, `~/.local/state` | Token in `$XDG_CONFIG_HOME/atlas-command/`, state in `$XDG_STATE_HOME/atlas-command/` |
 
@@ -73,7 +74,14 @@ touch devices keep the phone layout. Sheets open as centred dialogs.
 | Ctrl/Cmd+. | Show or hide the context panel |
 | Esc | Close the dialog or the open chat |
 
-Sidebar and panel state are remembered in `localStorage` (`atlas.side`, `atlas.ctx`).
+Sidebar and panel state are remembered in `localStorage` (`atlas.side`, `atlas.ctx`, and `atlas.sb*` for the agent
+filter, grouping, width, collapsed projects and the show-automated / show-hidden toggles).
+
+History can be grouped by project or by date. Sessions that are automated (no user messages, `claude -p` / SDK runs
+recognised by the transcript's `entrypoint`, `codex exec` runs recognised by `originator`) are hidden behind a footer
+link, and identical titles within a project collapse into one row with a count. The row menu (right click or the
+"..." button) renames, pins or hides a session; those choices live in `$XDG_CONFIG_HOME/atlas-command/sidebar.json`
+(`ATLAS_DIR_NAME`), so they are shared by every device that opens the app. Drag the sidebar edge to resize it.
 
 ## Context panel
 
