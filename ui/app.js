@@ -767,7 +767,7 @@ const srcL=x=>SRCL[x]?tr(SRCL[x]):x;
   const navActs=()=>[{id:"mode",icon:modeIcon(),label:mode==="term"?tr("m.chat"):tr("m.term"),onTap:()=>setMode(mode==="term"?"chat":"term")},
     {id:"more",icon:"more",label:tr("more"),onTap:()=>navMenu(ent,"more",moreItems())}];
   function moreItems(){const tools=store.get("tools",true);
-    const common=[{label:tr("mdl.title"),icon:ICON.spark,onTap:openModel},agent==="claude"?{label:tr("m.perm"),icon:ICON.shield,onTap:()=>key("BTab")}:null,
+    const common=[{label:tr("cx.details"),icon:ICON.lines,onTap:()=>openDetails({kind:"term",name})},{label:tr("mdl.title"),icon:ICON.spark,onTap:openModel},agent==="claude"?{label:tr("m.perm"),icon:ICON.shield,onTap:()=>key("BTab")}:null,
       {label:tr("m.copycmd"),icon:ICON.pc,onTap:()=>copyAttach(name)},"-",{label:tr("m.kill"),icon:ICON.power,destructive:true,onTap:kill}];
     return (mode==="term"?[{label:tr("m.bigger"),icon:ICON.textUp,onTap:()=>zoom(1)},{label:tr("m.smaller"),icon:ICON.textDn,onTap:()=>zoom(-1)},
       {label:fitted?tr("m.orig"):tr("m.fit"),icon:ICON.fit,onTap:()=>fit(!fitted)}]:
@@ -900,6 +900,7 @@ function SessView(ent,id){
   jumpButton(ent);
   const acts=()=>(term?[{id:"ctrl",text:tr("sv.control"),prom:true,onTap:()=>openTerm({name:term,agent,title:ent._t})}]:[]).concat([{id:"more",icon:"more",label:tr("more"),onTap:()=>navMenu(ent,"more",[
     {label:store.get("tools",true)?tr("m.hidetools"):tr("m.showtools"),icon:ICON.wrench,onTap:()=>chat&&chat.setTools(!store.get("tools",true))},
+    {label:tr("cx.details"),icon:ICON.lines,onTap:()=>openDetails({kind:"sess",id})},
     term?{label:tr("sv.controlthis"),icon:ICON.hand,onTap:()=>openTerm({name:term,agent,title:ent._t})}:null].filter(Boolean))}]);
   navSet(ent,{actions:acts()});
   ctl.tick=guarded(async()=>{let r;
@@ -921,6 +922,80 @@ function SessView(ent,id){
   });
   return ctl;
 }
+
+/* ---------- Detalles de la sesión (panel de contexto del PC y hoja en el móvil) ----------
+   Un solo renderizador (ctxPaint) para ambos. Datos de /api/context; lo que el agente no registra llega como
+   «available:false» y se enseña como no disponible. */
+const fmtTok=n=>n==null?"–":n<1000?String(n):n<1e6?(n/1e3).toFixed(1).replace(/\.0$/,"")+"k":(n/1e6).toFixed(1).replace(/\.0$/,"")+"M";
+const fmtDur=s=>s==null?"–":s<60?s+"s":s<3600?Math.floor(s/60)+"m "+(s%60)+"s":Math.floor(s/3600)+"h "+Math.floor(s%3600/60)+"m";
+const ctxQuery=t=>t.kind==="term"?"term="+encodeURIComponent(t.name):"session="+encodeURIComponent(t.id);
+const ctxPath=p=>p.startsWith("/")?short(p):p;
+function ctxSec(title,...kids){return el("section",{class:"cx-sec"},el("h3",{},title),...kids)}
+function ctxKV(k,v,cls){return el("div",{class:"cx-kv"},el("span",{class:"cx-k"},k),el("span",{class:"cx-v "+(cls||"")},v))}
+function ctxMuted(text){return el("p",{class:"cx-mut"},text)}
+function ctxPaint(box,d){
+  const sc=box.scrollTop,out=[],u=d.usage||{},tl=d.tools||{},fl=d.files||{};
+  if(d.pending_approval)out.push(el("div",{class:"cx-warn"},tr("cx.pending")));
+  const kv=[ctxKV(tr("cx.model"),d.model?srv(d.model):"–"),d.effort?ctxKV(tr("cx.effort"),d.effort):null,
+    ctxKV(tr("cx.cwd"),d.cwd?short(d.cwd):"–","cx-path"),
+    d.git?el("div",{class:"cx-kv"},el("span",{class:"cx-k"},tr("cx.branch")),el("span",{class:"cx-v"},el("span",{class:"cx-br",html:ICON.git}),d.git.branch||"–",
+      el("span",{class:"cx-chip "+(d.git.dirty?"warn":"")},d.git.dirty?tr("cx.changed",{n:d.git.dirty}):tr("cx.clean")))):ctxKV(tr("cx.branch"),tr("cx.nogit"),"cx-dim"),
+    ctxKV(tr("cx.started"),d.started?new Date(d.started*1000).toLocaleString(LOC,{dateStyle:"medium",timeStyle:"short"}):"–"),ctxKV(tr("cx.duration"),fmtDur(d.duration_s)),
+    ctxKV(tr("cx.turns"),d.turns&&d.turns.user!=null?tr("cx.turnsv",{u:d.turns.user,a:d.turns.assistant}):"–")];
+  out.push(ctxSec(tr("session"),el("div",{class:"cx-agent"},av(d.agent),el("b",{},agentLabel(d.agent))),...kv.filter(Boolean),
+    d.session?null:ctxMuted(tr("cx.nolink"))));
+  if(u.available){
+    const pct=u.context_pct,cls=pct>=90?"hi":pct>=70?"mid":"";
+    out.push(ctxSec(tr("cx.usage"),
+      el("div",{class:"cx-ctx"},el("span",{},tr("cx.context")),el("b",{},pct==null?"–":pct+"%"),u.estimated?el("em",{},tr("cx.est")):null,
+        u.context_window?el("span",{class:"cx-mut"},fmtTok(u.last_context_tokens)+" "+tr("cx.of",{n:fmtTok(u.context_window)})):null),
+      el("div",{class:"cx-bar "+cls,role:"progressbar","aria-valuenow":pct==null?"":String(pct),"aria-valuemin":"0","aria-valuemax":"100"},el("i",{style:"width:"+Math.min(pct||0,100)+"%"})),
+      el("div",{class:"cx-tok"},...[["cx.in",u.input],["cx.out",u.output],["cx.cread",u.cache_read],["cx.cwrite",u.cache_write]].map(([k,v])=>
+        el("div",{},el("b",{},fmtTok(v)),el("span",{},tr(k)))))));
+  }else out.push(ctxSec(tr("cx.usage"),ctxMuted(tr("cx.nousage"))));
+  const actKids=[];
+  if(tl.available===false||!tl.recent)actKids.push(ctxMuted(tr("cx.unavail")));
+  else if(!tl.recent.length)actKids.push(ctxMuted(tr("cx.noact")));
+  else{
+    actKids.push(el("div",{class:"cx-chips"},...Object.entries(tl.counts||{}).slice(0,10).map(([n,c])=>el("span",{class:"cx-chip"},n+" ",el("b",{},"×"+c)))),
+      el("ul",{class:"cx-tl"},...tl.recent.map(e=>el("li",{class:"st-"+(e.status||"none"),title:e.status?tr("cx."+(e.status==="pending"?"pend":e.status)):""},
+        el("span",{class:"cx-ti",html:e.name==="Bash"||e.name==="shell"||e.name==="run_command"||e.name==="exec"?ICON.term:ICON.wrench}),
+        el("span",{class:"cx-tb"},el("b",{},e.name),el("span",{class:"cx-ts"},e.summary||"")),
+        el("span",{class:"cx-tt"},e.time?ago(e.time):"")))));
+  }
+  out.push(ctxSec(tr("d.activity"),...actKids));
+  const fk=[];
+  if(fl.available===false||!fl.items)fk.push(ctxMuted(tr("cx.unavail")));
+  else if(!fl.items.length)fk.push(ctxMuted(tr("cx.nofiles")));
+  else fk.push(el("ul",{class:"cx-fl"},...fl.items.map(f=>{const full=f.path.startsWith("/")||!d.cwd?f.path:d.cwd.replace(/\/$/,"")+"/"+f.path;
+    return el("li",{},el("button",{type:"button",title:full,onclick:()=>copyText(full)},
+      el("span",{class:"cx-ops"},...["read","edit","write"].filter(o=>f.ops.includes(o)).map(o=>el("i",{class:"op-"+o,title:tr("cx.op"+o[0].toUpperCase())},o[0].toUpperCase()))),
+      el("span",{class:"cx-fp"},ctxPath(f.path))))})));
+  out.push(ctxSec(tr("d.files"),...fk));
+  if(d.background&&d.background.length)out.push(ctxSec(tr("cx.bg"),el("ul",{class:"cx-bgl"},...d.background.map(b=>
+    el("li",{class:"bg-"+b.state},el("span",{class:"cx-dot"}),el("span",{class:"cx-ts"},b.title),el("span",{class:"cx-tt"},tr(b.state==="running"?"cx.run":b.state==="error"?"cx.error":"cx.done")))))));
+  box.replaceChildren(...out);box.scrollTop=sc}
+/* Sondeo de /api/context: un controlador por vista. live → cada 4 s; si no, una sola vez. Las respuestas viejas se descartan. */
+function ctxFeed(box,target,live){
+  let ac=null,timer=0,dead=false,seq=0;
+  const go=async()=>{ac&&ac.abort();ac=new AbortController();const me=++seq;
+    try{const r=await fetch("/api/context?"+ctxQuery(target),{cache:"no-store",signal:ac.signal});
+      if(r.status===401)return location.reload();
+      const j=await r.json().catch(()=>({}));if(dead||me!==seq)return;
+      if(!r.ok||j.error)throw new Error(j.error||"");
+      ctxPaint(box,j)}
+    catch(e){if(dead||me!==seq||e.name==="AbortError")return;
+      if(!box.firstChild||box.dataset.err!=="1"){box.replaceChildren(ctxMuted(tr("cx.err")));}box.dataset.err="1"}
+    if(!dead&&live&&me===seq)timer=setTimeout(go,4000)};
+  go();
+  return{stop(){dead=true;seq++;clearTimeout(timer);ac&&ac.abort()}}}
+const ctxLive=t=>t.kind==="term"||!!(cache&&cache.sessions&&cache.sessions.some(s=>s.id===t.id&&s.live));
+/* Móvil: hoja con las mismas secciones (menú «más» de la vista de sesión o terminal) */
+function openDetails(target){
+  const box=el("div",{class:"cx-body"});box.append(el("div",{class:"k-skel",style:"height:120px;border-radius:12px"}));
+  let feed=null;
+  const s=K.sheet({title:tr("cx.details"),detents:["large"],content:box,onClose:()=>{feed&&feed.stop()}});
+  feed=ctxFeed(box,target,ctxLive(target));return s}
 
 /* ---------- PC: panel derecho vacío y cambio de tamaño ---------- */
 $("#p0-home").append(K.empty({icon:"bubble",title:tr("p0.none"),text:tr("p0.none.t"),action:{text:tr("newchat"),onTap:()=>openLaunch()}}));
@@ -949,17 +1024,30 @@ function dskBuild(){
       el("label",{class:"d-search"},el("span",{html:K.icons.search,"aria-hidden":"true"}),search,el("kbd",{},isMac?"⌘K":"Ctrl K"))),
     list,
     el("div",{class:"d-foot"},el("button",{class:"d-set",type:"button",onclick:dskAbout},el("span",{html:K.icons.gear,"aria-hidden":"true"}),el("span",{},tr("set.title")))));
-  const ctxSec=(t)=>el("section",{class:"d-sec"},el("h3",{},t),el("p",{},tr("d.soon")));
-  const ctx=el("aside",{id:"dsk-ctx","aria-label":tr("d.ctx")},el("div",{class:"d-head"},el("span",{class:"d-brand"},tr("d.ctx"))),ctxSec(tr("session")),ctxSec(tr("d.activity")),ctxSec(tr("d.files")));
+  const ctxBody=el("div",{class:"cx-body",id:"dsk-ctx-body"},ctxMuted(tr("cx.pick")));
+  const ctx=el("aside",{id:"dsk-ctx","aria-label":tr("d.ctx")},el("div",{class:"d-head"},el("span",{class:"d-brand"},tr("d.ctx"))),ctxBody);
   const tgS=btn("d-fab d-fab-side",tr("d.showsb"),IC_SIDE,()=>dskToggleSide());
   const tgC=btn("d-fab d-fab-ctx",tr("d.ctxpanel"),IC_CTX,()=>dskToggleCtx());
   document.body.append(side,ctx,tgS,tgC);
-  dskEls={side,ctx,search,list,tgC};
+  dskEls={side,ctx,search,list,tgC,ctxBody};
   $("#p0-home").append(dskEmpty());
 }
 const isMac=/Mac|iPhone|iPad/.test(navigator.platform||"");
 function dskToggleSide(){dskTog("side","side-off");const on=store.get("side",true);dskFlag("side-off",!on)}
-function dskToggleCtx(){const v=dskTog("ctx","ctx-on");dskEls.tgC.setAttribute("aria-pressed",String(v))}
+function dskToggleCtx(){const v=dskTog("ctx","ctx-on");dskEls.tgC.setAttribute("aria-pressed",String(v));ctxSync()}
+/* El panel solo pide datos con el panel abierto, la página visible y algo seleccionado; al cambiar de selección se cancela lo anterior. */
+let ctxCur=null,ctxKey="";
+function ctxSync(){
+  const c=dsk&&dskEls?topOf(tab):null,want=dsk&&dskEls&&store.get("ctx",false)&&!document.hidden&&c&&(c.kind==="term"||c.kind==="sess");
+  const key=want?(c.kind==="term"?"t:"+c.name:"s:"+c.id):"";
+  if(key===ctxKey)return;
+  ctxCur&&ctxCur.stop();ctxCur=null;ctxKey=key;
+  if(!dsk||!dskEls)return;
+  if(!key){if(!(dsk&&store.get("ctx",false)&&!document.hidden))return;dskEls.ctxBody.replaceChildren(ctxMuted(tr("cx.pick")));return}
+  dskEls.ctxBody.replaceChildren(el("div",{class:"k-skel",style:"height:120px;border-radius:12px"}));
+  const t=c.kind==="term"?{kind:"term",name:c.name}:{kind:"sess",id:c.id};
+  ctxCur=ctxFeed(dskEls.ctxBody,t,ctxLive(t))}
+document.addEventListener("visibilitychange",ctxSync);
 function dskEmpty(){
   const box=el("div",{class:"d-empty",id:"d-empty"},el("h2",{},tr("d.empty")),el("p",{},tr("d.empty.t")),el("div",{class:"d-agents",id:"d-agents"}));
   return box}
@@ -1004,13 +1092,13 @@ function dskPaint(){
   for(const[k,arr]of g){out.push(el("div",{class:"d-sub"},k));arr.forEach(s=>out.push(dskRow("sess",s)))}
   if(!out.length)out.push(el("p",{class:"d-none"},q?tr("d.nores"):tr("d.nothing")));
   const sc=dskEls.list.scrollTop;dskEls.list.replaceChildren(...out);dskEls.list.scrollTop=sc;dskMark()}
-function dskMark(){if(!dsk||!dskEls)return;const c=topOf(tab);
+function dskMark(){if(!dsk||!dskEls)return;ctxSync();const c=topOf(tab);
   dskEls.list.querySelectorAll(".d-row").forEach(r=>{const on=!!c&&(c.kind==="term"?r.dataset.kind==="term"&&r.dataset.d===c.name:c.kind==="sess"&&r.dataset.kind==="sess"&&r.dataset.d===c.id);
     r.classList.toggle("sel",on);if(on)r.setAttribute("aria-current","true");else r.removeAttribute("aria-current")})}
 function dskSync(){const w=dskWant();if(w===dsk)return;dsk=w;dskFlag("dsk",w);
   if(w){if(!dskEls)dskBuild();dskFlag("side-off",!store.get("side",true));dskFlag("ctx-on",!!store.get("ctx",false));
     dskEls.tgC.setAttribute("aria-pressed",String(!!store.get("ctx",false)));if(tab!=="home")showTab("home");dskPaint();after()}
-  else{after()}}
+  else{ctxSync();after()}}
 document.addEventListener("keydown",e=>{if(!dsk||e.defaultPrevented||e.isComposing)return;
   const mod=e.ctrlKey||e.metaKey,k=e.code;
   if(e.altKey&&!mod&&!e.shiftKey&&k==="KeyN"){e.preventDefault();document.activeElement?.blur?.();openLaunch()}

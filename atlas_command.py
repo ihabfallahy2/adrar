@@ -825,6 +825,282 @@ def background(sid, path=None):
     return out[:BG_MAX]
 
 
+# ---------------------------------------------------------------- panel de contexto: resumen por sesión
+# Fuente: solo la transcripción local (lectura incremental por desplazamiento, como bg_scan) y `git` en el cwd.
+# Lo que el agente no registra se devuelve como no disponible ("available": false); nunca se estima a ciegas.
+
+CTX_RECENT = 30
+CTX_FILES_MAX = 400
+CTX_WINDOW = 200_000
+CTX_WINDOW_1M = 1_000_000
+GIT_TTL = 10.0
+CLAUDE_FILE_OPS = {"Read": "read", "Edit": "edit", "MultiEdit": "edit", "NotebookEdit": "edit", "Write": "write"}
+PATCH_HEAD = re.compile(r"^\*\*\* (Add|Update|Delete) File: (.+?)\s*$", re.M)
+_ctx = {}
+_git = {}
+
+
+def ctx_new():
+    return {"cwd": None, "model": None, "effort": None, "first": None, "last": None, "user": 0, "assistant": 0,
+            "counts": {}, "recent": [], "byid": {}, "files": {}, "msgs": {}, "order": None, "usage": None,
+            "window": None, "total": None, "seen": set()}
+
+
+def ctx_tool(c, ts, name, tid, summary, files=()):
+    name = name or "?"
+    if tid is not None and tid in c["byid"]:
+        return
+    c["counts"][name] = c["counts"].get(name, 0) + 1
+    ent = {"time": ts, "name": name, "summary": " ".join(str(summary or "").split())[:160], "status": "pending"}
+    c["recent"].append(ent)
+    if len(c["recent"]) > CTX_RECENT:
+        old = c["recent"].pop(0)
+        for k in [k for k, v in c["byid"].items() if v is old]:
+            del c["byid"][k]
+    if tid is not None:
+        c["byid"][tid] = ent
+    for path, op in files:
+        if not isinstance(path, str) or not path:
+            continue
+        f = c["files"].setdefault(path, {"ops": set(), "last": ts})
+        f["ops"].add(op)
+        f["last"] = ts or f["last"]
+    while len(c["files"]) > CTX_FILES_MAX:
+        c["files"].pop(min(c["files"], key=lambda k: c["files"][k]["last"] or 0))
+
+
+def ctx_result(c, tid, status):
+    ent = c["byid"].get(tid)
+    if ent and ent["status"] == "pending":
+        ent["status"] = status
+
+
+def ctx_stamp(c, ts):
+    if ts:
+        c["first"] = c["first"] or ts
+        c["last"] = ts
+
+
+def ctx_feed_claude(c, d):
+    t = d.get("type")
+    if t not in ("user", "assistant") or d.get("isSidechain"):
+        return
+    ts = iso_ts(d["timestamp"]) if d.get("timestamp") else None
+    ctx_stamp(c, ts)
+    c["cwd"] = d.get("cwd") or c["cwd"]
+    msg = d.get("message") or {}
+    content = msg.get("content")
+    if t == "user":
+        if d.get("isMeta") or d.get("isCompactSummary"):
+            return
+        if isinstance(content, str):
+            if not noise(content) and not content.lstrip().startswith("<task-notification>"):
+                c["user"] += 1
+            return
+        for b in content or []:
+            if not isinstance(b, dict):
+                continue
+            if b.get("type") == "tool_result":
+                r = b.get("content")
+                if isinstance(r, list):
+                    r = "\n".join(x.get("text", "") for x in r if isinstance(x, dict) and x.get("type") == "text")
+                ctx_result(c, b.get("tool_use_id"),
+                           "denied" if b.get("is_error") and denial(r) else "error" if b.get("is_error") else "ok")
+            elif (b.get("type") == "text" and not noise(b.get("text", ""))) or b.get("type") == "image":
+                c["user"] += 1
+        return
+    model = msg.get("model")
+    if isinstance(model, str) and model.startswith("claude-"):
+        c["model"] = model
+    u, mid = msg.get("usage"), msg.get("id") or d.get("uuid")
+    if isinstance(u, dict) and isinstance(model, str) and model.startswith("claude-"):
+        vals = tuple(int(u.get(k) or 0) for k in ("input_tokens", "output_tokens", "cache_read_input_tokens",
+                                                  "cache_creation_input_tokens"))
+        if any(vals):
+            c["msgs"][mid] = vals
+            c["order"] = mid
+    for b in content or []:
+        if not isinstance(b, dict):
+            continue
+        if b.get("type") == "text" and b.get("text", "").strip() and mid not in c["seen"]:
+            c["seen"].add(mid)
+            c["assistant"] += 1
+        elif b.get("type") == "tool_use":
+            inp = b.get("input") if isinstance(b.get("input"), dict) else {}
+            op = CLAUDE_FILE_OPS.get(b.get("name"))
+            p = inp.get("file_path") or inp.get("path") or inp.get("notebook_path")
+            ctx_tool(c, ts, b.get("name"), b.get("id"), short_input(b.get("name"), inp), [(p, op)] if op else ())
+
+
+def ctx_feed_codex(c, d):
+    t, p = d.get("type"), d.get("payload") or {}
+    pt = p.get("type") if isinstance(p, dict) else None
+    ts = iso_ts(d["timestamp"]) if d.get("timestamp") else None
+    ctx_stamp(c, ts)
+    if t == "session_meta":
+        c["cwd"] = p.get("cwd") or c["cwd"]
+    elif t == "turn_context":
+        c["cwd"] = p.get("cwd") or c["cwd"]
+        c["model"] = p.get("model") or c["model"]
+        c["effort"] = p.get("effort") or c["effort"]
+    elif t == "event_msg" and pt == "token_count":
+        info = p.get("info")
+        if isinstance(info, dict) and isinstance(info.get("total_token_usage"), dict):
+            c["total"] = info
+    elif t == "event_msg" and pt == "item_completed":
+        item = p.get("item") or {}
+        if item.get("type") == "UserMessage" and any(x.get("text", "").strip() for x in item.get("content", [])
+                                                      if isinstance(x, dict)):
+            c["user"] += 1
+    elif t == "response_item":
+        if pt == "message" and p.get("role") == "assistant":
+            if any(x.get("text", "").strip() for x in p.get("content", []) if isinstance(x, dict)):
+                c["assistant"] += 1
+        elif pt in ("custom_tool_call", "function_call"):
+            raw = p.get("input") if pt == "custom_tool_call" else p.get("arguments")
+            files = []
+            if isinstance(raw, str) and "*** " in raw:
+                ops = {"Add": "write", "Update": "edit", "Delete": "edit"}
+                files = [(m.group(2), ops[m.group(1)]) for m in PATCH_HEAD.finditer(raw)]
+            ctx_tool(c, ts, p.get("name"), p.get("call_id"),
+                     ", ".join(f for f, _ in files) if files else short_input(p.get("name"), raw), files)
+        elif pt in ("custom_tool_call_output", "function_call_output"):
+            ctx_result(c, p.get("call_id"), "ok")
+
+
+CTX_FEED = {"claude": ctx_feed_claude, "codex": ctx_feed_codex}
+
+
+def ctx_scan(agent, path):
+    """Estado acumulado de una transcripción (JSONL). Solo se leen y decodifican las líneas añadidas desde el sondeo anterior."""
+    st = os.stat(path)
+    s = _ctx.get(path)
+    if s and s["key"] == (st.st_mtime_ns, st.st_size):
+        return s["c"]
+    if not s or s["ino"] != st.st_ino or st.st_size < s["off"]:
+        s = _ctx[path] = {"ino": st.st_ino, "off": 0, "key": None, "c": ctx_new()}
+    with open(path, "rb") as fh:
+        fh.seek(s["off"])
+        data = fh.read()
+    end = data.rfind(b"\n") + 1
+    s["off"] += end
+    for line in data[:end].split(b"\n"):
+        if not line:
+            continue
+        try:
+            d = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(d, dict):
+            CTX_FEED[agent](s["c"], d)
+    s["key"] = (st.st_mtime_ns, st.st_size) if end == len(data) else None
+    return s["c"]
+
+
+def git_info(cwd):
+    """{branch, dirty} del árbol de trabajo en cwd, o None si no es un repositorio. Como mucho una consulta cada GIT_TTL s por cwd."""
+    if not cwd or not os.path.isdir(cwd):
+        return None
+    hit = _git.get(cwd)
+    if hit and time.time() - hit[0] < GIT_TTL:
+        return hit[1]
+    info = None
+    try:
+        r = subprocess.run(["git", "status", "--porcelain=v1", "--branch"], cwd=cwd, capture_output=True,
+                           text=True, timeout=2, env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"})
+        if r.returncode == 0:
+            lines = r.stdout.splitlines()
+            head = lines[0][3:] if lines and lines[0].startswith("## ") else ""
+            if head.startswith("No commits yet on "):
+                head = head[len("No commits yet on "):]
+            branch = head.split("...")[0].split(" [")[0] or None
+            info = {"branch": "HEAD (detached)" if branch == "HEAD (no branch)" else branch,
+                    "dirty": max(len(lines) - 1, 0)}
+    except (OSError, subprocess.SubprocessError):
+        info = None
+    _git[cwd] = (time.time(), info)
+    return info
+
+
+def ctx_rel(path, cwd):
+    if cwd and path.startswith(cwd.rstrip("/") + "/"):
+        return path[len(cwd.rstrip("/")) + 1:]
+    return path
+
+
+def ctx_usage(agent, c):
+    off = {"available": False, "input": None, "output": None, "cache_read": None, "cache_write": None,
+           "last_context_tokens": None, "context_window": None, "context_pct": None, "estimated": None}
+    if agent == "claude" and c["msgs"]:
+        tot = [sum(v[i] for v in c["msgs"].values()) for i in range(4)]
+        last = c["msgs"][c["order"]]
+        ctxt = last[0] + last[2] + last[3]
+        big = "[1m]" in (c["model"] or "") or ctxt > CTX_WINDOW
+        win = CTX_WINDOW_1M if big else CTX_WINDOW
+        return {"available": True, "input": tot[0], "output": tot[1], "cache_read": tot[2], "cache_write": tot[3],
+                "last_context_tokens": ctxt, "context_window": win, "context_pct": round(ctxt * 100 / win, 1),
+                "estimated": True}
+    if agent == "codex" and c["total"]:
+        tu, lu = c["total"]["total_token_usage"], c["total"].get("last_token_usage") or {}
+        cached = int(tu.get("cached_input_tokens") or 0)
+        ctxt = int(lu.get("input_tokens") or 0) or None
+        win = c["total"].get("model_context_window")
+        win = int(win) if isinstance(win, (int, float)) and win > 0 else None
+        return {"available": True, "input": max(int(tu.get("input_tokens") or 0) - cached, 0),
+                "output": int(tu.get("output_tokens") or 0), "cache_read": cached,
+                "cache_write": int(tu.get("cache_write_input_tokens") or 0), "last_context_tokens": ctxt,
+                "context_window": win, "context_pct": round(ctxt * 100 / win, 1) if ctxt and win else None,
+                "estimated": False}
+    return off
+
+
+def context_summary(agent, path, sid=None, cwd_hint=None):
+    """Resumen JSON de una sesión (ver /api/context). agent/path salen de find_session."""
+    mt = os.path.getmtime(path)
+    if agent in CTX_FEED:
+        c = ctx_scan(agent, path)
+        cwd = c["cwd"] or cwd_hint
+        first, last = c["first"], c["last"] or mt
+        files = [{"path": ctx_rel(p, cwd), "ops": sorted(f["ops"], key=("read", "edit", "write").index),
+                  "last": f["last"]} for p, f in sorted(c["files"].items(), key=lambda kv: -(kv[1]["last"] or 0))][:50]
+        tools = {"available": True, "counts": dict(sorted(c["counts"].items(), key=lambda kv: -kv[1])),
+                 "recent": [{**e, "summary": e["summary"].replace(cwd.rstrip("/") + "/", "") if cwd else e["summary"]}
+                            for e in reversed(c["recent"])]}
+        out = {"model": c["model"], "effort": c["effort"], "cwd": cwd, "turns": {"user": c["user"], "assistant": c["assistant"]},
+               "usage": ctx_usage(agent, c), "tools": tools, "files": {"available": True, "items": files}}
+        pend = None
+        if agent == "claude":
+            pend = pending_block(parsed(agent, path)["events"]) is not None
+    else:   # Gemini/agy: el historial no trae marcas de tiempo ni uso de tokens ni rutas de archivos fiables
+        d = parsed(agent, path)
+        ev = d["events"]
+        counts = {}
+        recent = [e for e in ev if e["k"] == "tool"]
+        for e in recent:
+            counts[e["name"]] = counts.get(e["name"], 0) + 1
+        cwd, first, last, pend = d.get("cwd") or cwd_hint, None, mt, None
+        out = {"model": d.get("model"), "effort": None, "cwd": cwd,
+               "turns": {"user": sum(e["k"] == "user" for e in ev), "assistant": sum(e["k"] == "agent" for e in ev)},
+               "usage": ctx_usage(agent, ctx_new()),
+               "tools": {"available": True, "counts": dict(sorted(counts.items(), key=lambda kv: -kv[1])),
+                         "recent": [{"time": None, "name": e["name"], "summary": " ".join(e["text"].split())[:160],
+                                     "status": None} for e in reversed(recent[-CTX_RECENT:])]},
+               "files": {"available": False, "items": None}}
+    return {"agent": agent, "session": sid, **out, "git": git_info(out["cwd"]), "started": first, "last_activity": last,
+            "duration_s": int(last - first) if first and last and last >= first else None,
+            "background": background(sid, path) if sid else [], "pending_approval": pend}
+
+
+def context_terminal(t):
+    """Un terminal sin transcripción enlazada: solo se conocen el agente y el directorio."""
+    empty = ctx_usage("none", ctx_new())
+    return {"agent": t["agent"], "session": None, "model": None, "effort": None, "cwd": t["cwd"] or None,
+            "git": git_info(t["cwd"]), "started": t["created"] or None, "last_activity": None, "duration_s": None,
+            "turns": {"user": None, "assistant": None}, "usage": empty,
+            "tools": {"available": False, "counts": None, "recent": None}, "files": {"available": False, "items": None},
+            "background": [], "pending_approval": None}
+
+
 def session_files():
     return [(agent, f) for agent, adapter in AGENTS.items() for f in adapter.files()]
 
@@ -1914,6 +2190,25 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"title": d["title"], "cwd": d["cwd"], "agent": agent, "term": term, "terms": brief(terms),
                             "total": len(d["events"]), "events": d["events"][since:][-400:],
                             "mtime": os.path.getmtime(f), "bg": background(sid, f)})
+            elif u.path == "/api/context":
+                term, sess = q.get("term", [None])[0], q.get("session", [None])[0]
+                if (term is None) == (sess is None):
+                    return self._json({"error": "pass exactly one of term or session"}, 400)
+                if term is not None:
+                    if not valid_target(term):
+                        return self._json({"error": "invalid terminal"}, 400)
+                    t = next((t for t in list_terminals() if t["name"] == term), None)
+                    if not t:
+                        return self._json({"error": "The terminal does not exist"}, 404)
+                    sess = t["session"]
+                    if not sess:
+                        return self._json({**context_terminal(t), "term": term})
+                elif not re.fullmatch(r"[a-z]+:[A-Za-z0-9_.-]+", sess):
+                    return self._json({"error": "invalid session"}, 400)
+                agent, f = find_session(sess)
+                if not f:
+                    return self._json({"error": "not found"}, 404)
+                self._json({**context_summary(agent, f, sess), "term": term})
             elif u.path == "/api/file":
                 return self._file(served_file(q.get("path", [""])[0]))
             elif u.path == "/api/skills":
