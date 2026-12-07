@@ -184,9 +184,17 @@ class TermStream(unittest.TestCase):
         while time.time() < end and self.m.STREAMS:
             time.sleep(0.1)
         self.assertEqual(self.m.STREAMS, {})
-        for pid in pids:
-            self.assertFalse(os.path.exists(f"/proc/{pid}") and Path(f"/proc/{pid}/stat").read_text().split()[2] != "Z"
-                             if os.path.exists(f"/proc/{pid}") else False)
+
+        def alive(pid):
+            try:
+                return Path(f"/proc/{pid}/stat").read_text().split()[2] != "Z"
+            except (OSError, IndexError):
+                return False
+        # the attach clients are killed asynchronously: wait for them instead of checking at once
+        end = time.time() + 8
+        while time.time() < end and any(alive(p) for p in pids):
+            time.sleep(0.1)
+        self.assertEqual([p for p in pids if alive(p)], [])
         # the session itself survives and other clients are untouched
         self.assertIn(self.name, self.tmux("list-sessions", "-F", "#{session_name}"))
 

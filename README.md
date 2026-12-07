@@ -47,6 +47,7 @@ copy it to `~/.config/systemd/user/` and `systemctl --user enable --now atlas-co
 | `ATLAS_HOST` | `127.0.0.1` | Address to bind (also `serve --host`) |
 | `ATLAS_PORT` | `8790` | Port |
 | `ATLAS_ALLOWED_HOSTS` | empty | Extra Host names accepted, comma separated (needed behind a proxy or on a LAN name) |
+| `ATLAS_GITHUB` | unset | `1` = show a read-only GitHub section (PR, checks, runs, issues) in the session details. Privacy: the only network access Atlas Command makes, done by your own authenticated `gh` CLI (`pr view`, `run list`, `pr list`, `issue list`); results are cached 60 s |
 | `ATLAS_TRUST_PROXY` | unset | `1` = trust `X-Forwarded-Proto: https` from a reverse proxy (marks the cookie `Secure`) |
 | `ATLAS_TLS_RELAY` | unset | `1` = a TLS relay on this machine forwards decrypted bytes from loopback without `X-Forwarded-Proto`: an `Origin` of `https://<Host>` is then accepted too (only for loopback peers; the cookie is not marked `Secure`) |
 | `ATLAS_TMUX_SOCKET` | default tmux server | tmux socket name (`tmux -L`) |
