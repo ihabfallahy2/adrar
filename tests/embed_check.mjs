@@ -16,8 +16,8 @@ const port = +spawnSync("python3", ["-c", "import socket;s=socket.socket();s.bin
 const dbg = port + 1 < 65535 ? port + 1 : port - 1;
 fs.mkdirSync(`${tmp}/ext`, { recursive: true });
 fs.writeFileSync(`${tmp}/ext/host.js`, `
-window.__states = []; window.__detached = 0;
-window.__mk = () => Atlas.registerBarHost({ update: s => window.__states.push(s), detach: () => window.__detached++ });
+window.__states = []; window.__detached = 0; window.__modal = [];
+window.__mk = () => Atlas.registerBarHost({ update: s => window.__states.push(s), modal: v => window.__modal.push(v), detach: () => window.__detached++ });
 window.__h = window.__mk();
 `);
 const env = { ...process.env, HOME: tmp, XDG_CONFIG_HOME: `${tmp}/c`, XDG_STATE_HOME: `${tmp}/s`,
@@ -56,6 +56,9 @@ try {
   await ev(`window.__h.tap('tab','hist')`); await sleep(400);
   check("tap(tab) switches tab", await ev(`!document.getElementById('tv-hist').hidden && document.getElementById('tv-home').hidden`));
   check("host notified of new selection", await ev(`window.__states.at(-1).selected`) === "hist");
+  await ev(`window.__sh = AtlasUI.sheet({content: 'x', title: 't'})`); await sleep(300);
+  await ev(`window.__sh.close()`); await sleep(300);
+  check("host.modal true then false around a sheet", JSON.stringify(await ev(`window.__modal`)) === "[true,false]");
   await ev(`window.__h.setSpace(80)`);
   check("setSpace sets --k-bar-space", await ev(`getComputedStyle(document.documentElement).getPropertyValue('--k-bar-space').trim()`) === "80px");
   await ev(`window.__h.tap('tab','home')`); await sleep(300);

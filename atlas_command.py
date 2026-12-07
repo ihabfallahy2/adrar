@@ -2126,7 +2126,10 @@ class Handler(BaseHTTPRequestHandler):
                 return False
             return True
         scheme = "https" if self._https() else "http"
-        if origin.strip().lower() != f"{scheme}://{host.strip().lower()}":
+        want = {f"{scheme}://{host.strip().lower()}"}
+        if os.environ.get("ATLAS_TLS_RELAY") == "1" and is_loopback(self.client_address[0]):
+            want.add(f"https://{host.strip().lower()}")   # a local TLS relay hands the bytes over without saying so
+        if origin.strip().lower() not in want:
             self._json({"error": "origin not allowed"}, 403)
             return False
         return True

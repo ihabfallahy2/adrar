@@ -395,6 +395,7 @@
       v = !!v && st.minimize !== false;
       if (v === min) return;
       min = v; morph(() => { el.classList.toggle('k-min', min); });
+      o.onMinimize && o.onMinimize(min);
       if (!min) setTimeout(() => paintSel(true), 30);
       space();
     }
@@ -535,7 +536,7 @@
      accessory, scroller, tint) and always draws the bar in the page itself. */
   function appBar(o) {
     let st = { tabs: o.tabs || [], selected: o.selected, badges: o.badges || {}, action: o.action || null, accessory: o.accessory || null, tint: o.tint || '', hidden: !!o.hidden, scheme: o.scheme || '' };
-    const local = tabBar(Object.assign({}, o, { onSelect: id => { st.selected = id; notify(); o.onSelect && o.onSelect(id); } }));
+    const local = tabBar(Object.assign({}, o, { onMinimize: v => { o.onMinimize && o.onMinimize(v); hostCall('minimize', v); }, onSelect: id => { st.selected = id; notify(); o.onSelect && o.onSelect(id); } }));
     const home = local.el.parentNode;
     let queued = false;
     /* the same plain data the bar keeps, without callbacks: what an embedding host receives */
@@ -595,11 +596,23 @@
     const rec = { host, live: true };
     barHost = rec;
     barApp && barApp.hostOn();
+    if (modals > 0) hostCall('modal', true);
     return {
       tap: (what, id, i) => { if (rec.live && barApp) barApp.tap(what, id, i); },
       setSpace: px => { if (rec.live && barApp) barApp.setSpace(px); },
       unregister: () => dropHost(rec),
     };
+  }
+  /* optional host callbacks: host.minimize(v) when scrolling minimises or expands the bar, host.modal(open) while a
+     sheet or menu covers the page */
+  function hostCall(name, v) {
+    if (!barHost || typeof barHost.host[name] !== 'function') return;
+    try { barHost.host[name](v); } catch (err) { setTimeout(() => { throw err; }); }
+  }
+  let modals = 0;
+  function modal(v) {
+    const was = modals > 0; modals = Math.max(0, modals + (v ? 1 : -1));
+    if (was !== modals > 0) hostCall('modal', modals > 0);
   }
   const getBarState = () => barApp ? barApp.state() : null;
 
@@ -701,7 +714,7 @@
     if (dlg) { sh.classList.add('k-dlg'); sh.style.removeProperty('transform'); }
     const onKey = e => { if (e.key === 'Escape' && dismiss) { e.stopPropagation(); close(); } };
     function close() {
-      if (!open) return; open = false;
+      if (!open) return; open = false; modal(false);
       sh.style.transform = ''; sh.classList.remove('k-on'); bg.classList.remove('k-on'); bg.style.opacity = '';
       removeEventListener('resize', fit); removeEventListener('keydown', onKey, true);
       later(() => { sh.remove(); bg.remove(); }, 520);
@@ -726,7 +739,7 @@
     hd.addEventListener('click', e => { if (e.target.closest('.k-sclose')) close(); });
     bg.addEventListener('click', () => { if (dismiss) close(); });
     addEventListener('resize', fit); if (dlg) addEventListener('keydown', onKey, true);
-    document.body.append(bg, sh);
+    document.body.append(bg, sh); modal(true);
     void sh.offsetHeight; go(off(cur)); bg.classList.add('k-on'); if (dlg) sh.classList.add('k-on');
     return api;
   }
@@ -834,12 +847,12 @@
     const left = clamp(r.left + r.width / 2 < vw / 2 ? r.left : r.right - mw, M, vw - M - mw);
     Object.assign(menu.style, { left: left + 'px', top: top + 'px' });
     menu.style.setProperty('--k-cmo', `${r.left + r.width / 2 < vw / 2 ? '0' : '100%'} ${top < r.top ? '100%' : '0'}`);
-    src.style.visibility = 'hidden';
+    src.style.visibility = 'hidden'; modal(true);
     void menu.offsetWidth;
     bg.classList.add('k-on'); menu.classList.add('k-on'); pv.style.transform = `translateY(${shift}px) scale(${r.width > vw - 40 ? 1.015 : 1.04})`;
     let done = false;
     const close = () => {
-      if (done) return; done = true; cmClose = null;
+      if (done) return; done = true; cmClose = null; modal(false);
       bg.classList.remove('k-on'); menu.classList.remove('k-on'); pv.style.transform = '';
       removeEventListener('resize', close);
       later(() => { bg.remove(); menu.remove(); pv.remove(); src.style.visibility = ''; }, 320);

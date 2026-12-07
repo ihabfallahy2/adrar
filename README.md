@@ -36,6 +36,7 @@ copy it to `~/.config/systemd/user/` and `systemctl --user enable --now atlas-co
 | `ATLAS_PORT` | `8790` | Port |
 | `ATLAS_ALLOWED_HOSTS` | empty | Extra Host names accepted, comma separated (needed behind a proxy or on a LAN name) |
 | `ATLAS_TRUST_PROXY` | unset | `1` = trust `X-Forwarded-Proto: https` from a reverse proxy (marks the cookie `Secure`) |
+| `ATLAS_TLS_RELAY` | unset | `1` = a TLS relay on this machine forwards decrypted bytes from loopback without `X-Forwarded-Proto`: an `Origin` of `https://<Host>` is then accepted too (only for loopback peers; the cookie is not marked `Secure`) |
 | `ATLAS_TMUX_SOCKET` | default tmux server | tmux socket name (`tmux -L`) |
 | `ATLAS_EXTENSIONS_DIR` | `$XDG_CONFIG_HOME/atlas-command/extensions` | Directory with optional extension scripts (see Extensions) |
 | `ATLAS_TMUX_PREFIX` | `atlas-` | Prefix of the tmux sessions that are listed and driven (`[A-Za-z0-9_-]+`; also read by `atlas-command-run`) |
@@ -140,6 +141,7 @@ host uses.
 | API | Meaning |
 |---|---|
 | `Atlas.registerBarHost(host)` | `host = { update(state), detach?() }`. The local tab bar is removed from the page and `update(state)` is called with the bar state on registration and after every change (batched per microtask). Works at any time, also when the extension loads after start-up. One host at a time: a new one replaces the previous, which gets `detach()`. Returns `{ tap(what, id, i), setSpace(px), unregister() }`. |
+| Optional host methods | `host.minimize(v)` when scrolling minimises (`true`) or expands (`false`) the bar; `host.modal(open)` while a sheet or menu covers the page (so the host can fade its bar). |
 | `state` | Plain data, no functions: `{ tabs: [{id, label, icon}], selected, badges: {id: text}, tint, hidden, scheme, action: {icon, label, badge} \| null, accessory: {icon, title, subtitle, iconBg, image, buttons: [{icon, text, label, x}]} \| null }`. |
 | `handle.tap(what, id, i)` | Runs what the local bar would: `what` is `"tab"` (with the tab `id`), `"action"`, `"acc"` (the accessory) or `"accbtn"` (accessory button number `i`). |
 | `handle.setSpace(px)` | Bottom space the host covers; sets the `--k-bar-space` CSS variable (0 by default while hosted). |

@@ -53,17 +53,17 @@ class Options(unittest.TestCase):
                 load(ATLAS_TMUX_PREFIX=bad)
 
     def test_cookie_name(self):
-        m = load(ATLAS_COOKIE="agent_deck")
-        self.assertEqual(m.COOKIE, "agent_deck")
+        m = load(ATLAS_COOKIE="deck_cookie")
+        self.assertEqual(m.COOKIE, "deck_cookie")
         for bad in ("a b", "a;b", "a=b", "a,b", "ñ"):
             with self.assertRaises(SystemExit, msg=bad):
                 load(ATLAS_COOKIE=bad)
 
     def test_dir_name(self):
-        m = load(ATLAS_DIR_NAME="agent-deck")
-        self.assertEqual(m.TOKEN_FILE, m.tmp / "c" / "agent-deck" / "token")
-        self.assertEqual(m.STATE_DIR, m.tmp / "s" / "agent-deck")
-        self.assertEqual(m.OPEN_FILE, m.tmp / "s" / "agent-deck" / "open.json")
+        m = load(ATLAS_DIR_NAME="my-host")
+        self.assertEqual(m.TOKEN_FILE, m.tmp / "c" / "my-host" / "token")
+        self.assertEqual(m.STATE_DIR, m.tmp / "s" / "my-host")
+        self.assertEqual(m.OPEN_FILE, m.tmp / "s" / "my-host" / "open.json")
         for bad in ("../x", "a/b", "", ".."):
             if bad == "":
                 self.assertEqual(load(ATLAS_DIR_NAME=bad).DIR_NAME, "atlas-command")
@@ -91,11 +91,11 @@ class Options(unittest.TestCase):
         name = "Bot <b>&\"'"
         with self.assertRaises(SystemExit):
             load(ATLAS_APP_NAME=name)           # markup characters are refused outright
-        m = load(ATLAS_APP_NAME="Bottega & Co")
-        self.assertEqual(json.loads(m.MANIFEST)["name"], "Bottega & Co")
+        m = load(ATLAS_APP_NAME="Workbench & Co")
+        self.assertEqual(json.loads(m.MANIFEST)["name"], "Workbench & Co")
         page = m.page_html()
-        self.assertIn(b"<title>Bottega &amp; Co</title>", page)
-        self.assertIn(b'content="Bottega &amp; Co"', page)
+        self.assertIn(b"<title>Workbench &amp; Co</title>", page)
+        self.assertIn(b'content="Workbench &amp; Co"', page)
         srv = ThreadingHTTPServer(("127.0.0.1", 0), m.Handler)
         m.Handler.token = "t"
         m.Handler.bound_host = "127.0.0.1"
@@ -106,13 +106,13 @@ class Options(unittest.TestCase):
             r = c.getresponse()
             body = r.read().decode()
             self.assertEqual(r.status, 401)
-            self.assertIn("<h2>Bottega &amp; Co</h2>", body)
+            self.assertIn("<h2>Workbench &amp; Co</h2>", body)
         finally:
             srv.shutdown()
             srv.server_close()
 
     def test_cookie_is_used_for_auth(self):
-        m = load(ATLAS_COOKIE="agent_deck")
+        m = load(ATLAS_COOKIE="deck_cookie")
         m.Handler.token = "tok123"
         m.Handler.bound_host = "127.0.0.1"
         srv = ThreadingHTTPServer(("127.0.0.1", 0), m.Handler)
@@ -124,15 +124,41 @@ class Options(unittest.TestCase):
                 r = c.getresponse()
                 r.read()
                 return r.status
-            self.assertEqual(get("agent_deck=tok123"), 200)
+            self.assertEqual(get("deck_cookie=tok123"), 200)
             self.assertEqual(get("atlas_command=tok123"), 401)
         finally:
             srv.shutdown()
             srv.server_close()
 
+    def test_tls_relay_accepts_https_origin_from_loopback_only(self):
+        m = load()
+        m.Handler.token = "tok123"
+        m.Handler.bound_host = "127.0.0.1"
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), m.Handler)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            def post(origin):
+                c = http.client.HTTPConnection("127.0.0.1", srv.server_address[1], timeout=10)
+                c.request("POST", "/api/nothing", body="{}", headers={
+                    "Host": "localhost:9", "Origin": origin, "Content-Type": "application/json",
+                    "X-Atlas-Token": "tok123"})
+                r = c.getresponse()
+                r.read()
+                return r.status
+            https, http_ = "https://localhost:9", "http://localhost:9"
+            with mock.patch.dict(os.environ, {"ATLAS_TLS_RELAY": ""}):
+                self.assertEqual(post(https), 403)
+            with mock.patch.dict(os.environ, {"ATLAS_TLS_RELAY": "1"}):
+                self.assertNotEqual(post(https), 403)
+                self.assertNotEqual(post(http_), 403)
+                self.assertEqual(post("https://evil.example:9"), 403)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
     def test_extensions_dir_follows_dir_name(self):
-        m = load(ATLAS_DIR_NAME="agent-deck")
-        self.assertEqual(m.extensions_dir(), m.tmp / "c" / "agent-deck" / "extensions")
+        m = load(ATLAS_DIR_NAME="my-host")
+        self.assertEqual(m.extensions_dir(), m.tmp / "c" / "my-host" / "extensions")
 
 
 if __name__ == "__main__":
