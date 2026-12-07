@@ -1,0 +1,2052 @@
+#!/usr/bin/env python3
+"""Atlas Command: local web panel to view and control Claude Code, Codex and Gemini.
+
+- History: reads Claude/Codex transcripts and agy SQLite databases (read-only).
+- Control: agents launched in tmux sessions named "atlas-*" can be viewed and driven
+  (send text, keys, interrupt, close) from the browser.
+- Token-protected access (cookie). Python standard library only.
+"""
+import argparse
+import calendar
+import glob
+import hmac
+import ipaddress
+import json
+import mimetypes
+import os
+import re
+import secrets
+import shlex
+import shutil
+import sqlite3
+import ssl
+import subprocess
+import sys
+import threading
+import time
+from http.cookies import SimpleCookie
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlparse
+
+DEFAULT_HOST = "127.0.0.1"
+
+HOME = Path.home()
+CLAUDE_DIR = HOME / ".claude" / "projects"
+CODEX_DIR = HOME / ".codex" / "sessions"
+AGY_DIR = HOME / ".gemini" / "antigravity-cli"
+CONFIG_HOME = Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config")
+STATE_HOME = Path(os.environ.get("XDG_STATE_HOME") or HOME / ".local" / "state")
+CONF_DIR = CONFIG_HOME / "atlas-command"
+STATE_DIR = STATE_HOME / "atlas-command"
+TOKEN_FILE = CONF_DIR / "token"
+PREFIX = "atlas-"
+LIVE_SECONDS = 120
+MAX_TEXT = 4000
+COOKIE = "atlas_command"
+AGY_SAFE_MODE = "accept-edits"
+AGY_SAFE_MODE_NOTE = ("By default Atlas Command starts agy with --mode accept-edits. Edits are accepted; "
+                      "other tools must ask for review in the CLI. "
+                      "Atlas Command cannot approve them by itself.")
+
+
+class AgentAdapter:
+    """Todo lo que Atlas Command necesita conocer de un agente vive en este registro."""
+
+    def __init__(self, agent_id, label, command, patterns, parser, *, models=(), efforts=(),
+                 capabilities=(), unsupported=(), commands=(), skill_sigil="/", skill_dirs=()):
+        self.id = agent_id
+        self.label = label
+        self.command = command
+        self.patterns = (patterns,) if isinstance(patterns, (str, Path)) else tuple(patterns)
+        self.parser = parser
+        self.models = tuple(models)
+        self.efforts = tuple(efforts)
+        self.capabilities = frozenset(capabilities)
+        self.unsupported = frozenset(unsupported)
+        self.commands = tuple(commands)
+        self.skill_sigil = skill_sigil
+        self.skill_dirs = tuple(skill_dirs)
+
+    def installed(self):
+        return shutil.which(self.command) is not None
+
+    def files(self):
+        return [f for pattern in self.patterns for f in glob.glob(str(pattern), recursive=True)]
+
+    def matches_terminal(self, name):
+        return name.startswith(f"{PREFIX}{self.id}-")
+
+    def catalog(self):
+        return {"id": self.id, "label": self.label, "command": self.command,
+                "installed": self.installed(), "models": list(self.models),
+                "efforts": list(self.efforts), "capabilities": sorted(self.capabilities),
+                "unsupported": sorted(self.unsupported),
+                "commands": list(self.commands), "skillSigil": self.skill_sigil,
+                **({"launchMode": AGY_SAFE_MODE,
+                    "launchModeNote": AGY_SAFE_MODE_NOTE} if self.id == "gemini" else {})}
+
+
+AGENTS = {}
+
+ALLOWED_KEYS = {
+    "Enter", "Escape", "C-c", "C-d", "Tab", "BTab", "Up", "Down", "Left", "Right",
+    "1", "2", "3", "4", "5", "6", "7", "8", "9", "y", "n", "Space", "BSpace",
+}
+
+
+def get_token():
+    CONF_DIR.mkdir(parents=True, exist_ok=True)
+    if TOKEN_FILE.exists():
+        tok = TOKEN_FILE.read_text().strip()
+        if tok:
+            return tok
+    tok = secrets.token_urlsafe(24)
+    TOKEN_FILE.write_text(tok + "\n")
+    TOKEN_FILE.chmod(0o600)
+    return tok
+
+
+def clip(s, n=MAX_TEXT):
+    s = s if isinstance(s, str) else json.dumps(s, ensure_ascii=False)
+    return s if len(s) <= n else s[:n] + f"\n… (+{len(s) - n} caracteres)"
+
+
+def short_input(name, inp):
+    if isinstance(inp, dict):
+        for k in ("command", "cmd", "file_path", "path", "pattern", "url", "query", "description", "prompt"):
+            if k in inp and isinstance(inp[k], str):
+                return clip(inp[k], 600)
+        return clip(json.dumps(inp, ensure_ascii=False), 600)
+    if isinstance(inp, str):
+        try:
+            return short_input(name, json.loads(inp))
+        except (ValueError, TypeError):
+            return clip(inp, 600)
+    return ""
+
+
+PASTED = re.compile(r'</?pasted_content(?: id="[^"]*")?>\n?')
+
+
+def unpaste(text):
+    """Claude Code envuelve los textos pegados largos (los que envía Atlas Command con varias líneas) en
+    <pasted_content id="…">…</pasted_content id="…">: se quitan las marcas para enseñar el mensaje tal cual."""
+    return PASTED.sub("", text).strip() if "pasted_content" in text else text
+
+
+def noise(text):
+    t = text.lstrip()
+    return (not t) or t.startswith(("<system-reminder", "<environment_context", "<command-",
+                                    "<local-command", "# AGENTS.md", "<user_instructions",
+                                    "<INSTRUCTIONS", "Caveat:", "<permissions"))
+
+
+# ---------------------------------------------------------------- acciones bloqueadas (Claude Code)
+# En modo auto, el clasificador de Claude Code deniega acciones sin preguntar; también lo hace su comprobación de
+# seguridad (borrados enormes). La transcripción lo deja como un tool_result con error y un texto fijo.
+
+DENIED = re.compile(r"^(?:Error: )?Permission for this (?:action|command) was denied by "
+                    r"(the Claude Code auto mode classifier|a built-in Claude Code safety check)")
+DENY_REASON = re.compile(r"Reason: (.*?)\.? If you have", re.S)
+
+
+def denial(text):
+    """Motivo breve si el resultado de una herramienta es un bloqueo de Claude Code; None si no lo es."""
+    m = DENIED.match(text or "") if isinstance(text, str) else None
+    if not m:
+        return None
+    if "safety check" in m.group(1):
+        return "Comprobación de seguridad de Claude Code"
+    r = DENY_REASON.search(text)
+    why = (r.group(1).strip().strip("[]") if r else "") or "Clasificador del modo auto"
+    return why if len(why) <= 120 else "Clasificador del modo auto"
+
+
+def pending_block(events):
+    """El último bloqueo al que el usuario aún no ha respondido (no hay mensaje suyo después)."""
+    for i in range(len(events) - 1, -1, -1):
+        e = events[i]
+        if e["k"] == "user":
+            return None
+        if e["k"] == "result" and e.get("deny"):
+            tool = next((x for x in reversed(events[:i]) if x["k"] == "tool" and x.get("id") == e.get("of")), None)
+            return {"id": e.get("of") or e["ts"], "tool": tool["name"] if tool else "",
+                    "text": (tool["text"] if tool else "")[:600], "reason": e["deny"], "ts": e["ts"]}
+    return None
+
+
+# ---------------------------------------------------------------- compactación → sesión nueva
+
+HANDOFF = "Vengo de otra sesión de este proyecto que se compactó."
+
+
+def compact_core(text):
+    """El resumen de una compactación sin el preámbulo ni las instrucciones para seguir."""
+    i = text.find("Summary:")
+    core = text[i + len("Summary:"):] if i >= 0 else text
+    for mark in ("\nIf you need specific details from before compaction", "\nContinue the conversation from where"):
+        j = core.find(mark)
+        if j >= 0:
+            core = core[:j]
+    return core.strip()
+
+
+def last_compact(sid):
+    agent, f = find_session(sid)
+    if agent != "claude" or not f:
+        raise ValueError("Session not found")
+    d = parsed(agent, f)
+    ev = next((e for e in reversed(d["events"]) if e["k"] == "compact"), None)
+    if not ev:
+        raise ValueError("This session has not been compacted")
+    return d.get("cwd"), f, ev["text"]
+
+
+def claude_ready(name, timeout=30):
+    """Espera a que el Claude recién lanzado muestre su caja de mensaje; False si pide confiar en la carpeta."""
+    end = time.time() + timeout
+    while time.time() < end:
+        time.sleep(0.5)
+        try:
+            sc = capture(name, 0, ansi=False)
+        except ValueError:
+            continue
+        if "trust this folder" in sc:
+            return False
+        if "/effort" in sc or "for shortcuts" in sc or MODE.search(sc):
+            return True
+    return False
+
+
+def continue_new(sid):
+    """Lanza Claude en la misma carpeta y le pasa el resumen de la última compactación de la sesión."""
+    cwd, path, summary = last_compact(sid)
+    name = launch("claude", cwd or "~", "")
+    if not claude_ready(name):
+        return {"name": name, "sent": False}
+    send_text(name, f"{HANDOFF} Este es su resumen:\n\n{summary}\n\n"
+                    f"La transcripción completa está en {path} por si necesitas algún detalle. "
+                    "Dime en dos líneas qué quedaba pendiente y espera mis instrucciones.")
+    return {"name": name, "sent": True}
+
+
+# ---------------------------------------------------------------- parsers
+
+def parse_claude(path):
+    events, title, cwd, last_prompt, model = [], None, None, None, None
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        for line in fh:
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
+            t = d.get("type")
+            if t == "ai-title":
+                title = d.get("aiTitle") or title
+                continue
+            if t == "last-prompt":
+                last_prompt = d.get("lastPrompt") or last_prompt
+                continue
+            if t not in ("user", "assistant") or d.get("isSidechain"):
+                continue
+            cwd = d.get("cwd") or cwd
+            ts = d.get("timestamp", "")
+            msg = d.get("message") or {}
+            content = msg.get("content")
+            if t == "assistant" and str(msg.get("model", "")).startswith("claude-"):
+                model = msg["model"]
+            if t == "user":
+                if d.get("isCompactSummary"):
+                    # resumen de /compact (o de la compactación automática): solo el resumen, sin las instrucciones internas
+                    raw = content if isinstance(content, str) else "\n".join(
+                        b.get("text", "") for b in content or [] if isinstance(b, dict))
+                    events.append({"k": "compact", "ts": ts, "text": clip(compact_core(raw), 30000)})
+                    continue
+                if d.get("isMeta"):
+                    continue
+                if isinstance(content, str) and content.lstrip().startswith("<task-notification>"):
+                    # aviso interno de Claude Code: un proceso en segundo plano ha terminado (no lo escribió el usuario)
+                    m = re.search(r"<summary>(.*?)</summary>", content, re.S)
+                    events.append({"k": "info", "ts": ts, "text": clip(m.group(1).strip() if m else
+                                                                       "Proceso en segundo plano terminado", 300)})
+                    continue
+                if isinstance(content, str):
+                    if not noise(content):
+                        events.append({"k": "user", "ts": ts, "text": clip(unpaste(content), 20000)})
+                    continue
+                for b in content or []:
+                    bt = b.get("type")
+                    if bt == "text" and not noise(b.get("text", "")):
+                        events.append({"k": "user", "ts": ts, "text": clip(unpaste(b["text"]), 20000)})
+                    elif bt == "image":
+                        events.append({"k": "user", "ts": ts, "text": "[imagen]"})
+                    elif bt == "tool_result":
+                        c = b.get("content")
+                        if isinstance(c, list):
+                            c = "\n".join(x.get("text", "") for x in c if x.get("type") == "text")
+                        ev = {"k": "result", "ts": ts, "text": clip(c or "", 1500), "error": bool(b.get("is_error"))}
+                        why = denial(c) if b.get("is_error") else None
+                        if why:
+                            ev.update(deny=why, of=b.get("tool_use_id"))
+                        events.append(ev)
+            else:
+                for b in content or []:
+                    bt = b.get("type")
+                    if bt == "text" and b.get("text", "").strip():
+                        events.append({"k": "agent", "ts": ts, "text": clip(b["text"])})
+                    elif bt == "tool_use":
+                        events.append({"k": "tool", "ts": ts, "name": b.get("name", "?"), "id": b.get("id"),
+                                       "text": short_input(b.get("name"), b.get("input"))})
+    return {"title": title or last_prompt, "cwd": cwd, "events": events, "model": model}
+
+
+def parse_codex(path):
+    events, title, cwd = [], None, None
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        for line in fh:
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
+            t, p, ts = d.get("type"), d.get("payload") or {}, d.get("timestamp", "")
+            pt = p.get("type")
+            if t == "session_meta":
+                cwd = p.get("cwd") or cwd
+            elif t == "event_msg" and pt == "item_completed":
+                item = p.get("item") or {}
+                if item.get("type") == "UserMessage":
+                    text = "\n".join(c.get("text", "") for c in item.get("content", [])
+                                     if c.get("type") == "text")
+                    if text.strip():
+                        title = title or text.strip().splitlines()[0][:120]
+                        events.append({"k": "user", "ts": ts, "text": clip(text, 20000)})
+            elif t == "event_msg" and pt == "turn_aborted":
+                events.append({"k": "info", "ts": ts, "text": "Turno interrumpido"})
+            elif t == "event_msg" and pt == "task_complete" and (p.get("error") or {}).get("message"):
+                events.append({"k": "result", "ts": ts, "error": True, "text": clip(p["error"]["message"], 800)})
+            elif t == "response_item":
+                if pt == "message" and p.get("role") == "assistant":
+                    text = "\n".join(c.get("text", "") for c in p.get("content", [])
+                                     if c.get("type") == "output_text")
+                    if text.strip():
+                        events.append({"k": "agent", "ts": ts, "text": clip(text)})
+                elif pt in ("custom_tool_call", "function_call"):
+                    raw = p.get("input") if pt == "custom_tool_call" else p.get("arguments")
+                    events.append({"k": "tool", "ts": ts, "name": p.get("name", "?"),
+                                   "text": short_input(p.get("name"), raw)})
+                elif pt in ("custom_tool_call_output", "function_call_output"):
+                    out = p.get("output")
+                    if isinstance(out, list):
+                        out = "\n".join(x.get("text", "") for x in out if isinstance(x, dict))
+                    events.append({"k": "result", "ts": ts, "text": clip(out or "", 1500)})
+    return {"title": title, "cwd": cwd, "events": events}
+
+
+def agy_metadata():
+    try:
+        data = json.loads((AGY_DIR / "cache" / "conversation_metadata.json").read_text())
+        return data.get("conversations") or {}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
+def _agy_varint(blob, offset):
+    value, shift = 0, 0
+    while offset < len(blob):
+        byte = blob[offset]
+        offset += 1
+        value |= (byte & 0x7f) << shift
+        if byte < 0x80:
+            return value, offset
+        shift += 7
+        if shift > 63:
+            raise ValueError("varint protobuf demasiado largo")
+    raise ValueError("varint protobuf incompleto")
+
+
+def agy_proto_fields(blob):
+    """Devuelve las cadenas UTF-8 de campos protobuf y su ruta de campos.
+
+    Desde agy 1.5.x ``step_payload`` no es texto: es un protobuf con el mensaje
+    del usuario en 14.(19).2 y el texto del agente en 15.(20).1. Decodificarlo
+    como UTF-8 mezcla etiquetas binarias con el contenido y produce valores como
+    ``*�``. El decodificador mínimo solo entiende los wire types necesarios para
+    encontrar strings; no intenta interpretar el esquema privado ni escribe nada.
+    """
+    out = []
+
+    def walk(data, path=(), depth=0):
+        offset = 0
+        while offset < len(data):
+            try:
+                tag, offset = _agy_varint(data, offset)
+            except ValueError:
+                return
+            field, wire = tag >> 3, tag & 7
+            if not 0 < field <= 536870911:
+                return
+            if wire == 0:
+                try:
+                    _, offset = _agy_varint(data, offset)
+                except ValueError:
+                    return
+            elif wire == 1:
+                offset += 8
+            elif wire == 2:
+                try:
+                    size, offset = _agy_varint(data, offset)
+                except ValueError:
+                    return
+                end = offset + size
+                if end > len(data):
+                    return
+                value = data[offset:end]
+                offset = end
+                try:
+                    text = value.decode("utf-8")
+                except UnicodeDecodeError:
+                    text = None
+                if text and all(c.isprintable() or c in "\n\r\t" for c in text):
+                    out.append((path + (field,), text))
+                if depth < 6:
+                    walk(value, path + (field,), depth + 1)
+            elif wire == 5:
+                offset += 4
+            else:
+                return
+
+    try:
+        walk(bytes(blob or b""))
+    except (TypeError, ValueError):
+        return []
+    return out
+
+
+def agy_texts(blob):
+    """Extrae texto legible de los protobuf que agy guarda dentro de SQLite.
+
+    No se interpreta el esquema privado de protobuf: la CLI no lo documenta y puede
+    cambiar. Solo se muestran cadenas ya presentes en el blob, siempre en lectura.
+    """
+    if not blob:
+        return []
+    fields = agy_proto_fields(blob)
+    if fields:
+        return [text.strip() for _, text in fields if text.strip()]
+    # Compatibilidad con los fixtures antiguos y con bases de versiones que
+    # guardaban un pequeño prefijo binario seguido de texto plano.
+    raw = bytes(blob).decode("utf-8", "replace")
+    return [x.strip() for x in re.findall(r"[\x20-\x7e\u00a0-\uffff]+", raw)
+            if x.strip() and "�" not in x]
+
+
+def agy_message(texts):
+    ignored = ("sessionID", "agent_misalignment_response", "MODEL_PLACEHOLDER",
+               "CORTEX_TRAJECTORY_SOURCE", "file:///", "Showing lines ")
+    candidates = [x for x in texts if not x.startswith(ignored)
+                  and not re.fullmatch(r"[0-9a-f-]{16,}", x)]
+    return next((x for x in candidates if not x.startswith(("http://", "https://"))), "")
+
+
+def agy_uri_path(uri):
+    if not isinstance(uri, str) or not uri.startswith("file://"):
+        return None
+    parsed = urlparse(uri)
+    if parsed.netloc not in ("", "localhost"):
+        return None
+    return unquote(parsed.path) or "/"
+
+
+def agy_step_message(step_type, fields, texts):
+    if fields:
+        wanted = (19, 2) if step_type == 14 else (20, 1) if step_type == 15 else None
+        if wanted:
+            exact = [text for path, text in fields if path == wanted]
+            if exact:
+                return exact[0].strip()
+        # En un paso protobuf bien formado la ausencia del campo de texto es
+        # normal (por ejemplo, un 15 que solo contiene una tool call). No usar
+        # el primer string: suele ser un ID opaco y acababa en la interfaz.
+        return ""
+    return agy_message(texts)
+
+
+def agy_tool_event(step_type, fields):
+    """Extrae un resumen de tool calls sin depender del esquema protobuf."""
+    values = [text for _, text in fields]
+    objects = []
+    for text in values:
+        if not text.lstrip().startswith("{"):
+            continue
+        try:
+            obj = json.loads(text)
+        except (TypeError, ValueError):
+            continue
+        if isinstance(obj, dict):
+            objects.append(obj)
+    obj = next((x for x in objects if any(k in x for k in ("CommandLine", "Path", "FilePath", "Content"))), None)
+    if obj:
+        name = "run_command" if "CommandLine" in obj else "read_file" if "Path" in obj else "write_file"
+        inp = obj.get("CommandLine") or obj.get("Path") or obj.get("FilePath") or obj.get("Content") or ""
+        return {"k": "tool", "ts": "", "name": name, "text": clip(str(inp), 600)}
+    if step_type >= 100:
+        result = next((text for path, text in fields if path[-2:] == (2, 1) or path[-1:] == (2,)), "")
+        if result:
+            return {"k": "result", "ts": "", "text": clip(result, 1500)}
+    return None
+
+
+def parse_agy(path):
+    sid = Path(path).stem
+    metadata = agy_metadata()
+    meta = metadata.get(sid) or {}
+    if not meta:
+        # Durante el primer turno el cache puede tardar en publicar la entrada;
+        # el ID canónico también está dentro del resumen.
+        meta = next((v for v in metadata.values()
+                     if isinstance(v, dict) and (v.get("summary") or {}).get("ID") == sid), {})
+    summary = meta.get("summary") or {}
+    cwd = next((agy_uri_path(u) for u in summary.get("WorkspaceURIs", [])
+                if agy_uri_path(u)), None)
+    preview = summary.get("Preview") or ""
+    raw_title = summary.get("Title") or ""
+    preview_lines = preview.splitlines()
+    title = preview_lines[0][:120] if preview_lines and (not raw_title or raw_title == "(untitled)") else raw_title
+    model = None
+    events = []
+    workspace_from_steps = None
+    db = None
+    try:
+        # Path.as_uri() escapa #, ? y otros caracteres que SQLite interpreta
+        # como parte de la URI, preservando realmente mode=ro.
+        db_path = Path(path).resolve()
+        uri = f"{db_path.as_uri()}?mode=ro"
+        try:
+            db = sqlite3.connect(uri, uri=True)
+            rows = db.execute("SELECT idx, step_type, step_payload FROM steps ORDER BY idx")
+        except sqlite3.Error:
+            if db is not None:
+                db.close()
+            db = None
+            # immutable ignora el WAL y por tanto no puede usarse con una
+            # conversación que tenga páginas pendientes. El -shm puede existir
+            # aunque el WAL esté vacío; solo un WAL con datos hace peligroso
+            # ignorar el sidecar.
+            wal = Path(f"{db_path}-wal")
+            if wal.exists() and wal.stat().st_size:
+                raise
+            db = sqlite3.connect(uri + "&immutable=1", uri=True)
+            rows = db.execute("SELECT idx, step_type, step_payload FROM steps ORDER BY idx")
+        for _, step_type, payload in rows:
+            fields = agy_proto_fields(payload)
+            texts = [text.strip() for _, text in fields if text.strip()] or agy_texts(payload)
+            msg = agy_step_message(step_type, fields, texts)
+            for field_path, text in fields:
+                if field_path in ((19, 12), (19, 12, 1)) and agy_uri_path(text):
+                    workspace_from_steps = agy_uri_path(text)
+                    break
+            if step_type == 14 and msg:
+                events.append({"k": "user", "ts": "", "text": clip(msg, 20000)})
+            elif step_type == 15 and msg:
+                events.append({"k": "agent", "ts": "", "text": clip(msg)})
+            if step_type >= 100 and fields:
+                extra = agy_tool_event(step_type, fields)
+                if extra:
+                    events.append(extra)
+            if model is None:
+                # Solo aceptar un campo que sea exactamente el nombre de
+                # modelo. Así una frase del usuario que mencione otro Gemini
+                # no cambia el modelo detectado, y no se sobrescribe uno ya
+                # encontrado en un paso anterior.
+                model = next((x for x in texts
+                              if re.fullmatch(r"gemini-[a-z0-9-]+", x)), None)
+    except (OSError, sqlite3.Error):
+        pass
+    finally:
+        if db is not None:
+            try:
+                db.close()
+            except sqlite3.Error:
+                pass
+    if not events and preview:
+        events.append({"k": "user", "ts": "", "text": clip(preview, 20000)})
+    cwd = cwd or workspace_from_steps
+    if not title:
+        first_user = next((e["text"] for e in events if e["k"] == "user" and e.get("text")), "")
+        title_source = first_user or preview
+        title = (title_source.splitlines() or [title_source])[0][:120] if title_source else None
+    return {"title": title, "cwd": cwd, "events": events, "model": model}
+
+
+def register_agents():
+    AGENTS.update({
+        "claude": AgentAdapter(
+            "claude", "Claude", "claude", (CLAUDE_DIR / "*" / "*.jsonl"), parse_claude,
+            models=({"id": "", "label": "Predeterminado", "desc": "El que usa Claude Code si no eliges"},
+                    {"id": "opus", "label": "Opus", "desc": "Para trabajo complejo y el día a día"},
+                    {"id": "sonnet", "label": "Sonnet", "desc": "Rápido y eficiente para tareas sencillas"},
+                    {"id": "fable", "label": "Fable", "desc": "El más capaz, para lo más difícil y largo"},
+                    {"id": "haiku", "label": "Haiku", "desc": "El más rápido, para respuestas cortas"}),
+            efforts=EFFORTS,
+            capabilities=("history", "resume", "launch_model", "launch_effort", "session_model", "approvals"),
+            commands=CLAUDE_COMMANDS),
+        "codex": AgentAdapter(
+            "codex", "Codex", "codex", (CODEX_DIR / "**" / "*.jsonl"), parse_codex,
+            capabilities=("history", "resume", "approvals"), commands=CODEX_COMMANDS,
+            skill_sigil="$"),
+        "gemini": AgentAdapter(
+            "gemini", "Gemini", "agy", (AGY_DIR / "conversations" / "*.db"), parse_agy,
+            models=({"id": "", "label": "Predeterminado", "desc": "El que usa agy si no eliges"},
+                    {"id": "gemini-4-hydrogen-high", "label": "Gemini 4 Hydrogen (High)", "desc": "Razonamiento alto"},
+                    {"id": "gemini-4-hydrogen-xhigh", "label": "Gemini 4 Hydrogen (XHigh)", "desc": "Razonamiento muy alto"},
+                    {"id": "gemini-4-hydrogen-medium", "label": "Gemini 4 Hydrogen (Medium)", "desc": "Razonamiento medio"},
+                    {"id": "gemini-4-hydrogen-low", "label": "Gemini 4 Hydrogen (Low)", "desc": "Razonamiento bajo"}),
+            efforts=EFFORTS,
+            capabilities=("history", "resume", "launch_model", "launch_effort"),
+            unsupported=("approvals", "cost", "session_model"),
+            skill_dirs=(AGY_DIR / "skills", HOME / ".gemini" / "skills")),
+    })
+
+
+CLAUDE_COMMANDS = (
+    {"id": "model", "label": "Modelo y esfuerzo", "display": "/model", "kind": "model"},
+    {"id": "permissions", "label": "Cambiar modo de permisos", "display": "⇧Tab", "kind": "key", "key": "BTab"},
+    {"id": "compact", "label": "Compactar conversación", "display": "/compact", "kind": "send", "text": "/compact"},
+    {"id": "clear", "label": "Nueva conversación", "display": "/clear", "kind": "send", "text": "/clear", "confirm": True},
+)
+CODEX_COMMANDS = (
+    {"id": "compact", "label": "Compactar conversación", "display": "/compact", "kind": "send", "text": "/compact"},
+    {"id": "new", "label": "Nueva conversación", "display": "/new", "kind": "send", "text": "/new"},
+    {"id": "model", "label": "Modelo y razonamiento", "display": "/model", "kind": "send", "text": "/model"},
+    {"id": "approvals", "label": "Permisos", "display": "/approvals", "kind": "send", "text": "/approvals"},
+)
+EFFORTS = ["low", "medium", "high", "xhigh", "max"]
+register_agents()
+
+
+_cache = {}
+
+
+def parsed(agent, path):
+    st = os.stat(path)
+    key = (st.st_mtime_ns, st.st_size)
+    if agent == "gemini":
+        metadata = AGY_DIR / "cache" / "conversation_metadata.json"
+        for sidecar in (metadata, Path(f"{path}-wal"), Path(f"{path}-shm")):
+            try:
+                extra = os.stat(sidecar)
+                key += (extra.st_mtime_ns, extra.st_size)
+            except OSError:
+                key += (None, None)
+    hit = _cache.get(path)
+    if hit and hit[0] == key:
+        return hit[1]
+    adapter = AGENTS.get(agent)
+    if not adapter:
+        raise ValueError("invalid agent")
+    data = adapter.parser(path)
+    _cache[path] = (key, data)
+    return data
+
+
+# ---------------------------------------------------------------- procesos en segundo plano (Claude Code)
+# Fuente: la propia transcripción de la sesión (solo lectura). Claude Code deja ahí:
+#  - el lanzamiento: el tool_result con toolUseResult.isAsync+agentId (Agent) o backgroundTaskId (Bash),
+#    precedido por el tool_use con su "description";
+#  - el final: un bloque <task-notification> con <task-id> y <status> (completed / failed / killed);
+#  - reanudar un subagente (SendMessage → resumedAgentId) y detenerlo (TaskStop → task_id).
+# Se lee solo lo añadido desde la última vez (desplazamiento por fichero) y solo se decodifican las líneas que
+# contienen esas marcas: sin cambios, el coste por sondeo es un os.stat.
+
+BG_KEEP_DONE = 15 * 60   # los terminados se siguen enseñando 15 min
+BG_MAX = 10
+_bg = {}
+_RX = {k: re.compile(v) for k, v in {
+    "ts": r'"timestamp":"([^"]+)"', "tuid": r'"tool_use_id":"([^"]+)"',
+    "notif": r"<task-notification>(.*?)</task-notification>", "tid": r"<task-id>([^<]+)</task-id>",
+    "status": r"<status>([a-z_]+)</status>", "resumed": r'"resumedAgentId":"([^"]+)"',
+    "stopped": r'"task_id":"([^"]+)"', "code": r"exit code (\d+)"}.items()}
+_BG_MARKS = (b'"backgroundTaskId"', b'"isAsync":true', b"<task-notification>", b'"resumedAgentId"',
+             b"Successfully stopped task")
+
+
+def iso_ts(s):
+    try:
+        return calendar.timegm(time.strptime(s[:19], "%Y-%m-%dT%H:%M:%S"))
+    except (ValueError, TypeError):
+        return time.time()
+
+
+def _bg_line(c, line):
+    if b'"type":"api-request-blob"' in line or b'"isSidechain":true' in line:
+        return  # copias de peticiones (repiten avisos viejos) y líneas de subagentes
+    tasks = c["tasks"]
+    if b'"tool_use"' in line and b'"type":"assistant"' in line and (b'"name":"Agent"' in line or b'"name":"Bash"' in line):
+        try:
+            for b in json.loads(line)["message"]["content"]:
+                if b.get("type") == "tool_use" and b.get("name") in ("Agent", "Bash"):
+                    inp = b.get("input") or {}
+                    c["uses"][b["id"]] = (inp.get("description") or inp.get("command") or "")[:140]
+        except (ValueError, KeyError, TypeError, AttributeError):
+            return
+        while len(c["uses"]) > 400:
+            c["uses"].pop(next(iter(c["uses"])))
+        return
+    if not any(m in line for m in _BG_MARKS):
+        return
+    s = line.decode("utf-8", "replace")
+    m = _RX["ts"].search(s)
+    ts = iso_ts(m.group(1)) if m else time.time()
+    if b'"backgroundTaskId"' in line or b'"isAsync":true' in line:
+        try:
+            r = json.loads(line).get("toolUseResult")
+        except (ValueError, AttributeError):
+            return
+        if not isinstance(r, dict):
+            return
+        shell = bool(r.get("backgroundTaskId"))
+        tid = r.get("backgroundTaskId") or (r.get("agentId") if r.get("isAsync") else None)
+        if not tid:
+            return
+        m = _RX["tuid"].search(s)
+        title = (None if shell else r.get("description")) or (c["uses"].get(m.group(1)) if m else "")
+        tasks[tid] = {"id": tid, "kind": "shell" if shell else "agent",
+                      "title": (title or ("Comando" if shell else "Subagente"))[:140],
+                      "state": "running", "since": ts, "end": None, "stopped": False}
+        return
+    for blk in _RX["notif"].findall(s):
+        h = hash(blk)
+        if h in c["seen"]:
+            continue  # el mismo aviso se repite (cola, entrega, adjunto)
+        c["seen"].add(h)
+        mt, ms = _RX["tid"].search(blk), _RX["status"].search(blk)
+        t = tasks.get(mt.group(1)) if mt else None
+        if t and ms:
+            st, mc = ms.group(1), _RX["code"].search(blk)
+            # un comando que se paró con una señal (servidor de prueba que se mata: 143, 137…) no es un error
+            killed = st in ("killed", "stopped") or (st == "failed" and mc is not None and int(mc.group(1)) > 128)
+            t.update(state="error" if st == "failed" and not killed else "done", end=ts, stopped=killed)
+    for tid in _RX["resumed"].findall(s):
+        if tid in tasks:
+            tasks[tid].update(state="running", end=None, stopped=False)
+    if b"Successfully stopped task" in line:
+        for tid in _RX["stopped"].findall(s):
+            if tid in tasks and tasks[tid]["state"] == "running":
+                tasks[tid].update(state="done", end=ts, stopped=True)
+
+
+def bg_scan(path):
+    """Tareas en segundo plano de una transcripción de Claude Code (lectura incremental, cacheada)."""
+    st = os.stat(path)
+    c = _bg.get(path)
+    if c and c["key"] == (st.st_mtime_ns, st.st_size):
+        return c["tasks"]
+    if not c or c["ino"] != st.st_ino or st.st_size < c["off"]:
+        c = _bg[path] = {"ino": st.st_ino, "off": 0, "key": None, "tasks": {}, "uses": {}, "seen": set()}
+    with open(path, "rb") as fh:
+        fh.seek(c["off"])
+        data = fh.read()
+    end = data.rfind(b"\n") + 1   # solo líneas completas; el resto se lee en el siguiente sondeo
+    c["off"] += end
+    for line in data[:end].split(b"\n"):
+        if line:
+            _bg_line(c, line)
+    c["key"] = (st.st_mtime_ns, st.st_size) if end == len(data) else None
+    return c["tasks"]
+
+
+_alive = {"key": None, "map": {}}
+
+
+def claude_pids():
+    """sessionId → pid de los procesos de Claude Code (~/.claude/sessions/<pid>.json); se relee si cambia la carpeta."""
+    try:
+        key = os.stat(CLAUDE_PROCS).st_mtime_ns
+    except OSError:
+        return {}
+    if _alive["key"] != key:
+        m = {}
+        for f in CLAUDE_PROCS.glob("*.json"):
+            try:
+                d = json.loads(f.read_text())
+                m[d["sessionId"]] = int(d.get("pid") or f.stem)
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+        _alive.update(key=key, map=m)
+    return _alive["map"]
+
+
+def claude_alive(stem):
+    pid = claude_pids().get(stem)
+    return bool(pid) and os.path.exists(f"/proc/{pid}")
+
+
+def background(sid, path=None):
+    """Lista breve para la interfaz: primero los que siguen en marcha, luego los terminados hace poco."""
+    agent, _, stem = (sid or "").partition(":")
+    if agent != "claude":
+        return []   # Codex no deja tareas en segundo plano reconocibles en su transcripción
+    path = path or find_session(sid)[1]
+    if not path:
+        return []
+    try:
+        tasks = bg_scan(path)
+    except OSError:
+        return []
+    now, alive, out = time.time(), None, []
+    for t in tasks.values():
+        t = dict(t)
+        if t["state"] == "running":
+            alive = claude_alive(stem) if alive is None else alive
+            if not alive:   # la sesión ya no corre: sus tareas murieron con ella
+                t.update(state="done", stopped=True)
+        if t["state"] != "running" and now - (t["end"] or t["since"]) > BG_KEEP_DONE:
+            continue
+        out.append(t)
+    out.sort(key=lambda t: (t["state"] != "running", -(t["end"] or t["since"])))
+    return out[:BG_MAX]
+
+
+def session_files():
+    return [(agent, f) for agent, adapter in AGENTS.items() for f in adapter.files()]
+
+
+def sid_for(agent, path):
+    return f"{agent}:{Path(path).stem}"
+
+
+def find_session(sid):
+    agent, _, stem = (sid or "").partition(":")
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+", stem or ""):
+        return None, None
+    adapter = AGENTS.get(agent)
+    hits = [f for f in adapter.files() if Path(f).stem == stem] if adapter else []
+    return (agent, hits[0]) if hits else (None, None)
+
+
+def list_sessions(limit=60):
+    rows = []
+    now = time.time()
+    for agent, f in session_files():
+        try:
+            mtime = os.path.getmtime(f)
+        except OSError:
+            continue
+        rows.append((mtime, agent, f))
+    rows.sort(reverse=True)
+    result = []
+    for mtime, agent, f in rows[:limit]:
+        try:
+            d = parsed(agent, f)
+        except OSError:
+            continue
+        if not d["events"]:
+            continue
+        last = next((e for e in reversed(d["events"]) if e["k"] in ("agent", "user")), None)
+        if last and last["k"] == "user":
+            # respuestas que envía la tarjeta de acción bloqueada: en el resumen, una frase corta
+            if last["text"].startswith("Apruebo la acción que Claude Code acaba de bloquear"):
+                last = {"text": "Aprobaste una acción bloqueada"}
+            elif last["text"].startswith("No apruebo la acción bloqueada"):
+                last = {"text": "Rechazaste una acción bloqueada"}
+            elif last["text"].startswith(HANDOFF):
+                last = {"text": "Contexto traído de una sesión compactada"}
+        sid = sid_for(agent, f)
+        # solo las sesiones con su proceso vivo pueden tener algo en marcha (los terminales ya lo traen aparte)
+        bg = background(sid, f) if agent == "claude" and claude_alive(Path(f).stem) else []
+        result.append({
+            "id": sid_for(agent, f), "agent": agent, "title": d["title"] or "(sin título)",
+            "cwd": d["cwd"], "mtime": mtime, "live": now - mtime < LIVE_SECONDS,
+            "count": len(d["events"]), "bg": sum(t["state"] == "running" for t in bg),
+            "preview": (last["text"][:160] if last else ""),
+        })
+    return result
+
+
+# ---------------------------------------------------------------- tmux
+
+def tmux(*args, check=False, input=None):
+    sock = os.environ.get("ATLAS_TMUX_SOCKET")
+    return subprocess.run(["tmux", *(["-L", sock] if sock else []), *args], capture_output=True, text=True,
+                          check=check, timeout=5, input=input)
+
+
+def valid_target(name):
+    return bool(re.fullmatch(rf"{PREFIX}[A-Za-z0-9_-]+", name or ""))
+
+
+CLAUDE_PROCS = HOME / ".claude" / "sessions"
+BOX_CHARS = set("─━═│┃╭╮╰╯┌┐└┘├┤ ")
+OPTION = re.compile(r"^(?:[❯›>▶]\s*)?(\d)[.)]\s+(.+)$")
+CHECKBOX = re.compile(r"^\[(.)\]\s*")
+WORKING = re.compile(r"esc to interrupt", re.I)
+SPINNER = re.compile(r"…\s*\(|^\W?\s*Working\s*\(|\(\d+m?\s*\d*s\b")
+
+
+def descendants(pid):
+    out, stack = [], [pid]
+    while stack:
+        p = stack.pop()
+        try:
+            for t in os.listdir(f"/proc/{p}/task"):
+                with open(f"/proc/{p}/task/{t}/children") as fh:
+                    kids = [int(x) for x in fh.read().split()]
+                out += kids
+                stack += kids
+        except (OSError, ValueError):
+            pass
+    return out
+
+
+def clean(line):
+    return line.strip().strip("│┃|").strip()
+
+
+MODE = re.compile(r"(?:⏵⏵|⏸)\s*([a-z][a-z ]*?)\s+(?:mode\s+)?on\b", re.I)
+
+
+def parse_screen(screen):
+    """Interpreta la pantalla visible: ¿trabajando?, ¿pide algo?, opciones."""
+    pairs, seps = [], []
+    for raw in screen.splitlines():
+        c = clean(raw)
+        if len(c) > 20 and set(c) <= set("─━═"):
+            seps.append(len(pairs))  # separador de pantalla: lo que sigue es otra zona
+        if c and not set(c) <= BOX_CHARS:
+            body = re.sub(r"^\s*[│┃|]", "", raw)
+            m = re.search(r"[^\s❯›▶>]", body)
+            pairs.append((c, m.start() if m else 0))
+    lines = [c for c, _ in pairs]
+    cols = [col for _, col in pairs][-30:]
+    tail = lines[-30:]
+    seps = [i - (len(lines) - len(tail)) for i in seps]
+    state = {"working": False, "status": "", "attention": needs_attention("\n".join(tail)), "prompt": None,
+             "preview": tail[-1][:140] if tail else ""}
+    if any(ln == "Select model" for ln in tail):
+        state["attention"] = False   # el menú de /model que abre Atlas Command (o tú en el PC): no es una pregunta del agente
+    m = next((EFFORT_NOW.search(ln) for ln in reversed(tail[-6:]) if EFFORT_NOW.search(ln)), None)
+    state["effort"] = m.group(1).lower() if m else ""
+    if any(WORKING.search(ln) for ln in tail[-8:]):
+        state["working"] = True
+        spin = next((ln for ln in reversed(tail[-12:]) if SPINNER.search(ln)), "")
+        st = re.sub(r"\s*\(esc to interrupt\)|\s*[·•]\s*esc to interrupt", "", spin, flags=re.I)
+        state["status"] = st.strip(" ·•")[:160]
+    m = next((MODE.search(ln) for ln in reversed(tail[-4:]) if MODE.search(ln)), None)
+    state["mode"] = m.group(1).strip().lower() if m else ""
+    if state["attention"] and not state["working"]:
+        idx = [i for i, ln in enumerate(tail) if OPTION.match(ln)]
+        options, question = [], []
+        if idx:
+            # último bloque de opciones numeradas seguidas (1, 2, 3…); entre una y otra puede haber
+            # líneas de descripción más sangradas y, en selección múltiple, la línea «Submit».
+            num = lambda i: int(OPTION.match(tail[i]).group(1))
+            block = [idx[-1]]
+            for i in reversed(idx[:-1]):
+                if num(i) == num(block[0]) - 1 and block[0] - i <= 6:
+                    block.insert(0, i)
+                else:
+                    break
+            nxt = block[1:] + [len(tail)]
+            submit = None
+            for i, end in zip(block, nxt):
+                m = OPTION.match(tail[i])
+                label, desc = m.group(2).strip(), []
+                for j in range(i + 1, min(end, i + 5)):
+                    if tail[j] == "Submit" or tail[j][:1] in "❯›▶" and tail[j].lstrip("❯›▶ ") == "Submit":
+                        submit = j
+                        break
+                    if cols[j] <= cols[i] or re.search(r"Enter to|Esc to|to navigate", tail[j]):
+                        break
+                    desc.append(tail[j])
+                box = CHECKBOX.match(label)
+                opt = {"key": m.group(1), "label": CHECKBOX.sub("", label) if box else label,
+                       "desc": " ".join(desc), "selected": tail[i][0] in "❯›>▶"}
+                if box:
+                    opt["checked"] = box.group(1) != " "
+                options.append(opt)
+            # cursor y elementos navegables (opciones y «Submit») en orden de pantalla
+            items = sorted(block + ([submit] if submit is not None else []))
+            cursor = next((n for n, i in enumerate(items) if tail[i][:1] in "❯›>▶"), None)
+            multi = any("checked" in o for o in options)
+            top = max([0, block[0] - 6] + [i for i in seps if i <= block[0]])
+            question = [ln for ln in tail[top:block[0]] if not ln.startswith("←")]
+            snippet = []
+            state["prompt"] = {"question": question, "options": options, "snippet": snippet, "multi": multi,
+                               "submit": ({"move": items.index(submit) - cursor}
+                                          if multi and submit is not None and cursor is not None else None)}
+            return state
+        else:
+            snippet = tail[-12:]
+            sel = next((i for i in range(len(tail) - 1, -1, -1) if tail[i][:1] in "❯›▶"), None)
+            if sel is not None:
+                def is_item_at(i):
+                    ln = tail[i]
+                    return (cols[i] == cols[sel] and 0 < len(ln) <= 70
+                            and not re.search(r"Enter to|Esc to|:$|^Press", ln))
+                lo = sel
+                while lo - 1 >= 0 and is_item_at(lo - 1) and sel - lo < 6:
+                    lo -= 1
+                hi = sel
+                while hi + 1 < len(tail) and is_item_at(hi + 1) and hi - sel < 6:
+                    hi += 1
+                # los items de menú suelen ir justo después de una línea larga o un título
+                items = tail[lo:hi + 1]
+                if len(items) >= 2:
+                    options = [{"key": None, "move": i - (sel - lo), "label": ln.lstrip("❯›▶ ").strip(),
+                                "selected": i == sel - lo} for i, ln in enumerate(items)]
+                    question = tail[max(0, lo - 4):lo]
+                    snippet = []
+        state["prompt"] = {"question": question, "options": options, "snippet": snippet}
+    return state
+
+
+def claude_session_for(pane_pid):
+    for pid in [pane_pid, *descendants(pane_pid)]:   # Claude puede ser el propio proceso de la terminal
+        f = CLAUDE_PROCS / f"{pid}.json"
+        if f.exists():
+            try:
+                sid = json.loads(f.read_text()).get("sessionId")
+            except (OSError, ValueError):
+                sid = None
+            if sid:
+                return f"claude:{sid}"
+    return None
+
+
+def agy_session_for(pane_pid):
+    """Encuentra la conversación que agy mantiene abierta desde el proceso del pane.
+
+    El mtime + cwd es solo una heurística y falla cuando el cache todavía no se ha
+    escrito. agy abre la SQLite de la conversación durante la sesión, así que los
+    descriptores de todos los descendientes son la relación primaria y estable.
+    """
+    conversations = (AGY_DIR / "conversations").resolve()
+    for pid in [pane_pid, *descendants(pane_pid)]:
+        try:
+            fds = os.listdir(f"/proc/{pid}/fd")
+        except OSError:
+            continue
+        for fd in fds:
+            try:
+                target = os.readlink(f"/proc/{pid}/fd/{fd}").removesuffix(" (deleted)")
+                real = Path(target).resolve()
+            except OSError:
+                continue
+            if real.parent == conversations and real.suffix == ".db":
+                sid = f"gemini:{real.stem}"
+                if find_session(sid)[1]:
+                    return sid
+    return None
+
+
+def codex_candidates(created, cwd):
+    out = []
+    for f in glob.glob(str(CODEX_DIR / "**" / "rollout-*.jsonl"), recursive=True):
+        try:
+            mtime = os.path.getmtime(f)
+            if mtime < created - 5:
+                continue
+            with open(f, encoding="utf-8", errors="replace") as fh:
+                meta = json.loads(fh.readline()).get("payload", {})
+        except (OSError, ValueError):
+            continue
+        ts = meta.get("timestamp", "")
+        try:
+            start = time.mktime(time.strptime(ts[:19], "%Y-%m-%dT%H:%M:%S")) - time.timezone
+        except ValueError:
+            start = mtime
+        if start >= created - 10 and os.path.realpath(meta.get("cwd") or "") == os.path.realpath(cwd or ""):
+            out.append((mtime, f"codex:{Path(f).stem}"))
+    return sorted(out, reverse=True)
+
+
+def session_candidates(agent, created, cwd):
+    adapter = AGENTS.get(agent)
+    if not adapter:
+        return []
+    out = []
+    for f in adapter.files():
+        try:
+            mtime = os.path.getmtime(f)
+            if mtime < created - 5:
+                continue
+            d = parsed(agent, f)
+        except (OSError, ValueError, sqlite3.Error):
+            continue
+        session_cwd = d.get("cwd")
+        if (mtime >= created - 10 and cwd and session_cwd
+                and os.path.realpath(session_cwd) == os.path.realpath(cwd)):
+            out.append((mtime, f"{agent}:{Path(f).stem}"))
+    return sorted(out, reverse=True)
+
+
+def terminal_agent(name):
+    return next((agent for agent, adapter in AGENTS.items() if adapter.matches_terminal(name)), "shell")
+
+
+def list_terminals():
+    r = tmux("list-sessions", "-F", "#{session_name}\t#{session_created}\t#{session_attached}")
+    if r.returncode != 0:
+        return []
+    out = []
+    for line in r.stdout.splitlines():
+        name, created, attached = (line.split("\t") + ["", "", ""])[:3]
+        if not name.startswith(PREFIX):
+            continue
+        p = tmux("display-message", "-p", "-t", name, "#{pane_current_path}\t#{pane_pid}\t#{pane_dead}")
+        cwd, pane_pid, dead = (p.stdout.strip().split("\t") + ["", "", ""])[:3]
+        agent = terminal_agent(name)
+        try:
+            screen = capture(name, 0, ansi=False)
+        except ValueError:
+            screen = ""
+        st = parse_screen(screen)
+        out.append({"name": name, "agent": agent, "cwd": cwd, "pid": int(pane_pid or 0),
+                    "created": int(created or 0), "attached": attached not in ("", "0"),
+                    "dead": dead == "1", **st, "session": None, "title": None, "bg": [], "blocked": None, "model": ""})
+    out.sort(key=lambda x: -x["created"])
+    # enlazar cada terminal con su transcripción
+    claimed = set()
+    for t in out:
+        if t["agent"] == "claude" and t["pid"]:
+            t["session"] = claude_session_for(t["pid"])
+        elif t["agent"] == "gemini" and t["pid"]:
+            t["session"] = agy_session_for(t["pid"])
+        elif t["agent"] in AGENTS:
+            candidates = (codex_candidates(t["created"], t["cwd"]) if t["agent"] == "codex"
+                          else session_candidates(t["agent"], t["created"], t["cwd"]))
+            for _, sid in candidates:
+                if sid not in claimed:
+                    t["session"] = sid
+                    break
+        # Si agy aún no tiene el descriptor abierto (por ejemplo, durante el
+        # arranque), conserva el fallback por mtime/cwd para el siguiente sondeo.
+        if t["agent"] == "gemini" and not t["session"]:
+            for _, sid in session_candidates(t["agent"], t["created"], t["cwd"]):
+                if sid not in claimed:
+                    t["session"] = sid
+                    break
+        if t["session"]:
+            claimed.add(t["session"])
+            ag, f = find_session(t["session"])
+            if f:
+                try:
+                    d = parsed(ag, f)
+                    t["title"] = d["title"]
+                    t["model"] = model_label(d.get("model"))
+                    if ag == "claude":
+                        t["blocked"] = pending_block(d["events"])
+                except OSError:
+                    pass
+                t["bg"] = background(t["session"], f)
+    return out
+
+
+def brief(terms):
+    """Resumen de cada agente para la isla de the host hub: va en las respuestas que ya calculan list_terminals()."""
+    return [{"name": t["name"], "agent": t["agent"], "title": t["title"], "cwd": t["cwd"],
+             "working": t["working"], "attention": t["attention"], "status": t.get("status", "")[:120],
+             "ask": ((t["prompt"] or {}).get("question") or [""])[-1][:120],
+             "blocked": ({k: t["blocked"][k] for k in ("id", "tool", "reason")} | {"text": t["blocked"]["text"][:120]}
+                         if t.get("blocked") else None),
+             "bg": [{"title": b["title"], "kind": b["kind"], "state": "running"} for b in t.get("bg", [])
+                    if b["state"] == "running"]}
+            for t in terms]
+
+
+def launch(agent, cwd, args, model=None, effort=None):
+    adapter = AGENTS.get(agent)
+    if not adapter:
+        raise ValueError("invalid agent")
+    if not adapter.installed():
+        raise ValueError(f"{adapter.label} is not installed ({adapter.command})")
+    try:
+        extra = shlex.split(args or "")
+    except ValueError as exc:
+        raise ValueError(f"invalid arguments: {exc}") from exc
+    if any(a == "--dangerously-skip-permissions" or a.startswith("--dangerously-skip-permissions=") for a in extra):
+        raise ValueError("Atlas Command does not allow --dangerously-skip-permissions")
+    mode_args = [extra[i + 1] for i, a in enumerate(extra[:-1]) if a == "--mode"]
+    mode_args += [a.split("=", 1)[1] for a in extra if a.startswith("--mode=")]
+    mode_arg = mode_args[-1] if mode_args else None
+    if agent == "gemini" and "auto" in mode_args:
+        raise ValueError("Atlas Command does not allow agy auto mode because it weakens approvals")
+    opts = []
+    if agent == "gemini" and mode_arg is None:
+        opts += ["--mode", AGY_SAFE_MODE]
+    model_ids = {m["id"] for m in adapter.models}
+    if model and ("launch_model" not in adapter.capabilities or model not in model_ids):
+        raise ValueError("invalid model")
+    if model:
+        opts += ["--model", model]
+    if effort and ("launch_effort" not in adapter.capabilities or effort not in adapter.efforts):
+        raise ValueError("invalid effort")
+    if effort:
+        opts += ["--effort", effort]
+    cwd = os.path.expanduser(cwd or "~")
+    if not os.path.isdir(cwd):
+        raise ValueError(f"folder does not exist: {cwd}")
+    base = re.sub(r"[^A-Za-z0-9_-]", "-", Path(cwd).name or "home")[:20]
+    name = f"{PREFIX}{agent}-{base}-{secrets.token_hex(2)}"
+    cmd = " ".join([shlex.quote(adapter.command)] + [shlex.quote(a) for a in opts + extra])
+    # Una shell de login para que mise/PATH estén disponibles; al salir el agente queda la shell.
+    r = tmux("new-session", "-d", "-s", name, "-x", "120", "-y", "40", "-c", cwd,
+             os.environ.get("SHELL", "bash"), "-lc", f"{cmd}; exec {os.environ.get('SHELL', 'bash')} -l")
+    if r.returncode != 0:
+        raise ValueError(r.stderr.strip() or "tmux failed")
+    return name
+
+
+# ---------------------------------------------------------------- restaurar tras un apagado
+
+OPEN_FILE = STATE_DIR / "open.json"
+LEGACY_OPEN_FILE = CONF_DIR / "open.json"
+RESTORE_MAX = 5                 # sesiones que se reabren como máximo (las más recientes)
+RESTORE_MAX_AGE = 7 * 86400     # no se reabre lo que llevaba más de una semana cerrado
+SAVE_EVERY = 30
+_open_lock = threading.Lock()
+
+
+def read_open():
+    try:
+        data = json.loads((OPEN_FILE if OPEN_FILE.exists() else LEGACY_OPEN_FILE).read_text())
+    except (OSError, ValueError):
+        return []
+    return [e for e in data if isinstance(e, dict) and e.get("agent") in AGENTS
+            and isinstance(e.get("session"), str) and isinstance(e.get("cwd"), str)] if isinstance(data, list) else []
+
+
+def write_open(entries):
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    tmp = OPEN_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(entries, indent=1))
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, OPEN_FILE)
+
+
+def save_open(terms=None):
+    """Apunta las sesiones abiertas. Una lista vacía nunca sustituye a la guardada (al apagar, tmux muere antes
+    que Atlas Command y borraría justo lo que hay que restaurar); cerrar una sesión a mano la quita con forget_open()."""
+    with _open_lock:
+        terms = list_terminals() if terms is None else terms
+        now = time.time()
+        cur = [{"name": t["name"], "agent": t["agent"], "cwd": t["cwd"], "session": t["session"], "ts": now}
+               for t in terms if t.get("session") and t["agent"] in AGENTS and not t["dead"]]
+        if cur:
+            write_open(cur)
+
+
+def forget_open(name):
+    with _open_lock:
+        write_open([e for e in read_open() if e.get("name") != name])
+
+
+def resume_args(agent, session):
+    adapter = AGENTS.get(agent)
+    if not adapter or "resume" not in adapter.capabilities:
+        raise ValueError(f"{agent} does not support resuming sessions from Atlas Command")
+    sid = session.split(":", 1)[-1]
+    if not re.fullmatch(r"[A-Za-z0-9-]{8,64}", sid):
+        raise ValueError("invalid session id")
+    return f"--resume {sid}" if agent == "claude" else f"resume {sid}" if agent == "codex" else f"--conversation {sid}"
+
+
+def restore_open(now=None, limit=RESTORE_MAX):
+    """Reabre con --resume lo que estaba abierto y ya no tiene su terminal. Abrir así no llama a la API:
+    no gasta tokens hasta que escribes en la sesión. Devuelve los nombres de las terminales creadas."""
+    now = now or time.time()
+    live = {t["session"] for t in list_terminals() if t.get("session")}
+    made = []
+    for e in sorted(read_open(), key=lambda x: -x.get("ts", 0)):
+        if len(made) >= limit:
+            break
+        if e["session"] in live or now - e.get("ts", 0) > RESTORE_MAX_AGE or not os.path.isdir(e["cwd"]):
+            continue
+        try:
+            made.append(launch(e["agent"], e["cwd"], resume_args(e["agent"], e["session"])))
+        except ValueError as exc:
+            print(f"Could not restore {e['session']}: {exc}", flush=True)
+    return made
+
+
+def keep_open_saved():
+    while True:
+        time.sleep(SAVE_EVERY)
+        try:
+            save_open()
+        except Exception as exc:    # un fallo al apuntar no debe tumbar el servidor
+            print(f"Could not save the open sessions: {exc}", flush=True)
+
+
+ATTENTION = re.compile(r"Do you want|Would you like|Allow (this|command)|Yes, and|Yes, proceed|\(y/n\)|"
+                       r"Enter to confirm|Press enter|❯ 1\.|› 1\.|Approve|trust this folder", re.I)
+
+
+def needs_attention(screen):
+    tail = "\n".join(screen.splitlines()[-25:])
+    return bool(ATTENTION.search(tail))
+
+
+def capture(name, lines=200, ansi=True):
+    args = ["capture-pane", "-p", "-t", name] + (["-e"] if ansi else ["-J"])
+    if lines:
+        args += ["-S", f"-{lines}"]
+    r = tmux(*args)
+    if r.returncode != 0:
+        raise ValueError(r.stderr.strip() or "could not read the terminal")
+    return r.stdout.rstrip("\n")
+
+
+def term_info(name):
+    r = tmux("display-message", "-p", "-t", name, "#{window_width}\t#{window_height}\t#{session_attached}")
+    w, h, att = (r.stdout.strip().split("\t") + ["0", "0", "0"])[:3]
+    return {"cols": int(w or 0), "rows": int(h or 0), "attached": att not in ("", "0")}
+
+
+def resize(name, cols=None, rows=None):
+    if cols is None:  # volver al tamaño del PC / por defecto
+        tmux("set-option", "-wu", "-t", name, "window-size")
+        tmux("resize-window", "-A", "-t", name)
+        return
+    cols = max(30, min(300, int(cols)))
+    rows = max(10, min(150, int(rows or 40)))
+    tmux("resize-window", "-t", name, "-x", str(cols), "-y", str(rows), check=True)
+
+
+def send_text(name, text, enter=True):
+    if text and "\n" in text:
+        # Varias líneas: pegado "bracketed" para que los saltos no envíen el mensaje a medias.
+        buf = f"atlas-{secrets.token_hex(3)}"
+        tmux("load-buffer", "-b", buf, "-", input=text, check=True)
+        tmux("paste-buffer", "-p", "-d", "-b", buf, "-t", name, check=True)
+        time.sleep(0.25)
+    elif text:
+        tmux("send-keys", "-t", name, "-l", text, check=True)
+    if enter:
+        time.sleep(0.05)
+        tmux("send-keys", "-t", name, "Enter", check=True)
+
+
+# ---------------------------------------------------------------- skills y comandos
+# Catálogo para el selector del compositor: solo lectura de los SKILL.md / comandos .md que el agente ya usa.
+
+CLAUDE_BUILTIN = [
+    ("compact", "Resume la conversación para liberar contexto"), ("clear", "Empieza una conversación nueva"),
+    ("model", "Cambia el modelo"), ("effort", "Cambia el nivel de esfuerzo"),
+    ("context", "Muestra cuánto contexto se está usando"), ("permissions", "Reglas de permisos y acciones bloqueadas"),
+    ("init", "Crea un CLAUDE.md con la documentación del proyecto"),
+    ("code-review", "Revisa los cambios en busca de errores"), ("simplify", "Revisa y simplifica el código cambiado"),
+    ("security-review", "Revisión de seguridad de los cambios pendientes"),
+    ("loop", "Repite una tarea cada cierto tiempo"), ("schedule", "Programa agentes en la nube"),
+    ("resume", "Retoma una conversación anterior"), ("memory", "Edita la memoria (CLAUDE.md)"),
+    ("agents", "Gestiona los subagentes"), ("mcp", "Servidores MCP"), ("status", "Estado de la sesión y la cuenta"),
+]
+CODEX_BUILTIN = [
+    ("model", "Cambia el modelo y el razonamiento"), ("approvals", "Qué puede hacer Codex sin preguntar"),
+    ("compact", "Resume la conversación para liberar contexto"), ("new", "Empieza una conversación nueva"),
+    ("review", "Revisa los cambios"), ("diff", "Muestra el diff de git"), ("init", "Crea un AGENTS.md"),
+    ("status", "Configuración y uso de la sesión"),
+]
+
+
+def frontmatter(path):
+    """name/description de la cabecera YAML sencilla de un .md (admite valores plegados con > o |)."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            head = fh.read(6000)
+    except OSError:
+        return {}
+    out, body = {}, head
+    if head.startswith("---"):
+        end = head.find("\n---", 3)
+        block, body = (head[3:end], head[end + 4:]) if end > 0 else ("", head)
+        key = None
+        for line in block.splitlines():
+            m = re.match(r"^([A-Za-z_-]+):\s*(.*)$", line)
+            if m:
+                key, val = m.group(1), m.group(2).strip()
+                out[key] = "" if val in (">", "|", ">-", "|-") else val.strip("'\"")
+            elif key and line.startswith((" ", "\t")):
+                out[key] = (out[key] + " " + line.strip()).strip()
+    if not out.get("description"):
+        first = next((ln.strip("# ").strip() for ln in body.splitlines() if ln.strip()), "")
+        out["description"] = first
+    return out
+
+
+def skill_dirs(agent, cwd):
+    """(carpeta, tipo, origen, prefijo) en orden de prioridad: proyecto, personal, sincronizados, plugins."""
+    adapter = AGENTS.get(agent)
+    if not adapter:
+        return []
+    out = []
+    here = Path(cwd).resolve() if cwd else None
+    roots = [here, *here.parents] if here else []
+    for root in roots:
+        if agent == "claude":
+            out += [(root / ".claude" / "skills", "skill", "Proyecto", ""),
+                    (root / ".claude" / "commands", "cmd", "Proyecto", "")]
+        elif agent == "codex":
+            out.append((root / ".codex" / "skills", "skill", "Proyecto", ""))
+        else:
+            out.append((root / ".gemini" / "skills", "skill", "Proyecto", ""))
+        if root == HOME or (root / ".git").exists():
+            break
+    if agent == "claude":
+        out += [(HOME / ".claude" / "skills", "skill", "Personal", ""), (HOME / ".claude" / "commands", "cmd", "Personal", "")]
+        for d in sorted((HOME / ".claude" / "skills" / "synced").glob("*")):
+            out.append((d, "skill", "Sincronizada", "anthropic-skills:"))
+        try:
+            inst = json.loads((HOME / ".claude" / "plugins" / "installed_plugins.json").read_text()).get("plugins") or {}
+            enabled = json.loads((HOME / ".claude" / "settings.json").read_text()).get("enabledPlugins") or {}
+        except (OSError, ValueError, AttributeError):
+            inst, enabled = {}, {}
+        for pid, entries in inst.items():
+            if enabled.get(pid) is False:
+                continue
+            for e in entries if isinstance(entries, list) else [entries]:
+                p = Path((e or {}).get("installPath") or "")
+                if p.is_dir():
+                    name = pid.split("@")[0]
+                    out += [(p / "skills", "skill", "Plugin", name + ":"), (p / "commands", "cmd", "Plugin", name + ":")]
+    elif agent == "codex":
+        out += [(HOME / ".codex" / "skills", "skill", "Personal", ""), (HOME / ".codex" / "skills" / ".system", "skill", "Codex", "")]
+    else:
+        out += [(d, "skill", "Personal", "") for d in adapter.skill_dirs]
+    return out
+
+
+def list_skills(agent, cwd):
+    seen, items = set(), []
+    for d, kind, src, pre in skill_dirs(agent, cwd):
+        if not d.is_dir():
+            continue
+        files = sorted(d.glob("*/SKILL.md")) if kind == "skill" else sorted(d.rglob("*.md"))
+        for f in files:
+            meta = frontmatter(f)
+            if str(meta.get("user-invocable", "")).lower() == "false":
+                continue
+            name = pre + (meta.get("name") or (f.parent.name if kind == "skill" else f.stem)).strip()
+            if not re.fullmatch(r"[\w.:-]+", name) or name in seen:
+                continue
+            seen.add(name)
+            items.append({"name": name, "desc": clip(meta.get("description", ""), 300), "src": src,
+                          "kind": "skill" if kind == "skill" else "command"})
+    builtin = CLAUDE_BUILTIN if agent == "claude" else CODEX_BUILTIN if agent == "codex" else []
+    for name, desc in builtin:
+        if name not in seen:
+            items.append({"name": name, "desc": desc, "src": "Integrado", "kind": "builtin"})
+    # Codex invoca las skills mencionándolas con $nombre; los comandos van con /
+    sigil = {"skill": "$" if agent == "codex" else "/", "command": "/", "builtin": "/"}
+    for it in items:
+        it["insert"] = sigil[it["kind"]] + it["name"] + " "
+    return items
+
+
+# ---------------------------------------------------------------- modelo y esfuerzo (Claude Code)
+# El menú de /model lista los modelos, ajusta el esfuerzo con ←/→ y con «s» aplica ambos solo a esta sesión
+# (no cambia el modelo por defecto). Atlas Command lo maneja con teclas y lee la pantalla para comprobar cada paso.
+
+EFFORTS = ["low", "medium", "high", "xhigh", "max"]
+EFFORT_NOW = re.compile(r"\b(low|medium|high|xhigh|max) · /effort", re.I)
+MENU_ROW = re.compile(r"^(?:([❯↑↓])\s*)?(\d+)\.\s+(.+?)(?:\s{2,}(.*))?$")
+MENU_EFFORT = re.compile(r"^\S?\s*(low|medium|high|xhigh|max) effort\b", re.I)
+MENU_MORE = re.compile(r"\+(\d+) models?")
+
+
+def model_screen(name):
+    """Lo que se ve del menú de /model: filas numeradas, cursor, esfuerzo y modelos ocultos debajo."""
+    lines = [clean(x) for x in capture(name, 0, ansi=False).splitlines()]
+    if "Select model" not in lines:
+        return None
+    rows, cursor, effort, more = {}, None, None, 0
+    for ln in lines[lines.index("Select model") + 1:]:
+        m = MENU_ROW.match(ln)
+        if m:
+            n, label, desc = int(m.group(2)), m.group(3).strip(), (m.group(4) or "").strip()
+            rows[n] = {"n": n, "label": label.replace("✔", "").strip(), "desc": desc}   # ✔ = el de esta sesión
+            if m.group(1) == "❯":
+                cursor = n
+            continue
+        e = MENU_EFFORT.match(ln)
+        if e:
+            effort = e.group(1).lower()
+        mm = MENU_MORE.search(ln)
+        if mm:
+            more = int(mm.group(1))
+    return {"rows": rows, "cursor": cursor, "effort": effort, "more": more}
+
+
+def wait_screen(name, test, timeout=4.0):
+    end = time.time() + timeout
+    while True:
+        sc = model_screen(name)
+        if test(sc):
+            return sc
+        if time.time() > end:
+            return sc
+        time.sleep(0.12)
+
+
+def model_keys(name, key, times):
+    for _ in range(max(0, times)):
+        tmux("send-keys", "-t", name, key, check=True)
+
+
+def model_open(name):
+    t = next((x for x in list_terminals() if x["name"] == name), None)
+    if not t:
+        raise ValueError("The terminal does not exist")
+    if t["agent"] != "claude":
+        raise ValueError("Claude only")
+    sc = model_screen(name)
+    if not sc:
+        if t["working"] or t["attention"]:
+            raise ValueError("Wait for Claude to finish before changing model")
+        send_text(name, "/model")
+        sc = wait_screen(name, lambda s: s and s["cursor"])
+    if not sc or not sc["cursor"]:
+        raise ValueError("Could not open the model menu")
+    start, rows = sc["cursor"], {}
+    total = max(sc["rows"]) + sc["more"]
+    # recorrer la lista de arriba abajo para conocer todos los modelos y si cada uno admite esfuerzo
+    model_keys(name, "Up", start - 1)
+    pos = 1
+    while True:
+        sc = wait_screen(name, lambda s, p=pos: s and s["cursor"] == p, 1.5)
+        if not sc or sc["cursor"] != pos:
+            break
+        for n, r in sc["rows"].items():
+            rows.setdefault(n, r)
+        rows[pos]["effort"] = sc["effort"] is not None
+        if pos >= total:
+            break
+        model_keys(name, "Down", 1)
+        pos += 1
+    model_keys(name, "Up", pos - start) if pos > start else model_keys(name, "Down", start - pos)
+    sc = wait_screen(name, lambda s: s and s["cursor"] == start, 1.5)
+    return {"models": [rows[n] for n in sorted(rows)], "current": start,
+            "effort": (sc or {}).get("effort"), "efforts": EFFORTS}
+
+
+def model_set(name, n, effort):
+    sc = model_screen(name)
+    if not sc or not sc["cursor"]:
+        raise ValueError("The model menu is no longer open")
+    n = int(n)
+    model_keys(name, "Down" if n > sc["cursor"] else "Up", abs(n - sc["cursor"]))
+    sc = wait_screen(name, lambda s: s and s["cursor"] == n, 2.5)
+    if not sc or sc["cursor"] != n:
+        raise ValueError("Could not select that model")
+    if effort in EFFORTS and sc["effort"] in EFFORTS and effort != sc["effort"]:
+        d = EFFORTS.index(effort) - EFFORTS.index(sc["effort"])
+        model_keys(name, "Right" if d > 0 else "Left", abs(d))
+        sc = wait_screen(name, lambda s: s and s["effort"] == effort, 2.0)
+    tmux("send-keys", "-t", name, "s", check=True)
+    end, confirmed = time.time() + 5, False
+    while time.time() < end:
+        time.sleep(0.15)
+        txt = capture(name, 40, ansi=False)
+        # en un chat empezado Claude pregunta si cambiar (la conversación está en caché para el modelo actual):
+        # ya lo has elegido en la hoja, así que se acepta («Yes, switch to …», que viene marcado)
+        if not confirmed and "Switch model?" in txt and re.search(r"[❯›]\s*1\.\s*Yes, switch", txt):
+            tmux("send-keys", "-t", name, "Enter", check=True)
+            confirmed = True
+            continue
+        m = re.findall(r"Set model to (.+?) for this session only(?: with (\w+) effort)?", txt)
+        if m and model_screen(name) is None:
+            label, eff = m[-1]
+            return {"model": re.sub(r"\s*\(default\)$", "", label.strip()), "effort": eff or (sc or {}).get("effort")}
+    raise ValueError("Claude did not confirm the model change")
+
+
+def model_cancel(name):
+    if model_screen(name):
+        tmux("send-keys", "-t", name, "Escape", check=True)
+
+
+def model_label(model_id):
+    """claude-opus-5-5 → Opus 5.5 (para enseñar el modelo de la sesión)."""
+    m = re.match(r"claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$", model_id or "")
+    if m:
+        return f"{m.group(1).capitalize()} {m.group(2)}{'.' + m.group(3) if m.group(3) else ''}"
+    if model_id and model_id.startswith("gemini-"):
+        return model_id.replace("gemini-", "Gemini ").replace("-", " ").title()
+    return ""
+
+
+def agent_catalog():
+    return [adapter.catalog() for adapter in AGENTS.values()]
+
+
+# ---------------------------------------------------------------- adjuntos
+
+UPLOADS = Path(".atlas-command") / "uploads"
+MAX_UPLOAD = 100 * 1024 * 1024
+
+
+def pane_cwd(name):
+    r = tmux("display-message", "-p", "-t", name, "#{pane_current_path}")
+    cwd = r.stdout.strip()
+    if r.returncode != 0 or not os.path.isdir(cwd):
+        raise ValueError("The terminal does not exist")
+    return cwd
+
+
+def upload_dir(name):
+    """Carpeta de adjuntos dentro del proyecto (el agente la lee sin pedir permiso) y fuera de git."""
+    cwd = Path(pane_cwd(name))
+    d = cwd / UPLOADS / time.strftime("%Y-%m-%d")
+    d.mkdir(parents=True, exist_ok=True)
+    for root in (cwd, *cwd.parents):
+        git = root / ".git"
+        if git.is_dir():
+            ex = git / "info" / "exclude"
+            rel = os.path.relpath(cwd / ".atlas-command", root)
+            line = "/" + rel.replace(os.sep, "/") + "/"
+            try:
+                cur = ex.read_text() if ex.exists() else ""
+                if line not in cur.split("\n"):
+                    ex.parent.mkdir(exist_ok=True)
+                    ex.write_text(cur + ("" if cur.endswith("\n") or not cur else "\n") + line + "\n")
+            except OSError:
+                pass
+            break
+        if git.exists() or root == HOME:
+            break
+    return d
+
+
+def safe_name(fn, default="archivo"):
+    fn = Path(fn or default).name
+    fn = re.sub(r"[^\w.\-]+", "_", fn, flags=re.U).strip("._") or default
+    stem, ext = os.path.splitext(fn)
+    return f"{time.strftime('%H%M%S')}-{secrets.token_hex(2)}-{stem[:60]}{ext[:12]}"
+
+
+def file_info(path):
+    return {"path": str(path), "name": path.name.split("-", 2)[-1], "size": path.stat().st_size,
+            "type": mimetypes.guess_type(path.name)[0] or "application/octet-stream"}
+
+
+def pc_capture(name, what):
+    d = upload_dir(name)
+    if what == "screenshot":
+        out = d / safe_name("captura.png")
+        r = subprocess.run(["grim", str(out)], capture_output=True, text=True, timeout=15)
+        if r.returncode != 0:
+            raise ValueError("Could not capture the screen: " + (r.stderr.strip() or "grim failed"))
+        return file_info(out)
+    if what == "clipboard":
+        types = subprocess.run(["wl-paste", "--list-types"], capture_output=True, text=True, timeout=5).stdout.split()
+        img = next((t for t in types if t.startswith("image/")), None)
+        if img:
+            out = d / safe_name("portapapeles" + (mimetypes.guess_extension(img) or ".png"))
+            data = subprocess.run(["wl-paste", "--type", img], capture_output=True, timeout=10).stdout
+        else:
+            data = subprocess.run(["wl-paste", "--no-newline"], capture_output=True, timeout=10).stdout
+            if not data.strip():
+                raise ValueError("The clipboard is empty")
+            out = d / safe_name("portapapeles.txt")
+        out.write_bytes(data)
+        return file_info(out)
+    raise ValueError("invalid capture")
+
+
+def served_file(path):
+    real = Path(os.path.realpath(path or ""))
+    if f"/{UPLOADS.as_posix()}/" not in real.as_posix() or not real.is_file():
+        raise ValueError("file not allowed")
+    return real
+
+
+def send_key(name, key):
+    if key not in ALLOWED_KEYS:
+        raise ValueError("key not allowed")
+    tmux("send-keys", "-t", name, key, check=True)
+
+
+# ---------------------------------------------------------------- http
+
+INDEX = (Path(__file__).with_name("index.html"))
+ICON = (b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#17191d"/>'
+        b'<path d="M140 180l80 76-80 76" fill="none" stroke="#e07a44" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"/>'
+        b'<path d="M252 332h120" stroke="#5b93f0" stroke-width="40" stroke-linecap="round"/></svg>')
+MANIFEST = json.dumps({
+    "name": "Atlas Command", "short_name": "Atlas Command", "start_url": "/", "display": "standalone",
+    "background_color": "#14161a", "theme_color": "#14161a",
+    "icons": [{"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable"}],
+}).encode()
+PUBLIC = {"/icon.svg": ("image/svg+xml", ICON), "/manifest.webmanifest": ("application/manifest+json", MANIFEST)}
+# Kit de interfaz de the host hub (copia local, sin secretos): barra de pestañas estilo iOS común a todas las apps.
+for _name, _ctype in (("ios.css", "text/css; charset=utf-8"), ("kit.js", "text/javascript; charset=utf-8")):
+    PUBLIC["/pckit/" + _name] = (_ctype, (Path(__file__).with_name("pckit") / _name).read_bytes())
+
+
+def host_name(value):
+    """Host header (or Origin netloc) -> lower-case name without port; IPv6 literals keep no brackets."""
+    value = (value or "").strip().lower()
+    if value.startswith("["):
+        return value[1:].split("]", 1)[0]
+    if value.count(":") == 1:
+        value = value.split(":", 1)[0]
+    return value
+
+
+def is_loopback(host):
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def allowed_host_names(bound_host):
+    names = {"localhost", "127.0.0.1", "::1"}
+    if bound_host and bound_host not in ("0.0.0.0", "::", ""):
+        names.add(host_name(bound_host))
+    for extra in os.environ.get("ATLAS_ALLOWED_HOSTS", "").split(","):
+        if extra.strip():
+            names.add(host_name(extra))
+    return names
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "AtlasCommand/1"
+    token = ""
+    bound_host = DEFAULT_HOST
+
+    def log_message(self, fmt, *args):
+        if os.environ.get("ATLAS_DEBUG"):
+            super().log_message(fmt, *args)
+
+    def _json(self, obj, code=200):
+        body = json.dumps(obj, ensure_ascii=False).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _https(self):
+        """True when the request reached us over TLS (or a trusted proxy says so: ATLAS_TRUST_PROXY=1)."""
+        if isinstance(self.connection, ssl.SSLSocket):
+            return True
+        return (os.environ.get("ATLAS_TRUST_PROXY") == "1"
+                and self.headers.get("X-Forwarded-Proto", "").split(",")[0].strip().lower() == "https")
+
+    def _header_authed(self):
+        return hmac.compare_digest(self.headers.get("X-Atlas-Token", ""), self.token)
+
+    def _guard(self, post):
+        """Host and Origin checks (DNS rebinding / cross-site requests). Returns False after sending 403."""
+        host = self.headers.get("Host", "")
+        if host_name(host) not in allowed_host_names(self.bound_host):
+            self._json({"error": "host not allowed"}, 403)
+            return False
+        origin = self.headers.get("Origin")
+        if origin is None:
+            # A cookie-authenticated POST must come from a page of ours (browsers always send Origin);
+            # without Origin only the explicit token header is accepted.
+            if post and not self._header_authed():
+                self._json({"error": "origin required"}, 403)
+                return False
+            return True
+        scheme = "https" if self._https() else "http"
+        if origin.strip().lower() != f"{scheme}://{host.strip().lower()}":
+            self._json({"error": "origin not allowed"}, 403)
+            return False
+        return True
+
+    def _authed(self):
+        c = SimpleCookie(self.headers.get("Cookie", ""))
+        val = c[COOKIE].value if COOKIE in c else ""
+        return hmac.compare_digest(val, self.token) or self._header_authed()
+
+    def _body(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        if n > 200_000:
+            raise ValueError("too large")
+        return json.loads(self.rfile.read(n) or b"{}")
+
+    def do_GET(self):
+        if not self._guard(False):
+            return
+        u = urlparse(self.path)
+        q = parse_qs(u.query)
+        if u.path == "/" and "token" in q:
+            if hmac.compare_digest(q["token"][0], self.token):
+                self.send_response(302)
+                self.send_header("Set-Cookie", f"{COOKIE}={self.token}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict" + ("; Secure" if self._https() else ""))
+                self.send_header("Location", "/")
+                self.end_headers()
+                return
+        if u.path in PUBLIC:
+            ctype, body = PUBLIC[u.path]
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if not self._authed():
+            body = ("<!doctype html><meta name=viewport content='width=device-width'>"
+                    "<body style='font-family:sans-serif;background:#111;color:#eee;padding:24px'>"
+                    "<h2>Atlas Command</h2><p>Unauthorized. Open the link with the token that "
+                    "<code>atlas-command url</code> prints on the host machine.</p>").encode()
+            self.send_response(401)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        try:
+            if u.path == "/":
+                body = INDEX.read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            elif u.path == "/api/sessions":
+                terms = list_terminals()
+                linked = {t["session"]: t["name"] for t in terms if t["session"]}
+                sessions = list_sessions()
+                for x in sessions:
+                    x["term"] = linked.get(x["id"])
+                self._json({"agents": agent_catalog(), "sessions": sessions, "terminals": terms})
+            elif u.path == "/api/agents":
+                self._json({"agents": agent_catalog()})
+            elif u.path == "/api/session":
+                agent, f = find_session(q.get("id", [""])[0])
+                if not f:
+                    return self._json({"error": "not found"}, 404)
+                d = parsed(agent, f)
+                since = int(q.get("since", ["0"])[0])
+                sid = q["id"][0]
+                terms = list_terminals()
+                term = next((t["name"] for t in terms if t["session"] == sid), None)
+                self._json({"title": d["title"], "cwd": d["cwd"], "agent": agent, "term": term, "terms": brief(terms),
+                            "total": len(d["events"]), "events": d["events"][since:][-400:],
+                            "mtime": os.path.getmtime(f), "bg": background(sid, f)})
+            elif u.path == "/api/file":
+                return self._file(served_file(q.get("path", [""])[0]))
+            elif u.path == "/api/skills":
+                name = q.get("name", [""])[0]
+                if not valid_target(name):
+                    return self._json({"error": "invalid terminal"}, 400)
+                agent = terminal_agent(name)
+                if agent not in AGENTS:
+                    return self._json({"error": "invalid terminal"}, 400)
+                self._json({"agent": agent, "skills": list_skills(agent, pane_cwd(name))})
+            elif u.path == "/api/term":
+                name = q.get("name", [""])[0]
+                if not valid_target(name):
+                    return self._json({"error": "invalid terminal"}, 400)
+                terms = list_terminals()
+                t = next((t for t in terms if t["name"] == name), None)
+                if not t:
+                    return self._json({"error": "The terminal does not exist", "terms": brief(terms)}, 404)
+                res = {**t, **term_info(name), "terms": brief(terms)}
+                if q.get("ansi", ["0"])[0] == "1":
+                    res["screen"] = capture(name)
+                self._json(res)
+            else:
+                self._json({"error": "not found"}, 404)
+        except Exception as e:  # noqa: BLE001
+            self._json({"error": str(e)}, 500)
+
+    def _file(self, path):
+        size = path.stat().st_size
+        ctype = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+        start, end = 0, size - 1
+        m = re.fullmatch(r"bytes=(\d*)-(\d*)", self.headers.get("Range", ""))
+        if m and size:
+            if m.group(1):
+                start, end = int(m.group(1)), int(m.group(2) or size - 1)
+            else:
+                start = max(0, size - int(m.group(2) or 0))
+            end = min(end, size - 1)
+            if start > end:
+                self.send_response(416)
+                self.send_header("Content-Range", f"bytes */{size}")
+                self.end_headers()
+                return
+        self.send_response(206 if m and size else 200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Cache-Control", "private, max-age=86400")
+        self.send_header("Content-Disposition", "inline")
+        if m and size:
+            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        self.send_header("Content-Length", str(end - start + 1 if size else 0))
+        self.end_headers()
+        with open(path, "rb") as fh:
+            fh.seek(start)
+            left = end - start + 1 if size else 0
+            while left > 0:
+                chunk = fh.read(min(65536, left))
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
+                left -= len(chunk)
+
+    def _upload(self, q):
+        name = q.get("name", [""])[0]
+        if not valid_target(name):
+            return self._json({"error": "invalid terminal"}, 400)
+        n = int(self.headers.get("Content-Length") or 0)
+        if n <= 0:
+            return self._json({"error": "empty file"}, 400)
+        if n > MAX_UPLOAD:
+            return self._json({"error": f"Maximum {MAX_UPLOAD // 1048576} MB per file"}, 413)
+        out = upload_dir(name) / safe_name(q.get("filename", [""])[0])
+        left = n
+        with open(out, "wb") as fh:
+            while left > 0:
+                chunk = self.rfile.read(min(262144, left))
+                if not chunk:
+                    break
+                fh.write(chunk)
+                left -= len(chunk)
+        if left:
+            out.unlink(missing_ok=True)
+            return self._json({"error": "incomplete upload"}, 400)
+        return self._json(file_info(out))
+
+    def do_POST(self):
+        if not self._guard(True):
+            return
+        if not self._authed():
+            return self._json({"error": "unauthorized"}, 401)
+        u = urlparse(self.path)
+        try:
+            if u.path == "/api/upload":
+                return self._upload(parse_qs(u.query))
+            if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
+                return self._json({"error": "Content-Type must be application/json"}, 415)
+            b = self._body()
+            if u.path == "/api/capture":
+                if not valid_target(b.get("name", "")):
+                    return self._json({"error": "invalid terminal"}, 400)
+                return self._json(pc_capture(b["name"], b.get("what")))
+            if u.path == "/api/continue":
+                return self._json(continue_new(b.get("id", "")))
+            if u.path == "/api/launch":
+                name = launch(b.get("agent"), b.get("cwd"), b.get("args", ""), b.get("model"), b.get("effort"))
+                return self._json({"name": name})
+            name = b.get("name", "")
+            if not valid_target(name):
+                return self._json({"error": "invalid terminal"}, 400)
+            if u.path == "/api/model":
+                act = b.get("action")
+                if act == "open":
+                    return self._json(model_open(name))
+                if act == "set":
+                    return self._json(model_set(name, b.get("n"), b.get("effort")))
+                model_cancel(name)
+            elif u.path == "/api/send":
+                send_text(name, b.get("text", ""), b.get("enter", True))
+            elif u.path == "/api/key":
+                send_key(name, b.get("key", ""))
+            elif u.path == "/api/resize":
+                if b.get("auto"):
+                    resize(name)
+                else:
+                    resize(name, b.get("cols"), b.get("rows"))
+            elif u.path == "/api/kill":
+                tmux("kill-session", "-t", name, check=True)
+                forget_open(name)
+            else:
+                return self._json({"error": "not found"}, 404)
+            self._json({"ok": True})
+        except subprocess.CalledProcessError as e:
+            self._json({"error": (e.stderr or str(e)).strip()}, 500)
+        except Exception as e:  # noqa: BLE001
+            self._json({"error": str(e)}, 400)
+
+
+def lan_ips():
+    r = subprocess.run(["ip", "-4", "-o", "addr", "show", "scope", "global"], capture_output=True, text=True)
+    ips = re.findall(r"inet (\d+\.\d+\.\d+\.\d+)", r.stdout)
+    ts = [i for i in ips if i.startswith("100.")]
+    return ts + [i for i in ips if i not in ts]
+
+
+def watch_reload(srv):
+    """Reinicia el proceso si cambia este archivo (evita servir código viejo tras editarlo)."""
+    me = Path(__file__).resolve()
+    seen = me.stat().st_mtime_ns
+    while True:
+        time.sleep(2)
+        try:
+            now = me.stat().st_mtime_ns
+        except OSError:
+            continue
+        if now == seen:
+            continue
+        seen = now
+        try:
+            compile(me.read_text(), str(me), "exec")
+        except SyntaxError as e:
+            print(f"Syntax error in change, keeping the previous version: {e}", flush=True)
+            continue
+        print("Code updated: restarting...", flush=True)
+        srv.server_close()
+        os.execv(sys.executable, [sys.executable, str(me), *sys.argv[1:]])
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Atlas Command")
+    sub = ap.add_subparsers(dest="cmd")
+    s = sub.add_parser("serve")
+    s.add_argument("--host", default=os.environ.get("ATLAS_HOST", DEFAULT_HOST),
+                   help="address to bind (default 127.0.0.1; non-loopback exposes full control of your account)")
+    s.add_argument("--port", type=int, default=int(os.environ.get("ATLAS_PORT", "8790")))
+    u = sub.add_parser("url")
+    u.add_argument("--port", type=int, default=int(os.environ.get("ATLAS_PORT", "8790")))
+    u.add_argument("--host", default=os.environ.get("ATLAS_HOST", DEFAULT_HOST))
+    u.add_argument("--qr", action="store_true")
+    sub.add_parser("rotate-token")
+    a = ap.parse_args()
+
+    if a.cmd == "rotate-token":
+        TOKEN_FILE.unlink(missing_ok=True)
+        print("New token created. Restart the service and open the new link on your devices.")
+        get_token()
+        return
+    tok = get_token()
+    if a.cmd == "url":
+        hosts = lan_ips() if a.host in ("0.0.0.0", "::") else [a.host]
+        for ip in hosts:
+            print(f"http://{ip}:{a.port}/?token={tok}")
+        if a.qr and hosts:
+            subprocess.run(["qrencode", "-t", "ANSIUTF8", f"http://{hosts[0]}:{a.port}/?token={tok}"])
+        return
+    host = getattr(a, "host", DEFAULT_HOST)
+    port = getattr(a, "port", 8790)
+    Handler.token = tok
+    Handler.bound_host = host
+    if not is_loopback(host):
+        print(f"WARNING: listening on {host}, not only on loopback. Anyone who reaches this port and has the "
+              "token controls your user account. Use a firewall, a VPN or a TLS proxy, and set "
+              "ATLAS_ALLOWED_HOSTS to the names you use.", file=sys.stderr, flush=True)
+    srv = ThreadingHTTPServer((host, port), Handler)
+    try:
+        made = restore_open()
+        if made:
+            print(f"Restored {len(made)} sessions that were open before shutdown (no tokens spent).", flush=True)
+    except Exception as exc:
+        print(f"Could not restore sessions: {exc}", flush=True)
+    threading.Thread(target=keep_open_saved, daemon=True).start()
+    threading.Thread(target=watch_reload, args=(srv,), daemon=True).start()
+    print(f"Atlas Command listening on {host}:{port}  (run `atlas-command url` for the link)", flush=True)
+    srv.serve_forever()
+
+
+if __name__ == "__main__":
+    main()
