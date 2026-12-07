@@ -1144,7 +1144,7 @@ def list_terminals():
 
 
 def brief(terms):
-    """Resumen de cada agente para la isla de the host hub: va en las respuestas que ya calculan list_terminals()."""
+    """Status summary of every agent terminal; it rides on the responses that already compute list_terminals()."""
     return [{"name": t["name"], "agent": t["agent"], "title": t["title"], "cwd": t["cwd"],
              "working": t["working"], "attention": t["attention"], "status": t.get("status", "")[:120],
              "ask": ((t["prompt"] or {}).get("question") or [""])[-1][:120],
@@ -1679,9 +1679,61 @@ MANIFEST = json.dumps({
     "icons": [{"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable"}],
 }).encode()
 PUBLIC = {"/icon.svg": ("image/svg+xml", ICON), "/manifest.webmanifest": ("application/manifest+json", MANIFEST)}
-# Kit de interfaz de the host hub (copia local, sin secretos): barra de pestañas estilo iOS común a todas las apps.
-for _name, _ctype in (("ios.css", "text/css; charset=utf-8"), ("kit.js", "text/javascript; charset=utf-8")):
-    PUBLIC["/pckit/" + _name] = (_ctype, (Path(__file__).with_name("pckit") / _name).read_bytes())
+# Own UI layer (tab bar, sheets, stack navigation...), shipped with the page.
+for _name, _ctype in (("ui.css", "text/css; charset=utf-8"), ("ui.js", "text/javascript; charset=utf-8")):
+    PUBLIC["/ui/" + _name] = (_ctype, (Path(__file__).with_name("ui") / _name).read_bytes())
+
+# Extensions: optional *.js files the owner drops in a directory; they are served to authenticated clients only and
+# injected into the page. They run with full page privileges, so only files the owner put there are ever listed.
+EXT_NAME = re.compile(r"[A-Za-z0-9._-]+\.js")
+EXT_MAX = 2_000_000
+
+
+def extensions_dir():
+    return Path(os.environ.get("ATLAS_EXTENSIONS_DIR") or CONFIG_HOME / "atlas-command" / "extensions")
+
+
+def list_extensions():
+    """Sorted names of the usable extensions: regular .js files with a safe name that really live in the directory
+    (a symlink pointing outside it is ignored)."""
+    d = extensions_dir()
+    try:
+        root = d.resolve()
+        names = sorted(x.name for x in d.iterdir())
+    except OSError:
+        return []
+    out = []
+    for name in names:
+        if not EXT_NAME.fullmatch(name) or name.startswith("."):
+            continue
+        try:
+            real = (d / name).resolve()
+            if real.parent == root and real.is_file() and real.stat().st_size <= EXT_MAX:
+                out.append(name)
+        except OSError:
+            continue
+    return out
+
+
+def read_extension(name):
+    """Bytes of an extension, or None when it is not one of list_extensions()."""
+    if name not in list_extensions():
+        return None
+    try:
+        return (extensions_dir() / name).read_bytes()
+    except OSError:
+        return None
+
+
+def page_html():
+    """index.html with one <script defer> per extension before </body>; unchanged when there are none."""
+    body = INDEX.read_bytes()
+    names = list_extensions()
+    if not names:
+        return body
+    tags = "".join(f'<script src="/ext/{n}" defer></script>\n' for n in names).encode()
+    i = body.rfind(b"</body>")
+    return body + tags if i < 0 else body[:i] + tags + body[i:]
 
 
 def host_name(value):
@@ -1805,9 +1857,19 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             if u.path == "/":
-                body = INDEX.read_bytes()
+                body = page_html()
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            elif u.path.startswith("/ext/"):
+                body = read_extension(u.path[5:])
+                if body is None:
+                    return self._json({"error": "not found"}, 404)
+                self.send_response(200)
+                self.send_header("Content-Type", "text/javascript; charset=utf-8")
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()

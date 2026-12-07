@@ -37,8 +37,40 @@ copy it to `~/.config/systemd/user/` and `systemctl --user enable --now atlas-co
 | `ATLAS_ALLOWED_HOSTS` | empty | Extra Host names accepted, comma separated (needed behind a proxy or on a LAN name) |
 | `ATLAS_TRUST_PROXY` | unset | `1` = trust `X-Forwarded-Proto: https` from a reverse proxy (marks the cookie `Secure`) |
 | `ATLAS_TMUX_SOCKET` | default tmux server | tmux socket name (`tmux -L`) |
+| `ATLAS_EXTENSIONS_DIR` | `$XDG_CONFIG_HOME/atlas-command/extensions` | Directory with optional extension scripts (see Extensions) |
 | `ATLAS_DEBUG` | unset | Log every request |
 | `XDG_CONFIG_HOME`, `XDG_STATE_HOME` | `~/.config`, `~/.local/state` | Token in `$XDG_CONFIG_HOME/atlas-command/`, state in `$XDG_STATE_HOME/atlas-command/` |
+
+## Extensions
+
+Drop `*.js` files into `$XDG_CONFIG_HOME/atlas-command/extensions/` (or the directory named by
+`ATLAS_EXTENSIONS_DIR`) to add integrations without patching the core. Files are picked up on each page load, in
+alphabetical order. Only regular files named with `[A-Za-z0-9._-]` and ending in `.js` count; dot files and symlinks
+that point outside the directory are ignored. Each one is served at `/ext/<name>` to authenticated clients only
+(same token/cookie, Host and Origin checks as everything else) and added to the page as
+`<script src="/ext/<name>" defer>` just before `</body>`. With no extensions the page is served unchanged.
+
+The page exposes `window.Atlas`:
+
+| API | Meaning |
+|---|---|
+| `Atlas.on(event, fn)` / `Atlas.off(event, fn)` | Subscribe / unsubscribe. A listener added late is called once at once with the latest value, if any. Errors thrown by listeners are caught and logged to the console. |
+| event `"agents"` | Array with one summary per terminal: `{name, agent, title, state, text, background}`. `state` is `"working"`, `"waiting"` (needs your answer or has a blocked action) or `"idle"`; `text` is what it is doing or asking (may be empty); `background` is the number of background processes. Emitted whenever the page receives fresh terminal status. |
+| event `"visibility"` | `true` / `false` when the page becomes visible or hidden. |
+| `Atlas.openTerminal(name)` | Opens that terminal in the Agents tab. |
+| `Atlas.version` | Atlas Command version string. |
+
+Minimal example (`~/.config/atlas-command/extensions/title.js`) that shows how many agents wait for you in the tab title:
+
+```js
+Atlas.on("agents", list => {
+  const n = list.filter(a => a.state === "waiting").length;
+  document.title = (n ? `(${n}) ` : "") + "Atlas Command";
+});
+```
+
+**Security:** an extension runs with the full privileges of the page, so it can read the token-authenticated API and
+control every session. Only install files you wrote or trust.
 
 ## Security model
 
