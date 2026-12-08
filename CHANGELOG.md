@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 - 2026-12-08
 
 ### Starting a run terminal right after closing the last one no longer fails (#74)
 - `POST /api/run` tries once more when tmux answers "server exited unexpectedly". Why: closing the last tmux session shuts the tmux server down, and a run started in that moment reached the dying server and failed; this was also the intermittent failure of `test_run_command_lists_as_shell_and_kill`, which runs right after a test that closes the only session.
@@ -9,7 +9,7 @@
 ### Sidebar: animated flow of the changes in progress (#71)
 - A "Flow" block at the top of the sidebar shows each local branch in progress on a track branch → PR → checks → develop → main, with the current stage animated (running, waiting, failed) and the track filling up when a change moves on. New `GET /api/flow`; the cached `gh pr list` now also reads title, checks and merge commit (`/api/prmap` is unchanged). Why: the sidebar showed a PR icon per worktree but not where each change was in the flow.
 
-## 0.1.0 (unreleased)
+## 0.1.0 - 2026-12-08
 
 ### No right-hand panel on Home (#67)
 - The details panel and its toggle only exist inside a chat, a terminal or a repository item; Home and the other pages use the full width. Why: it only showed "Open a chat or a session to see its details".
