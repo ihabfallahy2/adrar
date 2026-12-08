@@ -2,6 +2,10 @@
 
 ## 0.1.0 (unreleased)
 
+### First message reliably submitted; runs that never started are not "done" (#56)
+- The first message of a new session (Home or automation) is typed, the app waits until it shows in the input box, presses Enter and presses it again if the text is still there. Why: on a slower machine the Enter arrived while the agent was still taking the text and was lost.
+- An automation run whose agent never started working fails after the grace period with a clear error instead of being reported as done with an empty report.
+
 ### Terminal copy follow-up (#54)
 - Links also joins an address that a full-screen program folded itself at the right edge (no wrapped mark), so long sign-in addresses come back whole.
 - Ctrl+C copies when there is a selection (it still interrupts otherwise); Ctrl+Insert and Meta+C copy, Shift+Insert pastes. Why: desktops with a universal copy key send Ctrl+Insert, and Ctrl+C is the habit.

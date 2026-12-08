@@ -265,12 +265,31 @@ esac
         self.assertEqual(d["reason"], "gh-missing")
 
     def test_send_first(self):
-        sent = []
-        self.m.send_text = lambda name, text, enter=True: sent.append((name, text))
+        sent, keys = [], []
+        self.m.send_text = lambda name, text, enter=True: sent.append((name, text, enter))
         self.m.agent_ready = lambda name, agent, timeout=30: agent == "claude"
-        self.assertTrue(self.m.send_first("n1", "claude", "hi there"))
-        self.assertFalse(self.m.send_first("n2", "codex", "never"))
-        self.assertEqual(sent, [("n1", "hi there")])
+        orig = self.m.tmux
+        self.m.tmux = lambda *a, **k: keys.append(a)
+        pending = iter([True, True, False])          # typed text shows, first Enter is lost, second is taken
+        self.m.input_pending = lambda name, probe: next(pending, False)
+        try:
+            self.assertTrue(self.m.send_first("n1", "claude", "hi there", confirm=0.2))
+            self.assertFalse(self.m.send_first("n2", "codex", "never"))
+        finally:
+            self.m.tmux = orig
+        self.assertEqual(sent, [("n1", "hi there", False)])
+        self.assertEqual([a for a in keys if a[-1] == "Enter"], [("send-keys", "-t", "n1", "Enter")] * 2)
+
+    def test_input_pending_reads_the_box(self):
+        screens = {"typed": "─" * 40 + "\n❯ hi there\n" + "─" * 40 + "\n  ? for shortcuts",
+                   "taken": "> hi there\n● Working\n" + "─" * 40 + "\n❯ \n" + "─" * 40 + "\n  ? for shortcuts"}
+        orig = self.m.capture
+        try:
+            for key, want in (("typed", True), ("taken", False)):
+                self.m.capture = lambda name, lines=200, ansi=True, k=key: screens[k]
+                self.assertEqual(self.m.input_pending("n", "hithere"), want, key)
+        finally:
+            self.m.capture = orig
 
     def test_endpoints(self):
         self.m.Handler.token = self.m.get_token()
