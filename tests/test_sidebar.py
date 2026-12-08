@@ -51,6 +51,7 @@ class SidebarData(unittest.TestCase):
         self.assertEqual(s["cwd"], "/w/my-proj")
         self.assertEqual(s["user_turns"], 1)
         self.assertEqual(s["kind"], "interactive")
+        self.assertIsNone(s["repo_root"])   # /w/my-proj does not exist
         self.assertNotIn("\n", s["preview"])
         self.assertTrue(s["preview"].startswith("line one line two"))
         self.assertLessEqual(len(s["preview"]), 120)

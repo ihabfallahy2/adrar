@@ -3,6 +3,22 @@
 ## 0.1.0 (unreleased)
 
 ### Added
+- Left navigation and pages (#35). The desktop sidebar is rebuilt after agent-IDE sidebars: a header with the app name,
+  back / forward history arrows and the collapse button; a navigation list (Home Alt+H, My work Alt+M, Repositories
+  Alt+R, Search Ctrl/Cmd+K); and a "Sessions" tree with a filter menu (agent, group by project or date, show automated /
+  temporary / hidden) and a "+" for a new chat. The tree has "Quick chats" and project folders with git worktrees nested
+  under their repository; one-line 34 px rows with no borders or pills, an icon per state (spinner working, amber dot
+  waiting, green / purple pull-request icon for open / merged PRs, branch icon, dashed circle), time that becomes a "..."
+  menu on hover, live agents marked in the tree (no separate Agents section) and an amber dot on a collapsed folder with a
+  waiting agent. New pages in the main area: My work (moved out of Home; segmented PRs / reviews / issues with a
+  repository filter), Repositories (all local repositories with branch, worktrees, GitHub address and open PRs) and a
+  full-width repository page (the panel's repository summary, now a shared `ghRepoCards`, plus local worktrees and a PR /
+  issue search). Search is a palette over pages, sessions, projects and GitHub work. Server: sessions and terminals carry
+  `repo_root`; `GET /api/projects?all=1` lists every repository (worktrees nested, no per-folder GitHub calls) and now
+  backs the repository allow-list for `gh`; `GET /api/prmap` maps branch to PR state per repository with one lazy
+  `gh pr list` per repository cached for 60 s (a failure retries after 10 s). Mobile lists are unchanged.
+  Why: the old sidebar mixed filters, segmented controls and a flat list, and My work and the repository view competed with
+  the session panel; global places belong in navigation and the sessions in a compact tree.
 - Design pass on Home and shared components (#33). New shared components in `ui/ui.js` / `ui.css`, exposed on `AtlasUI`:
   `menu` (button trigger with the current value, anchored popover that flips to stay on screen, items with icon,
   description, check mark and section headers, type-to-filter above 8 items, arrows / Home / End / Enter / Esc, closes on

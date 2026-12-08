@@ -1365,6 +1365,11 @@ def gh_invalidate(repo):
                 e["t"] = 0
     with _proj_lock:
         _proj["t"] = 0
+        _proj_all["t"] = 0
+    with _prmap_lock:
+        e = _prmap.get(r)
+        if e:
+            e["t"] = 0
     with _mywork_lock:
         _mywork["t"] = 0
 
@@ -1414,7 +1419,7 @@ def gh_allowed_repos(cwd):
         if r:
             out.add(r.lower())
     try:
-        out.update(p["repo"].lower() for p in projects_cached().get("projects", []) if p.get("repo"))
+        out.update(p["repo"].lower() for p in projects_all_cached().get("projects", []) if p.get("repo"))
     except Exception:
         pass
     return out
@@ -1896,7 +1901,7 @@ def git_main_root(cwd):
     return root
 
 
-def projects_payload(limit=PROJ_MAX):
+def projects_payload(limit=PROJ_MAX, with_github=True):
     """The most recently used git projects (interactive sessions only, no temporary folders, no non-repo folders).
     Git worktrees are grouped under their main repository."""
     groups = {}
@@ -1943,8 +1948,9 @@ def projects_payload(limit=PROJ_MAX):
             w["dirty"] = wi["dirty"] if wi else None
         if gh:
             f["repo"] = project_remote(f["cwd"]) if gi else None
-            f["github"] = project_github(f["cwd"]) if gi else {"available": False, "reason": "no-repo"}
-            loading = loading or bool(f["github"].get("loading"))
+            if with_github:
+                f["github"] = project_github(f["cwd"]) if gi else {"available": False, "reason": "no-repo"}
+                loading = loading or bool(f["github"].get("loading"))
     return {"projects": out, "github": gh, "loading": loading}
 
 
@@ -1957,6 +1963,72 @@ def projects_cached():
     with _proj_lock:
         _proj.update(t=time.time(), val=val)
     return val
+
+
+PROJ_ALL_MAX = 200
+_proj_all = {"t": 0, "val": None}
+
+
+def projects_all_cached():
+    """Every local git repository seen in the sessions (worktrees nested), without per-folder GitHub badges. Cached PROJ_TTL s."""
+    with _proj_lock:
+        if _proj_all["val"] is not None and time.time() - _proj_all["t"] < PROJ_TTL:
+            return _proj_all["val"]
+    val = projects_payload(PROJ_ALL_MAX, with_github=False)
+    with _proj_lock:
+        _proj_all.update(t=time.time(), val=val)
+    return val
+
+
+# ---------- Branch -> pull request state per repository (sidebar icons) ----------
+PRMAP_TTL = 60
+_prmap = {}
+_prmap_lock = threading.Lock()
+
+
+def _prmap_refresh(slug):
+    try:
+        rows = gh_json(["pr", "list", "-R", slug, "--state", "all", "--limit", "100", "--json", "headRefName,number,state"]) or []
+        m = {}
+        for x in rows:
+            if not isinstance(x, dict) or not isinstance(x.get("number"), int) or not isinstance(x.get("headRefName"), str):
+                continue
+            st = str(x.get("state") or "").upper()
+            if st not in ("OPEN", "MERGED", "CLOSED"):
+                continue
+            old = m.get(x["headRefName"])
+            if old is None or (st == "OPEN" and old["state"] != "OPEN") or (old["state"] != "OPEN" and x["number"] > old["number"]):
+                m[x["headRefName"]] = {"number": x["number"], "state": st}
+        val, ok = {"branches": m}, True
+    except Exception:
+        val, ok = {"branches": {}}, False
+    with _prmap_lock:   # a failed refresh is retried after 10 s instead of waiting the full TTL
+        _prmap[slug.lower()] = {"t": time.time() if ok else time.time() - PRMAP_TTL + 10, "busy": False, "val": val}
+
+
+def prmap_info():
+    """GET /api/prmap: {repos: {owner/repo: {branch: {number, state}}}}. One lazy, cached (60 s) `gh pr list` per repository."""
+    if not github_enabled():
+        return {"available": False, "reason": "disabled", "repos": {}}
+    if not shutil.which("gh"):
+        return {"available": False, "reason": "gh-missing", "repos": {}}
+    slugs = sorted({p["repo"] for p in projects_all_cached().get("projects", []) if p.get("repo")})
+    out, loading = {}, False
+    for slug in slugs:
+        k = slug.lower()
+        with _prmap_lock:
+            e = _prmap.get(k)
+            if e is None:
+                e = _prmap[k] = {"t": 0, "busy": False, "val": None}
+            if time.time() - e["t"] >= PRMAP_TTL and not e["busy"]:
+                e["busy"] = True
+                threading.Thread(target=_prmap_refresh, args=(slug,), daemon=True).start()
+            val = e["val"]
+        if val is None:
+            loading = True
+        else:
+            out[slug] = val["branches"]
+    return {"available": True, "loading": loading, "repos": out}
 
 
 def mywork_item(x):
@@ -2261,6 +2333,11 @@ def is_temporary(cwd):
     return any(p == r or p.startswith(r.rstrip("/") + "/") for r in temp_roots())
 
 
+def _repo_root_of(cwd):
+    """Main working tree of the git repository holding cwd (worktrees resolve to their main repo), or None (also for missing folders)."""
+    return git_main_root(cwd) if cwd and os.path.isdir(cwd) else None
+
+
 def list_sessions(limit=60):
     rows = []
     now = time.time()
@@ -2297,7 +2374,7 @@ def list_sessions(limit=60):
             "cwd": d["cwd"], "mtime": mtime, "live": now - mtime < LIVE_SECONDS,
             "count": len(d["events"]), "bg": sum(t["state"] == "running" for t in bg),
             "preview": one_line(last["text"], 120) if last else "",
-            "project": project_name(d["cwd"]), "user_turns": turns,
+            "project": project_name(d["cwd"]), "user_turns": turns, "repo_root": _repo_root_of(d["cwd"]),
             "kind": "automated" if d.get("auto") or not turns else "temporary" if is_temporary(d["cwd"]) else "interactive",
         })
     return result
@@ -3692,6 +3769,8 @@ class Handler(BaseHTTPRequestHandler):
                 sessions = list_sessions()
                 for x in sessions:
                     x["term"] = linked.get(x["id"])
+                for t in terms:
+                    t["repo_root"] = _repo_root_of(t.get("cwd"))
                 self._json({"agents": agent_catalog(), "sessions": sessions,
                             "terminals": [t for t in terms if not t.get("run")], "shells": [t for t in terms if t.get("run")],
                             "sidebar": read_sidebar()})
@@ -3700,7 +3779,9 @@ class Handler(BaseHTTPRequestHandler):
             elif u.path == "/api/agents":
                 self._json({"agents": agent_catalog()})
             elif u.path == "/api/projects":
-                self._json(projects_cached())
+                self._json(projects_all_cached() if q.get("all") == ["1"] else projects_cached())
+            elif u.path == "/api/prmap":
+                self._json(prmap_info())
             elif u.path == "/api/mywork":
                 self._json(mywork_info())
             elif u.path == "/api/session":
