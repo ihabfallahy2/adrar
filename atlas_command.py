@@ -2271,18 +2271,32 @@ def flow_ancestor(cwd, oid, ref):
     return True if rc == 0 else False if rc == 1 else None
 
 
+FLOW_RELEASE = re.compile(r"^(release|hotfix)/")
+
+
+def flow_in(cwd, oid, ref):
+    """Whether the content of commit oid is in ref: no non-merge commit of oid is missing from ref (a back-merge adds none).
+    None when the commit is not known locally."""
+    a = flow_ancestor(cwd, oid, ref)
+    if a is not False:
+        return a
+    return flow_count(cwd, f"{ref}..{oid}") == 0
+
+
 def flow_pr(pr):
     return {k: pr.get(k) for k in ("number", "state", "title", "url", "base", "checks")} if pr else None
 
 
-def flow_lane(cwd, branch, pr, refs, dirty=0, mine=False, local=True):
+def flow_lane(cwd, branch, pr, refs, dirty=0, mine=False, local=True, release=False):
+    """One task's lane. A release lane (gitflow: develop -> main) goes straight to main: branch, PR, checks, main."""
     dev_ref, main_ref = refs
     pr = pr if isinstance(pr, dict) and pr.get("state") in ("OPEN", "MERGED", "CLOSED") else None
+    release = bool(release and dev_ref)
     base = dev_ref or main_ref
-    in_main = bool(pr and pr.get("merge") and main_ref and flow_ancestor(cwd, pr["merge"], main_ref))
-    ahead = flow_count(cwd, f"{base}..refs/heads/{branch}") if base and local else None
-    return {"branch": branch, "mine": mine, "local": local, "ahead": ahead, "dirty": dirty,
-            "stages": flow_stages(pr, dev_ref is not None, in_main), "pr": flow_pr(pr)}
+    in_main = bool(pr and pr.get("merge") and main_ref and flow_in(cwd, pr["merge"], main_ref))
+    ahead = flow_count(cwd, f"{(main_ref if release else base)}..refs/heads/{branch}") if base and local else None
+    return {"branch": branch, "mine": mine, "local": local, "ahead": ahead, "dirty": dirty, "release": release,
+            "stages": flow_stages(pr, dev_ref is not None and not release, in_main), "pr": flow_pr(pr)}
 
 
 def flow_lanes(cwd, branch, pr, refs, prs):
@@ -2290,31 +2304,35 @@ def flow_lanes(cwd, branch, pr, refs, prs):
     develop but not yet in main. The session's own lane comes first."""
     dev_ref, main_ref = refs
     skip = FLOW_DEFAULT | {"develop", "HEAD (detached)"}
-    by_head = {}
+    by_head, rel = {}, set()
+    for x in prs or []:   # a release branch has a PR into main (and then one back into develop): its lane follows the one into main
+        if x.get("base") in FLOW_DEFAULT and dev_ref:
+            rel.add(x["head"])
     for x in prs or []:
         old = by_head.get(x["head"])
-        if old is None or (x["state"] == "OPEN") > (old["state"] == "OPEN") or \
-                ((x["state"] == "OPEN") == (old["state"] == "OPEN") and x["number"] > old["number"]):
+        key = lambda y: (y["head"] not in rel or y.get("base") in FLOW_DEFAULT, y["state"] == "OPEN", y["number"])
+        if old is None or key(x) > key(old):
             by_head[x["head"]] = x
+    is_rel = lambda b: b in rel or bool(FLOW_RELEASE.search(b))
     lanes, seen = [], set()
     if branch and branch not in skip:
-        own = flow_lane(cwd, branch, pr if isinstance(pr, dict) else by_head.get(branch), refs,
-                        (git_info(cwd) or {}).get("dirty") or 0, mine=True)
+        own_pr = pr if isinstance(pr, dict) and not (branch in rel and pr.get("base") not in FLOW_DEFAULT) else by_head.get(branch)
+        own = flow_lane(cwd, branch, own_pr, refs, (git_info(cwd) or {}).get("dirty") or 0, mine=True, release=is_rel(branch))
         lanes.append(own)
         seen.add(branch)
     for path, b in flow_worktrees(cwd):
         if b in skip or b in seen:
             continue
         seen.add(b)
-        lanes.append(flow_lane(cwd, b, by_head.get(b), refs, (git_info(path) or {}).get("dirty") or 0))
+        lanes.append(flow_lane(cwd, b, by_head.get(b), refs, (git_info(path) or {}).get("dirty") or 0, release=is_rel(b)))
     for x in sorted(by_head.values(), key=lambda x: -x["number"]):
         if x["head"] in skip or x["head"] in seen:
             continue
         local = _git_out(["rev-parse", "--verify", "--quiet", f"refs/heads/{x['head']}^{{commit}}"], cwd, 2) is not None
         if x["state"] == "OPEN" or (x["state"] == "MERGED" and dev_ref and x.get("merge") and main_ref and
-                                    flow_ancestor(cwd, x["merge"], main_ref) is False and flow_ancestor(cwd, x["merge"], dev_ref)):
+                                    flow_in(cwd, x["merge"], main_ref) is False and flow_ancestor(cwd, x["merge"], dev_ref)):
             seen.add(x["head"])
-            lanes.append(flow_lane(cwd, x["head"], x, refs, local=local))
+            lanes.append(flow_lane(cwd, x["head"], x, refs, local=local, release=is_rel(x["head"])))
     order = lambda l: (not l["mine"], all(s["state"] == "done" for s in l["stages"]), -((l["pr"] or {}).get("number") or 1e9))
     lanes.sort(key=order)
     return lanes

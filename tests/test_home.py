@@ -345,6 +345,28 @@ esac
         many = [{**prs[3], "number": 100 + i, "head": f"feature/{100 + i}-x"} for i in range(8)]
         f = self.m.flow_here(str(a), "feature/7-mine", None, many)
         self.assertEqual((len(f["lanes"]), f["more"]), (self.m.FLOW_LANES, 4))
+        # gitflow release: a branch with a PR into main, then one back into develop. Released, it is not pending
+        rev = lambda: subprocess.run(["git", "rev-parse", "HEAD"], cwd=a, capture_output=True, text=True).stdout.strip()
+        git(a, "checkout", "-q", "-b", "chore/10-release-1.0", "develop"), git(a, "commit", "-q", "--allow-empty", "-m", "1.0")
+        git(a, "checkout", "-q", "main"), git(a, "merge", "-q", "--no-ff", "-m", "rel", "chore/10-release-1.0")
+        to_main = rev()
+        git(a, "checkout", "-q", "develop"), git(a, "merge", "-q", "--no-ff", "-m", "back", "chore/10-release-1.0")
+        back = rev()
+        git(a, "checkout", "-q", "feature/7-mine")
+        rel = [{**prs[0], "number": 21, "state": "MERGED", "head": "chore/10-release-1.0", "base": "develop", "merge": back},
+               {**prs[0], "number": 20, "state": "MERGED", "head": "chore/10-release-1.0", "base": "main", "merge": to_main},
+               {**prs[0], "number": 22, "state": "OPEN", "head": "chore/11-release-1.1", "base": "main"},
+               {**prs[0], "number": 23, "state": "OPEN", "head": "release/1.2", "base": "develop"}]
+        f = self.m.flow_here(str(a), "feature/7-mine", None, rel)
+        lanes = {l["branch"]: l for l in f["lanes"]}
+        self.assertNotIn("chore/10-release-1.0", lanes)
+        self.assertEqual((f["pending"], lanes["chore/11-release-1.1"]["release"], lanes["release/1.2"]["release"], lanes["fix/5-w"]["release"]),
+                         (0, True, True, False))
+        self.assertEqual([x["id"] for x in lanes["chore/11-release-1.1"]["stages"]], ["branch", "pr", "checks", "main"])
+        # its own session sees the release lane from the PR into main, not the back-merge PR
+        git(a, "checkout", "-q", "chore/10-release-1.0")
+        f = self.m.flow_here(str(a), "chore/10-release-1.0", {**rel[0], "checks": {}}, rel)
+        self.assertEqual((f["lanes"][0]["release"], f["pr"]["number"], [x["state"] for x in f["stages"]]), (True, 20, ["done"] * 4))
 
     def test_prmap_failure_is_empty(self):
         os.environ["ATLAS_GITHUB"] = "1"

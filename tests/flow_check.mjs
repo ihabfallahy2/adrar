@@ -37,7 +37,10 @@ spawnSync("python3", ["-c", "import sys;sys.path.insert(0, sys.argv[1]);import g
 fs.writeFileSync(`${fx}/no_pr.txt`, `${br}\ndevelop\n`);
 // one more task only on GitHub: an open pull request whose checks failed
 fs.writeFileSync(`${fx}/list_lanes.json`, j([{ number: 12, title: "Remote", url: "https://github.com/o/r/pull/12", state: "OPEN", headRefName: "feature/5-remote",
-  baseRefName: "develop", statusCheckRollup: [{ name: "build", status: "COMPLETED", conclusion: "FAILURE" }], mergeCommit: null }]));
+  baseRefName: "develop", statusCheckRollup: [{ name: "build", status: "COMPLETED", conclusion: "FAILURE" }], mergeCommit: null },
+  // a release (gitflow): its pull request goes into main
+  { number: 13, title: "Release", url: "https://github.com/o/r/pull/13", state: "OPEN", headRefName: "chore/9-release-1.0", baseRefName: "main",
+    statusCheckRollup: [{ name: "build", status: "COMPLETED", conclusion: "SUCCESS" }], mergeCommit: null }]));
 const rd = n => JSON.parse(fs.readFileSync(`${fx}/${n}`, "utf8")), wr = (n, v) => fs.writeFileSync(`${fx}/${n}`, j(v));
 const pr0 = rd("pr_detail.json");
 const setPr = patch => wr("pr_detail.json", { ...pr0, headRefName: br, baseRefName: "develop", closingIssuesReferences: [], ...patch });
@@ -102,8 +105,12 @@ try {
     await waitFor(`!!${lane("feature/5-remote")}`, 40000) && await ev(`${lane("fix/4-other")}.querySelectorAll('.fl-cm').length`) === 2 &&
     await ev(`${states("feature/5-remote")}`) === "done,done,fail cur,todo" &&
     await ev(`[...document.querySelectorAll('.fl-box .fl-li')].map(l=>l.className+' '+l.textContent).join('|')`) ===
-      "fl-li run fix/4-otherWorking on the branch · 2 commits|fl-li fail #12 feature/5-remote1 check failed",
+      "fl-li run fix/4-otherWorking on the branch · 2 commits|fl-li wait #13 chore/9-release-1.0Ready to merge into main|fl-li fail #12 feature/5-remote1 check failed",
     await ev(`[...document.querySelectorAll('.fl-box .fl-li')].map(l=>l.className+' '+l.textContent).join('|')`));
+  check("a release lane rises into main at the release node, with a tag icon", await ev(`${lane("chore/9-release-1.0")}.classList.contains('rel')`) &&
+    await ev(`${states("chore/9-release-1.0")}`) === "done,done,done,wait cur" &&
+    await ev(`!!${lane("chore/9-release-1.0")}.querySelector('.fl-n[data-n=relmerge]')`) &&
+    await ev(`/ 14$/.test(${lane("chore/9-release-1.0")}.querySelectorAll('.fl-s')[4].getAttribute('d'))`));
   check("the trunk is develop, with the release link to main", await ev(`[...document.querySelectorAll('.fl-box .fl-tl')].map(t=>t.textContent).join(',')`) === "main,develop" &&
     await ev(`!!document.querySelector('.fl-box .fl-n[data-n=tag].done')`));
   // the PR opens, its checks are running
@@ -137,7 +144,7 @@ try {
   await openWork("claude:dev", "es", false);
   check("session on develop: the commits not yet released and every task", await waitFor(`!!document.querySelector('.fl-box .fl-svg')`, 20000) &&
     await waitFor(`!!${lane("feature/5-remote")}`, 40000) && await sub() === "1 commit pendiente de publicar en main" &&
-    !(await ev(`!!document.querySelector('.fl-box .fl-lane.mine')`)) && await ev(`document.querySelectorAll('.fl-box .fl-lane').length`) === 3 &&
+    !(await ev(`!!document.querySelector('.fl-box .fl-lane.mine')`)) && await ev(`document.querySelectorAll('.fl-box .fl-lane').length`) === 4 &&
     await ev(`document.querySelector('.fl-box .wk-h').textContent`) === "Flujo" &&
     /Publicación en main: 1 commit pendiente/.test(await ev(`document.querySelector('.fl-box .fl-n[data-n=tag] title').textContent`)), await sub());
   await shot("flow-work-light-es.png");
