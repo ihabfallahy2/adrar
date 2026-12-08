@@ -148,7 +148,9 @@ The active tab is remembered per session.
   followed by `+a -d`): one scrolling column with the session's whole thread, live. It opens with the *Flow*: a branch tree with one
   lane per task in flight. The trunk is `develop` (or `main` in repositories without one), drawn under a `main` line with
   an arrow. Each lane forks down from the trunk, carries one dot per commit and the nodes branch → pull request → checks →
-  merge, then rises back into the trunk. A release node (tag icon) links `develop` to `main`. The session's own lane comes
+  merge, then rises back into the trunk. A release node (tag icon) links `develop` to `main`. A release branch, as in gitflow, ends in a tag
+  node and rises into `main` at that release node instead. A release branch is one with a pull request into `main`, or one named
+  `release/…` or `hotfix/…`; once its content is in `main`, it no longer counts as pending. The session's own lane comes
   first and is highlighted.
 
   The other lanes are the repository's other worktrees, its open pull requests and those merged into `develop` but not

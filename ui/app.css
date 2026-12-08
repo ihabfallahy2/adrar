@@ -507,7 +507,7 @@ html.dsk kbd{font:11px var(--k-font);color:var(--d-mut);border:1px solid var(--d
 .fl-tl{font-size:9px;fill:var(--d-mut,var(--k-label2))}
 .fl-s{fill:none;stroke-width:2.5;stroke-linecap:round}
 .fl-s.done{stroke:var(--fl-done)}.fl-lane.shipped .fl-s.done{stroke:var(--fl-rel)}
-.fl-s.todo{stroke:var(--fl-todo);stroke-dasharray:2 5}
+.fl-s.todo{stroke:var(--fl-todo);stroke-dasharray:2 5}.fl-s.rup.todo{stroke:color-mix(in srgb,var(--fl-rel) 70%,transparent);stroke-dasharray:4 4}
 .fl-s.act{stroke-dasharray:5 5;animation:fl-flow .9s linear infinite}
 .fl-s.act.run{stroke:var(--fl-run)}.fl-s.act.wait{stroke:var(--fl-wait);animation-duration:1.8s}.fl-s.act.fail{stroke:var(--fl-bad);animation:none;stroke-dasharray:none}
 @keyframes fl-flow{to{stroke-dashoffset:-10}}

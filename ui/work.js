@@ -51,9 +51,10 @@ const FL_I = {
   ok: '<path d="M5.5 12.5l4.2 4.2 8.8-9.4"/>', bad: '<path d="M7 7l10 10M17 7L7 17"/>',
   spin: '<path class="fl-spin" d="M12 4a8 8 0 1 1-8 8"/>', wait: '<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/>',
   merge: '<circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="13" r="2.2"/><path d="M6 7.2v9.6M6 7.5c0 4 5 5.5 9.8 5.5"/>',
-  tag: '<path d="M3.5 12.5V4h8.5l9 9-8.5 8.5z"/><circle cx="8" cy="8.5" r="1.4"/>'
+  tag: '<path d="M3.5 12.5V4h8.5l9 9-8.5 8.5z"/><circle cx="8" cy="8.5" r="1.4"/>',
+  get relmerge() { return this.tag; }
 };
-const FL_X = { branch: 62, pr: 156, checks: 194, merge: 232 }, FL_W = 320, FL_STEP = 36;
+const FL_X = { branch: 62, pr: 156, checks: 194, merge: 232, relmerge: 232 }, FL_W = 320, FL_STEP = 36;
 function flSub(c, st, ci, done) {
   const k = (c.pr && c.pr.checks) || {}, s = st[ci], extra = [];
   if (c.branch === "develop") return c.ahead ? [tr("fl.x.pending", { n: c.ahead }), "wait"] : [tr("fl.x.uptodate"), "done"];
@@ -101,17 +102,21 @@ function flSvg(c, prev, seen) {
     const live = j => !all && j === ci;
     const segs = [`M${fx} ${T}C${fx + 14} ${T} ${fx + 6} ${Y} ${fx + 24} ${Y}L${FL_X.branch - 9} ${Y}`,
       `M${FL_X.branch + 9} ${Y}H${FL_X.pr - 9}`, `M${FL_X.pr + 9} ${Y}H${FL_X.checks - 9}`, `M${FL_X.checks + 9} ${Y}H${FL_X.merge - 9}`];
-    const g = [`<g class="fl-lane${l.mine ? " mine" : ""}${all ? " shipped" : ""}" data-lane="${esc(id)}">`];
+    const g = [`<g class="fl-lane${l.mine ? " mine" : ""}${all ? " shipped" : ""}${l.release ? " rel" : ""}" data-lane="${esc(id)}">`];
     segs.forEach((d, j) => g.push(flSeg(d, node(j).state, live(j))));
-    const mj = node(mergeJ), up = `M${FL_X.merge + 9} ${Y}C${FL_X.merge + 26} ${Y} ${FL_X.merge + 20} ${T} ${FL_X.merge + 38 + i * 3} ${T}`;
-    g.push(flSeg(up, mj.state === "done" ? "done" : "todo", false));
+    // a release lane (gitflow) rises into main at the release node; the others back into the trunk
+    const mj = node(mergeJ), up = l.release && dev
+      ? `M${FL_X.merge + 9} ${Y}C${FL_X.merge + 34} ${Y} ${FL_W - 64} ${mainY} ${FL_W - 49} ${mainY}`
+      : `M${FL_X.merge + 9} ${Y}C${FL_X.merge + 26} ${Y} ${FL_X.merge + 20} ${T} ${FL_X.merge + 38 + i * 3} ${T}`;
+    const ups = flSeg(up, mj.state === "done" ? "done" : "todo", false);
+    g.push(l.release && dev ? ups.replace('class="fl-s ', 'class="fl-s rup ') : ups);
     const n = l.ahead || 0;
     for (let k = 0; k < Math.min(n, 4); k++) g.push(`<circle class="fl-cm" cx="${86 + k * 12}" cy="${Y}" r="3.2"/>`);
     if (n > 4) g.push(`<text class="fl-more" x="${136}" y="${Y + 3}">+${n - 4}</text>`);
     const lbl = (l.pr ? "#" + l.pr.number + " " : "") + l.branch;
     g.push(`<text class="fl-lb" x="${FL_X.branch + 12}" y="${Y - 13}">${esc(lbl.length > 38 ? lbl.slice(0, 37) + "…" : lbl)}</text>`);
     const ttl = j => tr("fl.s." + node(j).id) + ": " + tr("fl.v." + node(j).state);
-    [["branch", 0], ["pr", 1], ["checks", 2], ["merge", mergeJ]].forEach(([icon, j]) =>
+    [["branch", 0], ["pr", 1], ["checks", 2], [l.release && dev ? "relmerge" : "merge", mergeJ]].forEach(([icon, j]) =>
       g.push(flNode(FL_X[icon], Y, icon, node(j).state, live(j), chg(id + "\u0000" + j, node(j).state), ttl(j))));
     g.push("</g>");
     svg.push(g.join(""));

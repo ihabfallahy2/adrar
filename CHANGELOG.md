@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1 - 2026-12-08
+
+### Flow: release branches rise into main; released work is not shown as pending (#94)
+- A branch with a pull request into main/master, or named `release/…` or `hotfix/…`, is a release lane, as in gitflow. Its lane runs branch → PR → checks → main, ends in a tag node and rises into `main` at the release node, drawn with a purple dashed line. It also uses its PR into main, not the back-merge PR into develop.
+- "In main" now means that every non-merge commit of the merge is in main. Why: after the 0.4.0 release the release branch still showed "waiting for the release to main", because its back-merge PR's merge commit is not in main even though all of its content is.
+
 ## 0.4.0 - 2026-12-08
 
 ### Flow: live branch tree with one lane per task (#89)
