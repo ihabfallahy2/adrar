@@ -24,7 +24,7 @@
 <h2>Modes</h2>
 <div class="tw"><table><thead><tr><th>Mode</th><th>What happens</th></tr></thead><tbody>
 <tr><td>Propose</td><td>The agent starts read-only and writes a report: Claude with <code>--permission-mode plan</code>, Codex with <code>--sandbox read-only --ask-for-approval on-request</code>, Gemini (agy) with <code>--mode plan</code>. An agent with no read-only mode cannot be used in this mode.</td></tr>
-<tr><td>Act</td><td>A normal session with approvals on. Edits and commands still ask you, and waiting approvals appear in "Needs your attention" with an Automation chip.</td></tr>
+<tr><td>Act</td><td>A normal session with approvals on. Edits and commands still ask you, and waiting approvals appear in "Needs your attention" with an Automation chip. Saving Act with a GitHub trigger asks for confirmation, and only events from authors with write access to the repository start a run; others are skipped.</td></tr>
 </tbody></table></div>
 <p>Dangerous bypass flags are never added.</p>
 <h2>Limits</h2>

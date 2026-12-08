@@ -19,6 +19,7 @@
     "au.name": "Name", "au.name.ph": "Nightly security review", "au.agent": "Agent", "au.mode": "Mode", "au.trigger": "Trigger", "au.limits": "Limits", "au.back": "Automations",
     "au.mode.propose.t": "Read-only. The agent starts in plan mode (or a read-only sandbox) and writes a report. It cannot change your files.",
     "au.mode.act.t": "A normal session with approvals on. Edits and commands still ask you; waiting approvals appear in Needs your attention.",
+    "au.act.q": "Run with full permissions?", "au.act.t": "In Act mode with a GitHub trigger the agent starts unattended, with its default permissions, on events from GitHub. Only authors with write access to the repository start a run; events from anyone else are skipped.", "au.act.ok": "Save and allow", "au.run.mode.act": "Act", "au.run.mode.propose": "Propose",
     "au.mode.noro": "{a} has no read-only mode, so it can only run in Act mode.",
     "au.t.schedule": "Schedule", "au.t.github": "GitHub", "au.every": "Repeat", "au.p.hourly": "Hourly", "au.p.daily": "Daily at", "au.p.weekdays": "Weekdays at",
     "au.p.weekly": "Weekly on", "au.p.custom": "Custom cron", "au.time": "Time", "au.minute": "Minute", "au.cron": "Cron expression", "au.cron.h": "minute hour day-of-month month day-of-week, local time zone",
@@ -62,6 +63,7 @@
     "au.name": "Nombre", "au.name.ph": "Revisión de seguridad nocturna", "au.agent": "Agente", "au.mode": "Modo", "au.trigger": "Disparador", "au.limits": "Límites", "au.back": "Automatizaciones",
     "au.mode.propose.t": "Solo lectura. El agente arranca en modo plan (o con un sandbox de solo lectura) y escribe un informe. No puede cambiar tus archivos.",
     "au.mode.act.t": "Una sesión normal con aprobaciones. Las ediciones y comandos te siguen preguntando; las aprobaciones pendientes salen en Te esperan.",
+    "au.act.q": "¿Ejecutar con todos los permisos?", "au.act.t": "En modo Actuar con un disparador de GitHub el agente arranca sin supervisión, con sus permisos por defecto, ante eventos de GitHub. Solo las personas con acceso de escritura al repositorio inician una ejecución; los eventos de cualquier otra persona se omiten.", "au.act.ok": "Guardar y permitir", "au.run.mode.act": "Actuar", "au.run.mode.propose": "Proponer",
     "au.mode.noro": "{a} no tiene modo de solo lectura, así que solo puede ejecutarse en modo Actuar.",
     "au.t.schedule": "Horario", "au.t.github": "GitHub", "au.every": "Repetir", "au.p.hourly": "Cada hora", "au.p.daily": "Cada día a las", "au.p.weekdays": "De lunes a viernes a las",
     "au.p.weekly": "Cada semana el", "au.p.custom": "Cron personalizado", "au.time": "Hora", "au.minute": "Minuto", "au.cron": "Expresión cron", "au.cron.h": "minuto hora día-del-mes mes día-de-la-semana, zona horaria local",
@@ -231,7 +233,7 @@ function PgAuto(body, ent) {
         r.sid ? el("button", { class: "btn-ghost btn-sm au-open", type: "button", onclick: () => hmOpenSession({ id: r.sid }) }, tr("au.run.open")) : null;
       const rep = r.status === "done" || r.report ? el("details", { class: "au-rep" }, el("summary", {}, tr("au.run.report")),
         r.report ? el("div", { class: "au-md md", html: md(r.report) }) : el("p", { class: "hm-mut" }, tr("au.run.noreport"))) : null;
-      return el("div", { class: "au-run", "data-run": r.id }, el("div", { class: "au-rt" }, auStatus(r.status), el("span", { class: "au-rtrig" }, auRunTrigText(r)),
+      return el("div", { class: "au-run", "data-run": r.id }, el("div", { class: "au-rt" }, auStatus(r.status), K.chip(tr(r.mode === "act" ? "au.run.mode.act" : "au.run.mode.propose"), { tone: r.mode === "act" ? "warn" : undefined, icon: r.mode === "act" ? K.icons.pencil : K.icons.eye }), el("span", { class: "au-rtrig" }, auRunTrigText(r)),
         el("span", { class: "au-rwhen" }, auStamp(r.started) + (r.ended ? " · " + tr("au.run.dur", { d: auDur(r.started, r.ended) }) : "")), open),
         r.error ? el("p", { class: "au-err" }, r.error) : null, rep);
     })));
@@ -346,6 +348,9 @@ function PgAuto(body, ent) {
       err.hidden = true; save.disabled = true; save.textContent = tr("au.saving");
       try { const out = { id: f.id, runner: f.runner, name: f.name, cwd: f.cwd, agent: f.agent, model: f.model, effort: f.effort, prompt: f.prompt, mode: f.mode, trigger: f.trigger, limits: f.limits, enabled: f.enabled };
         if (!f.id) delete out.id; if (f.trigger.type === "github") { if (!f.trigger.branch) delete f.trigger.branch; }
+        if (f.mode === "act" && f.trigger.type === "github") {
+          if (!await confirmSheet({ title: tr("au.act.q"), text: tr("au.act.t"), ok: tr("au.act.ok") })) return;
+          out.confirm_act = true; }
         const a = await api("/api/automations", out); if (!remote) store.set("cwd", a.cwd); toast(tr("au.saved")); AU.edit = null; await load(); go("list");
       } catch (e) { err.textContent = e.message; err.hidden = false; } finally { save.disabled = false; save.textContent = tr("au.save"); } }) }, tr("au.save"));
     syncAgent(); paintKind(); paintTrig();
