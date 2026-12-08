@@ -64,28 +64,46 @@ copy it to `~/.config/systemd/user/` and `systemctl --user enable --now atlas-co
 
 ## Desktop layout & shortcuts
 
-On a window at least 1024 px wide with a mouse, the UI becomes a desktop workspace: a left sidebar (new chat,
-search, live agents with a status dot, history grouped by date, settings), the conversation filling the main
+On a window at least 1024 px wide with a mouse, the UI becomes a desktop workspace: a left sidebar (history arrows,
+global navigation, a tree of sessions, settings), the conversation or a page filling the main
 area under a 48 px header, and an optional right context panel (see below). Narrower windows and
 touch devices keep the phone layout. Sheets open as centred dialogs.
 
 | Shortcut | Action |
 | --- | --- |
 | Alt+H | Home (close the open chat) |
+| Alt+M | My work |
+| Alt+R | Repositories |
 | Alt+N | New chat (Ctrl/Cmd+N is reserved by browsers) |
-| Ctrl/Cmd+K | Focus the sidebar search |
+| Ctrl/Cmd+K | Search sessions, projects and GitHub |
 | Ctrl/Cmd+B | Show or hide the sidebar |
 | Ctrl/Cmd+. | Show or hide the workbench panel |
 | Esc | Close the dialog or the open chat |
 
 Sidebar and panel state are remembered in `localStorage` (`atlas.side`, `atlas.ctx`, and `atlas.sb*` for the agent
-filter, grouping, width, collapsed projects and the show-automated / show-hidden toggles).
+filter, grouping, width, collapsed folders and the show-automated / show-temporary / show-hidden toggles).
 
-History can be grouped by project or by date. Sessions that are automated (no user messages, `claude -p` / SDK runs
-recognised by the transcript's `entrypoint`, `codex exec` runs recognised by `originator`) are hidden behind a footer
-link, and identical titles within a project collapse into one row with a count. The row menu (right click or the
-"..." button) renames, pins or hides a session; those choices live in `$XDG_CONFIG_HOME/atlas-command/sidebar.json`
+The sidebar has, from the top: the app name with back / forward arrows (history across Home, pages, chats and
+sessions) and the collapse button; the navigation list (Home, My work, Repositories, Search); and the "Sessions" tree
+with a filter menu (agent, group by project or date, show automated / temporary / hidden sessions) and a "+" for a new
+chat. The tree has "Quick chats" (sessions without a project) and one folder per project; git worktrees are nested under
+their main repository's folder. Rows are one line: the icon shows the state (spinner while working, amber dot while
+waiting for you, green pull-request icon for an open PR, purple for a merged one, branch icon otherwise, dashed circle
+outside git), the time shows on the right and turns into a "..." menu on hover (open, rename, pin, hide, terminal).
+Live agents are marked in the tree (a green dot when idle); a collapsed folder with a waiting agent shows an amber
+dot. Pinned sessions go first in their folder. The PR icon needs `ATLAS_GITHUB=1`: one `gh pr list` per repository,
+cached 60 s and fetched lazily (`GET /api/prmap`). Sessions that are automated (no user messages, `claude -p` / SDK
+runs recognised by the transcript's `entrypoint`, `codex exec` runs recognised by `originator`) and sessions in
+temporary folders are hidden until shown from the filter menu. The row menu (right click or the "..." button)
+renames, pins or hides a session; those choices live in `$XDG_CONFIG_HOME/atlas-command/sidebar.json`
 (`ATLAS_DIR_NAME`), so they are shared by every device that opens the app. Drag the sidebar edge to resize it.
+`GET /api/sessions` items (and terminals) carry `repo_root`, the main working tree of their git repository.
+
+Pages in the main area: **My work** (your open PRs, review requests and assigned issues with a repository filter,
+needs `ATLAS_GITHUB=1`), **Repositories** (every local repository seen in your sessions, worktrees included, with branch,
+changes, GitHub address and open PRs; `GET /api/projects?all=1`) and a repository page (local branch and worktrees,
+"New chat here", and with GitHub: branches, releases, milestones, recent activity and a PR / issue search). Search
+(Ctrl/Cmd+K) is a palette over pages, sessions, projects and, with GitHub, your work items.
 
 ## Home
 
@@ -99,18 +117,17 @@ With nothing open, the desktop main area is Home (also the "Home" item at the to
 - "Needs your attention" (agents waiting for an approval or an answer, hidden when none), "Running now";
 - "Projects": the six most recent project folders with branch, uncommitted changes, last session and, with
   `ATLAS_GITHUB=1`, a PR / CI badge; "New chat here" fills the composer, "Open last" reopens the last session;
-- "My work" (only with `ATLAS_GITHUB=1`): your open PRs, review requests and assigned issues, read-only through `gh`;
-  "Work on this" fills the composer (folder = the matching recent project when there is one);
 - "Recent sessions".
 
 `GET /api/projects` (per folder: name, cwd, branch, dirty count, last activity, session count, last session, remote,
-GitHub badge data; cached 10 s, git with short timeouts) and `GET /api/mywork` (cached 120 s, refreshed in the
-background, errors reported as unavailable) feed it; `POST /api/launch` accepts an optional `text` (first message,
+GitHub badge data; cached 10 s, git with short timeouts) feeds it; `GET /api/mywork` (cached 120 s, refreshed in the
+background, errors reported as unavailable) feeds the My work page, where "Work on this" fills the composer (folder = the
+matching local repository when there is one); `POST /api/launch` accepts an optional `text` (first message,
 returns `sent`). On a phone the Agents list gets a "Needs your attention" block on top.
 
 Sessions in a temporary folder (under the system temp directory, `/tmp`, `/var/tmp`, or named like `tmp.XXXX`) have
-kind `temporary`: they are not Projects and the sidebar keeps them in one collapsed "Temporary" group, shown only after
-"Show" next to the hidden automated sessions.
+kind `temporary`: they are not Projects; the sidebar lists them under "Quick chats" only after "Temporary" is switched on in the filter
+menu.
 
 ## Workbench panel
 

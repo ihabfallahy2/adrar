@@ -246,8 +246,8 @@ function replacing(){if(wide()&&T[tab].views.length)popToRoot(tab)}
 function saveHash(){const s={tab,v:T[tab].views.map(c=>c.key)};try{history.replaceState(null,"","#"+encodeURIComponent(JSON.stringify(s)))}catch{}}
 /* abrir un agente o una sesión encima de la pestaña que se ve */
 function openTerm(t,mode){const c=topOf(tab);if(c&&c.kind==="term"&&c.name===t.name){if(mode)c.setMode(mode);return}
-  replacing();pushView(tab,e=>TermView(e,t.name,t.agent,mode),{title:t.title||tr("newchat")})}
-function openSess(id){const c=topOf(tab);if(c&&c.kind==="sess"&&c.id===id)return;replacing();pushView(tab,e=>SessView(e,id),{title:tr("session")})}
+  replacing();pushView(tab,e=>TermView(e,t.name,t.agent,mode),{title:t.title||tr("newchat")});navPush({k:"term",name:t.name,agent:t.agent})}
+function openSess(id){const c=topOf(tab);if(c&&c.kind==="sess"&&c.id===id)return;replacing();pushView(tab,e=>SessView(e,id),{title:tr("session")});navPush({k:"sess",id})}
 const openAny=s=>s.term?openTerm({name:s.term,agent:s.agent,title:s.title}):openSess(s.id);
 /* Esc: cierra el visor o la hoja de arriba; si no hay ninguna, el chat abierto */
 document.addEventListener("keydown",e=>{if(e.key!=="Escape"||e.defaultPrevented)return;
@@ -1142,6 +1142,17 @@ function ghConfirm({title,rows,preview,warn,ok,danger}){
       el("button",{type:"button",class:"k-btn k-lg k-press gh-ok"+(danger?" k-red":""),onclick:()=>fin(true)},ok),
       el("button",{type:"button",class:"k-btn k-lg k-gray k-press gh-cancel",onclick:()=>fin(false)},tr("cancel"))),onClose:()=>{if(!done){done=true;res(false)}}})})}
 const ghBack=(fn)=>el("button",{type:"button",class:"d-ib gh-back",title:tr("wb.back2"),"aria-label":tr("wb.back2"),html:SVG('<path d="M15 5l-7 7 7 7"/>',2),onclick:fn});
+/* Resumen de un repositorio (ramas, versiones, hitos, actividad): lo usan el panel de GitHub y la página de Repositorios. openPr(n,rama) abre la PR de una rama. */
+function ghRepoCards(d,openPr){
+  const sec=(t,...k)=>el("div",{class:"wb-card"},el("div",{class:"gh-lh"},t),...k);
+  return[el("div",{class:"wb-prh"},el("h2",{},d.repo),d.description?el("p",{class:"cx-mut"},d.description):null,
+    el("div",{class:"wb-by"},el("span",{class:"cx-chip"},tr("gh2.vis."+d.visibility)),el("span",{class:"cx-chip"},"★ "+(d.stars||0)),el("span",{class:"cx-chip"},el("span",{class:"cx-br",html:ICON.git}),d.default_branch||"–"))),
+    sec(tr("gh2.branches"),el("ul",{class:"cx-tl"},...d.branches.map(b=>el("li",{},el("span",{class:"cx-br",html:ICON.git}),el("span",{class:"cx-tb"},el("b",{},b.name)),
+      b.pr?el("button",{type:"button",class:"cx-chip gh-link",onclick:()=>openPr(b.pr,b)},"#"+b.pr):null,el("span",{class:"cx-tt"},tsAgo(b.time)))))),
+    sec(tr("gh2.releases"),d.releases.length?el("ul",{class:"cx-tl"},...d.releases.map(r=>el("li",{},ghLink(r.url,[el("span",{class:"cx-tb"},el("b",{},r.name||r.tag),r.pre?el("span",{class:"cx-ts"},tr("gh2.pre")):null)],"cx-ghrow",1),el("span",{class:"cx-tt"},tsAgo(r.time))))):ctxMuted(tr("wb.empty"))),
+    sec(tr("gh2.milestones"),d.milestones.length?el("ul",{class:"cx-tl gh-ms"},...d.milestones.map(m=>{const t=m.open+m.closed,p=t?Math.round(m.closed*100/t):0;
+      return el("li",{},el("span",{class:"cx-tb"},ghLink(m.url,[el("b",{},m.title)],"cx-gh-a",1),el("div",{class:"cx-bar",role:"progressbar","aria-valuenow":String(p),"aria-valuemin":"0","aria-valuemax":"100"},el("i",{style:"width:"+p+"%"}))),el("span",{class:"cx-tt"},m.closed+"/"+t+" · "+p+"%"))})):ctxMuted(tr("wb.empty"))),
+    sec(tr("gh2.activity"),el("ul",{class:"cx-tl wb-cm"},...d.activity.map(c=>el("li",{},el("code",{class:"wb-h"},c.oid),el("span",{class:"cx-tb"},el("span",{},c.subject),el("span",{class:"cx-ts"},c.author||"")),el("span",{class:"cx-tt"},tsAgo(c.time))))))]}
 function GhWork(env){
   let gd=null,nav=[],tmr=0,rv=null,seg=store.get("wbSeg","prs");const gf={prs:{state:"open",label:"",author:"",assignee:"",q:"",res:null,seq:0},issues:{state:"open",label:"",author:"",assignee:"",q:"",res:null,seq:0}},bars={};
   const sess=()=>Object.fromEntries(new URLSearchParams(env.qs)),P=x=>({repo:env.g().repo,...sess(),...x});
@@ -1284,15 +1295,7 @@ function GhWork(env){
     if(!rv||rv.loading&&!rv.data)return[el("div",{class:"k-skel",style:"height:120px;border-radius:12px;margin:12px 0"})];
     if(rv.err&&!rv.data)return[ctxMuted(rv.err)];
     const d=rv.data;if(!d)return[];
-    const sec=(t,...k)=>el("div",{class:"wb-card"},el("div",{class:"gh-lh"},t),...k);
-    return[el("div",{class:"wb-prh"},el("h2",{},d.repo),d.description?el("p",{class:"cx-mut"},d.description):null,
-      el("div",{class:"wb-by"},el("span",{class:"cx-chip"},tr("gh2.vis."+d.visibility)),el("span",{class:"cx-chip"},"★ "+(d.stars||0)),el("span",{class:"cx-chip"},el("span",{class:"cx-br",html:ICON.git}),d.default_branch||"–"))),
-      sec(tr("gh2.branches"),el("ul",{class:"cx-tl"},...d.branches.map(b=>el("li",{},el("span",{class:"cx-br",html:ICON.git}),el("span",{class:"cx-tb"},el("b",{},b.name)),
-        b.pr?el("button",{type:"button",class:"cx-chip gh-link",onclick:()=>openItem("pr",b.pr)},"#"+b.pr):null,el("span",{class:"cx-tt"},tsAgo(b.time)))))),
-      sec(tr("gh2.releases"),d.releases.length?el("ul",{class:"cx-tl"},...d.releases.map(r=>el("li",{},ghLink(r.url,[el("span",{class:"cx-tb"},el("b",{},r.name||r.tag),r.pre?el("span",{class:"cx-ts"},tr("gh2.pre")):null)],"cx-ghrow",1),el("span",{class:"cx-tt"},tsAgo(r.time))))):ctxMuted(tr("wb.empty"))),
-      sec(tr("gh2.milestones"),d.milestones.length?el("ul",{class:"cx-tl gh-ms"},...d.milestones.map(m=>{const t=m.open+m.closed,p=t?Math.round(m.closed*100/t):0;
-        return el("li",{},el("span",{class:"cx-tb"},ghLink(m.url,[el("b",{},m.title)],"cx-gh-a",1),el("div",{class:"cx-bar",role:"progressbar","aria-valuenow":String(p),"aria-valuemin":"0","aria-valuemax":"100"},el("i",{style:"width:"+p+"%"}))),el("span",{class:"cx-tt"},m.closed+"/"+t+" · "+p+"%"))})):ctxMuted(tr("wb.empty"))),
-      sec(tr("gh2.activity"),el("ul",{class:"cx-tl wb-cm"},...d.activity.map(c=>el("li",{},el("code",{class:"wb-h"},c.oid),el("span",{class:"cx-tb"},el("span",{},c.subject),el("span",{class:"cx-ts"},c.author||"")),el("span",{class:"cx-tt"},tsAgo(c.time))))))]}
+    return ghRepoCards(d,n=>openItem("pr",n))}
   return{
     stop(){clearTimeout(tmr);tmr=0},
     render(g){
@@ -1508,7 +1511,7 @@ K.onDevice&&K.onDevice(()=>{barSync();schedule();markSel()});
 /* ---------- Escritorio (>= 1024 px con ratón): barra lateral, área principal y panel de contexto ----------
    Reutiliza los datos de «refresh» y las funciones openTerm/openSess/openLaunch; por debajo de 1024 px no se construye nada. */
 const DSK_MQ=matchMedia("(min-width:1024px)");
-let dsk=false,dskEls=null,dskQ="",dskKey="";
+let dsk=false,dskEls=null,dskKey="";
 const dskWant=()=>DSK_MQ.matches&&!!K.device&&K.device.kind==="pc";
 const dskFlag=(cls,on)=>document.documentElement.classList.toggle(cls,on);
 const dskTog=(k,cls)=>{const v=!store.get(k,k==="side");store.set(k,v);dskFlag(cls,v);return v};
@@ -1517,20 +1520,21 @@ const IC_SIDE=PANEL("M9.5 4.5v15"),IC_CTX=PANEL("M14.5 4.5v15");
 const IC_EXPAND=SVG('<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>',1.8);
 function dskBuild(){
   const btn=(cls,label,html,fn,extra={})=>el("button",Object.assign({class:cls,type:"button","aria-label":label,title:label,html,onclick:fn},extra));
-  const search=el("input",{type:"search",placeholder:tr("search"),autocomplete:"off",spellcheck:"false","aria-label":tr("d.searchall"),
-    oninput:()=>{dskQ=search.value;dskKey="";dskPaint()}});
   const list=el("div",{class:"d-list",id:"d-list"});
-  const agents=el("div",{class:"d-seg d-agf",role:"group","aria-label":tr("sb.agents"),hidden:true});
-  const grp=el("div",{class:"d-seg d-grpf",role:"group","aria-label":tr("sb.group")},
-    ...[["project",tr("sb.byproj")],["date",tr("sb.bydate")]].map(([g,l])=>el("button",{type:"button","data-g":g,onclick:()=>{store.set("sbGroup",g);dskKey="";dskCtl();dskPaint()}},l)));
+  const bk=btn("d-ib d-hb d-back",tr("nav.back"),K.icons.back,()=>navStep(-1),{disabled:true});
+  const fw=btn("d-ib d-hb d-fwd",tr("nav.fwd"),K.icons.forward,()=>navStep(1),{disabled:true});
+  const NAVS=[["home",tr("d.home"),K.icons.home,"Alt H",()=>hmGo()],["mywork",tr("nav.mywork"),IC_WORK,"Alt M",()=>pgOpen("mywork")],
+    ["repos",tr("nav.repos"),IC_REPOS,"Alt R",()=>pgOpen("repos")],["search",tr("search"),K.icons.search,isMac?"⌘K":"Ctrl K",()=>sbSearch()]];
+  const nav=el("nav",{class:"d-nav","aria-label":tr("d.nav")},...NAVS.map(([id,label,icon,key,fn])=>
+    el("button",{class:"d-ni d-"+id,type:"button","data-nav":id,onclick:fn,title:label+" ("+key.replace("Ctrl K","Ctrl+K").replace(/^Alt /,"Alt+")+")"},el("span",{class:"d-nic",html:icon,"aria-hidden":"true"}),el("span",{class:"d-nt"},label),el("kbd",{},key))));
+  const filt=btn("d-ib d-filt",tr("sb.filter"),K.icons.filter,()=>sbFilterMenu(filt),{"aria-haspopup":"menu","aria-expanded":"false"});
+  const plus=btn("d-ib d-plus",tr("newchat")+" (Alt+N)",K.icons.plus,()=>openLaunch());
   const grip=sbGrip();
   const side=el("aside",{id:"dsk-side","aria-label":tr("d.convs")},
-    el("div",{class:"d-head"},el("span",{class:"d-brand"},APP),btn("d-ib",tr("d.hidesb"),IC_SIDE,()=>dskToggleSide())),
-    el("div",{class:"d-top"},
-      el("button",{class:"d-new d-home",type:"button",onclick:()=>hmGo(),title:tr("d.home")+" (Alt+H)"},el("span",{html:K.icons.home||K.icons.bubble,"aria-hidden":"true"}),el("span",{},tr("d.home")),el("kbd",{},"Alt H")),
-      el("button",{class:"d-new",type:"button",onclick:()=>openLaunch(),title:tr("newchat")+" (Alt+N)"},el("span",{html:K.icons.compose,"aria-hidden":"true"}),el("span",{},tr("newchat")),el("kbd",{},"Alt N")),
-      el("label",{class:"d-search"},el("span",{html:K.icons.search,"aria-hidden":"true"}),search,el("kbd",{},isMac?"⌘K":"Ctrl K"))),
-    agents,grp,list,grip,
+    el("div",{class:"d-head"},el("span",{class:"d-brand"},APP),el("span",{class:"d-hbs"},bk,fw,btn("d-ib",tr("d.hidesb"),IC_SIDE,()=>dskToggleSide()))),
+    nav,
+    el("div",{class:"d-sech"},el("span",{},tr("sb.sessions")),el("span",{class:"d-sha"},filt,plus)),
+    list,grip,
     el("div",{class:"d-foot"},el("button",{class:"d-set",type:"button",onclick:dskAbout},el("span",{html:K.icons.gear,"aria-hidden":"true"}),el("span",{},tr("set.title")))));
   const ctxBody=el("div",{class:"cx-body",id:"dsk-ctx-body"},ctxMuted(tr("cx.pick")));
   const wbStrip=el("div",{class:"wb-strip",role:"tablist","aria-label":tr("d.ctx")});
@@ -1539,7 +1543,7 @@ function dskBuild(){
   const tgS=btn("d-fab d-fab-side",tr("d.showsb"),IC_SIDE,()=>dskToggleSide());
   const tgC=btn("d-fab d-fab-ctx",tr("d.ctxpanel"),IC_CTX,()=>dskToggleCtx());
   document.body.append(side,ctx,tgS,tgC);
-  dskEls={side,ctx,search,list,tgC,ctxBody,agents,grp,wbStrip,wbExp};
+  dskEls={side,ctx,list,tgC,ctxBody,wbStrip,wbExp,nav,bk,fw,filt};
   $("#p0-home").append(dskEmpty());
 }
 const isMac=/Mac|iPhone|iPad/.test(navigator.platform||"");
@@ -1580,7 +1584,7 @@ function wbOpen(id){if(!dsk||!dskEls)return;
 /* ---------- Inicio (PC, área principal sin nada abierto) ----------
    Saludo, compositor que lanza una sesión, lo que te espera, lo que corre, proyectos recientes, tu trabajo en GitHub y sesiones recientes.
    Los datos de proyectos (/api/projects) y de GitHub (/api/mywork) solo se piden con Inicio a la vista; lo demás sale de /api/sessions. */
-const HM={proj:null,work:null,pt:0,wt:0,ag:null,cwd:null,model:"",effort:"",wseg:"prs",els:null,key:"",ckey:"",busy:false,timer:0};
+const HM={proj:null,pt:0,ag:null,cwd:null,model:"",effort:"",els:null,key:"",ckey:"",busy:false,timer:0};
 const hmShown=()=>dsk&&tab==="home"&&!topOf("home")&&visible();
 function dskEmpty(){HM.els=null;const root=el("div",{class:"hm",id:"d-empty"});hmBuild(root);return root}
 function hmGreet(){const h=new Date().getHours();return tr(h<12?"hm.morning":h<18?"hm.afternoon":"hm.evening")}
@@ -1645,11 +1649,11 @@ async function hmSend(){const E=HM.els;if(!E||HM.busy)return;const text=E.ta.val
 /* «Nuevo chat aquí» y «Trabajar en esto»: rellenan el compositor */
 function hmFill({cwd,text}){if(topOf(tab))popToRoot(tab);const E=HM.els;if(!E)return;
   if(cwd){HM.cwd=short(cwd);HM.ckey=""}if(text!=null){E.ta.value=text;E.fit()}hmCtl();E.upd();setTimeout(()=>{E.ta.focus();E.ta.setSelectionRange(E.ta.value.length,E.ta.value.length)},60)}
-function hmGo(){if(!dsk)return;if(tab!=="home")showTab("home");if(topOf("home"))popToRoot("home");hmShow();setTimeout(()=>HM.els?.ta.focus(),80)}
+function hmGo(){if(!dsk)return;if(tab!=="home")showTab("home");if(topOf("home"))popToRoot("home");hmShow();navPush({k:"home"});setTimeout(()=>HM.els?.ta.focus(),80)}
 function hmShow(){if(!hmShown())return;hmCtl();hmPaint();hmFetch()}
 async function hmFetch(){if(!hmShown())return;const n=Date.now();
   if(n-HM.pt>(HM.proj?.loading?2500:9000)){HM.pt=n;try{HM.proj=await api("/api/projects");hmCtl();hmPaint()}catch{}}
-  if(HM.proj?.github&&n-HM.wt>(HM.work?.loading?2500:60000)){HM.wt=n;try{HM.work=await api("/api/mywork");hmPaint()}catch{}}}
+}
 clearInterval(HM.timer);HM.timer=setInterval(hmFetch,2500);
 const hmSec=(title,node,cls,o)=>el("section",{class:"hm-sec "+(cls||"")},el("div",{class:"hm-sh"},el("h2",{},title),o&&o.n!=null?el("span",{class:"hm-n"},String(o.n)):null,o&&o.right||null),node);
 /* one row component for attention, running, work and recent lists */
@@ -1698,26 +1702,17 @@ function hmProject(p){
     el("div",{class:"hm-acts"},el("button",{class:"btn-ghost btn-sm hm-newhere",type:"button",onclick:e=>{e.stopPropagation();hmFill({cwd:p.cwd,text:null})}},tr("hm.newhere")),more));
   return card}
 function hmItem(it,kind){
-  const proj=(HM.proj?.projects||[]).find(p=>p.repo&&p.repo===it.repo);
+  const proj=((SB.proj||HM.proj)?.projects||[]).find(p=>p.repo&&p.repo===it.repo);
   const icon=kind==="issues"?K.icons.info:K.icons.merge;
   return hmRow({cls:"hm-it",lead:icon,leadCls:it.draft?"draft":kind==="issues"?"iss":"ok",title:it.title,href:it.url,
     meta:[K.chip(it.repo,{icon:K.icons.git||ICON.git,title:it.repo}),el("span",{},"#"+it.number),it.draft?K.chip(tr("hm.draft")):null,it.updated?el("span",{},tsAgo(it.updated)):null].filter(Boolean),
     actions:[el("button",{class:"btn-icon btn-sm",type:"button","aria-label":tr("hm.workon"),title:tr("hm.workon"),html:K.icons.sparkles,
       onclick:()=>hmFill({cwd:proj?proj.cwd:null,text:tr("hm.workon.text",{repo:it.repo,n:it.number,title:it.title})})})]})}
-function hmWork(){const w=HM.work;
-  const segs=[["prs","hm.prs"],["review","hm.review"],["issues","hm.issues"]];
-  if(!segs.some(([k])=>k===HM.wseg))HM.wseg="prs";
-  const ok=w&&!w.loading&&w.available;
-  const seg=el("div",{class:"hm-seg hm-wseg",role:"tablist","aria-label":tr("hm.work")},...segs.map(([k,l])=>el("button",{type:"button",role:"tab",class:k===HM.wseg?"on":"","aria-selected":String(k===HM.wseg),
-    onclick:()=>{HM.wseg=k;HM.key="";hmPaint()}},tr(l),ok?el("span",{class:"hm-n"},String((w[k]||[]).length)):null)));
-  const list=!w||w.loading?el("div",{class:"k-skel",style:"height:56px;border-radius:12px"}):
-    !w.available?el("p",{class:"hm-mut"},tr("hm.unavail")):(w[HM.wseg]||[]).length?el("div",{class:"hm-rows"},...w[HM.wseg].map(i=>hmItem(i,HM.wseg))):el("p",{class:"hm-mut"},tr("hm.none"));
-  return hmSec(tr("hm.work"),list,"hm-mywork",{right:seg})}
 function hmPaint(){const E=HM.els;if(!E||!cache||!hmShown())return;
   const d=cache,att=d.terminals.filter(wants),run=d.terminals.filter(t=>!wants(t)&&(t.working||bgRun(t.bg)>0));
   const recent=d.sessions.filter(s=>s.kind==="interactive").slice(0,8);
-  const key=JSON.stringify([hmGreet(),hmStatus(),HM.wseg,att.map(t=>[t.name,trName(t),agentSummary(t).text]),run.map(t=>[t.name,trName(t),agentSummary(t).text,bgDur(t.created)]),
-    HM.proj,HM.work,recent.map(s=>[s.id,s.title,ago(s.mtime),s.live])]);
+  const key=JSON.stringify([hmGreet(),hmStatus(),att.map(t=>[t.name,trName(t),agentSummary(t).text]),run.map(t=>[t.name,trName(t),agentSummary(t).text,bgDur(t.created)]),
+    HM.proj,recent.map(s=>[s.id,s.title,ago(s.mtime),s.live])]);
   if(key===HM.key)return;HM.key=key;
   E.head.firstChild.textContent=hmGreet();E.head.lastChild.textContent=hmStatus();
   const out=[];
@@ -1725,7 +1720,6 @@ function hmPaint(){const E=HM.els;if(!E||!cache||!hmShown())return;
   if(run.length)out.push(hmSec(tr("hm.run"),el("div",{class:"hm-rows"},...run.map(t=>hmCard(t,"run"))),"",{n:run.length}));
   const pj=HM.proj?.projects||[];
   out.push(hmSec(tr("hm.proj"),pj.length?el("div",{class:"hm-grid hm-pg"},...pj.map(hmProject)):el("p",{class:"hm-mut"},HM.proj?tr("hm.noproj"):tr("loading")),"",{n:pj.length||null}));
-  if(HM.proj?.github)out.push(hmWork());
   out.push(hmSec(tr("hm.recent"),recent.length?el("div",{class:"hm-rows hm-rec"},...recent.map(s=>hmRow({tag:"button",cls:"hm-r",lead:hmMark(s.agent),leadCls:"hm-mk "+s.agent,title:(sbPrefs().names[s.id]||srv(s.title)),onclick:()=>openAny(s),
     meta:[K.chip(s.project||base(s.cwd),{icon:K.icons.folder}),el("span",{},ago(s.mtime))]}))):el("p",{class:"hm-mut"},tr("hm.nosess"))));
   E.body.replaceChildren(...out)}
@@ -1734,7 +1728,7 @@ function langRow(){const I=window.AtlasI18n;
     items:[{id:"",label:tr("set.auto")},...I.list.map(([c,n])=>({id:c,label:n}))],onChange:v=>{I.setPref(v);location.reload()}});
   return el("div",{class:"d-langrow"},el("span",{},tr("set.lang")),m.el)}
 function dskAbout(){
-  const rows=[[tr("d.home"),"Alt H"],[tr("newchat"),"Alt N"],[tr("search"),"Ctrl/Cmd K"],[tr("d.sidebar"),"Ctrl/Cmd B"],[tr("d.ctxpanel2"),"Ctrl/Cmd ."],[tr("d.closedlg"),"Esc"]];
+  const rows=[[tr("d.home"),"Alt H"],[tr("nav.mywork"),"Alt M"],[tr("nav.repos"),"Alt R"],[tr("newchat"),"Alt N"],[tr("search"),"Ctrl/Cmd K"],[tr("d.sidebar"),"Ctrl/Cmd B"],[tr("d.ctxpanel2"),"Ctrl/Cmd ."],[tr("d.closedlg"),"Esc"]];
   const s=K.sheet({title:tr("set.title"),detents:["medium"],content:el("div",{class:"d-about"},el("p",{},tr("set.about")),langRow(),
     el("div",{class:"k-sec"},el("span",{},tr("set.keys"))),el("dl",{},...rows.flatMap(([a,b])=>[el("dt",{},a),el("dd",{},el("kbd",{},b))])))});
   return s}
@@ -1743,7 +1737,6 @@ function dskGroup(sec){const n=Math.round((()=>{const a=new Date();a.setHours(0,
   return n<=0?tr("today"):n===1?tr("yesterday"):n<7?tr("d.last7"):tr("d.older")}
 /* Barra lateral: preferencias locales en localStorage (atlas.sb*) y las compartidas (nombres, fijadas, ocultas) en el servidor (/api/sidebar). */
 const SB_AGENTS=["claude","codex","gemini"];
-let sbOpen=new Set();   // grupos de duplicados desplegados (solo en memoria)
 const sbPrefs=()=>(cache&&cache.sidebar)||{names:{},pinned:[],hidden:[]};
 function sbSave(patch){const cur=sbPrefs();if(cache)cache.sidebar=Object.assign(cur,patch);dskKey="";dskPaint();
   api("/api/sidebar",patch).then(r=>{if(cache)cache.sidebar=r;dskKey="";dskPaint()}).catch(e=>toast(e.message,true))}
@@ -1761,97 +1754,271 @@ const sbMenu=s=>{const p=sbPrefs(),pin=p.pinned.includes(s.id),hid=p.hidden.incl
   return[...sessMenu(s),"-",{label:tr("sb.rename"),icon:K.icons.pencil||ICON.eye,onTap:()=>sbRename(s)},
     {label:pin?tr("sb.unpin"):tr("sb.pin"),icon:IC_PIN,onTap:()=>sbSave({pinned:sbToggle("pinned",s.id)})},
     {label:hid?tr("sb.unhide"):tr("sb.hide"),icon:hid?ICON.eye:IC_HIDE,onTap:()=>sbSave({hidden:sbToggle("hidden",s.id)})}]};
-function dskRow(kind,x,o={}){
+/* Iconos de la barra: contorno de 16 px (trazo 1.8), como el resto de la familia */
+const IC_WORK=SVG('<rect x="3.5" y="7" width="17" height="12" rx="2"/><path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7M3.5 13h17"/>',1.8);
+const IC_REPOS=K.icons.book;
+const IC_PR=SVG('<circle cx="6" cy="6" r="2.2"/><circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="18" r="2.2"/><path d="M6 8.2v7.6M18 15.8V9.5A2.5 2.5 0 0 0 15.5 7H12m0 0 2-2m-2 2 2 2"/>',1.8);
+const IC_MERGED=SVG('<circle cx="6" cy="6" r="2.2"/><circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="12" r="2.2"/><path d="M6 8.2v7.6M8.2 6C13.5 6 18 7.5 18 9.8"/>',1.8);
+const IC_DASH=SVG('<circle cx="12" cy="12" r="8" stroke-dasharray="3.2 3.2"/>',1.8);
+/* cwd -> {branch, repo} para las carpetas conocidas (repositorio principal y sus árboles de trabajo) */
+const sbCwd=()=>{const m=new Map();for(const p of SB.proj?.projects||[]){m.set(p.cwd,{branch:p.branch,repo:p.repo||null});for(const w of p.worktrees||[])m.set(w.cwd,{branch:w.branch,repo:p.repo||null})}return m};
+const sbPrOf=inf=>inf&&inf.repo&&inf.branch?(SB.pr&&SB.pr.repos&&SB.pr.repos[inf.repo]&&SB.pr.repos[inf.repo][inf.branch])||null:null;
+function sbIcon(st,inf){
+  if(st==="wait")return el("span",{class:"d-ic",role:"img","aria-label":tr("st.waiting")},el("i",{class:"d-dot wait"}));
+  if(st==="work")return el("span",{class:"d-ic",role:"img","aria-label":tr("st.working")},el("i",{class:"mspin"}));
+  const pr=sbPrOf(inf);
+  if(pr&&pr.state==="OPEN")return el("span",{class:"d-ic d-pr open",html:IC_PR,title:tr("sb.pr.open",{n:pr.number})});
+  if(pr&&pr.state==="MERGED")return el("span",{class:"d-ic d-pr merged",html:IC_MERGED,title:tr("sb.pr.merged",{n:pr.number})});
+  if(inf&&inf.branch)return el("span",{class:"d-ic",html:ICON.git,title:inf.branch});
+  return el("span",{class:"d-ic",html:IC_DASH})}
+function sbRow(kind,x,o={}){
   const t=kind==="term",p=sbPrefs(),seen=sbSeen()||{};
   const title=t?trName(x):(p.names[x.id]||srv(x.title));
   const st=t?dskStatus(x):(x.live?"work":"");
   const unread=!t&&!x.live&&seen[x.id]!=null&&x.mtime>seen[x.id]+1;
-  const proj=t?base(x.cwd):(x.project||base(x.cwd));
-  const sum=t&&st==="wait"?agentSummary(x).text:"";
-  const pv=t?"":clean(srv(x.preview||"").replace(/\s*\[(?:Attachments|Adjuntos)[\s\S]*$/,""));
-  const sub=t?(sum||proj):((o.date&&proj?proj+(pv?" · ":""):"")+(pv||(o.date?"":proj)));
   const more=el("button",{class:"d-more",type:"button","aria-label":tr("sb.more"),title:tr("sb.more"),html:K.icons.more,
     onclick:e=>{e.stopPropagation();const r=more.getBoundingClientRect();row.dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,cancelable:true,clientX:r.left,clientY:r.bottom+4}))},
     onpointerdown:e=>e.stopPropagation()});
-  const row=el("div",{class:"d-row"+(t?" d-term":"")+(st==="wait"?" d-wait":"")+(o.dim?" d-dim":"")+(o.sub?" d-subrow":""),role:"button",tabindex:"0","data-d":t?x.name:x.id,"data-kind":kind,
+  const row=el("div",{class:"d-row"+(t?" d-term":"")+(st==="wait"?" d-wait":"")+(o.dim?" d-dim":"")+" d-l"+(o.lv||0),role:"button",tabindex:"0","data-d":t?x.name:x.id,"data-kind":kind,
     onclick:()=>t?openTerm(x):openAny(x),
     onkeydown:e=>{if((e.key==="Enter"||e.key===" ")&&e.target===row){e.preventDefault();row.click()}}},
-    el("span",{class:"d-mk "+(x.agent||"claude"),"aria-hidden":"true",title:agentLabel(x.agent)},el("span",{class:"d-mi",html:MARK[x.agent]||MARK.claude}),
-      st?el("span",{class:"d-dot "+st,role:"img","aria-label":st==="wait"?tr("st.waiting"):st==="work"?tr("st.working"):tr("st.free")}):
-        unread?el("span",{class:"d-dot new",role:"img","aria-label":tr("sb.unread")}):null),
-    el("span",{class:"d-tx"},
-      el("span",{class:"d-l1"},el("span",{class:"d-tt"},title),el("span",{class:"d-tm"},ago(t?x.created:x.mtime)),t?null:more),
-      sub||o.n>1?el("span",{class:"d-l2"},el("span",{class:"d-sb"},sub),
-        o.n>1?el("button",{class:"d-n",type:"button","aria-expanded":String(sbOpen.has(o.key)),title:tr("sb.dups",{n:o.n}),
-          onclick:e=>{e.stopPropagation();sbOpen.has(o.key)?sbOpen.delete(o.key):sbOpen.add(o.key);dskKey="";dskPaint()}},"×"+o.n):null):null));
-  row.title=title+" · "+short(x.cwd);
+    sbIcon(st,o.inf),el("span",{class:"d-tt"},title),
+    t&&st==="idle"?el("i",{class:"d-live",role:"img","aria-label":tr("f.live"),title:tr("f.live")}):null,
+    unread?el("i",{class:"d-dot new",role:"img","aria-label":tr("sb.unread")}):null,
+    o.pin?el("span",{class:"d-pn",html:IC_PIN,title:tr("sb.pinned")}):null,
+    el("span",{class:"d-tm"},ago(t?x.created:x.mtime)),more);
+  row.title=title+" · "+agentLabel(x.agent)+" · "+short(x.cwd);
   K.contextMenu(row,()=>t?termMenu(x):sbMenu(x),{radius:8});
   return row}
-function sbBtn(txt,fn){return el("button",{class:"d-lnk",type:"button",onclick:fn},txt)}
-function dskCtl(){if(!dskEls)return;const{agents,grp}=dskEls;
-  const present=SB_AGENTS.filter(a=>(cache?.sessions||[]).some(s=>s.agent===a)||(cache?.terminals||[]).some(t=>t.agent===a));
-  let cur=store.get("sbAgent","all");if(cur!=="all"&&!present.includes(cur))cur="all";
-  const key=present.join()+"|"+cur;if(agents.dataset.k!==key){agents.dataset.k=key;agents.hidden=present.length<2;
-    agents.replaceChildren(...["all",...present].map(a=>el("button",{type:"button",class:a===cur?"on":"","aria-pressed":String(a===cur),onclick:()=>{store.set("sbAgent",a);dskKey="";dskCtl();dskPaint()}},a==="all"?tr("f.all"):agentLabel(a))))}
-  const g=store.get("sbGroup","project");[...grp.children].forEach(b=>{b.classList.toggle("on",b.dataset.g===g);b.setAttribute("aria-pressed",String(b.dataset.g===g))})}
+function sbFolder(key,label,icon,o={}){
+  const col=store.get("sbCol",{}),closed=!!col[key];
+  const b=el("button",{class:"d-fold d-l"+(o.lv||0),type:"button","aria-expanded":String(!closed),title:o.title||label,"data-f":key,
+    onclick:()=>{const c=Object.assign({},store.get("sbCol",{}));if(c[key])delete c[key];else c[key]=1;store.set("sbCol",c);dskKey="";dskPaint()}},
+    el("span",{class:"d-ic",html:icon}),el("span",{class:"d-tt"},label),
+    closed&&o.wait?el("i",{class:"d-dot wait",role:"img","aria-label":tr("st.waiting")}):null);
+  const nw=o.cwd?el("button",{class:"d-fnew",type:"button","aria-label":tr("hm.newhere"),title:tr("hm.newhere"),html:K.icons.plus,
+    onclick:e=>{e.stopPropagation();hmGo();hmFill({cwd:o.cwd,text:null})}}):null;
+  return[el("div",{class:"d-frow"},b,nw),closed]}
+const sbPresent=()=>SB_AGENTS.filter(a=>(cache?.sessions||[]).some(s=>s.agent===a)||(cache?.terminals||[]).some(t=>t.agent===a));
+function sbFilterMenu(anchor){
+  const ag=store.get("sbAgent","all"),mode=store.get("sbGroup","project"),ck=on=>on?K.icons.check:"";
+  const n=SB.n||{};
+  K.popover(anchor,{align:"end",minWidth:230,search:false,label:tr("sb.filter"),
+    items:[{header:tr("sb.agents")},...["all",...sbPresent()].map(a=>({id:"a:"+a,label:a==="all"?tr("f.all"):agentLabel(a),icon:ck(ag===a)})),
+      {header:tr("sb.group")},{id:"g:project",label:tr("sb.byproj"),icon:ck(mode==="project")},{id:"g:date",label:tr("sb.bydate"),icon:ck(mode==="date")},
+      {header:tr("sb.show")},
+      {id:"t:auto",label:tr("sb.f.auto"),desc:n.auto?String(n.auto):undefined,icon:ck(store.get("sbAuto",false))},
+      {id:"t:tmp",label:tr("sb.tmp"),desc:n.tmp?String(n.tmp):undefined,icon:ck(store.get("sbTmpOn",false))},
+      {id:"t:hid",label:tr("sb.f.hid"),desc:n.hid?String(n.hid):undefined,icon:ck(store.get("sbHid",false))}],
+    onPick:it=>{const[k,v]=it.id.split(":");
+      if(k==="a")store.set("sbAgent",v);else if(k==="g")store.set("sbGroup",v);
+      else store.set({auto:"sbAuto",tmp:"sbTmpOn",hid:"sbHid"}[v],!store.get({auto:"sbAuto",tmp:"sbTmpOn",hid:"sbHid"}[v],false));
+      dskKey="";dskPaint()}})}
 function dskPaint(){
-  if(!dsk||!dskEls||!cache)return;dskCtl();
-  const q=dskQ.trim().toLowerCase(),hit=(...a)=>!q||a.join(" ").toLowerCase().includes(q);
-  const ag=store.get("sbAgent","all"),okA=a=>ag==="all"||a===ag,mode=store.get("sbGroup","project"),showAuto=store.get("sbAuto",false),showHid=store.get("sbHid",false);
+  if(!dsk||!dskEls||!cache)return;
+  const ag0=store.get("sbAgent","all");if(ag0!=="all"&&!sbPresent().includes(ag0))store.set("sbAgent","all");
+  const ag=store.get("sbAgent","all"),okA=a=>ag==="all"||a===ag,mode=store.get("sbGroup","project");
+  const showAuto=store.get("sbAuto",false),showTmp=store.get("sbTmpOn",false),showHid=store.get("sbHid",false);
   const p=sbPrefs(),col=store.get("sbCol",{});
   let seen=sbSeen();
   if(!seen){seen={};for(const s of cache.sessions)seen[s.id]=s.mtime;store.set("seen",seen)}
   const cur=topOf(tab);if(cur&&cur.kind==="sess"){const s=cache.sessions.find(x=>x.id===cur.id);if(s&&(seen[s.id]||0)<s.mtime){seen[s.id]=s.mtime;store.set("seen",seen)}}
-  const terms=cache.terminals.filter(t=>okA(t.agent)&&hit(trName(t),t.cwd,agentLabel(t.agent)));
   const linked=new Set(cache.terminals.map(t=>t.session).filter(Boolean));
+  const base0=cache.sessions.filter(s=>!linked.has(s.id)&&okA(s.agent));
+  SB.n={hid:base0.filter(s=>p.hidden.includes(s.id)).length,auto:base0.filter(s=>s.kind==="automated").length,tmp:base0.filter(s=>s.kind==="temporary").length};
+  const sess=base0.filter(s=>(showHid||!p.hidden.includes(s.id))&&(showAuto||s.kind!=="automated")&&(showTmp||s.kind!=="temporary"));
+  const terms=cache.terminals.filter(t=>okA(t.agent));
+  const inf=sbCwd();
   const nm=s=>p.names[s.id]||srv(s.title);
-  let sess=cache.sessions.filter(s=>!linked.has(s.id)&&okA(s.agent)&&hit(nm(s),s.cwd,s.project,s.preview));
-  const nHid=sess.filter(s=>p.hidden.includes(s.id)).length;
-  if(!showHid)sess=sess.filter(s=>!p.hidden.includes(s.id));
-  const pinned=sess.filter(s=>p.pinned.includes(s.id));
-  sess=sess.filter(s=>!p.pinned.includes(s.id));
-  const nAuto=sess.filter(s=>s.kind==="automated").length,nTmp=sess.filter(s=>s.kind==="temporary").length;
-  if(!showAuto)sess=sess.filter(s=>s.kind!=="automated"&&s.kind!=="temporary");
-  const tmp=sess.filter(s=>s.kind==="temporary");sess=sess.filter(s=>s.kind!=="temporary");
-  const key=JSON.stringify([q,ag,mode,showAuto,showHid,p,col,[...sbOpen],Object.keys(seen).length,terms.map(t=>[t.name,trName(t),dskStatus(t),ago(t.created),t.agent]),
-    pinned.concat(sess,tmp).map(s=>[s.id,nm(s),s.live,s.term,ago(s.mtime),s.preview,s.kind,s.project,seen[s.id]<s.mtime])]);
+  const key=JSON.stringify([ag,mode,showAuto,showTmp,showHid,p,col,Object.keys(seen).length,[...inf],SB.pr&&SB.pr.repos,
+    terms.map(t=>[t.name,trName(t),dskStatus(t),ago(t.created),t.agent,t.cwd,t.repo_root]),
+    sess.map(s=>[s.id,nm(s),s.live,s.term,ago(s.mtime),s.kind,s.cwd,s.repo_root,seen[s.id]<s.mtime])]);
   if(key===dskKey||document.querySelector(".k-cmenu,.k-pop"))return;dskKey=key;
-  const out=[],dimOf=s=>p.hidden.includes(s.id);
-  if(terms.length){out.push(el("div",{class:"d-sec"},tr("tab.agents")));terms.forEach(t=>out.push(dskRow("term",t)))}
-  const rows=(arr,gk)=>{   // duplicados exactos (mismo título y proyecto) -> una fila con ×N que despliega el resto
-    const m=new Map();for(const s of arr){const k=(s.cwd||"")+"\0"+nm(s);if(!m.has(k))m.set(k,[]);m.get(k).push(s)}
-    const o=[];for(const[k,l]of m){const dk=gk+"\0"+k,[first,...rest]=l;
-      o.push(dskRow("sess",first,{n:l.length,key:dk,date:mode==="date",dim:dimOf(first)}));
-      if(l.length>1&&sbOpen.has(dk))rest.forEach(s=>o.push(dskRow("sess",s,{sub:true,date:mode==="date",dim:dimOf(s)})))}
-    return o};
-  if(pinned.length){out.push(el("div",{class:"d-sec"},tr("sb.pinned")));pinned.forEach(s=>out.push(dskRow("sess",s,{date:mode==="date",dim:dimOf(s)})))}
-  if(sess.length||tmp.length||nAuto||nTmp||nHid)out.push(el("div",{class:"d-sec"},tr("tab.history")));
-  if(mode==="project"){const g=new Map();for(const s of sess){const k=s.cwd||"";if(!g.has(k))g.set(k,[]);g.get(k).push(s)}
-    for(const[k,arr]of g){const closed=!!col[k]&&!q;
-      out.push(el("button",{class:"d-grp",type:"button","aria-expanded":String(!closed),title:short(k),
-        onclick:()=>{const c=Object.assign({},store.get("sbCol",{}));if(c[k])delete c[k];else c[k]=1;store.set("sbCol",c);dskKey="";dskPaint()}},
-        el("span",{class:"d-ch",html:ICON.chev,"aria-hidden":"true"}),el("span",{class:"d-gn"},arr[0].project||tr("sb.noproj")),el("span",{class:"d-gc"},arr.length)));
-      if(!closed)out.push(...rows(arr,k))}}
-  else{const g=new Map();for(const s of sess){const k=dskGroup(s.mtime);if(!g.has(k))g.set(k,[]);g.get(k).push(s)}
-    for(const[k,arr]of g){out.push(el("div",{class:"d-sub"},k));out.push(...rows(arr,k))}}
-  if(tmp.length){const open=!!store.get("sbTmp",false)||!!q;   // un solo grupo «Temporales», plegado de entrada, junto a las automáticas
-    out.push(el("button",{class:"d-grp d-tmp",type:"button","aria-expanded":String(open),title:tr("sb.tmp"),
-      onclick:()=>{store.set("sbTmp",!store.get("sbTmp",false));dskKey="";dskPaint()}},
-      el("span",{class:"d-ch",html:ICON.chev,"aria-hidden":"true"}),el("span",{class:"d-gn"},tr("sb.tmp")),el("span",{class:"d-gc"},tmp.length)));
-    if(open)out.push(...rows(tmp,"\0tmp"))}
-  const notes=[];
-  if(nAuto)notes.push(el("div",{class:"d-note"},tr("sb.auto",{n:nAuto})+" · ",sbBtn(showAuto?tr("sb.hideauto"):tr("sb.show"),()=>{store.set("sbAuto",!showAuto);dskKey="";dskPaint()})));
-  if(nTmp&&!showAuto)notes.push(el("div",{class:"d-note"},tr("sb.tmphid",{n:nTmp})+" · ",sbBtn(tr("sb.show"),()=>{store.set("sbAuto",true);dskKey="";dskPaint()})));
-  if(!nAuto&&showAuto&&cache.sessions.some(s=>s.kind==="automated"||s.kind==="temporary"))notes.push(el("div",{class:"d-note"},sbBtn(tr("sb.hideauto"),()=>{store.set("sbAuto",false);dskKey="";dskPaint()})));
-  if(nHid||showHid&&p.hidden.length)notes.push(el("div",{class:"d-note"},(nHid?tr("sb.hid",{n:nHid})+" · ":"")+"",sbBtn(showHid?tr("sb.hidehid"):tr("sb.showhid"),()=>{store.set("sbHid",!showHid);dskKey="";dskPaint()})));
-  if(notes.length)out.push(el("div",{class:"d-notes"},...notes));
-  if(!terms.length&&!pinned.length&&!sess.length&&!tmp.length&&!nAuto&&!nTmp&&!nHid)out.push(el("p",{class:"d-none"},q||ag!=="all"?tr("d.nores"):tr("d.nothing")));
+  const ents=[...terms.map(x=>({k:"term",x,when:x.created})),...sess.map(x=>({k:"sess",x,when:x.mtime}))];
+  const pinned=e=>e.k==="sess"&&p.pinned.includes(e.x.id);
+  const byRecent=(a,b)=>(pinned(b)-pinned(a))||b.when-a.when;
+  const quickOf=e=>(e.k==="sess"&&e.x.kind==="temporary")||!e.x.cwd||short(e.x.cwd)==="~";
+  const out=[];
+  const rowOf=(e,lv)=>sbRow(e.k,e.x,{lv,inf:inf.get(e.x.cwd)||(e.x.repo_root?{branch:null,repo:null}:null),pin:pinned(e),dim:e.k==="sess"&&p.hidden.includes(e.x.id)});
+  if(mode==="project"){
+    const quick=[],g=new Map();
+    for(const e of ents){if(quickOf(e)){quick.push(e);continue}
+      const root=e.x.repo_root||e.x.cwd;let f=g.get(root);if(!f)g.set(root,f={root,own:[],wt:new Map(),last:0,git:!!e.x.repo_root});
+      f.last=Math.max(f.last,e.when);
+      if(!e.x.repo_root||e.x.cwd===root||e.x.cwd===root+"/")f.own.push(e);else{const l=f.wt.get(e.x.cwd)||[];l.push(e);f.wt.set(e.x.cwd,l)}}
+    if(quick.length){const [fr,closed]=sbFolder("~quick",tr("sb.quick"),ICON.chat,{wait:quick.some(e=>e.k==="term"&&dskStatus(e.x)==="wait")});
+      out.push(fr);if(!closed)quick.sort(byRecent).forEach(e=>out.push(rowOf(e,1)))}
+    for(const f of[...g.values()].sort((a,b)=>b.last-a.last)){
+      const all=[...f.own,...[...f.wt.values()].flat()];
+      const [fr,closed]=sbFolder(f.root,base(f.root),K.icons.folder,{title:short(f.root),cwd:f.root,wait:all.some(e=>e.k==="term"&&dskStatus(e.x)==="wait")});
+      out.push(fr);if(closed)continue;
+      f.own.sort(byRecent).forEach(e=>out.push(rowOf(e,1)));
+      for(const[wc,l]of[...f.wt].sort((a,b)=>Math.max(...b[1].map(e=>e.when))-Math.max(...a[1].map(e=>e.when)))){
+        const [wr,wclosed]=sbFolder(wc,base(wc),ICON.git,{lv:1,title:short(wc),cwd:wc,wait:l.some(e=>e.k==="term"&&dskStatus(e.x)==="wait")});
+        out.push(wr);if(!wclosed)l.sort(byRecent).forEach(e=>out.push(rowOf(e,2)))}}}
+  else{
+    const pin=ents.filter(pinned).sort(byRecent);
+    if(pin.length){out.push(el("div",{class:"d-sub"},tr("sb.pinned")));pin.forEach(e=>out.push(rowOf(e,0)))}
+    const g=new Map();for(const e of ents.filter(e=>!pinned(e)).sort(byRecent)){const k=e.k==="term"?tr("tab.agents"):dskGroup(e.when);if(!g.has(k))g.set(k,[]);g.get(k).push(e)}
+    for(const[k,arr]of g){out.push(el("div",{class:"d-sub"},k));arr.forEach(e=>out.push(rowOf(e,0)))}}
+  if(!ents.length)out.push(el("p",{class:"d-none"},ag!=="all"?tr("d.nores"):tr("d.nothing")));
   const sc=dskEls.list.scrollTop;dskEls.list.replaceChildren(...out);dskEls.list.scrollTop=sc;dskMark()}
 function dskMark(){if(!dsk||!dskEls)return;ctxSync();const c=topOf(tab);
-  const hb=dskEls.side.querySelector(".d-home");if(hb){hb.classList.toggle("sel",!c);if(!c)hb.setAttribute("aria-current","page");else hb.removeAttribute("aria-current")}
+  const nv=!c?"home":c.kind==="page"?(c.page==="mywork"?"mywork":"repos"):"";
+  dskEls.nav.querySelectorAll(".d-ni").forEach(b=>{const on=b.dataset.nav===nv;b.classList.toggle("sel",on);if(on)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});
   dskEls.list.querySelectorAll(".d-row").forEach(r=>{const on=!!c&&(c.kind==="term"?r.dataset.kind==="term"&&r.dataset.d===c.name:c.kind==="sess"&&r.dataset.kind==="sess"&&r.dataset.d===c.id);
     r.classList.toggle("sel",on);if(on)r.setAttribute("aria-current","true");else r.removeAttribute("aria-current")});
   if(c&&c.kind==="sess"&&cache){const s=cache.sessions.find(x=>x.id===c.id),seen=sbSeen()||{};if(s&&(seen[s.id]||0)<s.mtime){seen[s.id]=s.mtime;store.set("seen",seen);dskKey="";dskPaint()}}}
+/* datos de proyectos y de PR por rama para el árbol (solo con la página a la vista) */
+const SB={proj:null,pr:null,pt:0,rt:0,n:{}};
+async function sbFetch(){if(!dsk||!visible())return;const n=Date.now();
+  if(n-SB.pt>(SB.proj&&SB.proj.loading?2500:8000)){SB.pt=n;try{SB.proj=await api("/api/projects?all=1");dskPaint()}catch{}}
+  if(SB.proj&&SB.proj.github&&n-SB.rt>(SB.pr&&SB.pr.loading?2500:30000)){SB.rt=n;try{SB.pr=await api("/api/prmap");dskPaint()}catch{}}}
+setInterval(sbFetch,2500);
+/* historial de navegación (atrás/adelante) entre Inicio, páginas, chats y sesiones */
+const NAV={h:[],i:-1};
+const navKey=l=>l.k+"|"+(l.name||l.id||l.page||"")+"|"+(l.repo||"");
+function navPush(l){if(!dsk)return;
+  if(!NAV.h.length||navKey(NAV.h[NAV.i])!==navKey(l)){NAV.h=NAV.h.slice(0,NAV.i+1);NAV.h.push(l);if(NAV.h.length>50)NAV.h.shift();NAV.i=NAV.h.length-1}
+  navBtns()}
+function navBtns(){if(dskEls){dskEls.bk.disabled=NAV.i<=0;dskEls.fw.disabled=NAV.i>=NAV.h.length-1}}
+function navStep(d){const i=NAV.i+d;if(i<0||i>=NAV.h.length)return;NAV.i=i;navBtns();const l=NAV.h[i];
+  if(l.k==="home")hmGo();else if(l.k==="term")openTerm({name:l.name,agent:l.agent});else if(l.k==="sess")openSess(l.id);else if(l.k==="page")pgOpen(l.page,l.repo)}
+
+/* ---------- Páginas del área principal (PC): Mi trabajo, Repositorios y la página de un repositorio ---------- */
+const PG={work:null,wt:0,wseg:"prs",wrepo:""};
+const pgTitle=(page,repo)=>page==="mywork"?tr("nav.mywork"):page==="repos"?tr("nav.repos"):(((SB.proj&&SB.proj.projects)||[]).find(p=>p.cwd===repo)||{}).name||base(repo||"");
+function pgOpen(page,repo){if(!dsk)return;repo=repo||null;const c=topOf(tab);
+  if(c&&c.kind==="page"&&c.page===page&&(c.repo||null)===repo)return;
+  if(tab!=="home")showTab("home");replacing();
+  pushView(tab,e=>PageView(e,page,repo),{title:pgTitle(page,repo)});navPush({k:"page",page,repo})}
+function PageView(ent,page,repo){
+  const ctl={kind:"page",page,repo,ms:4000,key:{t:"page",page,repo}};
+  const body=el("div",{class:"pg-in cx-body"});
+  ent.sc.append(el("div",{class:"pg-wrap"},body));
+  navTitle(ent,pgTitle(page,repo),"");
+  const P=(page==="mywork"?PgWork:page==="repos"?PgRepos:PgRepo)(body,ent,repo);
+  ctl.tick=guarded(()=>P.tick());ctl.destroy=()=>P.destroy&&P.destroy();
+  return ctl}
+const pgSkel=()=>el("div",{class:"k-skel",style:"height:56px;border-radius:12px;margin:8px 0"});
+const pgHead=(title,sub,right)=>el("div",{class:"pg-h"},el("div",{},el("h1",{},title),sub?el("p",{},sub):null),right||null);
+const pgPrs=slug=>Object.values((SB.pr&&SB.pr.repos&&SB.pr.repos[slug])||{}).filter(x=>x.state==="OPEN").length;
+/* Mi trabajo: PR propios, revisiones pedidas e incidencias asignadas, con filtro por repositorio */
+function PgWork(body){
+  let key="";
+  const paint=()=>{const w=PG.work,segs=[["prs","hm.prs"],["review","hm.review"],["issues","hm.issues"]];
+    const ok=!!w&&!w.loading&&w.available;
+    const repos=ok?[...new Set(segs.flatMap(([k])=>w[k]||[]).map(i=>i.repo).filter(Boolean))].sort():[];
+    if(PG.wrepo&&!repos.includes(PG.wrepo))PG.wrepo="";
+    const k=JSON.stringify([PG.wseg,PG.wrepo,w,[...(SB.proj?SB.proj.projects.map(p=>[p.cwd,p.repo]):[])]]);if(k===key)return;key=k;
+    const seg=el("div",{class:"hm-seg pg-seg",role:"tablist","aria-label":tr("nav.mywork")},...segs.map(([id,l])=>el("button",{type:"button",role:"tab",class:id===PG.wseg?"on":"","aria-selected":String(id===PG.wseg),
+      onclick:()=>{PG.wseg=id;key="";paint()}},tr(l),ok?el("span",{class:"hm-n"},String((w[id]||[]).length)):null)));
+    const rf=K.menu({className:"pg-repo",label:tr("pg.repo"),value:PG.wrepo,search:repos.length>8,minWidth:220,
+      items:[{id:"",label:tr("pg.allrepos")},...repos.map(r=>({id:r,label:r,icon:ICON.git}))],onChange:v=>{PG.wrepo=v;key="";paint()}});
+    rf.el.hidden=!repos.length;
+    const items=ok?(w[PG.wseg]||[]).filter(i=>!PG.wrepo||i.repo===PG.wrepo).map(i=>hmItem(i,PG.wseg)):[];
+    const list=!w||w.loading?pgSkel():!w.available?el("p",{class:"hm-mut"},w.reason==="disabled"?tr("gh.off"):tr("hm.unavail")):
+      items.length?el("div",{class:"hm-rows pg-rows"},...items):el("p",{class:"hm-mut"},tr("hm.none"));
+    body.replaceChildren(pgHead(tr("nav.mywork"),null),el("div",{class:"pg-bar"},seg,rf.el),list)};
+  paint();
+  return{tick:async()=>{const n=Date.now();
+    if(n-PG.wt>(PG.work&&PG.work.loading?2500:60000)){PG.wt=n;try{PG.work=await api("/api/mywork")}catch{}}
+    paint()}}}
+/* Repositorios: los repositorios locales (con sus árboles de trabajo) y, con GitHub activo, su dirección y PR abiertos */
+function PgRepos(body){
+  let key="",q="";
+  const inp=el("input",{class:"pg-q",type:"search",placeholder:tr("rp.filter"),"aria-label":tr("rp.filter"),autocomplete:"off",spellcheck:"false",oninput:()=>{q=inp.value;key="";paint()}});
+  const list=el("div",{class:"pg-list"});
+  body.append(pgHead(tr("nav.repos"),null),el("div",{class:"pg-bar"},inp),list);
+  const paint=()=>{const d=SB.proj;
+    const k=JSON.stringify([q,d,SB.pr&&SB.pr.repos]);if(k===key)return;key=k;
+    if(!d){list.replaceChildren(pgSkel(),pgSkel());return}
+    const ql=q.trim().toLowerCase(),ps=d.projects.filter(p=>!ql||[p.name,p.cwd,p.repo||"",p.branch||""].join(" ").toLowerCase().includes(ql));
+    if(!ps.length){list.replaceChildren(el("p",{class:"hm-mut"},d.projects.length?tr("d.nores"):tr("rp.none")));return}
+    list.replaceChildren(el("div",{class:"hm-rows pg-rows"},...ps.map(p=>{const wts=p.worktrees||[],n=p.repo?pgPrs(p.repo):0;
+      return hmRow({tag:"button",cls:"hm-r pg-repo-row","data-repo":p.cwd,lead:K.icons.folder,title:p.name,onclick:()=>pgOpen("repo",p.cwd),
+        meta:[p.branch?K.chip(p.branch,{icon:ICON.git}):null,p.dirty?el("span",{},bgN(p.dirty,"hm.changes")):null,wts.length?el("span",{},bgN(wts.length,"hm.wt")):null,
+          p.repo?K.chip(p.repo,{icon:K.icons.globe||ICON.git}):null,n?el("span",{},tr("rp.prs",{n})):null,el("span",{},ago(p.last))].filter(Boolean)})})))};
+  paint();
+  return{tick:async()=>{paint()}}}
+/* Página de un repositorio: lo local (rama, árboles de trabajo, nuevo chat) y, con GitHub, el mismo resumen del panel (ramas, versiones, hitos, actividad) más la búsqueda de PR e incidencias */
+function PgRepo(body,ent,root){
+  let key="",gh=null,ght=0,busy=false;
+  const f={kind:"pr",state:"open",q:"",res:null,seq:0};
+  const proj=()=>((SB.proj&&SB.proj.projects)||[]).find(p=>p.cwd===root);
+  const main=el("div",{class:"pg-main"}),srch=el("div",{class:"pg-srch"});
+  body.append(main);
+  async function load(slug){if(busy)return;busy=true;ght=Date.now();
+    try{gh={data:await ghFetch("/api/gh/repo",{repo:slug})}}catch(e){gh={err:e.message}}busy=false;paint()}
+  async function find(slug){const me=++f.seq;f.res={loading:true};paintRes();
+    try{const r=await ghFetch("/api/gh/list",{repo:slug,kind:f.kind,state:f.state,q:f.q});if(me!==f.seq)return;f.res={data:r}}catch(e){if(me!==f.seq)return;f.res={err:e.message}}paintRes()}
+  let resBox=el("div",{class:"pg-res"}),slugNow="";
+  function paintRes(){const r=f.res;
+    resBox.replaceChildren(!r?el("p",{class:"hm-mut"},tr("rp.searchhint")):r.loading?pgSkel():r.err?el("p",{class:"hm-mut"},r.err):
+      r.data.items.length?el("div",{class:"hm-rows pg-rows"},...r.data.items.map(i=>hmRow({cls:"hm-it",lead:f.kind==="issue"?K.icons.info:K.icons.merge,leadCls:i.draft?"draft":f.kind==="issue"?"iss":"ok",title:i.title,href:i.url,
+        meta:[el("span",{},"#"+i.number),i.state&&i.state!=="OPEN"?K.chip(i.state.toLowerCase()):null,i.draft?K.chip(tr("hm.draft")):null,i.author?el("span",{},i.author):null,i.updated?el("span",{},tsAgo(i.updated)):null].filter(Boolean)}))):el("p",{class:"hm-mut"},tr("hm.none")))}
+  function buildSearch(slug){slugNow=slug;
+    const kinds=[["pr","rp.t.prs"],["issue","rp.t.issues"]];
+    const seg=el("div",{class:"hm-seg",role:"tablist"},...kinds.map(([id,l])=>el("button",{type:"button",role:"tab",class:id===f.kind?"on":"","aria-selected":String(id===f.kind),
+      onclick:()=>{f.kind=id;seg.querySelectorAll("button").forEach((b,i)=>{const on=kinds[i][0]===id;b.classList.toggle("on",on);b.setAttribute("aria-selected",String(on))});go()}},tr(l))));
+    const inp=el("input",{class:"pg-q",type:"search",placeholder:tr("gh2.search"),"aria-label":tr("gh2.search"),maxlength:"200",autocomplete:"off",spellcheck:"false",
+      onkeydown:e=>{if(e.key==="Enter"&&!e.isComposing){e.preventDefault();f.q=inp.value.trim();go()}}});
+    const sm=K.menu({className:"pg-state",label:tr("gh2.state"),value:f.state,search:false,minWidth:140,items:["open","closed","all"].map(s=>({id:s,label:tr("gh2.st."+s)})),onChange:v=>{f.state=v;go()}});
+    const go=()=>find(slug);
+    srch.replaceChildren(el("h2",{class:"pg-sh"},tr("rp.search")),el("div",{class:"pg-bar"},seg,inp,sm.el),resBox);
+    go()}
+  function paint(){const d=SB.proj,p=proj();
+    const k=JSON.stringify([d&&d.projects.map(x=>[x.cwd,x.branch,x.dirty,x.repo,(x.worktrees||[]).map(w=>[w.cwd,w.branch,w.last])]),gh,SB.pr&&SB.pr.repos]);if(k===key)return;key=k;
+    if(!d){main.replaceChildren(pgSkel(),pgSkel());return}
+    if(!p){main.replaceChildren(el("p",{class:"hm-mut"},tr("rp.nf")));return}
+    const wts=p.worktrees||[],slug=p.repo||null,out=[];
+    const gl=slug?ghLink("https://github.com/"+slug,[tr("rp.opengh")],"k-btn k-gray k-sm"):null;
+    out.push(pgHead(p.name,short(p.cwd),el("div",{class:"pg-acts"},el("button",{class:"btn-primary btn-sm",type:"button",onclick:()=>{hmGo();hmFill({cwd:p.cwd,text:null})}},tr("hm.newhere")),gl)));
+    out.push(el("div",{class:"pg-meta"},p.branch?K.chip(p.branch,{icon:ICON.git}):null,p.git?el("span",{class:"hm-chg"+(p.dirty?" on":"")},p.dirty?bgN(p.dirty,"hm.changes"):tr("hm.clean")):el("span",{},tr("hm.nogit")),
+      slug&&pgPrs(slug)?el("span",{},tr("rp.prs",{n:pgPrs(slug)})):null));
+    if(wts.length)out.push(el("section",{class:"hm-sec"},el("div",{class:"hm-sh"},el("h2",{},tr("hm.worktrees")),el("span",{class:"hm-n"},String(wts.length))),
+      el("div",{class:"hm-rows pg-rows"},...wts.map(w=>hmRow({tag:"button",cls:"hm-r",lead:ICON.git,title:w.name,onclick:()=>hmOpenSession(w.session),
+        meta:[w.branch?K.chip(w.branch,{icon:ICON.git}):null,w.dirty?el("span",{},bgN(w.dirty,"hm.changes")):null,el("span",{},ago(w.last))].filter(Boolean)})))));
+    if(!d.github||!slug)out.push(el("p",{class:"hm-mut"},!d.github?tr("gh.off"):tr("rp.nogh")));
+    else if(!gh)out.push(pgSkel());
+    else if(gh.err)out.push(el("p",{class:"hm-mut"},gh.err));
+    else{out.push(...ghRepoCards(gh.data,(n,b)=>{const u=ghUrl(b&&b.pr_url);if(u)window.open(u,"_blank","noopener,noreferrer")}));
+      if(slugNow!==slug)buildSearch(slug);out.push(srch)}
+    main.replaceChildren(...out)}
+  paint();
+  return{tick:async()=>{const p=proj();
+    if(p&&p.repo&&SB.proj.github&&Date.now()-ght>60000)await load(p.repo);else paint()},destroy(){f.seq++}}}
+/* Búsqueda (Ctrl/Cmd K): paleta sobre sesiones, proyectos, páginas y, con GitHub, tu trabajo */
+function sbSearch(){
+  const inp=el("input",{class:"sp-in",type:"search",placeholder:tr("sp.ph"),"aria-label":tr("sp.ph"),autocomplete:"off",spellcheck:"false"});
+  const list=el("div",{class:"sp-list",role:"listbox","aria-label":tr("search")});
+  let rows=[],sel=0,sh=null;
+  if(SB.proj&&SB.proj.github&&Date.now()-PG.wt>60000){PG.wt=Date.now();api("/api/mywork").then(w=>{PG.work=w;build()}).catch(()=>{})}
+  const run=fn=>()=>{sh&&sh.close();setTimeout(fn,30)};
+  function build(){const q=inp.value.trim().toLowerCase(),hit=(...a)=>!q||a.join(" ").toLowerCase().includes(q),p=sbPrefs();
+    const groups=[],cap=a=>a.slice(0,q?8:5);
+    groups.push([tr("sp.pages"),[[tr("d.home"),"",K.icons.home,()=>hmGo()],[tr("nav.mywork"),"",IC_WORK,()=>pgOpen("mywork")],[tr("nav.repos"),"",IC_REPOS,()=>pgOpen("repos")]].filter(x=>hit(x[0]))]);
+    groups.push([tr("sb.sessions"),cap([...(cache?cache.terminals:[]).filter(t=>hit(trName(t),t.cwd,agentLabel(t.agent))).map(t=>[trName(t),base(t.cwd),MARK[t.agent]||MARK.claude,()=>openTerm(t)]),
+      ...(cache?cache.sessions:[]).filter(s=>!s.term&&(p.hidden.indexOf(s.id)<0)&&hit(p.names[s.id]||srv(s.title),s.cwd,s.project,s.preview)).map(s=>[p.names[s.id]||srv(s.title),s.project||base(s.cwd),MARK[s.agent]||MARK.claude,()=>openAny(s)])])]);
+    groups.push([tr("hm.proj"),cap(((SB.proj&&SB.proj.projects)||[]).filter(x=>hit(x.name,x.cwd,x.repo||"")).map(x=>[x.name,x.repo||short(x.cwd),K.icons.folder,()=>pgOpen("repo",x.cwd)]))]);
+    const w=PG.work;
+    if(w&&w.available&&!w.loading)groups.push(["GitHub",cap(["prs","review","issues"].flatMap(k=>(w[k]||[]).map(i=>[i.title,i.repo+" #"+i.number,k==="issues"?K.icons.info:K.icons.merge,()=>{const u=ghUrl(i.url);if(u)window.open(u,"_blank","noopener,noreferrer")}])).filter(x=>hit(x[0],x[1])))]);
+    rows=[];const out=[];
+    for(const[h,items]of groups){if(!items.length)continue;out.push(el("div",{class:"sp-h"},h));
+      for(const[t,d,ic,fn]of items){const i=rows.length;
+        const r=el("button",{class:"sp-row",type:"button",role:"option","data-i":String(i),onclick:run(fn),onpointermove:()=>mark(i)},el("span",{class:"d-ic",html:ic,"aria-hidden":"true"}),el("span",{class:"sp-t"},t),d?el("span",{class:"sp-d"},d):null);
+        rows.push(r);out.push(r)}}
+    if(!rows.length)out.push(el("p",{class:"d-none"},tr("sp.none")));
+    list.replaceChildren(...out);sel=0;mark(0)}
+  function mark(i){sel=i;rows.forEach((r,j)=>{r.classList.toggle("on",j===i);r.setAttribute("aria-selected",String(j===i))});if(rows[i])rows[i].scrollIntoView({block:"nearest"})}
+  inp.addEventListener("input",build);
+  inp.addEventListener("keydown",e=>{if(e.isComposing)return;
+    if(e.key==="ArrowDown"){e.preventDefault();mark(Math.min(rows.length-1,sel+1))}
+    else if(e.key==="ArrowUp"){e.preventDefault();mark(Math.max(0,sel-1))}
+    else if(e.key==="Enter"){e.preventDefault();rows[sel]&&rows[sel].click()}});
+  sh=K.sheet({title:tr("search"),detents:["medium"],content:el("div",{class:"sp"},inp,list)});
+  build();setTimeout(()=>inp.focus(),60)}
+
 /* ancho de la barra: arrastrar el borde (200–480 px), doble clic lo restablece */
 const SB_W=[200,480,260];
 function sbWidth(w){w=Math.max(SB_W[0],Math.min(SB_W[1],Math.round(w)));document.documentElement.style.setProperty("--sbw",w+"px");return w}
@@ -1870,7 +2037,9 @@ document.addEventListener("keydown",e=>{if(!dsk||e.defaultPrevented||e.isComposi
   const mod=e.ctrlKey||e.metaKey,k=e.code;
   if(e.altKey&&!mod&&!e.shiftKey&&k==="KeyN"){e.preventDefault();document.activeElement?.blur?.();openLaunch()}
   else if(e.altKey&&!mod&&!e.shiftKey&&k==="KeyH"){e.preventDefault();document.activeElement?.blur?.();hmGo()}
-  else if(mod&&!e.altKey&&!e.shiftKey&&k==="KeyK"){e.preventDefault();if(!store.get("side",true))dskToggleSide();dskEls.search.focus();dskEls.search.select()}
+  else if(e.altKey&&!mod&&!e.shiftKey&&k==="KeyM"){e.preventDefault();document.activeElement?.blur?.();pgOpen("mywork")}
+  else if(e.altKey&&!mod&&!e.shiftKey&&k==="KeyR"){e.preventDefault();document.activeElement?.blur?.();pgOpen("repos")}
+  else if(mod&&!e.altKey&&!e.shiftKey&&k==="KeyK"){e.preventDefault();if(!document.querySelector(".sp"))sbSearch()}
   else if(mod&&!e.altKey&&!e.shiftKey&&k==="KeyB"){e.preventDefault();dskToggleSide()}
   else if(mod&&!e.altKey&&!e.shiftKey&&k==="Period"){e.preventDefault();dskToggleCtx()}});
 DSK_MQ.addEventListener("change",dskSync);K.onDevice&&K.onDevice(dskSync);
@@ -1883,6 +2052,6 @@ try{if(location.hash){const s=JSON.parse(decodeURIComponent(location.hash.slice(
 document.documentElement.classList.add("boot");
 dskSync();
 if(start.tab==="hist"&&!dsk)showTab("hist");
-for(const s of (start.v||[]).slice(0,4)){if(s.t==="term"&&s.name)openTerm({name:s.name,agent:s.agent});else if(s.t==="sess"&&s.id)openSess(s.id)}
+for(const s of (start.v||[]).slice(0,4)){if(s.t==="term"&&s.name)openTerm({name:s.name,agent:s.agent});else if(s.t==="sess"&&s.id)openSess(s.id);else if(s.t==="page"&&dsk&&/^(mywork|repos|repo)$/.test(s.page||""))pgOpen(s.page,typeof s.repo==="string"?s.repo:null)}
 after();
 requestAnimationFrame(()=>requestAnimationFrame(()=>document.documentElement.classList.remove("boot")));

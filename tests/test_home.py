@@ -190,6 +190,69 @@ esac
         self.assertFalse(d["available"])
         self.assertEqual(d["reason"], "error")
 
+    def test_sessions_carry_repo_root(self):
+        a = self.repo("alpha")
+        wt = self.work / "alpha-wt-1"
+        git(a, "worktree", "add", "-q", "-b", "feat", str(wt))
+        plain = self.work / "plain"
+        plain.mkdir()
+        self.sess(a, "a1"), self.sess(wt, "w1"), self.sess(plain, "p1"), self.sess(self.work / "gone", "g1")
+        roots = {s["id"]: s["repo_root"] for s in self.m.list_sessions()}
+        self.assertEqual(roots["claude:a1"], str(a))
+        self.assertEqual(roots["claude:w1"], str(a))
+        self.assertIsNone(roots["claude:p1"])
+        self.assertIsNone(roots["claude:g1"])
+
+    def test_projects_all_ignores_the_home_limit(self):
+        for i in range(8):
+            self.sess(self.repo(f"r{i}"), f"s{i}", age=i)
+        self.assertEqual(len(self.m.projects_cached()["projects"]), self.m.PROJ_MAX)
+        d = self.m.projects_all_cached()
+        self.assertEqual(len(d["projects"]), 8)
+        self.assertTrue(all("branch" in p and "worktrees" in p for p in d["projects"]))
+
+    def prgh(self, rows):
+        (self.tmp / "q.log").write_text("")
+        f = self.bin / "gh"
+        f.write_text(f"#!/bin/sh\necho \"$*\" >> {self.tmp}/q.log\necho '{json.dumps(rows)}'\n")
+        os.chmod(f, 0o755)
+        os.environ["PATH"] = f"{self.bin}:{self.old['PATH']}"
+
+    def prmap_settled(self):
+        for _ in range(100):
+            d = self.m.prmap_info()
+            if not d.get("loading"):
+                return d
+            time.sleep(0.05)
+        self.fail("prmap did not load")
+
+    def test_prmap_disabled(self):
+        self.assertEqual(self.m.prmap_info(), {"available": False, "reason": "disabled", "repos": {}})
+
+    def test_prmap(self):
+        os.environ["ATLAS_GITHUB"] = "1"
+        a = self.repo("alpha", remote="git@github.com:o/alpha.git")
+        self.sess(a, "a1")
+        self.repo("nogit-remote")
+        self.prgh([{"headRefName": "feat", "number": 3, "state": "OPEN"}, {"headRefName": "feat", "number": 2, "state": "CLOSED"},
+                   {"headRefName": "old", "number": 1, "state": "MERGED"}, {"headRefName": "x", "number": "bad", "state": "OPEN"},
+                   {"headRefName": "odd", "number": 9, "state": "WEIRD"}])
+        self.assertTrue(self.m.prmap_info()["loading"])
+        d = self.prmap_settled()
+        self.assertEqual(d["repos"], {"o/alpha": {"feat": {"number": 3, "state": "OPEN"}, "old": {"number": 1, "state": "MERGED"}}})
+        log = (self.tmp / "q.log").read_text()
+        self.assertIn("pr list -R o/alpha --state all --limit 100 --json headRefName,number,state", log)
+        n = len(log.splitlines())
+        self.m.prmap_info()
+        self.assertEqual(len((self.tmp / "q.log").read_text().splitlines()), n)   # cached for 60 s
+
+    def test_prmap_failure_is_empty(self):
+        os.environ["ATLAS_GITHUB"] = "1"
+        self.sess(self.repo("alpha", remote="git@github.com:o/alpha.git"), "a1")
+        self.gh(fail=True)
+        self.m.prmap_info()
+        self.assertEqual(self.prmap_settled()["repos"], {"o/alpha": {}})
+
     def test_mywork_gh_missing(self):
         os.environ["ATLAS_GITHUB"] = "1"
         os.environ["PATH"] = str(self.bin)
