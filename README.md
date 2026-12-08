@@ -69,10 +69,10 @@ copy it to `~/.config/systemd/user/` and `systemctl --user enable --now atlas-co
 
 ## Desktop layout & shortcuts
 
-On a window at least 1024 px wide with a mouse, the UI becomes a desktop workspace: a left sidebar (history arrows,
+On a window at least 480 px wide with a mouse, the UI becomes a desktop workspace: a left sidebar (history arrows,
 global navigation, a tree of sessions, settings), the conversation or a page filling the main
-area under a 48 px header, and an optional right context panel (see below). Narrower windows and
-touch devices keep the phone layout. Sheets open as centred dialogs.
+area under a 48 px header, and an optional right context panel (see below). Below 1100 px (a tiled window) the sidebar and the context panel float over the page
+instead of taking columns, and a button opens the sidebar. Touch devices keep the phone layout. Sheets open as centred dialogs.
 
 | Shortcut | Action |
 | --- | --- |

@@ -1533,9 +1533,9 @@ $("#p0-hist").append(K.empty({icon:"clock",title:tr("p0.nosess"),text:tr("p0.nos
 K.onDevice&&K.onDevice(()=>{barSync();schedule();markSel()});
 
 
-/* ---------- Escritorio (>= 1024 px con ratón): barra lateral, área principal y panel de contexto ----------
+/* ---------- Escritorio (ratón, >= 480 px; por debajo de 1100 px la barra lateral y el panel son capas): barra lateral, área principal y panel de contexto ----------
    Reutiliza los datos de «refresh» y las funciones openTerm/openSess/openLaunch; por debajo de 1024 px no se construye nada. */
-const DSK_MQ=matchMedia("(min-width:1024px)");
+const DSK_MQ=matchMedia("(min-width:480px)"),NARROW_MQ=matchMedia("(max-width:1099px)");
 let dsk=false,dskEls=null,dskKey="";
 const dskWant=()=>DSK_MQ.matches&&!!K.device&&K.device.kind==="pc";
 const dskFlag=(cls,on)=>document.documentElement.classList.toggle(cls,on);
@@ -1572,7 +1572,14 @@ function dskBuild(){
   $("#p0-home").append(dskEmpty());
 }
 const isMac=/Mac|iPhone|iPad/.test(navigator.platform||"");
-function dskToggleSide(){dskTog("side","side-off");const on=store.get("side",true);dskFlag("side-off",!on)}
+function dskToggleSide(){
+  if(NARROW_MQ.matches){dskFlag("side-ov",!document.documentElement.classList.contains("side-ov"));return}   // narrow: an overlay, not remembered
+  dskTog("side","side-off");const on=store.get("side",true);dskFlag("side-off",!on)}
+function dskNarrow(){const n=NARROW_MQ.matches;if(n===document.documentElement.classList.contains("narrow"))return;dskFlag("narrow",n);dskFlag("side-ov",false)}
+NARROW_MQ.addEventListener("change",dskNarrow);addEventListener("resize",dskNarrow,{passive:true});dskNarrow();
+document.addEventListener("click",e=>{const r=document.documentElement;if(!r.classList.contains("side-ov"))return;
+  if(e.target.closest("#dsk-side .d-row,#dsk-side .d-ni,#dsk-side .d-frow,#dsk-side .d-set")||!e.target.closest("#dsk-side,.d-fab-side"))r.classList.remove("side-ov")},true);
+document.addEventListener("keydown",e=>{if(e.key==="Escape")document.documentElement.classList.remove("side-ov")});
 function dskToggleCtx(){const v=dskTog("ctx","ctx-on");dskEls.tgC.setAttribute("aria-pressed",String(v));ctxSync()}
 /* El panel solo pide datos con el panel abierto, la página visible y algo seleccionado; al cambiar de selección se cancela lo anterior. */
 let ctxCur=null,ctxKey="";
