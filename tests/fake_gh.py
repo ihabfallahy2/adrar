@@ -26,9 +26,17 @@ def out(name):
 k = " ".join(a[:2])
 j = a[a.index("--json") + 1] if "--json" in a else ""
 if k == "pr view":
+    # no_pr.txt (optional): branches that have no pull request
+    if os.path.exists(os.path.join(d, "no_pr.txt")) and a[2] in open(os.path.join(d, "no_pr.txt")).read().split():
+        sys.stderr.write("no pull requests found for branch \"%s\"\n" % a[2])
+        sys.exit(1)
     out("pr_merge.json" if j.startswith("state,isDraft") else "pr_detail.json")
 elif k == "issue view":
-    out("issue_detail.json")
+    with open(os.path.join(d, "issue_detail.json"), encoding="utf-8") as f:
+        v = json.load(f)
+    if a[2].isdigit() and int(a[2]) != v.get("number"):
+        v = {**v, "number": int(a[2]), "title": "Issue " + a[2], "url": "https://github.com/o/r/issues/" + a[2]}
+    sys.stdout.write(json.dumps(v))
 elif k == "run view":
     out("run_log.txt" if "--log-failed" in a else "run_progress.json" if a[2] == "3" else "run.json")
 elif k == "run list":

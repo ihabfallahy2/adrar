@@ -1201,6 +1201,11 @@ function GhWork(env){
     await act({action:"merge",number:d.number,method:v.method,delete_branch:v.del,force:risky})}
   async function doRerun(d){if(await ghConfirm({title:tr("gh2.c.rerun"),rows:[repoRow(),[tr("gh2.run"),"#"+d.id+" "+(d.name||"")]],ok:tr("gh2.rerun"),danger:false}))await act({action:"rerun",id:d.id})}
   const btn=(label,fn,cls)=>el("button",{type:"button",class:"wb-act gh-w "+(cls||""),onclick:fn},label);
+  /* acciones de escritura de un PR/incidencia (la misma fila en el detalle y en la cabecera de la vista de trabajo) */
+  function writeActions(d,st,labels){const a=[btn(tr("gh2.comment"),()=>doComment(d.kind,d.number))];if(labels)a.push(btn(tr("gh2.labels"),()=>doLabels(d)));
+    if(d.kind==="pr"&&st==="open"){a.push(btn(tr("gh2.r.approve"),()=>doReview(d,"approve")),btn(tr("gh2.r.request_changes"),()=>doReview(d,"request_changes")),btn(tr("gh2.r.comment"),()=>doReview(d,"comment")));
+      const ok=d.mergeable==="MERGEABLE";a.push(el("button",{type:"button",class:"wb-act gh-w gh-merge",disabled:ok?null:"disabled",title:ok?"":tr("gh2.notmergeable"),onclick:()=>doMerge(d)},tr("gh2.merge")))}
+    return a}
   /* ---- vistas ---- */
   const who=(l,t)=>[l?wbAv(l):null,el("b",{},l||"?"),t?el("span",{class:"cx-mut"},tsAgo(t)):null];
   const head=(title,url,right)=>el("div",{class:"wb-dh gh-dh"},ghBack(back),el("b",{class:"gh-ttl"},title),right||null,ghLink(url,["↗"],"gh-ext",1));
@@ -1221,10 +1226,7 @@ function GhWork(env){
     if(d.links.length)out.push(el("div",{class:"wb-card"},el("div",{class:"gh-lh"},tr("gh2.linked")),el("div",{class:"cx-chips"},...d.links.map(x=>
       el("button",{type:"button",class:"cx-chip gh-link",onclick:()=>openItem(x.rel==="closed_by"?"pr":x.rel==="closes"&&d.kind==="pr"?"issue":d.kind==="pr"?"pr":"issue",x.number)},tr("gh2.rel."+x.rel,{n:x.number}))))));
     out.push(el("div",{class:"wb-card wb-md"},d.body&&d.body.trim()?el("div",{class:"md k-select",html:md(d.body)}):el("span",{class:"cx-mut"},tr("wb.nodesc"))));
-    if(w){const a=[btn(tr("gh2.comment"),()=>doComment(d.kind,d.number)),btn(tr("gh2.labels"),()=>doLabels(d))];
-      if(d.kind==="pr"&&st==="open"){a.push(btn(tr("gh2.r.approve"),()=>doReview(d,"approve")),btn(tr("gh2.r.request_changes"),()=>doReview(d,"request_changes")),btn(tr("gh2.r.comment"),()=>doReview(d,"comment")));
-        const ok=d.mergeable==="MERGEABLE";a.push(el("button",{type:"button",class:"wb-act gh-w gh-merge",disabled:ok?null:"disabled",title:ok?"":tr("gh2.notmergeable"),onclick:()=>doMerge(d)},tr("gh2.merge")))}
-      out.push(el("div",{class:"wb-row gh-actions"},...a))}
+    if(w)out.push(el("div",{class:"wb-row gh-actions"},...writeActions(d,st,true)))
     if(d.kind==="pr"){
       const items=d.check_items||[],by=k=>items.filter(c=>c.group===k),bad=by("failed"),pend=by("pending"),ok=by("passed");
       if(items.length)out.push(el("div",{class:"wb-card"},el("div",{class:"wb-chk "+(bad.length?"bad":pend.length?"pe":"ok")},el("b",{},bad.length?tr("wb.failedn",{n:bad.length}):pend.length?tr("wb.pendn",{n:pend.length}):tr("wb.allok"))),
@@ -1298,6 +1300,9 @@ function GhWork(env){
     return ghRepoCards(d,n=>openItem("pr",n))}
   return{
     stop(){clearTimeout(tmr);tmr=0},
+    /* para la vista de trabajo: abrir el detalle de un PR/incidencia/ejecución dentro del panel y crear desde aquí */
+    has:()=>!!gd,detail:()=>detail(),openItem,openRun,back,newIssue:doNewIssue,newPr:doNewPr,writeActions,
+    tick(){if(gd&&gd.t==="item"&&gd.data)loadItem(gd)},
     render(g){
       if(gd)return detail();
       const SEGS=[["prs",tr("wb.s.prs")+" "+(g.open_prs||0)],["issues",tr("wb.s.issues")+" "+(g.open_issues||0)],["runs",tr("wb.s.runs")],["repo",tr("gh2.repo")]];
@@ -1306,18 +1311,22 @@ function GhWork(env){
       if(g.write){const a=[btn(tr("gh2.newissue"),doNewIssue,"gh-newissue")];if(g.branch&&!g.pr)a.push(btn(tr("gh2.newpr"),doNewPr,"gh-newpr"));out.push(el("div",{class:"wb-row gh-actions"},...a))}
       out.push(...(seg==="repo"?repoView():lists(g)));return out}}}
 const WB_GROUPS=[["M","wb.g.mod"],["A","wb.g.add"],["??","wb.g.new"],["D","wb.g.del"],["*","wb.g.oth"]];
+const IC_TAB={sum:SVG('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h8M8 17h5"/>',1.8),
+  pr:SVG('<circle cx="6" cy="6" r="2.2"/><circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="18" r="2.2"/><path d="M6 8.2v7.6M18 15.8V10a3 3 0 0 0-3-3h-3M14 4.8L11.8 7 14 9.2"/>',1.8),
+  issue:SVG('<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="1.3"/>',1.8),work:SVG('<path d="M4 8h16v11H4zM9 8V5.5h6V8"/>',1.8),
+  term:SVG('<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M7.5 10l3 2.5-3 2.5M13 15h4"/>',1.8)};
 function Workbench(box,target,opt){
   const mobile=!!opt.mobile,strip=opt.strip||null,qs=ctxQuery(target),skey=qs;
   let ctx=null,chg=null,tabId=null,diff=null,ac=null,timer=0,dead=false,seq=0,xt=null,xtName=null,all=false,failed=false;
   let wrap=store.get("wbWrap",false);
-  let gw=null;
+  let gw=null,wv=null;
   const pane=el("div",{class:"wb-pane"}),termHost=el("div",{class:"wb-term",hidden:true});box.replaceChildren(pane,termHost);
   const termName=()=>target.kind==="term"?target.name:((lastTerms||[]).find(t=>t.session===target.id)||{}).name||null;
   const pr=()=>ctx&&ctx.github&&ctx.github.pr||null;
   const shells=()=>{const ids=[target.id,termName()].filter(Boolean);return((cache&&cache.shells)||[]).filter(x=>x.parent&&ids.includes(x.parent)).sort((a,b)=>a.created-b.created)};
   const shOf=id=>String(id).startsWith("sh:")?shells().find(x=>"sh:"+x.name===id):null;
   const shLabel=x=>x.label?tr("run.tab",{c:x.label.length>24?x.label.slice(0,23)+"…":x.label}):tr("run.shell");
-  const avail=()=>["overview","changes",pr()?"pr":null,"github",!mobile&&termName()?"terminal":null,...(mobile?[]:shells().map(x=>"sh:"+x.name))].filter(Boolean);
+  const avail=()=>["overview","work",!mobile&&termName()?"terminal":null,...(mobile?[]:shells().map(x=>"sh:"+x.name))].filter(Boolean);
   const lk=()=>target.kind==="sess"?termName():null;
   const cwdNow=()=>(ctx&&ctx.cwd)||(target.kind==="term"?((lastTerms||[]).find(t=>t.name===target.name)||{}).cwd:"")||"";
   const parentId=()=>target.kind==="term"?target.name:target.id;
@@ -1328,8 +1337,9 @@ function Workbench(box,target,opt){
   function plusMenu(ev){const cwd=cwdNow();if(!cwd){toast(tr("run.nocwd"),true);return}
     const b=ev.currentTarget,off=K.contextMenu(b,[{label:tr("run.shellhere"),onTap:()=>wbRun(cwd,parentId(),"",added)},{label:tr("run.cmd"),onTap:()=>wbRunDialog(cwd,parentId(),added)}]);
     b.dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,cancelable:true}));off()}
-  const saved=()=>store.get("wbTabs",{})[skey];
-  function select(id){const m=store.get("wbTabs",{});m[skey]=id;const ks=Object.keys(m);if(ks.length>40)delete m[ks[0]];store.set("wbTabs",m);tabId=id;diff=null;all=false;paint()}
+  const OLD_TABS={changes:"work",pr:"work",github:"work"},norm=id=>OLD_TABS[id]||id;   // pestañas de versiones anteriores
+  const saved=()=>norm(store.get("wbTabs",{})[skey]);
+  function select(id){id=norm(id);const m=store.get("wbTabs",{});m[skey]=id;const ks=Object.keys(m);if(ks.length>40)delete m[ks[0]];store.set("wbTabs",m);tabId=id;diff=null;all=false;paint();if(id==="work"&&!timer)go()}
   function drawStrip(){if(!strip)return;const tabs=avail();
     strip.replaceChildren(...tabs.map(id=>{
       const x=shOf(id);
@@ -1338,12 +1348,15 @@ function Workbench(box,target,opt){
           el("span",{class:"wb-sd "+(x.dead?(x.exit?"bad":"done"):"run"),title:x.dead?tr("run.exited",{n:x.exit==null?0:x.exit}):tr("run.running")}),shLabel(x),
           x.dead?el("span",{class:"wb-cnt"},tr("run.exited",{n:x.exit==null?0:x.exit})):null),
         el("button",{type:"button",class:"wb-tx","aria-label":tr("run.close"),title:tr("run.close"),onclick:()=>closeSh(x)},"×"));
-      const lab=id==="overview"?tr("wb.overview"):id==="changes"?[tr("wb.changes"),chg&&chg.available&&(chg.add||chg.del)?el("span",{class:"wb-cnt"},...sgn(chg.add,chg.del)):null]:
-        id==="pr"?["#"+pr().number]:id==="github"?"GitHub":tr("terminal");
+      const lab=id==="overview"?[wbTi(IC_TAB.sum),tr("wb.overview")]:id==="work"?workLabel():[wbTi(IC_TAB.term),tr("terminal")];
       return el("button",{type:"button",role:"tab",class:"wb-tab"+(id===tabId?" on":""),"aria-selected":String(id===tabId),onclick:()=>select(id)},lab)}),
       ...(mobile?[]:[el("button",{type:"button",class:"wb-tab wb-plus","aria-label":tr("run.new"),title:tr("run.new"),"aria-haspopup":"menu",onclick:plusMenu},"+")]))
     const on=strip.querySelector(".wb-tab.on");if(on){const w=on.closest(".wb-tabw")||on,r=w.getBoundingClientRect(),q=strip.getBoundingClientRect();
       if(r.right>q.right)strip.scrollLeft+=r.right-q.right+8;else if(r.left<q.left)strip.scrollLeft-=q.left-r.left+8}}
+  const wbTi=h=>el("span",{class:"wb-ti","aria-hidden":"true",html:h});
+  /* «Trabajo»: #PR si la rama tiene PR, #incidencia si hay una vinculada, si no «Trabajo»; con +a −d de los cambios */
+  function workLabel(){const p=pr(),n=p?p.number:wv&&wv.issueNumber();
+    return[wbTi(p?IC_TAB.pr:n?IC_TAB.issue:IC_TAB.work),n?"#"+n:tr("wk.tab"),chg&&chg.available&&(chg.add||chg.del)?el("span",{class:"wb-cnt"},...sgn(chg.add,chg.del)):null]}
   /* --- Resumen --- */
   function overview(){
     const d=ctx,out=[],u=d.usage||{},tl=d.tools||{};
@@ -1422,43 +1435,12 @@ function Workbench(box,target,opt){
     if(chg.commits.length)out.push(ctxSec(tr("wb.commits",{n:chg.ahead||chg.commits.length,b:chg.base||""}),el("ul",{class:"cx-tl wb-cm"},...chg.commits.map(c=>
       el("li",{},el("code",{class:"wb-h"},c.hash),el("span",{class:"cx-tb"},el("span",{},c.subject)),el("span",{class:"wb-nums"},...sgn(c.add,c.del)))))));
     return out}
-  /* --- Pull request --- */
+  /* --- grupo de comprobaciones (lo usan la vista de trabajo y el detalle de un PR) --- */
   function checkGroup(items,kind,open){
     if(!items.length)return null;
     return el("details",{class:"wb-cg g-"+kind,open:open||null},el("summary",{},el("span",{class:"wb-cs"},tr("wb.c."+kind)+" ("+items.length+")")),
       el("ul",{class:"cx-tl"},...items.map(c=>el("li",{},ghLink(c.url,[el("span",{class:"cx-gi gi-"+(kind==="passed"?"ok":kind==="failed"?"bad":"na")},kind==="passed"?"✓":kind==="failed"?"✕":"…"),
         el("span",{class:"cx-tb"},el("b",{},c.name||"?"))],"cx-ghrow",true)))))}
-  function prTab(){
-    const g=ctx.github,p=pr(),gate=wbGate(g);
-    if(gate||!p)return[ctxSec("GitHub",ctxMuted(gate||tr("gh.nopr",{b:g.branch})))];
-    const st=p.state==="MERGED"?"merged":p.state==="CLOSED"?"closed":p.draft?"draft":"open",items=p.check_items||[];
-    const by=k=>items.filter(c=>c.group===k),bad=by("failed"),pend=by("pending"),ok=by("passed");
-    const rv=p.review==="APPROVED"?"approved":p.review==="CHANGES_REQUESTED"?"changes":p.review==="REVIEW_REQUIRED"?"required":null;
-    const out=[el("div",{class:"wb-prh"},el("h2",{},p.title||"",el("span",{class:"wb-num"}," #"+p.number)),
-      el("div",{class:"wb-by"},el("span",{class:"cx-chip gh-"+st},tr("gh.s."+st)),p.author?[wbAv(p.author),el("b",{},p.author)]:null,
-        el("span",{class:"cx-mut"},tr("wb.opened",{t:tsAgo(p.created)}))))];
-    out.push(el("div",{class:"wb-card wb-md"},p.body&&p.body.trim()?el("div",{class:"md",html:md(p.body)}):el("span",{class:"cx-mut"},tr("wb.nodesc"))));
-    const sum=!items.length?tr("wb.nochecks"):bad.length?tr("wb.failedn",{n:bad.length}):pend.length?tr("wb.pendn",{n:pend.length}):tr("wb.allok");
-    out.push(el("div",{class:"wb-card"},el("div",{class:"wb-chk "+(bad.length?"bad":pend.length?"pe":items.length?"ok":"")},el("b",{},sum),items.length?el("span",{class:"cx-mut"}," · "+tr("wb.completed",{n:ok.length+bad.length})):null),
-      checkGroup(bad,"failed",true),checkGroup(pend,"pending",false),checkGroup(ok,"passed",false)));
-    out.push(el("div",{class:"wb-card"},
-      ctxKV(tr("wb.review"),rv?tr("gh.r."+rv):"–"),
-      p.reviewers&&p.reviewers.length?ctxKV(tr("wb.reviewers"),el("span",{class:"wb-avs"},...p.reviewers.map(r=>el("span",{class:"wb-avn"},wbAv(r),r)))):null,ctxKV(tr("wb.mergeable"),p.mergeable?tr("wb.m."+String(p.mergeable).toLowerCase()):"–"),
-      ctxKV(tr("wb.comments"),String(p.comments||0)),
-      ctxKV(tr("wb.cfiles"),el("span",{},String(p.changed_files==null?"–":p.changed_files)+" ",...sgn(p.additions||0,p.deletions||0))),
-      p.closes&&p.closes.length?el("div",{class:"cx-chips",style:"margin:6px 0 0"},...p.closes.map(i=>ghLink(i.url,[tr("gh.closes",{n:i.number})],"cx-chip cx-gh-a"))):null));
-    const acts=[];
-    if(bad.length)acts.push(wbAct(tr("wb.a.fix"),tr("wb.p.fix",{n:p.number,c:bad.map(c=>c.name).slice(0,10).join(", ")}),lk()));
-    acts.push(wbAct(tr("wb.a.review"),tr("wb.p.review",{n:p.number,r:p.review?tr("gh.r."+rv):"–"}),lk()));
-    acts.push(wbAct(tr("wb.a.merge"),tr("wb.p.merge",{n:p.number,b:p.base||"main"}),lk()));
-    const a=acts.filter(Boolean);
-    out.push(el("div",{class:"wb-row"},ghLink(p.url,[tr("wb.opengh")],"k-btn k-gray k-sm wb-open"),...a));
-    return out}
-  /* --- GitHub --- */
-  function ghTab(){
-    const g=ctx.github,gate=wbGate(g);
-    if(gate)return[ctxSec("GitHub",ctxMuted(gate))];
-    return gw.render(g)}
   /* --- Terminal --- */
   function mountTerm(){
     const name=tabId.startsWith("sh:")?tabId.slice(3):termName();if(!name)return;
@@ -1473,15 +1455,17 @@ function Workbench(box,target,opt){
     const tabs=avail();
     if(!mobile&&!tabs.includes(tabId))tabId=tabs.includes(saved())?saved():"overview";
     drawStrip();
-    if(!mobile&&(tabId==="terminal"||tabId.startsWith("sh:"))){pane.hidden=true;termHost.hidden=false;mountTerm();return}
+    if(!mobile&&(tabId==="terminal"||tabId.startsWith("sh:"))){pane.hidden=true;termHost.hidden=false;wv.sync(false);mountTerm();return}
     if(!mobile&&xt)unmountTerm();
     pane.hidden=false;termHost.hidden=true;
     const sc=box.scrollTop;
     let nodes;
-    if(mobile)nodes=[...overview(),ctxSec(tr("wb.changes"),...changes()),ctxSec("GitHub",...(ctx.github&&ctx.github.pr?prTab():[]),...ghTab())].map(n=>n);
-    else nodes=tabId==="changes"?changes():tabId==="pr"?prTab():tabId==="github"?ghTab():overview();
-    pane.replaceChildren(...nodes);box.scrollTop=sc}
+    if(mobile)nodes=[...overview(),ctxSec(tr("wk.tab"),...wv.render())];
+    else nodes=tabId==="work"?wv.render():overview();
+    pane.replaceChildren(...nodes);box.scrollTop=sc;
+    wv.sync(mobile||tabId==="work")}
   async function go(){
+    if(document.hidden){timer=0;return}   // página oculta: no se pide nada hasta que vuelva (visibilitychange)
     ac&&ac.abort();ac=new AbortController();const me=++seq,sig=ac.signal;
     const get=async u=>{const r=await fetch(u,{cache:"no-store",signal:sig});if(r.status===401){location.reload();throw new Error("auth")}const j=await r.json().catch(()=>({}));if(!r.ok||j.error)throw new Error(j.error||"");return j};
     const [c,h]=await Promise.allSettled([get("/api/context?"+qs),get("/api/changes?"+qs)]);
@@ -1489,11 +1473,15 @@ function Workbench(box,target,opt){
     if(h.status==="fulfilled")chg=h.value;
     if(c.status==="fulfilled"){ctx=c.value;failed=false;paint()}
     else if(!(c.reason&&c.reason.name==="AbortError")){failed=true;if(!ctx)pane.replaceChildren(ctxMuted(tr("cx.err")))}
-    if(!dead&&opt.live&&me===seq)timer=setTimeout(go,4000)}
+    timer=0;   // el sondeo sigue mientras la sesión está viva o la pestaña Trabajo está a la vista; se pausa con la página oculta
+    if(!dead&&me===seq&&!document.hidden&&(opt.live||mobile||tabId==="work"))timer=setTimeout(go,opt.live?4000:10000)}
   gw=GhWork({g:()=>ctx.github,qs,mobile,lk,paint:f=>paint(f),refresh:()=>go(),checkGroup});
+  wv=WorkView({qs,mobile,gw,g:()=>ctx&&ctx.github,chg:()=>chg,changes:()=>changes(),checkGroup,lk,paint:f=>paint(f),ctxKV,ctxSec});
+  const onVis=()=>{if(dead)return;if(!document.hidden&&!timer)go();wv.sync(!!ctx&&(mobile||tabId==="work"))};
+  document.addEventListener("visibilitychange",onVis);
   pane.replaceChildren(el("div",{class:"k-skel",style:"height:120px;border-radius:12px;margin:14px 16px"}));
   go();
-  return{repaint(){ctx&&paint()},stop(){dead=true;seq++;clearTimeout(timer);ac&&ac.abort();gw&&gw.stop();unmountTerm()},select(id){if(ctx&&avail().includes(id))select(id);else{const m=store.get("wbTabs",{});m[skey]=id;store.set("wbTabs",m);tabId=id}}}}
+  return{repaint(){ctx&&paint()},stop(){dead=true;seq++;clearTimeout(timer);ac&&ac.abort();gw&&gw.stop();wv.stop();document.removeEventListener("visibilitychange",onVis);unmountTerm()},select(id){if(ctx&&avail().includes(id))select(id);else{const m=store.get("wbTabs",{});m[skey]=id;store.set("wbTabs",m);tabId=id}}}}
 const ctxLive=t=>t.kind==="term"||!!(cache&&cache.sessions&&cache.sessions.some(s=>s.id===t.id&&s.live));
 /* Móvil: hoja con las mismas secciones (menú «más» de la vista de sesión o terminal) */
 function openDetails(target){
@@ -2055,3 +2043,10 @@ if(start.tab==="hist"&&!dsk)showTab("hist");
 for(const s of (start.v||[]).slice(0,4)){if(s.t==="term"&&s.name)openTerm({name:s.name,agent:s.agent});else if(s.t==="sess"&&s.id)openSess(s.id);else if(s.t==="page"&&dsk&&/^(mywork|repos|repo)$/.test(s.page||""))pgOpen(s.page,typeof s.repo==="string"?s.repo:null)}
 after();
 requestAnimationFrame(()=>requestAnimationFrame(()=>document.documentElement.classList.remove("boot")));
+
+/* Hook for the session panel ("Open repository"): the local repository page when the repo is a known project, else GitHub */
+window.Atlas.openRepository=slug=>{
+  const p=((SB.proj&&SB.proj.projects)||[]).find(x=>x.repo===slug);
+  if(p){pgOpen("repo",p.cwd);return true}
+  if(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(String(slug||"")))window.open("https://github.com/"+slug,"_blank","noopener");
+  return false};

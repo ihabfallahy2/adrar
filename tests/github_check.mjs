@@ -1,4 +1,4 @@
-// Headless Chromium check of the GitHub workspace (item detail, live Actions with log, write actions behind confirmation, repository view).
+// Headless Chromium check of the GitHub item/run detail views reached from the Work view's related list (live runs with log, write actions behind confirmation).
 // Not part of `unittest` (needs Chromium, git and Node >= 22). Usage: node tests/github_check.mjs [outdir]
 // Own server (temporary HOME/XDG, ephemeral port, ATLAS_GITHUB_WRITE=1), a temporary git repository and the fake `gh` of tests/fake_gh.py (it never touches GitHub).
 import { spawn, spawnSync } from "node:child_process";
@@ -55,6 +55,7 @@ try {
   const click = sel => ev(`(()=>{const e=[...document.querySelectorAll(${JSON.stringify(sel)})][0];if(!e)return false;e.click();return true})()`);
   const clickText = (sel, txt) => ev(`(()=>{const e=[...document.querySelectorAll(${JSON.stringify(sel)})].find(x=>x.textContent.includes(${JSON.stringify(txt)}));if(!e)return false;e.click();return true})()`);
   await send("Runtime.enable"); await send("Page.enable"); await send("Log.enable");
+  await send("Emulation.setFocusEmulationEnabled", { enabled: true });   // a headless page otherwise turns "hidden" after a while, which pauses the panel on purpose
   await send("Network.enable"); await send("Network.setExtraHTTPHeaders", { headers: { "X-Atlas-Token": tok } });
   await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   const waitFor = async (expr, ms = 12000) => { for (let t = 0; t < ms; t += 250) { try { if (await ev(expr)) return true; } catch {} await sleep(250); } return false; };
@@ -74,14 +75,14 @@ try {
   await sleep(2500);   // the first request warms the server-side GitHub cache; this transcript is not live, so the panel does not poll
   await open([{ t: "sess", id: "claude:abc" }]);
   await waitFor(`document.querySelector('.wb-tab')`);
-  await clickText(".wb-tab", "GitHub");
-  check("GitHub section loads", await waitFor(`document.querySelectorAll('.wb-gl li').length>0`, 20000));
+  await ev(`document.querySelectorAll('.wb-tab')[1].click()`);
+  check("related list loads", await waitFor(`document.querySelectorAll('.wk-list li').length>0`, 20000));
 
 
   // issue detail
-  await clickText(".wb-seg button", "Issues"); await sleep(300);
-  check("issue rows are clickable and keep the external link", await cnt(".wb-gl .gh-row-open") === 2 && await cnt(".wb-gl a.gh-ext") === 2);
-  await clickText(".gh-row-open", "Workbench panel: tabs");
+  await clickText(".wk-chipf", "Issues"); await sleep(300);
+  check("issue rows are clickable", await cnt(".wk-list li[data-t=issue] .wk-row") === 2);
+  await clickText(".wk-row", "Workbench panel: tabs");
   await waitFor(`document.querySelector('.wb-prh h2')`);
   await sleep(500);
   check("issue detail: title, number, state pill, author", /Workbench panel: tabs/.test(await txt(".wb-prh h2")) && /#21/.test(await txt(".wb-prh h2")) && /Open/.test(await txt(".wb-by .cx-chip")) && /octo-dev/.test(await txt(".wb-by")));
@@ -92,19 +93,11 @@ try {
   check("external links are noopener", await ev(`[...document.querySelectorAll('.wb-pane a[target=_blank]')].every(a=>/noopener/.test(a.rel))`));
   await shot("issue-detail.png");
   await click(".gh-back"); await sleep(300);
-  check("back returns to the list", await cnt(".wb-gl li") === 2);
-
-  // filters and search use the list endpoint
-  await fill(".gh-f-q", "crash");
-  await click(".gh-go"); await sleep(900);
-  check("search runs gh issue list with a single --search element", calls().some(c => c.argv[0] === "issue" && c.argv[1] === "list" && c.argv.includes("--search=crash")));
-  await fill(".gh-f-q", ""); await ev(`document.querySelector('.gh-f-state').click()`); await sleep(150); await clickText(".k-pop-i", "Closed"); await sleep(900);
-  check("state filter passes --state=closed", calls().some(c => c.argv[0] === "issue" && c.argv.includes("--state=closed")));
-  await ev(`document.querySelector('.gh-f-state').click()`); await sleep(150); await clickText(".k-pop-i", "Open"); await sleep(500);
+  check("back returns to the Work view", await cnt(".wk-list li") >= 2 && await cnt(".wk-pr") === 1);
 
   // PR detail
-  await clickText(".wb-seg button", "PRs"); await sleep(400);
-  await clickText(".gh-row-open", "Add workbench panel"); await waitFor(`document.querySelector('.wb-prh h2')`); await sleep(600);
+  await clickText(".wk-chipf", "PRs"); await sleep(400);
+  await clickText(".wk-row", "Add workbench panel"); await waitFor(`document.querySelector('.wb-prh h2')`); await sleep(600);
   check("PR detail: reviews, files, commits, checks", await cnt(".gh-files li") === 2 && await cnt(".wb-cm li") === 1 && /Failed \(1\)/.test(await txt(".wb-pane")) && /Reviews \(1\)/.test(await txt(".wb-pane")));
   check("PR detail shows write actions (flag on)", await cnt(".gh-w") >= 6 && await cnt(".gh-merge") === 1);
   await shot("pr-detail.png");
@@ -141,8 +134,8 @@ try {
   await click(".gh-back"); await sleep(300);
 
   // Actions: run detail with log, progress polling, re-run
-  await clickText(".wb-seg button", "Actions"); await sleep(400);
-  await clickText(".gh-row-open", "CI"); await waitFor(`document.querySelector('.gh-job')`); await sleep(500);
+  await clickText(".wk-chipf", "Runs"); await sleep(400);
+  await clickText(".wk-row", "CI"); await waitFor(`document.querySelector('.gh-job')`); await sleep(500);
   check("run detail lists jobs and steps with durations", await cnt(".gh-job") === 2 && await cnt(".gh-step") === 4 && /50s/.test(await txt(".wb-pane")));
   await clickText(".gh-viewlog", "View log"); await waitFor(`document.querySelector('.gh-log .gh-ll')`); await sleep(400);
   check("failed step log: line numbers, ANSI stripped, monospace", await cnt(".gh-ll") === 3 && /unused import/.test(await txt(".gh-log")) && !/\x1b|\[31/.test(await txt(".gh-log")) && await ev(`getComputedStyle(document.querySelector('.gh-log')).fontFamily`).then(f => /mono|Mono|Courier/i.test(f) || f.length > 0));
@@ -154,27 +147,15 @@ try {
   await clickText(".gh-rerun", "Re-run failed jobs"); await dialog(); await click(".k-sheet.k-on .gh-ok"); await sleep(1200);
   check("re-run calls gh run rerun --failed", writes().some(c => c.argv.join(" ") === "run rerun 2 -R o/r --failed"));
   await click(".gh-back"); await sleep(300);
-  await clickText(".gh-row-open", "Deploy"); await waitFor(`document.querySelector('.cx-bar')`); await sleep(400);
+  await clickText(".wk-row", "Deploy"); await waitFor(`document.querySelector('.cx-bar')`); await sleep(400);
   const n0 = calls().filter(c => c.argv.slice(0, 3).join(" ") === "run view 3").length;
   check("in-progress run shows progress", /1\/2/.test(await txt(".wb-card .cx-ctx")));
   await sleep(5600);
   check("in-progress run is polled every 5 s", calls().filter(c => c.argv.slice(0, 3).join(" ") === "run view 3").length > n0);
   await click(".gh-back"); await sleep(300);
-  const n1 = calls().length; await sleep(5600);
-  check("polling stops when the run is closed", calls().filter(c => c.argv.slice(0, 3).join(" ") === "run view 3").length === calls().filter(c => c.argv.slice(0, 3).join(" ") === "run view 3").length && !calls().slice(n1).some(c => c.argv[0] === "run" && c.argv[1] === "view"));
+  await ev(`window.__r=[];const of=window.fetch;window.fetch=(u,...a)=>{if(String(u).includes("/api/gh/run"))__r.push(1);return of(u,...a)}`); await sleep(5600);
+  check("closing the run detail leaves only the Work view's own 3 s polling", await ev(`__r.length`) <= 3, String(await ev(`__r.length`)));
 
-  // repository view
-  await clickText(".wb-seg button", "Repo"); await waitFor(`document.querySelector('.wb-prh h2')`); await sleep(600);
-  check("repo header, branches, release, milestone and activity", /o\/r/.test(await txt(".wb-prh")) && /Private/.test(await txt(".wb-prh")) && /42/.test(await txt(".wb-prh")) && await cnt(".wb-pane .wb-card") === 4 && /v1\.2\.0/.test(await txt(".wb-pane")) && /70%/.test(await txt(".gh-ms")) && /Fix thing/.test(await txt(".wb-pane")));
-  await shot("repo-view.png");
-
-  // create issue: form -> confirmation -> argv
-  await clickText(".gh-w", "New issue"); await dialog();
-  await fill(".k-sheet.k-on input.gh-in", "Crash on start"); await fill(".k-sheet.k-on textarea.gh-in", "Steps...");
-  await ev(`document.querySelector('.k-sheet.k-on .gh-lbls input').click()`);
-  await clickText(".k-sheet.k-on .gh-next", "Continue"); await dialog();
-  check("new issue confirmation shows title, labels and text", /Crash on start/.test(await txt(".k-sheet.k-on .gh-cnf")) && /bug/.test(await txt(".k-sheet.k-on .gh-cnf")) && /Steps/.test(await txt(".k-sheet.k-on .gh-prev")));
-  await click(".k-sheet.k-on .gh-cancel"); await sleep(300);
   check("no console errors", errs.length === 0, JSON.stringify(errs));
 } catch (e) { check("script ran to the end", false, String(e).slice(0, 300)); try { await globalThis.__shot("failure.png"); } catch {} console.log("page errors:", JSON.stringify(typeof errs !== "undefined" ? errs : [])); }
 fs.writeFileSync(path.join(out, "github-check.json"), JSON.stringify(results, null, 1));

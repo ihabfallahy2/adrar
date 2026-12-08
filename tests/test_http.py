@@ -203,6 +203,7 @@ class Http(unittest.TestCase):
     def test_ui_assets(self):
         for name, ctype in (("ui.css", "text/css"), ("ui.js", "text/javascript"),
                             ("app.css", "text/css"), ("app.js", "text/javascript"),
+                            ("work.css", "text/css"), ("work.js", "text/javascript"),
                             ("i18n.js", "text/javascript")):
             r, body = self.req("GET", "/ui/" + name)
             self.assertEqual(r.status, 200, name)

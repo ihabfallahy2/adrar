@@ -47,7 +47,7 @@ copy it to `~/.config/systemd/user/` and `systemctl --user enable --now atlas-co
 | `ATLAS_HOST` | `127.0.0.1` | Address to bind (also `serve --host`) |
 | `ATLAS_PORT` | `8790` | Port |
 | `ATLAS_ALLOWED_HOSTS` | empty | Extra Host names accepted, comma separated (needed behind a proxy or on a LAN name) |
-| `ATLAS_GITHUB` | unset | `1` = show a read-only GitHub section (PR, checks, runs, issues) in the workbench panel and the session details. Privacy: the only network access Atlas Command makes, done by your own authenticated `gh` CLI (`pr view`, `run list`, `pr list`, `issue list`); results are cached 60 s |
+| `ATLAS_GITHUB` | unset | `1` = show a read-only GitHub section (PR, checks, runs, issues) in the workbench panel and the session details. Privacy: the only network access Atlas Command makes, done by your own authenticated `gh` CLI (`pr view`, `run list`, `pr list`, `issue list`); results are cached 10 s (the session's PR and runs), 30 s (repository lists) |
 | `ATLAS_GITHUB_WRITE` | unset | `1` (needs `ATLAS_GITHUB=1`) = allow GitHub write actions from the workbench: comment, create issue / PR, labels, review, merge, re-run failed jobs. Every action asks for an explicit confirmation that shows exactly what will be done. Off by default; see "GitHub workspace" below |
 | `ATLAS_TRUST_PROXY` | unset | `1` = trust `X-Forwarded-Proto: https` from a reverse proxy (marks the cookie `Secure`) |
 | `ATLAS_TLS_RELAY` | unset | `1` = a TLS relay on this machine forwards decrypted bytes from loopback without `X-Forwarded-Proto`: an `Origin` of `https://<Host>` is then accepted too (only for loopback peers; the cookie is not marked `Secure`) |
@@ -138,17 +138,32 @@ The active tab is remembered per session.
 - **Overview**: session (agent, model, effort, folder, branch, start, duration, turns), usage (context bar and tokens),
   activity as one line ("N actions, top 3 tools") plus the last 3 actions with "Show all", background work and a banner
   when an approval is pending. Read from the local transcript, no network.
-- **Changes +a -d**: the git work tree of the session folder against HEAD (modified / added / untracked / deleted files
-  with +/- bars, files this session touched marked with a dot) and the commits ahead of the base branch. Click a file
-  for a coloured unified diff with line numbers and hunk headers (wrap toggle). Local `git` only.
-- **#N** (only when the branch has a pull request) and **GitHub**: see below. They need `ATLAS_GITHUB=1`.
+- **Work** (labelled `#<PR>` when the branch has a pull request, else `#<issue>` when an issue is linked, else "Work",
+  followed by `+a -d`): one scrolling column with the session's whole thread, live. In order: the linked *issue* (title,
+  state, labels, assignees, collapsible description), the *pull request* of the branch (large title, state pill, author
+  and age, description card, review / mergeability, agent actions and, with `ATLAS_GITHUB_WRITE=1`, the write actions),
+  *Check Status* (the PR's checks grouped failed / pending / successful) together with the branch's *workflow runs*
+  (in-progress runs show their step progress, a failed run shows the log of the failing step inline), the *Changes*
+  (the git work tree of the session folder against HEAD with +/- bars, files this session touched marked with a dot,
+  commits ahead of the base, a coloured unified diff per file; local `git` only) and a compact *Related* list: the
+  repository's open PRs, open issues and latest runs in one list sorted by update time, with filter chips (All / PRs /
+  Issues / Runs); a row opens its detail (see "GitHub workspace") inside the panel. "Open repository" goes to the
+  Repositories page when the app offers one (`window.Atlas.openRepository(repo)`), else to GitHub. With no issue and no PR
+  the changes come first, followed by "New issue" / "New pull request" (write flag) and "Link issue". Without
+  `ATLAS_GITHUB=1` the tab shows the changes only.
+  *Which issue*: a link you chose ("Link issue" / "Change", a searchable list of the repository's open issues; stored per
+  session in `sidebar.json` under `links`, `POST /api/gh/link`) wins over the issue the PR closes, which wins over the
+  number in the branch name (`feature/29-x`, `fix/30-y`, `29-z`, `issue-31`).
+  *Live*: while the Work tab is visible and the page is visible, the session's PR / runs / issue are polled every 10 s
+  (`GET /api/gh/work`), in-progress runs every 3 s (`GET /api/gh/run`), the related list every 30 s
+  (`GET /api/gh/related`); the refresh button polls at once and "Updated Xs ago" shows the age of the data. When the
+  server says it has just started to re-read (`refreshing`), the client asks again after 1.5 s instead of waiting for
+  the next turn. Polling stops when the tab or the page is hidden. This works for history sessions too.
 - **Terminal**: the same xterm.js view as the full terminal, for the live terminal of this session; it disconnects when
   you leave the tab.
 
-Above the desktop message box, chips "Changes +a -d" and "#N" open the panel on that tab. With `ATLAS_GITHUB=1` the PR
-tab shows the title, state, author and age, the description (markdown, sanitised like the chat), checks grouped into
-failed / pending / successful with links, review decision, mergeability, comments and changed files; the GitHub tab lists
-open PRs, open issues (labels, assignees) and recent workflow runs. Agent actions ("Fix failing checks", "Address
+Above the desktop message box, chips "Changes +a -d" and "#N" open the panel on the Work tab. The PR description is
+markdown, sanitised like the chat. Agent actions ("Fix failing checks", "Address
 review", "Prepare merge", "Work on #N", "Investigate this failure") only put a prepared prompt in the message box of the
 live agent: nothing is sent until you press send. Atlas Command stays read-only on GitHub unless you also set `ATLAS_GITHUB_WRITE=1` (see below).
 
@@ -162,15 +177,15 @@ need no extra setting. Security: `POST /api/run {cwd, command, label, parent}` h
 `/api/launch` and the same power (it runs what you type as your user); `cwd` must be an existing folder and the command is
 passed to the shell as one argument, never through a string built by the server.
 
-**GitHub workspace** (`ATLAS_GITHUB=1`, in the GitHub tab, all through your own `gh` login):
+**GitHub workspace** (`ATLAS_GITHUB=1`, reached from the Work view's related list, all through your own `gh` login):
 - *Item detail*: click a PR or issue to open it inside the panel (back button): state, author, dates, coloured labels,
   assignees, milestone, linked items (closing references, "Closes #N", mentions), the description and the comments
   (markdown, sanitised), and for a PR the reviews, files changed (+/-), commits, checks and a compact timeline.
-  `GET /api/gh/item?repo=&kind=issue|pr&n=` (cached 30 s).
+  `GET /api/gh/item?repo=&kind=issue|pr&n=` (cached 10 s).
 - *Live Actions*: click a run to see its jobs and steps with status and duration; an in-progress run shows its progress
   and refreshes every 5 s while open. "View log" shows the log of the failed steps (`gh run view --log-failed`, last
   300 KB, ANSI stripped, monospace with line numbers). `GET /api/gh/run?repo=&id=`, `GET /api/gh/runlog?repo=&id=`.
-- *Repo* segment: description, default branch, visibility, stars, the 10 most recently updated branches (with their open
+- *Repo* view (the repository-wide lists and this view live on the Repositories page, not in the panel): description, default branch, visibility, stars, the 10 most recently updated branches (with their open
   PR), the latest 5 releases, open milestones with progress and the latest commits on the default branch
   (`GET /api/gh/repo`, one GraphQL query through `gh api graphql`, read-only).
 - *Search and filters* in the PR and issue lists: text, state, label, author and assignee (`GET /api/gh/list`). Each value
@@ -195,9 +210,9 @@ loaded from `https://github.com/<login>.png?size=40` (login validated, lazy, no 
 `ATLAS_GITHUB` no external image URL is ever used. In the read-only session view the agent actions also appear when the
 session has a live terminal: they open its live view and prefill the message box (still no auto-send).
 
-Data is fetched only while the panel is open, the page is visible and something is selected: every 4 s for live
-terminals, once for history. On a phone, "Details" in the session or terminal menu opens Overview, Changes (tap a file
-for its diff), PR and GitHub as sections of a sheet (no terminal tab).
+Session data (`/api/context`, `/api/changes`) is fetched only while the panel is open and the page is visible: every 4 s
+for live terminals and every 10 s for history while the Work tab is open. On a phone, "Details" in the session or
+terminal menu opens Overview and Work (tap a file for its diff) as sections of a sheet (no terminal tab).
 
 `GET /api/changes?term=<terminal>` or `?session=<id>` returns branch, base, ahead/behind, up to 500 files and up to 50
 commits ahead of the base (cached 5 s per folder, `GIT_OPTIONAL_LOCKS=0`). `GET /api/diff?...&path=<file>` returns the
