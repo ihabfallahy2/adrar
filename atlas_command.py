@@ -2227,7 +2227,8 @@ def flow_stages(pr, has_dev, in_main):
 
 
 def flow_count(cwd, rng):
-    c = (_git_out(["rev-list", "--count", rng], cwd, 3) or "").strip()
+    """Non-merge commits in rng: a back-merge after a release adds no content, so it is not "pending"."""
+    c = (_git_out(["rev-list", "--count", "--no-merges", rng], cwd, 3) or "").strip()
     return int(c) if c.isdigit() else None
 
 
