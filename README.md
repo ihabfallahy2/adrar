@@ -103,17 +103,6 @@ runs recognised by the transcript's `entrypoint`, `codex exec` runs recognised b
 temporary folders are hidden until shown from the filter menu. The row menu (right click or the "..." button)
 renames, pins or hides a session; those choices live in `$XDG_CONFIG_HOME/atlas-command/sidebar.json`
 (`ATLAS_DIR_NAME`), so they are shared by every device that opens the app. Drag the sidebar edge to resize it.
-Above the tree, the "Flow" block lists every change in progress: each local branch other than `main`, `master` and
-`develop` that is checked out in a repository or worktree seen in the sessions, most recent first. A line shows the
-issue number (from the branch name), the PR title (or the branch) and a track of stages: branch → PR → checks →
-develop → main (repositories without a `develop` branch skip that stage). Done stages are green, the current one is
-animated (blue while running, amber while waiting on a person, red when checks failed or the PR was closed), and when a
-change moves on the track fills up from the stage it was at; a change already in `main` turns purple. A click opens the
-latest session in that folder; the menu also opens the repository or the PR. `GET /api/flow` (cached 10 s) builds it
-from the same cached `gh pr list` as the PR icons (with title, checks and merge commit); "in main" is read locally with
-`git merge-base --is-ancestor` against the known `origin/main`, so it is only as fresh as your last fetch. Without
-`ATLAS_GITHUB=1` only the branch stage (commits ahead and uncommitted changes) is known. Animations stop with
-`prefers-reduced-motion`.
 `GET /api/sessions` items (and terminals) carry `repo_root`, the main working tree of their git repository.
 
 Pages in the main area: **My work** (your open PRs, review requests and assigned issues with a repository filter,
@@ -156,7 +145,16 @@ The active tab is remembered per session.
   activity as one line ("N actions, top 3 tools") plus the last 3 actions with "Show all", background work and a banner
   when an approval is pending. Read from the local transcript, no network.
 - **Work** (labelled `#<PR>` when the branch has a pull request, else `#<issue>` when an issue is linked, else "Work",
-  followed by `+a -d`): one scrolling column with the session's whole thread, live. In order: the linked *issue* (title,
+  followed by `+a -d`): one scrolling column with the session's whole thread, live. It opens with the *Flow* of the
+  session's branch: an animated track branch → PR → checks → develop → main (repositories without a `develop` branch
+  skip that stage). Done stages are green, the current one is animated (blue while running, amber while waiting on a
+  person, red when checks failed or the PR was closed), and when the change moves on the track fills up from the stage it
+  was at; once the change is in `main` it turns purple. A line below says what is happening (commits on the branch,
+  uncommitted changes, checks running or failed, ready to merge, waiting for the release). A session working on `develop`
+  shows develop → main with the commits not yet released; on `main` / `master` there is no Flow. It is the `flow` field
+  of `GET /api/gh/work`: PR state, checks, base and merge commit come from the PR data the tab already reads, and "in
+  main" is checked locally with `git merge-base --is-ancestor` against the known `origin/main` (no fetch, so it is as
+  fresh as your last fetch). Then: the linked *issue* (title,
   state, labels, assignees, collapsible description), the *pull request* of the branch (large title, state pill, author
   and age, description card, review / mergeability, agent actions and, with `ATLAS_GITHUB_WRITE=1`, the write actions),
   *Check Status* (the PR's checks grouped failed / pending / successful) together with the branch's *workflow runs*

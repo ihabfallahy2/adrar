@@ -262,50 +262,46 @@ esac
         self.assertEqual(st({"state": "MERGED", "base": "main"}, dev=False)[3:], [("main", "done")])
         self.assertEqual(st({"state": "CLOSED", "base": "develop"})[:3], [("branch", "done"), ("pr", "fail"), ("checks", "todo")])
 
-    def test_flow(self):
-        os.environ["ATLAS_GITHUB"] = "1"
-        a = self.repo("alpha", remote="git@github.com:o/alpha.git")
-        git(a, "branch", "develop")
-        wts = {}
-        for i, br in enumerate(("feature/1-a", "fix/2-b", "feature/3-c"), 1):
-            wts[br] = self.work / f"alpha-wt-{i}"
-            git(a, "worktree", "add", "-q", "-b", br, str(wts[br]), "develop")
-            (wts[br] / f"f{i}.txt").write_text("x")
-            git(wts[br], "add", "."), git(wts[br], "commit", "-q", "-m", f"c{i}")
-            self.sess(wts[br], f"w{i}", age=i)
-        self.sess(a, "a0", age=10)
-        git(a, "checkout", "-q", "develop"), git(a, "merge", "-q", "--no-ff", "-m", "m3", "feature/3-c")
-        oid = subprocess.run(["git", "rev-parse", "HEAD"], cwd=a, capture_output=True, text=True).stdout.strip()
-        git(a, "checkout", "-q", "main"), git(a, "merge", "-q", "--ff-only", "develop")
-        (wts["feature/1-a"] / "dirty.txt").write_text("x")
-        self.prgh([{"headRefName": "fix/2-b", "number": 8, "state": "OPEN", "title": "Fix b", "baseRefName": "develop",
-                    "url": "https://github.com/o/alpha/pull/8", "statusCheckRollup": [{"status": "IN_PROGRESS"}, {"status": "COMPLETED", "conclusion": "SUCCESS"}]},
-                   {"headRefName": "feature/3-c", "number": 9, "state": "MERGED", "title": "Feat c", "baseRefName": "develop",
-                    "mergeCommit": {"oid": oid}, "statusCheckRollup": []}])
-        self.prmap_settled()
-        d = self.m.flow_payload()
-        self.assertTrue(d["github"])
-        c = {x["branch"]: x for x in d["changes"]}
-        self.assertEqual(list(c), ["feature/1-a", "fix/2-b", "feature/3-c"])   # main checkout (on main) is not a change
-        self.assertNotIn("detail", self.m.prmap_info()["repos"]["o/alpha"])
-        log = (self.tmp / "q.log").read_text()
-        self.assertIn("--json headRefName,number,state,title,url,baseRefName,isDraft,mergeCommit,statusCheckRollup", log)
-        s = lambda b: [x["state"] for x in c[b]["stages"]]
-        self.assertEqual((c["feature/1-a"]["issue"], c["feature/1-a"]["dirty"], c["feature/1-a"]["ahead"], c["feature/1-a"]["pr"]), (1, 1, 1, None))
-        self.assertEqual(s("feature/1-a"), ["run", "todo", "todo", "todo", "todo"])
-        self.assertEqual(c["fix/2-b"]["pr"]["checks"], {"passed": 1, "failed": 0, "pending": 1})
-        self.assertEqual(s("fix/2-b"), ["done", "done", "run", "todo", "todo"])
-        self.assertEqual(s("feature/3-c"), ["done", "done", "done", "done", "done"])
-        self.assertEqual(c["fix/2-b"]["session"]["id"], "claude:w2")
-
-    def test_flow_without_github(self):
+    def test_flow_here(self):
         a = self.repo("alpha")
+        git(a, "branch", "develop")
+        wt = self.work / "alpha-wt-1"
+        git(a, "worktree", "add", "-q", "-b", "fix/2-b", str(wt), "develop")
+        (wt / "f.txt").write_text("x"), git(wt, "add", "."), git(wt, "commit", "-q", "-m", "c1")
+        (wt / "dirty.txt").write_text("x")
+        f = self.m.flow_here(str(wt), "fix/2-b", None)
+        self.assertEqual((f["branch"], f["ahead"], f["dirty"], f["pr"]), ("fix/2-b", 1, 1, None))
+        self.assertEqual([(x["id"], x["state"]) for x in f["stages"]],
+                         [("branch", "run"), ("pr", "todo"), ("checks", "todo"), ("develop", "todo"), ("main", "todo")])
+        pr = {"number": 8, "state": "OPEN", "title": "Fix b", "url": "https://github.com/o/alpha/pull/8", "base": "develop",
+              "checks": {"passed": 1, "failed": 0, "pending": 1}, "body": "not passed on"}
+        f = self.m.flow_here(str(wt), "fix/2-b", pr)
+        self.assertEqual([x["state"] for x in f["stages"]], ["done", "done", "run", "todo", "todo"])
+        self.assertEqual(f["pr"], {k: pr[k] for k in ("number", "state", "title", "url", "base", "checks")})
+        # merged into develop and develop released to main: every stage done
+        git(a, "checkout", "-q", "develop"), git(a, "merge", "-q", "--no-ff", "-m", "m", "fix/2-b")
+        oid = subprocess.run(["git", "rev-parse", "HEAD"], cwd=a, capture_output=True, text=True).stdout.strip()
+        merged = {**pr, "state": "MERGED", "merge": oid}
+        self.assertEqual([x["state"] for x in self.m.flow_here(str(wt), "fix/2-b", merged)["stages"]][-2:], ["done", "wait"])
+        # a session on develop: develop -> main with the commits not yet released
+        d = self.m.flow_here(str(a), "develop", None)
+        self.assertEqual((d["ahead"], [(x["id"], x["state"]) for x in d["stages"]]), (2, [("develop", "done"), ("main", "wait")]))
+        git(a, "checkout", "-q", "main"), git(a, "merge", "-q", "--ff-only", "develop")
+        self.assertEqual([x["state"] for x in self.m.flow_here(str(wt), "fix/2-b", merged)["stages"]], ["done"] * 5)
+        git(a, "checkout", "-q", "develop")
+        d = self.m.flow_here(str(a), "develop", None)
+        self.assertEqual((d["ahead"], d["stages"][-1]["state"]), (0, "done"))
+        # nothing to show on main, a detached HEAD or outside git
+        self.assertIsNone(self.m.flow_here(str(a), "main", None))
+        self.assertIsNone(self.m.flow_here(str(a), "HEAD (detached)", None))
+        plain = self.work / "plain"
+        plain.mkdir()
+        self.assertIsNone(self.m.flow_here(str(plain), "x", None))
+
+    def test_flow_here_without_develop(self):
+        a = self.repo("beta")
         git(a, "checkout", "-q", "-b", "feature/4-x")
-        self.sess(a, "a1")
-        d = self.m.flow_cached()
-        self.assertFalse(d["github"])
-        self.assertEqual([(x["branch"], x["pr"], [s["id"] for s in x["stages"]]) for x in d["changes"]],
-                         [("feature/4-x", None, ["branch", "pr", "checks", "main"])])
+        self.assertEqual([x["id"] for x in self.m.flow_here(str(a), "feature/4-x", None)["stages"]], ["branch", "pr", "checks", "main"])
 
     def test_prmap_failure_is_empty(self):
         os.environ["ATLAS_GITHUB"] = "1"
