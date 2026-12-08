@@ -110,6 +110,7 @@ try {
   await waitFor(`!!SB.pr&&!SB.pr.loading&&document.querySelector('.d-pr.open')&&document.querySelector('.d-pr.merged')`, 25000); await sleep(400);
   check("nav items: Home, My work, Automations, Repositories, Search", await ev(`[...document.querySelectorAll('.d-nav .d-ni .d-nt')].map(e=>e.textContent).join()`) === "Home,My work,Automations,Repositories,Search");
   check("nav shortcuts", await ev(`[...document.querySelectorAll('.d-nav .d-ni kbd')].map(e=>e.textContent).join()`) === "Alt H,Alt M,Alt A,Alt R,Ctrl K");
+  check("Home has no right-hand panel", await ev(`document.documentElement.classList.contains('ctx-idle') && getComputedStyle(document.querySelector('#dsk-ctx')).display === 'none' && getComputedStyle(document.querySelector('.d-fab-ctx')).display === 'none'`));
   check("old controls are gone", await ev(`!document.querySelector('input.d-search,.d-grpf,.d-agf,.d-new,.d-top')`));
   check("header has name, back, forward, collapse", await ev(`document.querySelector('.d-brand').textContent`) === "Atlas Command" && await ev(`document.querySelectorAll('.d-hbs .d-ib').length`) === 3);
   check("Sessions header with filter and new", await ev(`document.querySelector('.d-sech').textContent`) === "Sessions" && await ev(`!!document.querySelector('.d-sech .d-filt')&&!!document.querySelector('.d-sech .d-plus')`));
