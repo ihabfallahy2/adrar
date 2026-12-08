@@ -2,6 +2,9 @@
 
 ## 0.1.0 (unreleased)
 
+### Browser checks retry removing their temp directory (#64)
+- The checks remove their temporary directory with retries. Why: Chromium could still be writing its profile, the removal failed with ENOTEMPTY after all assertions passed and the cleanup stopped half way.
+
 ### Issue, branch and PR are linked; merging closes the issue and deletes the branch (#62)
 - New `pr-flow` workflow: a pull request into `develop` must come from `feature|fix|chore/N-…` and say `Closes #N`; when it merges, issue N is closed and the branch deleted. Why: GitHub only closes issues on merges into the default branch, so about thirty issues stayed open after their work was in `develop`, and merged branches piled up.
 
