@@ -47,6 +47,20 @@
 <tr><td><code>ATLAS_AUTOMATIONS_TIMEOUT</code></td><td><code>7200</code></td><td>Seconds before a run is marked timed out.</td></tr>
 <tr><td><code>ATLAS_AUTOMATIONS_TICK</code></td><td><code>20</code></td><td>Seconds between scheduler steps.</td></tr>
 </tbody></table></div>
+<h2 id="server">Run automations on a server</h2>
+<p>Automations run on this computer by default. To run them on an always-on server, install Atlas Command there and connect it as a <em>runner</em>. The runner owns the scheduler, the sessions and the run history; this instance only proxies the list and the editor.</p>
+<ol>
+<li><strong>On the server.</strong> Install <code>python3</code>, <code>tmux</code>, <code>git</code> and the agent CLIs you want, log each in as the account that runs Atlas Command, and run <code>gh auth login</code> for GitHub triggers (<code>ATLAS_GITHUB=1</code>). Run it as a systemd user unit (<code>atlas-command.service</code>) and enable lingering: <code>loginctl enable-linger $USER</code>.</li>
+<li><strong>Bind it privately.</strong> Set <code>ATLAS_HOST</code> to a private or tailnet address and put the name clients use in <code>ATLAS_ALLOWED_HOSTS</code>, or keep it on loopback behind a TLS reverse proxy with <code>ATLAS_TRUST_PROXY=1</code>. <code>atlas-command url</code> on the server prints the access token.</li>
+<li><strong>Connect it.</strong> Settings and shortcuts, Runners, Add a runner: name, URL and token, then Test connection to see its version and agents. Automations then show where they run, can be filtered by runner, and the editor has a Runs on menu (folders and agents come from the runner).</li>
+</ol>
+<h3>Security notes</h3>
+<ul>
+<li>The URL must be <code>https://</code>, except <code>http://</code> for localhost, private (RFC 1918) and tailnet addresses and <code>*.ts.net</code> / <code>*.local</code> names. No credentials, path, query or fragment. At most 10 runners.</li>
+<li>The token is stored in <code>runners.json</code> (mode 0600) and sent only to its runner in the <code>X-Atlas-Token</code> header. It is never returned by the API, never logged, and not sent to another URL: changing the URL needs the token again. Redirects are not followed.</li>
+<li>TLS is always verified; for a private CA set <code>ATLAS_RUNNER_CA</code> to the CA file. Calls time out after 8 seconds and answers are limited to 2 MB.</li>
+<li>Anyone with the runner's token can run agents on the server: keep it on a private network.</li>
+</ul>
 <h2>Safety</h2>
 <div class="note">An automation runs an agent unattended with your account's permissions. That is why they start disabled, why Propose mode exists, and why the GitHub side only reads. Review the prompt before turning one on, prefer Propose, and set <code>ATLAS_AUTOMATIONS=0</code> to turn the scheduler off.</div>
 

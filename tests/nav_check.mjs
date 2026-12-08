@@ -58,7 +58,7 @@ const rows = (cwd, user) => [{ type: "ai-title", aiTitle: user }, { type: "user"
 fs.mkdirSync(`${tmp}/.claude/projects/p`, { recursive: true });
 let n = 0;
 for (const [cwd, user, age] of [[repos.alpha, "Add the home page", 300], [repos.alpha, "Fix sidebar spacing", 5000], [repos.beta, "Review parser changes", 900], [repos.gamma, "Tidy the scripts", 40000],
-  [repos.delta, "Old experiment", 90000], [repos.alphaWt, "Worktree task", 400], [repos.alphaWt2, "Second worktree task", 450], [repos.plain, "Not a repo", 100], [tmpWork, "Try a throwaway script", 120], [tmpWork, "Another throwaway", 200]]) {
+  [repos.delta, "Old experiment", 90000], [repos.alphaWt, "Worktree task", 400], [repos.alphaWt2, "Second worktree task", 450], [repos.plain, "Not a repo", 100], [tmpWork, "Try a throwaway script", 120], [tmpWork, "Another throwaway", 200], [repos.gamma, "Twin task", 60000], [repos.gamma, "Twin task", 61000]]) {
   const f = `${tmp}/.claude/projects/p/s${n++}.jsonl`; fs.writeFileSync(f, rows(cwd, user).map(j).join("\n") + "\n"); const t = new Date(Date.now() - age * 1000); fs.utimesSync(f, t, t);
 }
 const sock = `nv${process.pid}`;
@@ -122,6 +122,14 @@ try {
   check("live idle agents carry a green mark", await ev(`document.querySelectorAll('.d-term .d-live, .d-term .d-ic .mspin, .d-term .d-ic .d-dot').length`) >= 2);
   const hov = await ev(`(()=>{const r=document.querySelector('.d-row:not(.d-term)');return !!r.querySelector('.d-tm')&&!!r.querySelector('.d-more')})()`);
   check("rows have time and a hover menu button", hov);
+  // sessions that share a title collapse into one row with a count; it expands, and every row stays on one line
+  check("same-title sessions form one x2 row", await ev(`document.querySelectorAll('.d-grp').length`) === 1 && /Twin task/.test(await ev(`document.querySelector('.d-grp').textContent`)) && await ev(`document.querySelector('.d-grp .d-cnt').textContent`) === "×2");
+  await ev(`document.querySelector('.d-grp').click()`); await sleep(300);
+  await shot("tree-group.png");
+  check("the group expands to its sessions, still one line each", await ev(`document.querySelectorAll('.d-grp + .d-row.d-l2').length`) === 1 && await ev(`document.querySelectorAll('.d-grp ~ .d-row.d-l2').length`) >= 2 && await ev(`[...document.querySelectorAll('.d-row')].every(r=>Math.round(r.getBoundingClientRect().height)===34)`));
+  check("group expansion is remembered in localStorage", await ev(`Object.keys(JSON.parse(localStorage.getItem('atlas.sbGrp')||'{}')).length`) === 1);
+  await ev(`document.querySelector('.d-grp').click()`); await sleep(300);
+  check("the group collapses again", await ev(`document.querySelector('.d-grp').getAttribute('aria-expanded')`) === "false" && await ev(`document.querySelectorAll('.d-grp ~ .d-row.d-l2').length`) === 0);
   // collapsing a folder with a waiting agent leaves an amber dot on it
   await ev(`document.querySelector('.d-fold').click()`); await sleep(250);
   check("collapsed folder shows amber dot for a waiting agent", await ev(`document.querySelector('.d-fold').getAttribute('aria-expanded')`) === "false" && await ev(`!!document.querySelector('.d-fold > .d-dot.wait')`));
@@ -169,7 +177,11 @@ try {
   check("Repositories stays selected on a repository page", await ev(`document.querySelector('.d-repos').classList.contains('sel')`));
   await ev(`document.querySelector('.pg-srch .pg-q').value='nav';document.querySelector('.pg-srch .pg-q').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))`); await sleep(1500);
   check("repository page: PR search", /Nav tree/.test(await ev(`document.querySelector('.pg-res').textContent`)), await ev(`document.querySelector('.pg-res').textContent`));
-  await shot("repo-page.png");
+  await ev(`store.set("ctx",false);dskFlag("ctx-on",false);dskEls.tgC.setAttribute("aria-pressed","false");ctxSync()`); await sleep(300);
+  await ev(`document.querySelector('.pg-res .hm-it').click()`); await sleep(1500);
+  check("repository page: a search result opens in the detail panel", await ev(`document.documentElement.classList.contains('ctx-on')`) && /#12/.test(await ev(`document.querySelector('#dsk-ctx').textContent`)) && await ev(`topOf(tab)?.page`) === "repo", await ev(`document.querySelector('#dsk-ctx').textContent.slice(0,200)`));
+  await shot("repo-detail.png");
+  check("the result keeps an open-on-GitHub link", await ev(`document.querySelector('.pg-res .hm-it .gh-ext')?.href`) === "https://github.com/o/alpha/pull/21");
   // history
   check("history: back enabled after navigating", await ev(`!document.querySelector('.d-back').disabled`));
   await ev(`document.querySelector('.d-back').click()`); await sleep(900);
@@ -178,6 +190,22 @@ try {
   check("forward returns to the repository page", await ev(`topOf(tab)?.page`) === "repo");
   await ev(`document.querySelector('.d-nav .d-home').click()`); await sleep(900);
   check("Home item returns to Home", await ev(`!topOf(tab)`) && await ev(`document.querySelector('.d-home').classList.contains('sel')`));
+  // closing a chat with Esc is recorded in the history, so Back returns to it
+  await ev(`document.querySelector('.d-row:not(.d-term):not(.d-grp)').click()`); await sleep(900);
+  const opened = await ev(`topOf(tab)?.id`);
+  await ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))`); await sleep(900);
+  check("Esc closes the chat", opened && await ev(`!topOf(tab)`));
+  check("Back after Esc returns to the closed chat", (await ev(`document.querySelector('.d-back').click()`), await sleep(900), await ev(`topOf(tab)?.id`) === opened));
+  await ev(`document.querySelector('.d-nav .d-home').click()`); await sleep(900);
+  // closing a chat with Esc is recorded like other navigation
+  await ev(`openSess(cache.sessions[0].id)`); await sleep(900);
+  const nh = await ev(`NAV.h.length`);
+  await ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))`); await sleep(900);
+  check("Esc closes the chat and records Home in the history", await ev(`!topOf(tab)`) && await ev(`NAV.h.length`) === nh + 1 && await ev(`NAV.h[NAV.i].k`) === "home" && await ev(`!document.querySelector('.d-back').disabled`));
+  await ev(`document.querySelector('.d-back').click()`); await sleep(900);
+  check("back after Esc reopens the chat", await ev(`topOf(tab)?.kind`) === "sess");
+  await ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))`); await sleep(900);
+  check("Esc again lands on Home", await ev(`!topOf(tab)`) && await ev(`NAV.h[NAV.i].k`) === "home");
   // search palette
   await keyEv("KeyK", { ctrl: true }); await sleep(600);
   check("Ctrl+K opens the search palette", await ev(`!!document.querySelector('.sp .sp-in')`) && await ev(`document.activeElement===document.querySelector('.sp-in')`));

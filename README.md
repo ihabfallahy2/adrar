@@ -389,6 +389,35 @@ An automation is: a name, a folder, an agent (with optional model and effort), a
 - **Safety.** Automations run agents with your account's permissions, unattended: that is why they start disabled, why
   Propose mode exists and why the GitHub side is read-only. Set `ATLAS_AUTOMATIONS=0` to turn the scheduler off.
 
+## Run automations on a server
+
+Automations run on this computer by default. To run them on an always-on server, install Atlas Command there and connect
+it as a runner.
+
+1. **On the server.** Install `python3`, `tmux`, `git` and the agent CLIs you want (Claude Code, Codex, Gemini), log each
+   one in as the account that will run Atlas Command, and run `gh auth login` if you use GitHub triggers
+   (`ATLAS_GITHUB=1`). Run Atlas Command as a systemd user unit and enable lingering so it survives logouts:
+   `loginctl enable-linger $USER`, then `systemctl --user enable --now atlas-command` (see `atlas-command.service`).
+2. **Bind it to a private address.** `ATLAS_HOST=<private or tailnet address>`, and list the names clients will use in
+   `ATLAS_ALLOWED_HOSTS` (the host name or address used in the runner URL, for example `server.tailnet.ts.net`). Or keep it
+   on loopback behind a TLS reverse proxy with `ATLAS_TRUST_PROXY=1`. `atlas-command url` on the server prints its access token.
+3. **Connect it.** Settings and shortcuts, Runners, Add a runner: a name, the server URL and the token. Use "Test connection"
+   to see its version and installed agents. The Automations page then shows a chip with where each automation runs, a
+   filter, an offline banner per runner, and a "Runs on" menu in the editor (folders and agents come from the runner).
+
+- **URL rules.** `https://` is required, except `http://` for localhost, RFC 1918 addresses, tailnet addresses
+  (100.64.0.0/10) and `*.ts.net` / `*.local` names. No credentials, path, query or fragment in the URL. At most 10 runners.
+- **Token.** Stored in `$XDG_CONFIG_HOME/atlas-command/runners.json` (mode 0600), sent only to that runner in the
+  `X-Atlas-Token` header, never returned by the API, never logged. A new URL needs the token typed again. Redirects are
+  not followed. TLS is always verified; for a private CA set `ATLAS_RUNNER_CA` to the CA file.
+- **Limits.** 8 s per call, 2 MB per answer. A runner that is down shows as offline without slowing the local list;
+  runner lists are cached for 15 s.
+- **API.** `GET /api/info` (version, agents, read-only agents, GitHub, scheduler), `GET /api/runners`,
+  `POST /api/runners` (add, or update with `id`; the token is optional on update), `POST /api/runners/delete|test`,
+  `GET /api/runners/data?id=` (folders and agents of a runner). Automation calls take `runner` (query or body).
+- **Security.** Anyone with the runner's token can run agents on the server. Keep it on a private network, give the server
+  account only what its automations need, and rotate the token by deleting its `token` file and restarting.
+
 ## Tests
 
 ```sh
