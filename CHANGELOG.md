@@ -5,6 +5,9 @@
 ### Login cookie lasts 30 days and rolls (#105)
 - The cookie set by `/?token=` now lasts 30 days instead of one year and is renewed whenever an authenticated browser loads the main page, so active users stay logged in and a stolen idle cookie expires. The token redirect sends `Cache-Control: no-store` and `Referrer-Policy: no-referrer`. `rotate-token` still logs out every device. Why: a long-lived cookie and a token in a URL widen the window for a leak.
 
+### Automations: the triggering item is passed as untrusted data (#102)
+- The title and URL of the pull request, issue or run that triggers an automation are cleaned (control and bidi characters removed, 200 characters at most, only github.com item URLs) and placed between `EVENT DATA` markers with a notice not to follow them as instructions. Why: anyone who can open an issue on a public repository could inject instructions into the agent's prompt.
+
 ## 0.4.2 - 2026-12-09
 
 ### Narrow desktop windows keep the desktop shell (#50)
