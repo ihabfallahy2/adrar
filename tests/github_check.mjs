@@ -98,9 +98,9 @@ try {
   await fill(".gh-f-q", "crash");
   await click(".gh-go"); await sleep(900);
   check("search runs gh issue list with a single --search element", calls().some(c => c.argv[0] === "issue" && c.argv[1] === "list" && c.argv.includes("--search=crash")));
-  await fill(".gh-f-q", ""); await ev(`(()=>{const s=document.querySelector('.gh-f-state');s.value='closed';s.dispatchEvent(new Event('change',{bubbles:true}))})()`); await sleep(900);
+  await fill(".gh-f-q", ""); await ev(`document.querySelector('.gh-f-state').click()`); await sleep(150); await clickText(".k-pop-i", "Closed"); await sleep(900);
   check("state filter passes --state=closed", calls().some(c => c.argv[0] === "issue" && c.argv.includes("--state=closed")));
-  await ev(`(()=>{const s=document.querySelector('.gh-f-state');s.value='open';s.dispatchEvent(new Event('change',{bubbles:true}))})()`); await sleep(500);
+  await ev(`document.querySelector('.gh-f-state').click()`); await sleep(150); await clickText(".k-pop-i", "Open"); await sleep(500);
 
   // PR detail
   await clickText(".wb-seg button", "PRs"); await sleep(400);

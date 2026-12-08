@@ -1874,19 +1874,62 @@ def project_github(cwd):
             "ci": (run.get("conclusion") or run.get("status")) if run else None}
 
 
+_common = {}
+
+
+def git_main_root(cwd):
+    """Main working tree of the repository containing cwd (git worktrees resolve to their main repo), or None if cwd is not in a git repository."""
+    if cwd in _common:
+        return _common[cwd]
+    root = None
+    try:
+        r = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=cwd, capture_output=True,
+                           text=True, timeout=2)
+        d = r.stdout.strip()
+        if r.returncode == 0 and d:
+            root = os.path.dirname(d.rstrip("/")) if os.path.basename(d.rstrip("/")) == ".git" else d
+    except (OSError, subprocess.SubprocessError):
+        root = None
+    if len(_common) > 500:
+        _common.clear()
+    _common[cwd] = root
+    return root
+
+
 def projects_payload(limit=PROJ_MAX):
-    """The most recently used project folders (interactive sessions only, no temporary folders)."""
-    folders = {}
+    """The most recently used git projects (interactive sessions only, no temporary folders, no non-repo folders).
+    Git worktrees are grouped under their main repository."""
+    groups = {}
     for s in list_sessions(200):
         c = s["cwd"]
         if s["kind"] != "interactive" or not c or not os.path.isdir(c):
             continue
-        f = folders.get(c)
+        root = git_main_root(c)
+        if not root:
+            continue
+        g = groups.setdefault(root, {})
+        f = g.get(c)
         if not f:
-            folders[c] = f = {"cwd": c, "name": project_name(c), "last": s["mtime"], "sessions": 0,
-                              "session": {"id": s["id"], "title": s["title"], "agent": s["agent"]}}
+            g[c] = f = {"cwd": c, "last": s["mtime"], "sessions": 0,
+                        "session": {"id": s["id"], "title": s["title"], "agent": s["agent"]}}
         f["sessions"] += 1
-    out = sorted(folders.values(), key=lambda f: -f["last"])[:limit]
+    folders = []
+    for root, g in groups.items():
+        members = sorted(g.values(), key=lambda f: -f["last"])
+        main = g.get(root) or ({"cwd": root, "last": members[0]["last"], "sessions": 0, "session": members[0]["session"]}
+                               if os.path.isdir(root) else dict(members[0]))
+        f = dict(main)
+        f["last"] = members[0]["last"]
+        f["sessions"] = sum(m["sessions"] for m in members)
+        f["session"] = members[0]["session"]
+        f["name"] = project_name(f["cwd"])
+        wts = [m for m in members if m["cwd"] != f["cwd"]]
+        if g.get(root) is None and os.path.isdir(root):
+            wts = members
+        f["worktrees"] = [{"cwd": m["cwd"], "name": project_name(m["cwd"]), "last": m["last"], "sessions": m["sessions"],
+                           "session": m["session"]} for m in wts]
+        folders.append(f)
+    out = sorted(folders, key=lambda f: -f["last"])[:limit]
     gh = github_enabled()
     loading = False
     for f in out:
@@ -1894,6 +1937,10 @@ def projects_payload(limit=PROJ_MAX):
         f["branch"] = gi["branch"] if gi else None
         f["dirty"] = gi["dirty"] if gi else None
         f["git"] = gi is not None
+        for w in f["worktrees"]:
+            wi = git_info(w["cwd"])
+            w["branch"] = wi["branch"] if wi else None
+            w["dirty"] = wi["dirty"] if wi else None
         if gh:
             f["repo"] = project_remote(f["cwd"]) if gi else None
             f["github"] = project_github(f["cwd"]) if gi else {"available": False, "reason": "no-repo"}

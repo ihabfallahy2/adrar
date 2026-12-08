@@ -3,6 +3,25 @@
 ## 0.1.0 (unreleased)
 
 ### Added
+- Design pass on Home and shared components (#33). New shared components in `ui/ui.js` / `ui.css`, exposed on `AtlasUI`:
+  `menu` (button trigger with the current value, anchored popover that flips to stay on screen, items with icon,
+  description, check mark and section headers, type-to-filter above 8 items, arrows / Home / End / Enter / Esc, closes on
+  outside click, `listbox` / `option` roles), `popover` (the same list anchored to any element), `chip`, and the button
+  variants `.btn-primary`, `.btn-secondary`, `.btn-ghost`, `.btn-icon` (sizes `.btn-sm`, `.btn-md`). Spacing (4 to 40 px),
+  type (12 to 28 px), radius and elevation tokens live in `ui/app.css`. Every native `<select>` of the desktop UI is
+  replaced by the menu (Home composer, model and effort in the new-chat dialog, GitHub state filter, settings language);
+  touch devices keep the list and segmented control in the new-chat sheet. Home: one composer card whose control row
+  never wraps (agent segmented control with marks, folder menu with recent projects and other folders plus "Browse",
+  model and effort menus, round Send button; labels collapse to icons when narrow); 28 px greeting; 32 px rhythm between
+  sections with 13 px headers and counts; equal-height project cards (primary text repo name, then path, branch and
+  status, CI / PR badge) that open the last session, with "New chat here" as a ghost button revealed on hover or focus
+  (always visible on touch) and a "..." menu; "My work" is one section with a segmented control (My PRs / Review
+  requests / Assigned issues, with counts) and dense rows showing the full title (two-line clamp), `owner/name` chip,
+  number and age, with "Work on this" as a hover icon action; attention, running and recent lists use the same row.
+  `/api/projects` now groups git worktrees under their main repository (`git rev-parse --git-common-dir`; each project
+  has a `worktrees` list shown as an "N worktrees" chip and menu) and leaves out folders that are not git repositories.
+  Why: the native dropdowns looked out of place, the control row wrapped, every card shouted with the same orange button,
+  worktrees and the parent folder showed up as projects and "My work" titles were truncated by their buttons.
 - GitHub workspace (#29), all through the user's own `gh` login. Read (`ATLAS_GITHUB=1`): PR / issue detail inside the
   panel (description, comments, coloured labels, assignees, milestone, linked items, reviews, files, commits, checks,
   timeline; `GET /api/gh/item`), live Actions (jobs and steps with duration, progress polled every 5 s, "View log" of the

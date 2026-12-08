@@ -439,18 +439,22 @@ function openLaunch(){
     onkeydown:e=>{if(e.key==="Enter"){e.preventDefault();start()}}});
   const err=el("p",{class:"serr",hidden:true});
   const btn=el("button",{class:"k-btn k-lg k-press sbtn",onclick:()=>start()},tr("l.start"));
+  /* desktop: model and effort are menus (same component as Home); touch keeps the list and segmented control */
   const mlist=el("div",{class:"k-list"});
-  const modelBox=el("div",{},el("div",{class:"k-sec"},el("span",{},tr("model"))),mlist);
+  const mmenu=dsk?K.menu({className:"nc-menu",label:tr("model"),minWidth:300,onChange:v=>{model=v}}):null;
+  const emenu=dsk?K.menu({className:"nc-menu",label:tr("effort"),search:false,onChange:v=>{effort=v}}):null;
+  const modelBox=el("div",{},el("div",{class:"k-sec"},el("span",{},tr("model"))),mmenu?el("div",{class:"nc-mrow"},mmenu.el):mlist);
   const eseg=K.seg({items:[],selected:"def",onChange:v=>effort=v==="def"?"":v});
-  const effortBox=el("div",{class:"mdeff"},el("div",{class:"k-sec"},el("span",{},tr("effort"))),eseg.el);
-  const drawModels=()=>mlist.replaceChildren(...(agentMeta(agent).models||[]).map(m=>el("button",{class:"k-row mrow",role:"radio","aria-checked":String(m.id===model),onclick:()=>{model=m.id;drawModels()}},
+  const effortBox=el("div",{class:"mdeff"},el("div",{class:"k-sec"},el("span",{},tr("effort"))),emenu?el("div",{class:"nc-mrow"},emenu.el):eseg.el);
+  const drawModels=()=>mmenu?mmenu.set(modelItems(agentMeta(agent)),model):mlist.replaceChildren(...(agentMeta(agent).models||[]).map(m=>el("button",{class:"k-row mrow",role:"radio","aria-checked":String(m.id===model),onclick:()=>{model=m.id;drawModels()}},
     el("span",{class:"k-t"},el("b",{},srv(m.label)),el("small",{},srv(m.desc||""))),m.id===model?el("span",{class:"ok",html:ICON.check}):null)));
   const redrawOptions=()=>{const a=agentMeta(agent),caps=a.capabilities||[];model="";effort="";
     modelBox.hidden=!caps.includes("launch_model")||!a.models?.length;effortBox.hidden=!caps.includes("launch_effort");
     onlyFoot.hidden=modelBox.hidden&&effortBox.hidden;
     modeFoot.hidden=!a.launchModeNote;
     modeFoot.textContent=srv(a.launchModeNote||"");
-    eseg.set([{id:"def",label:tr("eff.auto")},...(a.efforts||[]).map(id=>({id,label:EFFN[id]||id}))],"def");drawModels()};
+    eseg.set([{id:"def",label:tr("eff.auto")},...(a.efforts||[]).map(id=>({id,label:EFFN[id]||id}))],"def");
+    emenu&&emenu.set([{id:"",label:tr("eff.auto")},...(a.efforts||[]).map(id=>({id,label:EFFN[id]||id}))],"");drawModels()};
   const onlyFoot=el("p",{class:"foot"},tr("l.onlythis"));
   const modeFoot=el("p",{class:"foot",hidden:true});
   const claudeOnly=el("div",{},modelBox,effortBox,onlyFoot,modeFoot);
@@ -1251,12 +1255,11 @@ function GhWork(env){
     if(bars[kind])return bars[kind];const f=gf[kind];
     const inp=(k,ph,w)=>{const i=el("input",{type:"text",class:"gh-in gh-f-"+k,placeholder:ph,"aria-label":ph,maxlength:k==="q"?"200":"100",spellcheck:"false",autocomplete:"off"});i.style.width=w||"";
       i.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.isComposing){e.preventDefault();apply()}});return i};
-    const q=inp("q",tr("gh2.search")),st=el("select",{class:"gh-in gh-f-state","aria-label":tr("gh2.state")},...(kind==="prs"?["open","closed","merged","all"]:["open","closed","all"]).map(s=>el("option",{value:s},tr("gh2.st."+s))));
+    const q=inp("q",tr("gh2.search")),st=K.menu({className:"gh-f-state",label:tr("gh2.state"),value:"open",search:false,minWidth:140,items:(kind==="prs"?["open","closed","merged","all"]:["open","closed","all"]).map(s=>({id:s,label:tr("gh2.st."+s)})),onChange:()=>apply()});
     const lb=inp("label",tr("gh2.labelf")),au=inp("author",tr("gh2.author")),as=inp("assignee",tr("gh2.assignee"));
     const apply=()=>{Object.assign(f,{q:q.value.trim(),state:st.value,label:lb.value.trim(),author:au.value.trim(),assignee:as.value.trim()});
       if(f.q||f.state!=="open"||f.label||f.author||f.assignee)loadList(kind);else{f.seq++;f.res=null;env.paint(true)}};
-    st.addEventListener("change",apply);
-    const b=el("div",{class:"gh-bar"},el("div",{class:"gh-row"},q,st,el("button",{type:"button",class:"wb-act gh-go",onclick:apply},tr("search"))),
+    const b=el("div",{class:"gh-bar"},el("div",{class:"gh-row"},q,st.el,el("button",{type:"button",class:"wb-act gh-go",onclick:apply},tr("search"))),
       el("div",{class:"gh-row gh-row2"},lb,au,as));
     return bars[kind]=b}
   const act2=(r)=>r.status!=="completed"?"run":r.conclusion==="success"?"ok":r.conclusion==="failure"?"bad":"na";
@@ -1577,7 +1580,7 @@ function wbOpen(id){if(!dsk||!dskEls)return;
 /* ---------- Inicio (PC, área principal sin nada abierto) ----------
    Saludo, compositor que lanza una sesión, lo que te espera, lo que corre, proyectos recientes, tu trabajo en GitHub y sesiones recientes.
    Los datos de proyectos (/api/projects) y de GitHub (/api/mywork) solo se piden con Inicio a la vista; lo demás sale de /api/sessions. */
-const HM={proj:null,work:null,pt:0,wt:0,ag:null,cwd:null,model:"",effort:"",els:null,key:"",ckey:"",busy:false,timer:0};
+const HM={proj:null,work:null,pt:0,wt:0,ag:null,cwd:null,model:"",effort:"",wseg:"prs",els:null,key:"",ckey:"",busy:false,timer:0};
 const hmShown=()=>dsk&&tab==="home"&&!topOf("home")&&visible();
 function dskEmpty(){HM.els=null;const root=el("div",{class:"hm",id:"d-empty"});hmBuild(root);return root}
 function hmGreet(){const h=new Date().getHours();return tr(h<12?"hm.morning":h<18?"hm.afternoon":"hm.evening")}
@@ -1588,34 +1591,48 @@ function hmBuild(root){
     oninput:()=>{fit();upd()},onkeydown:e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();hmSend()}}});
   const fit=()=>{ta.style.height="auto";ta.style.height=Math.min(ta.scrollHeight,240)+"px"};
   const upd=()=>{send.disabled=HM.busy||!ta.value.trim()||!AGENT_CATALOG.some(a=>a.installed)};
-  const ags=el("div",{class:"hm-ags",role:"radiogroup","aria-label":tr("hm.agent")});
-  const fsel=el("select",{class:"hm-sel hm-fold","aria-label":tr("folder"),onchange:()=>{if(fsel.value==="__browse__"){fsel.value=HM.cwd;pickFolder(HM.cwd,v=>{HM.cwd=v;HM.ckey="";hmCtl()})}else{HM.cwd=fsel.value;store.set("cwd",HM.cwd)}}});
-  const msel=el("select",{class:"hm-sel","aria-label":tr("model"),onchange:()=>{HM.model=msel.value}});
-  const esel=el("select",{class:"hm-sel","aria-label":tr("effort"),onchange:()=>{HM.effort=esel.value}});
-  const send=el("button",{class:"k-btn k-press hm-go",type:"button",onclick:()=>hmSend()},tr("hm.send"));
-  const card=el("div",{class:"hm-comp"},ta,el("div",{class:"hm-ctl"},ags,el("span",{class:"hm-sp"}),fsel,msel,esel,send));
+  const ags=el("div",{class:"hm-seg hm-ags",role:"radiogroup","aria-label":tr("hm.agent")});
+  const fm=K.menu({className:"hm-fold",label:tr("folder"),icon:K.icons.folder,minWidth:280,
+    onChange:v=>{HM.cwd=v;store.set("cwd",v)},
+    onAction:()=>pickFolder(HM.cwd,v=>{HM.cwd=v;HM.ckey="";hmCtl()})});
+  const mm=K.menu({className:"hm-mdl",label:tr("model"),icon:K.icons.sparkles,onChange:v=>{HM.model=v}});
+  const em=K.menu({className:"hm-eff",label:tr("effort"),icon:K.icons.pulse,onChange:v=>{HM.effort=v}});
+  const send=el("button",{class:"btn-icon btn-primary btn-round btn-md hm-go",type:"button","aria-label":tr("hm.send"),title:tr("hm.send"),html:ICON.send,onclick:()=>hmSend()});
+  const card=el("div",{class:"hm-comp"},ta,el("div",{class:"hm-ctl"},ags,fm.el,mm.el,em.el,send));
   const head=el("div",{class:"hm-head"},el("h1",{}),el("p",{}));
   const body=el("div",{class:"hm-body"});
   root.replaceChildren(el("div",{class:"hm-in"},head,card,body));
-  HM.els={root,ta,ags,fsel,msel,esel,send,head,body,fit,upd}}
+  HM.els={root,ta,ags,fm,mm,em,send,head,body,fit,upd}}
+/* model menu items: the catalog may already carry its own default entry (empty id) */
+function modelItems(a){const ms=(a.models||[]).map(m=>({id:m.id,label:srv(m.label),desc:srv(m.desc||""),short:m.id?undefined:tr("default")}));
+  return ms.some(m=>!m.id)?ms:[{id:"",label:tr("default"),short:tr("default")},...ms]}
+function hmFolderItems(){
+  const seen=new Set(),out=[],proj=[],other=[];
+  for(const p of HM.proj?.projects||[]){const c=short(p.cwd);if(seen.has(c))continue;seen.add(c);proj.push({id:c,label:p.name,short:p.name,desc:(p.branch?p.branch+" · ":"")+c,icon:K.icons.git||ICON.git})}
+  for(const p of HM.proj?.projects||[])for(const w of p.worktrees||[])seen.add(short(w.cwd));   // worktrees live under their repository
+  const more=[HM.cwd,...(cache?.sessions||[]).filter(s=>s.kind==="interactive").map(s=>short(s.cwd))].filter(Boolean);
+  for(const c of more){if(seen.has(c))continue;seen.add(c);other.push({id:c,label:base(c),short:base(c),desc:c,icon:K.icons.folder})}
+  if(proj.length)out.push({header:tr("hm.recentproj")},...proj);
+  if(other.length)out.push({header:tr("hm.otherfold")},...other.slice(0,12));
+  out.push({id:"__browse__",action:true,label:tr("hm.browse"),icon:K.icons.folder});
+  return out}
 function hmCtl(){const E=HM.els;if(!E)return;
   const ch=AGENT_CATALOG.filter(a=>a.installed);
   if(!HM.ag||!ch.some(a=>a.id===HM.ag))HM.ag=ch.some(a=>a.id===store.get("agent","claude"))?store.get("agent","claude"):ch[0]?.id||null;
   if(HM.cwd==null)HM.cwd=store.get("cwd","~/Work");
   const a=HM.ag?agentMeta(HM.ag):null,caps=a?.capabilities||[];
-  const folders=[...new Set([HM.cwd,...(HM.proj?.projects||[]).map(p=>short(p.cwd))])];
-  const key=JSON.stringify([ch.map(x=>x.id),HM.ag,folders,HM.cwd,HM.model,HM.effort,a?.models?.length,a?.efforts]);if(key===HM.ckey)return;HM.ckey=key;
-  E.ags.replaceChildren(...ch.map(x=>el("button",{type:"button",class:"hm-ag"+(x.id===HM.ag?" on":""),role:"radio","aria-checked":String(x.id===HM.ag),title:x.label,
+  const key=JSON.stringify([ch.map(x=>x.id),HM.ag,HM.proj?.projects?.map(p=>[p.cwd,p.branch]),HM.cwd,HM.model,HM.effort,a?.models?.length,a?.efforts,(cache?.sessions||[]).length]);if(key===HM.ckey)return;HM.ckey=key;
+  E.ags.replaceChildren(...ch.map(x=>el("button",{type:"button",class:x.id===HM.ag?"on":"",role:"radio","aria-checked":String(x.id===HM.ag),title:x.label,
     onclick:()=>{HM.ag=x.id;HM.model="";HM.effort="";store.set("agent",x.id);HM.ckey="";hmCtl()}},el("span",{class:"hm-mk "+x.id,html:MARK[x.id]||MARK.claude}),el("span",{},x.label))));
   if(!ch.length)E.ags.replaceChildren(el("span",{class:"hm-mut"},tr("hm.noagent")));
-  E.fsel.replaceChildren(...folders.map(f=>el("option",{value:f},f)),el("option",{value:"__browse__"},tr("hm.browse")));E.fsel.value=HM.cwd;
+  E.fm.set(hmFolderItems(),HM.cwd);
   const hasM=caps.includes("launch_model")&&a?.models?.length,hasE=caps.includes("launch_effort");
-  E.msel.hidden=!hasM;E.esel.hidden=!hasE;
-  if(hasM){E.msel.replaceChildren(el("option",{value:""},tr("model")+" · "+tr("default")),...a.models.map(m=>el("option",{value:m.id},srv(m.label))));E.msel.value=HM.model}
-  if(hasE){E.esel.replaceChildren(el("option",{value:""},tr("effort")+" · "+tr("eff.auto")),...(a.efforts||[]).map(id=>el("option",{value:id},EFFN[id]||id)));E.esel.value=HM.effort}
+  E.mm.el.hidden=!hasM;E.em.el.hidden=!hasE;
+  if(hasM)E.mm.set(modelItems(a),HM.model);
+  if(hasE)E.em.set([{id:"",label:tr("effort")+" · "+tr("eff.auto"),short:tr("eff.auto")},...(a.efforts||[]).map(id=>({id,label:EFFN[id]||id}))],HM.effort);
   E.upd()}
 async function hmSend(){const E=HM.els;if(!E||HM.busy)return;const text=E.ta.value.trim();if(!text||!HM.ag)return;
-  HM.busy=true;E.send.textContent=tr("hm.sending");E.upd();
+  HM.busy=true;E.send.title=tr("hm.sending");E.upd();
   try{const r=await api("/api/launch",{agent:HM.ag,cwd:HM.cwd,args:"",model:HM.model,effort:HM.effort,text});
     store.set("agent",HM.ag);store.set("cwd",HM.cwd);E.ta.value="";E.fit();vibe();
     if(tab!=="home")showTab("home");
@@ -1624,7 +1641,7 @@ async function hmSend(){const E=HM.els;if(!E||HM.busy)return;const text=E.ta.val
     else{toast(tr("hm.notsent"),true);setTimeout(()=>topOf(tab)?.prefill?.(text),400)}
     ROOT.home.tick()}
   catch(e){toast(e.message,true)}
-  finally{HM.busy=false;E.send.textContent=tr("hm.send");E.upd()}}
+  finally{HM.busy=false;E.send.title=tr("hm.send");E.upd()}}
 /* «Nuevo chat aquí» y «Trabajar en esto»: rellenan el compositor */
 function hmFill({cwd,text}){if(topOf(tab))popToRoot(tab);const E=HM.els;if(!E)return;
   if(cwd){HM.cwd=short(cwd);HM.ckey=""}if(text!=null){E.ta.value=text;E.fit()}hmCtl();E.upd();setTimeout(()=>{E.ta.focus();E.ta.setSelectionRange(E.ta.value.length,E.ta.value.length)},60)}
@@ -1634,63 +1651,88 @@ async function hmFetch(){if(!hmShown())return;const n=Date.now();
   if(n-HM.pt>(HM.proj?.loading?2500:9000)){HM.pt=n;try{HM.proj=await api("/api/projects");hmCtl();hmPaint()}catch{}}
   if(HM.proj?.github&&n-HM.wt>(HM.work?.loading?2500:60000)){HM.wt=n;try{HM.work=await api("/api/mywork");hmPaint()}catch{}}}
 clearInterval(HM.timer);HM.timer=setInterval(hmFetch,2500);
-const hmSec=(title,node,cls)=>el("section",{class:"hm-sec "+(cls||"")},el("h2",{},title),node);
+const hmSec=(title,node,cls,o)=>el("section",{class:"hm-sec "+(cls||"")},el("div",{class:"hm-sh"},el("h2",{},title),o&&o.n!=null?el("span",{class:"hm-n"},String(o.n)):null,o&&o.right||null),node);
+/* one row component for attention, running, work and recent lists */
+function hmRow({tag,cls,lead,leadCls,title,href,meta,line,actions,onclick}){
+  const u=href&&ghUrl(href);
+  const r=el(tag||"div",{class:"hm-row "+(cls||"")},
+    el("span",{class:"hm-lead "+(leadCls||""),html:lead||""}),
+    el("span",{class:"hm-main"},el(u?"a":"span",u?{class:"hm-rt",href:u,target:"_blank",rel:"noopener noreferrer",title}:{class:"hm-rt",title},title),
+      meta&&meta.length?el("span",{class:"hm-rm"},...meta):null,line||null),
+    actions&&actions.length?el("span",{class:"hm-ra"},...actions):null);
+  if(onclick){if(tag!=="button"){r.setAttribute("role","button");r.tabIndex=0;r.addEventListener("keydown",e=>{if((e.key==="Enter"||e.key===" ")&&e.target===r){e.preventDefault();onclick()}})}
+    r.addEventListener("click",e=>{if(e.target.closest("a,button:not(.hm-row)"))return;onclick()})}
+  return r}
+const hmMark=a=>MARK[a]||MARK.claude;
 function hmCard(t,kind){
   const sum=agentSummary(t);
-  return el("div",{class:"hm-card hm-"+kind,role:"button",tabindex:"0",onclick:()=>openTerm(t),
-    onkeydown:e=>{if((e.key==="Enter"||e.key===" ")&&e.target===e.currentTarget){e.preventDefault();openTerm(t)}}},
-    el("span",{class:"hm-mk "+(t.agent||"claude"),html:MARK[t.agent]||MARK.claude,title:agentLabel(t.agent)}),
-    el("span",{class:"hm-tx"},el("b",{},trName(t)),el("small",{},base(t.cwd)+(kind==="run"?" · "+tr("hm.since",{t:bgDur(t.created)}):"")),
-      sum.text?el("span",{class:"hm-line"},sum.text):null),
-    kind==="wait"?el("button",{class:"k-btn k-sm k-press",type:"button",onclick:e=>{e.stopPropagation();openTerm(t)}},tr("open")):el("span",{class:"hm-dot work","aria-hidden":"true"}))}
+  return hmRow({cls:"hm-"+kind,lead:hmMark(t.agent||"claude"),leadCls:"hm-mk "+(t.agent||"claude"),title:trName(t),onclick:()=>openTerm(t),
+    meta:[K.chip(base(t.cwd),{icon:K.icons.folder}),kind==="run"?el("span",{},tr("hm.since",{t:bgDur(t.created)})):null].filter(Boolean),
+    line:sum.text?el("span",{class:"hm-line"},sum.text):null,
+    actions:[kind==="wait"?el("button",{class:"btn-primary btn-sm",type:"button",onclick:e=>{e.stopPropagation();openTerm(t)}},tr("open")):el("span",{class:"hm-dot work","aria-hidden":"true"})]})}
 function hmChecks(g){if(!g||!g.available)return null;
   const pr=g.pr;let st="",txt="";
   if(pr){const c=pr.checks||{};st=c.failed?"bad":c.pending?"pend":(c.passed?"ok":"");txt="#"+pr.number+(pr.draft?" · "+tr("hm.draft"):"")}
   else if(g.ci){st=g.ci==="success"?"ok":/fail|cancel|timed|error/.test(g.ci)?"bad":"pend";txt=tr("hm.ci")}
   else return null;
   const u=pr&&ghUrl(pr.url);
-  return el(u?"a":"span",Object.assign({class:"hm-bdg "+st},u?{href:u,target:"_blank",rel:"noopener noreferrer"}:{}),el("i"),txt)}
+  return el(u?"a":"span",Object.assign({class:"hm-bdg "+st},u?{href:u,target:"_blank",rel:"noopener noreferrer",onclick:e=>e.stopPropagation()}:{}),el("i"),txt)}
+function hmOpenSession(s){const x=(cache?.sessions||[]).find(q=>q.id===s.id);openAny(x||{id:s.id,agent:s.agent})}
 function hmProject(p){
-  const open=()=>{const s=(cache?.sessions||[]).find(x=>x.id===p.session.id);openAny(s||{id:p.session.id,agent:p.session.agent})};
-  const git=p.git?el("span",{class:"hm-git"},el("span",{html:K.icons.git||ICON.git}),p.branch||"–",
+  const wts=p.worktrees||[];
+  const wtItems=()=>wts.map(w=>({id:w.cwd,label:w.name,desc:(w.branch?w.branch+" · ":"")+ago(w.last),icon:K.icons.git||ICON.git,wt:w}));
+  const pick=(it)=>{if(it.id==="open")hmOpenSession(p.session);else if(it.id==="new")hmFill({cwd:p.cwd,text:null});else if(it.wt)hmOpenSession(it.wt.session)};
+  const more=el("button",{class:"btn-icon btn-sm",type:"button","aria-label":tr("more"),title:tr("more"),"aria-haspopup":"menu",html:K.icons.more,
+    onclick:e=>{e.stopPropagation();K.popover(more,{align:"end",minWidth:220,label:p.name,search:false,onPick:pick,
+      items:[{id:"open",label:tr("hm.last"),icon:K.icons.forward},{id:"new",label:tr("hm.newhere"),icon:K.icons.plus},
+        ...(wts.length?[{header:tr("hm.worktrees")},...wtItems()]:[])]})}});
+  const git=p.git?el("span",{class:"hm-git"},el("span",{html:K.icons.git||ICON.git}),el("span",{class:"hm-br"},p.branch||"–"),
     el("span",{class:"hm-chg"+(p.dirty?" on":"")},p.dirty?bgN(p.dirty,"hm.changes"):tr("hm.clean"))):el("small",{},tr("hm.nogit"));
-  return el("div",{class:"hm-card hm-proj"},
-    el("div",{class:"hm-ph"},el("b",{},p.name),hmChecks(p.github)),el("small",{class:"hm-path",title:p.cwd},short(p.cwd)),git,
+  const wtc=wts.length?el("button",{class:"k-chip hm-wtc",type:"button","aria-haspopup":"menu",title:tr("hm.worktrees"),onclick:e=>{e.stopPropagation();
+    K.popover(wtc,{minWidth:240,label:tr("hm.worktrees"),search:false,onPick:pick,items:wtItems()})}},bgN(wts.length,"hm.wt")):null;
+  const card=el("div",{class:"hm-card hm-proj",role:"button",tabindex:"0",onclick:e=>{if(e.target.closest("a,button"))return;hmOpenSession(p.session)},
+    onkeydown:e=>{if(e.key==="Enter"&&e.target===e.currentTarget){e.preventDefault();hmOpenSession(p.session)}}},
+    el("div",{class:"hm-ph"},el("b",{title:p.name},p.name),hmChecks(p.github)),el("small",{class:"hm-path",title:p.cwd},short(p.cwd)),
+    el("div",{class:"hm-gl"},git,wtc),
     el("small",{class:"hm-last"},srv(p.session.title)+" · "+ago(p.last)),
-    el("div",{class:"hm-acts"},el("button",{class:"k-btn k-sm k-press",type:"button",onclick:()=>hmFill({cwd:p.cwd,text:null})},tr("hm.newhere")),
-      el("button",{class:"k-btn k-sm k-gray k-press",type:"button",onclick:open},tr("hm.last"))))}
-function hmItem(it){
-  const proj=(HM.proj?.projects||[]).find(p=>p.repo&&p.repo===it.repo),u=ghUrl(it.url);
-  return el("div",{class:"hm-it"},el("span",{class:"hm-tx"},
-    el(u?"a":"b",u?{href:u,target:"_blank",rel:"noopener noreferrer"}:{},it.title),
-    el("small",{},it.repo+"#"+it.number+(it.draft?" · "+tr("hm.draft"):"")+(it.updated?" · "+tsAgo(it.updated):""))),
-    el("button",{class:"k-btn k-sm k-gray k-press",type:"button",onclick:()=>hmFill({cwd:proj?proj.cwd:null,text:tr("hm.workon.text",{repo:it.repo,n:it.number,title:it.title})})},tr("hm.workon")))}
+    el("div",{class:"hm-acts"},el("button",{class:"btn-ghost btn-sm hm-newhere",type:"button",onclick:e=>{e.stopPropagation();hmFill({cwd:p.cwd,text:null})}},tr("hm.newhere")),more));
+  return card}
+function hmItem(it,kind){
+  const proj=(HM.proj?.projects||[]).find(p=>p.repo&&p.repo===it.repo);
+  const icon=kind==="issues"?K.icons.info:K.icons.merge;
+  return hmRow({cls:"hm-it",lead:icon,leadCls:it.draft?"draft":kind==="issues"?"iss":"ok",title:it.title,href:it.url,
+    meta:[K.chip(it.repo,{icon:K.icons.git||ICON.git,title:it.repo}),el("span",{},"#"+it.number),it.draft?K.chip(tr("hm.draft")):null,it.updated?el("span",{},tsAgo(it.updated)):null].filter(Boolean),
+    actions:[el("button",{class:"btn-icon btn-sm",type:"button","aria-label":tr("hm.workon"),title:tr("hm.workon"),html:K.icons.sparkles,
+      onclick:()=>hmFill({cwd:proj?proj.cwd:null,text:tr("hm.workon.text",{repo:it.repo,n:it.number,title:it.title})})})]})}
 function hmWork(){const w=HM.work;
-  const cols=[["prs","hm.prs"],["review","hm.review"],["issues","hm.issues"]];
-  const col=([k,l])=>el("div",{class:"hm-col"},el("h3",{},tr(l)),!w||w.loading?el("div",{class:"k-skel",style:"height:40px;border-radius:8px"}):
-    !w.available?el("p",{class:"hm-mut"},tr("hm.unavail")):(w[k]||[]).length?el("div",{class:"hm-its"},...w[k].map(hmItem)):el("p",{class:"hm-mut"},tr("hm.none")));
-  return hmSec(tr("hm.work"),el("div",{class:"hm-cols"},...cols.map(col)),"hm-mywork")}
+  const segs=[["prs","hm.prs"],["review","hm.review"],["issues","hm.issues"]];
+  if(!segs.some(([k])=>k===HM.wseg))HM.wseg="prs";
+  const ok=w&&!w.loading&&w.available;
+  const seg=el("div",{class:"hm-seg hm-wseg",role:"tablist","aria-label":tr("hm.work")},...segs.map(([k,l])=>el("button",{type:"button",role:"tab",class:k===HM.wseg?"on":"","aria-selected":String(k===HM.wseg),
+    onclick:()=>{HM.wseg=k;HM.key="";hmPaint()}},tr(l),ok?el("span",{class:"hm-n"},String((w[k]||[]).length)):null)));
+  const list=!w||w.loading?el("div",{class:"k-skel",style:"height:56px;border-radius:12px"}):
+    !w.available?el("p",{class:"hm-mut"},tr("hm.unavail")):(w[HM.wseg]||[]).length?el("div",{class:"hm-rows"},...w[HM.wseg].map(i=>hmItem(i,HM.wseg))):el("p",{class:"hm-mut"},tr("hm.none"));
+  return hmSec(tr("hm.work"),list,"hm-mywork",{right:seg})}
 function hmPaint(){const E=HM.els;if(!E||!cache||!hmShown())return;
   const d=cache,att=d.terminals.filter(wants),run=d.terminals.filter(t=>!wants(t)&&(t.working||bgRun(t.bg)>0));
   const recent=d.sessions.filter(s=>s.kind==="interactive").slice(0,8);
-  const key=JSON.stringify([hmGreet(),hmStatus(),att.map(t=>[t.name,trName(t),agentSummary(t).text]),run.map(t=>[t.name,trName(t),agentSummary(t).text,bgDur(t.created)]),
+  const key=JSON.stringify([hmGreet(),hmStatus(),HM.wseg,att.map(t=>[t.name,trName(t),agentSummary(t).text]),run.map(t=>[t.name,trName(t),agentSummary(t).text,bgDur(t.created)]),
     HM.proj,HM.work,recent.map(s=>[s.id,s.title,ago(s.mtime),s.live])]);
   if(key===HM.key)return;HM.key=key;
   E.head.firstChild.textContent=hmGreet();E.head.lastChild.textContent=hmStatus();
   const out=[];
-  if(att.length)out.push(hmSec(tr("hm.attn"),el("div",{class:"hm-grid"},...att.map(t=>hmCard(t,"wait"))),"hm-attn"));
-  if(run.length)out.push(hmSec(tr("hm.run"),el("div",{class:"hm-grid"},...run.map(t=>hmCard(t,"run")))));
+  if(att.length)out.push(hmSec(tr("hm.attn"),el("div",{class:"hm-rows"},...att.map(t=>hmCard(t,"wait"))),"hm-attn",{n:att.length}));
+  if(run.length)out.push(hmSec(tr("hm.run"),el("div",{class:"hm-rows"},...run.map(t=>hmCard(t,"run"))),"",{n:run.length}));
   const pj=HM.proj?.projects||[];
-  out.push(hmSec(tr("hm.proj"),pj.length?el("div",{class:"hm-grid hm-pg"},...pj.map(hmProject)):el("p",{class:"hm-mut"},HM.proj?tr("hm.noproj"):tr("loading"))));
+  out.push(hmSec(tr("hm.proj"),pj.length?el("div",{class:"hm-grid hm-pg"},...pj.map(hmProject)):el("p",{class:"hm-mut"},HM.proj?tr("hm.noproj"):tr("loading")),"",{n:pj.length||null}));
   if(HM.proj?.github)out.push(hmWork());
-  out.push(hmSec(tr("hm.recent"),recent.length?el("div",{class:"hm-rec"},...recent.map(s=>el("button",{class:"hm-r",type:"button",onclick:()=>openAny(s)},
-    el("span",{class:"hm-mk "+s.agent,html:MARK[s.agent]||MARK.claude,title:agentLabel(s.agent)}),
-    el("span",{class:"hm-tx"},el("b",{},(sbPrefs().names[s.id]||srv(s.title))),el("small",{},(s.project||base(s.cwd))+" · "+ago(s.mtime)))))):el("p",{class:"hm-mut"},tr("hm.nosess"))));
+  out.push(hmSec(tr("hm.recent"),recent.length?el("div",{class:"hm-rows hm-rec"},...recent.map(s=>hmRow({tag:"button",cls:"hm-r",lead:hmMark(s.agent),leadCls:"hm-mk "+s.agent,title:(sbPrefs().names[s.id]||srv(s.title)),onclick:()=>openAny(s),
+    meta:[K.chip(s.project||base(s.cwd),{icon:K.icons.folder}),el("span",{},ago(s.mtime))]}))):el("p",{class:"hm-mut"},tr("hm.nosess"))));
   E.body.replaceChildren(...out)}
 function langRow(){const I=window.AtlasI18n;
-  const sel=el("select",{class:"d-lang","aria-label":tr("set.lang"),onchange:()=>{I.setPref(sel.value);location.reload()}},
-    el("option",{value:""},tr("set.auto")),...I.list.map(([c,n])=>el("option",{value:c},n)));sel.value=I.pref;
-  return el("label",{class:"d-langrow"},el("span",{},tr("set.lang")),sel)}
+  const m=K.menu({className:"d-lang",label:tr("set.lang"),value:I.pref,search:false,align:"end",minWidth:180,
+    items:[{id:"",label:tr("set.auto")},...I.list.map(([c,n])=>({id:c,label:n}))],onChange:v=>{I.setPref(v);location.reload()}});
+  return el("div",{class:"d-langrow"},el("span",{},tr("set.lang")),m.el)}
 function dskAbout(){
   const rows=[[tr("d.home"),"Alt H"],[tr("newchat"),"Alt N"],[tr("search"),"Ctrl/Cmd K"],[tr("d.sidebar"),"Ctrl/Cmd B"],[tr("d.ctxpanel2"),"Ctrl/Cmd ."],[tr("d.closedlg"),"Esc"]];
   const s=K.sheet({title:tr("set.title"),detents:["medium"],content:el("div",{class:"d-about"},el("p",{},tr("set.about")),langRow(),
