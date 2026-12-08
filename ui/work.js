@@ -21,7 +21,7 @@
     "wk.create": "Nothing on GitHub for this branch yet.", "wk.readonly": "Creating issues and pull requests from here needs ATLAS_GITHUB_WRITE=1.",
     "wk.r.success": "Passed", "wk.r.failure": "Failed", "wk.r.cancelled": "Cancelled", "wk.r.timed_out": "Timed out", "wk.r.skipped": "Skipped",
     "wk.kind.pr": "Pull request", "wk.kind.issue": "Issue", "wk.kind.run": "Run", "wk.changes": "Changes", "wk.commentsn": ["{n} comment", "{n} comments"],
-    "wk.base": "into {b}"
+    "wk.base": "into {b}", "wk.repo": "Repository", "wk.openprs": "Open pull requests", "wk.openissues": "Open issues", "wk.branchruns": "Latest runs on {b}", "wk.none": "None"
   });
   Object.assign(A.dict.es, {
     "wk.tab": "Trabajo", "wk.issue": "Incidencia", "wk.pr": "Pull request", "wk.link": "Vincular incidencia", "wk.change": "Cambiar", "wk.unlink": "Desvincular incidencia",
@@ -36,7 +36,7 @@
     "wk.create": "Aún no hay nada en GitHub para esta rama.", "wk.readonly": "Crear incidencias y pull requests desde aquí necesita ATLAS_GITHUB_WRITE=1.",
     "wk.r.success": "Correcta", "wk.r.failure": "Fallida", "wk.r.cancelled": "Cancelada", "wk.r.timed_out": "Tiempo agotado", "wk.r.skipped": "Omitida",
     "wk.kind.pr": "Pull request", "wk.kind.issue": "Incidencia", "wk.kind.run": "Ejecución", "wk.changes": "Cambios", "wk.commentsn": ["{n} comentario", "{n} comentarios"],
-    "wk.base": "hacia {b}"
+    "wk.base": "hacia {b}", "wk.repo": "Repositorio", "wk.openprs": "Pull requests abiertos", "wk.openissues": "Incidencias abiertas", "wk.branchruns": "Últimas ejecuciones en {b}", "wk.none": "Ninguno"
   });
 })();
 
@@ -324,6 +324,25 @@ function WorkView(env) {
     return el("section", { class: "wk-sec wk-rel" }, ...kids);
   }
 
+  /* estado del repositorio (rama sin incidencia ni PR): unos pocos PR e incidencias abiertos, lo más nuevo primero, y las últimas ejecuciones de la rama */
+  function repoSection() {
+    const g = rel && rel.github;
+    if (!rel || !g || !g.available) return relatedSection();
+    const newest = (a, k) => [...(a || [])].sort((x, y) => (Date.parse(y[k]) || 0) - (Date.parse(x[k]) || 0)).slice(0, 5);
+    const row = (t, x) => el("li", { "data-t": t }, el("button", { type: "button", class: "wk-row", onclick: () => t === "run" ? gw.openRun(x.id) : gw.openItem(t, x.number) },
+      kindIcon(t, "wk-k-" + (t === "run" ? runKind(x) : t === "pr" && x.draft ? "draft" : "open")),
+      el("span", { class: "wk-rt" }, el("b", {}, (t === "run" ? x.name : x.title) || ""), el("span", { class: "wk-mut" }, t === "run" ? runWord(x) + " · " + tsAgo(x.updated || x.created) : "#" + x.number + (x.author ? " · " + x.author : "") + " · " + tsAgo(x.updated)))));
+    const blk = (cls, title, t, rows) => [el("h4", { class: "wk-h2" }, title),
+      rows.length ? el("ul", { class: "wk-list " + cls }, ...rows.map(x => row(t, x))) : el("p", { class: "wk-mut" }, tr("wk.none"))];
+    const branch = G().branch || g.branch || "";
+    const kids = [el("h3", { class: "wk-h" }, tr("wk.repo")), ...blk("wk-l-pr", tr("wk.openprs"), "pr", newest(rel.prs, "updated")),
+      ...blk("wk-l-issue", tr("wk.openissues"), "issue", newest(rel.issues, "updated")),
+      ...blk("wk-l-run", tr("wk.branchruns", { b: branch }), "run", runsOf())];
+    const openRepo = () => { if (window.Atlas && typeof window.Atlas.openRepository === "function") window.Atlas.openRepository(g.repo); else if (ghUrl("https://github.com/" + g.repo)) window.open("https://github.com/" + g.repo, "_blank", "noopener,noreferrer"); };
+    kids.push(el("div", { class: "wk-acts" }, el("button", { type: "button", class: "k-btn k-gray k-sm wk-openrepo", onclick: openRepo }, tr("wk.openrepo") + " ", el("span", { class: "wk-mut" }, g.repo))));
+    return el("section", { class: "wk-sec wk-repo" }, ...kids);
+  }
+
   /* crear (sin incidencia ni PR) */
   function createSection(g, hasIssue, hasPr) {
     const a = [];
@@ -348,7 +367,7 @@ function WorkView(env) {
       out.push(...(p || runsOf().length ? [checksSection(p)] : []), changesSection());
       if (!p) out.push(createSection(g, true, false));
     }
-    out.push(relatedSection());
+    out.push(!p && !hasIssue && g.available ? repoSection() : relatedSection());
     return out;
   }
   return {

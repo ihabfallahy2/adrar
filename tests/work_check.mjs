@@ -170,6 +170,11 @@ try {
   check("no issue/PR: changes first, then create actions", await waitFor(`document.querySelector('.wk-create')`, 20000) && await ev(`(()=>{const a=document.querySelector('.wk-chg'),b=document.querySelector('.wk-create');return !!(a.compareDocumentPosition(b)&Node.DOCUMENT_POSITION_FOLLOWING)})()`) && await cnt(".wk-create .gh-newissue") === 1 && await cnt(".wk-create .gh-newpr") === 1 && await cnt(".wk-pr") === 0);
   check("tab label is just Work (+a −d)", /^Work\+\d+−\d+$/.test(await txt(".wb-tab.on")), await txt(".wb-tab.on"));
   check("a Link issue button is offered", /Link issue/.test(await txt(".wk-slim .wk-btn")));
+  await waitFor(`document.querySelectorAll('.wk-repo .wk-l-issue li').length>0`, 20000);
+  const rc = [await cnt(".wk-repo .wk-l-pr li"), await cnt(".wk-repo .wk-l-issue li"), await cnt(".wk-repo .wk-l-run li"), await cnt(".wk-repo .wk-chipf")];
+  check("repo state: open PRs and open issues listed, then branch runs", rc[0] === 2 && rc[1] === 3 && rc[2] >= 1 && rc[3] === 0, rc.join())
+  await clickText(".wk-repo .wk-l-issue .wk-row", "Crash on empty history"); check("repo state row opens the item detail", await waitFor(`document.querySelector('.wb-prh h2')`, 5000));
+  await click(".gh-back"); await sleep(300);
   await shotEl("work-noissue.png", ".wk-chg", "start");
   await ev(`document.querySelector('.wk-create .gh-newissue').click()`); await dialog();
   await click(".k-sheet.k-on .gh-cancel"); await sleep(300);

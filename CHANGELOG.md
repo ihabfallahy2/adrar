@@ -3,6 +3,7 @@
 ## 0.1.0 (unreleased)
 
 ### Added
+- Work view shows the repository's state when the session's branch has no linked issue or PR (#44): the folder's changes, a few open PRs and open issues (newest first) and the latest runs on the current branch; rows open in the item detail. Branches with an issue or PR are unchanged.
 - Automations, phase 1 (#39). A new **Automations** page (left navigation, Alt+A, between My work and Repositories) runs
   agents by themselves on this machine. An automation has a name, folder, agent (model / effort), prompt, trigger, mode and
   limits, and is **off by default**. Triggers: a 5-field cron schedule in local time (`cron_parse` / `cron_next`, DST-safe
