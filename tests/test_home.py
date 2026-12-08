@@ -285,10 +285,18 @@ esac
         self.assertEqual([x["state"] for x in self.m.flow_here(str(wt), "fix/2-b", merged)["stages"]][-2:], ["done", "wait"])
         # a session on develop: develop -> main with the commits not yet released
         d = self.m.flow_here(str(a), "develop", None)
-        self.assertEqual((d["ahead"], [(x["id"], x["state"]) for x in d["stages"]]), (2, [("develop", "done"), ("main", "wait")]))
+        self.assertEqual((d["ahead"], [(x["id"], x["state"]) for x in d["stages"]]), (1, [("develop", "done"), ("main", "wait")]))   # one commit; its merge commit does not count
         git(a, "checkout", "-q", "main"), git(a, "merge", "-q", "--ff-only", "develop")
         self.assertEqual([x["state"] for x in self.m.flow_here(str(wt), "fix/2-b", merged)["stages"]], ["done"] * 5)
         git(a, "checkout", "-q", "develop")
+        d = self.m.flow_here(str(a), "develop", None)
+        self.assertEqual((d["ahead"], d["stages"][-1]["state"]), (0, "done"))
+        # a back-merge (a merge commit with no new content) is not pending
+        git(a, "checkout", "-q", "-b", "rel", "main"), git(a, "commit", "-q", "--allow-empty", "-m", "Release")
+        git(a, "checkout", "-q", "main"), git(a, "merge", "-q", "--ff-only", "rel")
+        git(a, "checkout", "-q", "develop"), git(a, "merge", "-q", "--no-ff", "-m", "back", "rel")
+        git(a, "checkout", "-q", "main"), git(a, "merge", "-q", "--no-ff", "-m", "noop", "develop")   # main has every commit again
+        git(a, "checkout", "-q", "develop"), git(a, "merge", "-q", "--no-ff", "-m", "back2", "main")
         d = self.m.flow_here(str(a), "develop", None)
         self.assertEqual((d["ahead"], d["stages"][-1]["state"]), (0, "done"))
         # nothing to show on main, a detached HEAD or outside git
