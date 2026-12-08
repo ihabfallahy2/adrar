@@ -2141,10 +2141,14 @@ _prmap = {}
 _prmap_lock = threading.Lock()
 
 
+GH_OID = re.compile(r"[0-9a-f]{40}")
+
+
 def _prmap_refresh(slug):
     try:
-        rows = gh_json(["pr", "list", "-R", slug, "--state", "all", "--limit", "100", "--json", "headRefName,number,state"]) or []
-        m = {}
+        rows = gh_json(["pr", "list", "-R", slug, "--state", "all", "--limit", "100", "--json",
+                        "headRefName,number,state,title,url,baseRefName,isDraft,mergeCommit,statusCheckRollup"]) or []
+        m, det = {}, {}
         for x in rows:
             if not isinstance(x, dict) or not isinstance(x.get("number"), int) or not isinstance(x.get("headRefName"), str):
                 continue
@@ -2154,9 +2158,16 @@ def _prmap_refresh(slug):
             old = m.get(x["headRefName"])
             if old is None or (st == "OPEN" and old["state"] != "OPEN") or (old["state"] != "OPEN" and x["number"] > old["number"]):
                 m[x["headRefName"]] = {"number": x["number"], "state": st}
-        val, ok = {"branches": m}, True
+                mc = x.get("mergeCommit") if isinstance(x.get("mergeCommit"), dict) else {}
+                oid = mc.get("oid") if isinstance(mc.get("oid"), str) and GH_OID.fullmatch(mc.get("oid")) else None
+                rollup = x.get("statusCheckRollup") if isinstance(x.get("statusCheckRollup"), list) else []
+                det[x["headRefName"]] = {"number": x["number"], "state": st, "title": str(x.get("title") or "")[:200],
+                                         "url": gh_url(x.get("url")), "base": str(x.get("baseRefName") or "")[:200],
+                                         "draft": bool(x.get("isDraft")), "merge": oid,
+                                         "checks": gh_checks([c for c in rollup if isinstance(c, dict)])}
+        val, ok = {"branches": m, "detail": det}, True
     except Exception:
-        val, ok = {"branches": {}}, False
+        val, ok = {"branches": {}, "detail": {}}, False
     with _prmap_lock:   # a failed refresh is retried after 10 s instead of waiting the full TTL
         _prmap[slug.lower()] = {"t": time.time() if ok else time.time() - PRMAP_TTL + 10, "busy": False, "val": val}
 
@@ -2184,6 +2195,94 @@ def prmap_info():
         else:
             out[slug] = val["branches"]
     return {"available": True, "loading": loading, "repos": out}
+
+
+# ---------- Flow of changes in progress (sidebar): branch -> PR -> checks -> develop -> main ----------
+FLOW_SKIP = {"main", "master", "develop", "HEAD (detached)"}
+FLOW_MAX = 30
+_flow = {"t": 0, "val": None}
+_flow_lock = threading.Lock()
+
+
+def flow_ref(cwd, names):
+    """The first of the refs that exists in the repository at cwd (local refs only: nothing is fetched)."""
+    for n in names:
+        if _git_out(["rev-parse", "--verify", "--quiet", n + "^{commit}"], cwd, 2) is not None:
+            return n
+    return None
+
+
+def flow_stages(pr, has_dev, in_main):
+    """[{id, state}] with state done / run (in progress) / wait (waiting on a person) / fail / todo."""
+    st = (pr or {}).get("state")
+    ck = (pr or {}).get("checks") or {}
+    to_main = not has_dev or (pr or {}).get("base") in ("main", "master")
+    merged = st == "MERGED"
+    checks = ("done" if merged else "fail" if ck.get("failed") else "run" if ck.get("pending") else "done") if st in ("OPEN", "MERGED") else "todo"
+    out = [{"id": "branch", "state": "done" if pr else "run"},
+           {"id": "pr", "state": "fail" if st == "CLOSED" else "done" if st in ("OPEN", "MERGED") else "todo"},
+           {"id": "checks", "state": checks}]
+    ready = st == "OPEN" and checks == "done"
+    if has_dev:
+        out.append({"id": "develop", "state": "done" if merged and not to_main else "wait" if ready and not to_main else "todo"})
+    out.append({"id": "main", "state": "done" if in_main or (merged and to_main) else
+                "wait" if (merged and not to_main) or (ready and to_main) else "todo"})
+    return out
+
+
+def flow_payload():
+    """Every local branch in progress (main checkout or worktree, not main/master/develop) of the repositories seen in sessions."""
+    projs = projects_all_cached().get("projects", [])
+    gh = prmap_info() if github_enabled() else {"available": False, "repos": {}}
+    seen, out = set(), []
+    for p in projs:
+        root = p["cwd"]
+        todo = []
+        for w in [{"cwd": root, "branch": p.get("branch"), "dirty": p.get("dirty"), "last": p["last"], "session": p.get("session")}] + p["worktrees"]:
+            br = w.get("branch")
+            if br and br not in FLOW_SKIP and (root, br) not in seen and os.path.isdir(w["cwd"]):
+                seen.add((root, br))
+                todo.append(w)
+        if not todo:   # repositories with nothing in progress cost no git call
+            continue
+        dev_ref = flow_ref(root, ["refs/remotes/origin/develop", "refs/heads/develop"])
+        main_ref = flow_ref(root, ["refs/remotes/origin/main", "refs/heads/main", "refs/remotes/origin/master", "refs/heads/master"])
+        has_dev, base_ref = dev_ref is not None, dev_ref or main_ref
+        det = {}
+        if p.get("repo") and gh.get("available"):
+            with _prmap_lock:
+                e = _prmap.get(p["repo"].lower())
+                det = ((e or {}).get("val") or {}).get("detail") or {}
+        for w in todo:
+            br = w["branch"]
+            pr = det.get(br)
+            ahead = None
+            if base_ref:
+                a = (_git_out(["rev-list", "--count", base_ref + "..HEAD"], w["cwd"], 3) or "").strip()
+                ahead = int(a) if a.isdigit() else None
+            in_main = bool(pr and pr.get("merge") and main_ref and
+                           _git_run(["merge-base", "--is-ancestor", pr["merge"], main_ref], root, 3).returncode == 0)
+            out.append({"cwd": w["cwd"], "root": root, "repo": p.get("repo"), "branch": br, "issue": branch_issue(br),
+                        "dirty": w.get("dirty"), "ahead": ahead, "last": w["last"], "session": w.get("session"),
+                        "pr": {k: pr[k] for k in ("number", "state", "title", "url", "base", "draft", "checks")} if pr else None,
+                        "stages": flow_stages(pr, has_dev, in_main)})
+    out.sort(key=lambda c: -c["last"])
+    return {"github": bool(gh.get("available")), "loading": bool(gh.get("loading")), "changes": out[:FLOW_MAX]}
+
+
+def flow_cached():
+    """GET /api/flow, cached PROJ_TTL s (2 s while the PR data is still loading)."""
+    with _flow_lock:
+        v = _flow["val"]
+        if v is not None and time.time() - _flow["t"] < (2 if v.get("loading") else PROJ_TTL):
+            return v
+    try:
+        val = flow_payload()
+    except (OSError, subprocess.SubprocessError):
+        val = {"github": False, "loading": False, "changes": []}
+    with _flow_lock:
+        _flow.update(t=time.time(), val=val)
+    return val
 
 
 def mywork_item(x):
@@ -5057,6 +5156,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(projects_all_cached() if q.get("all") == ["1"] else projects_cached())
             elif u.path == "/api/prmap":
                 self._json(prmap_info())
+            elif u.path == "/api/flow":
+                self._json(flow_cached())
             elif u.path == "/api/mywork":
                 self._json(mywork_info())
             elif u.path.startswith("/api/automations"):
