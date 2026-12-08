@@ -608,9 +608,15 @@ function XTerm(name,host,banner){
   const paste=async()=>{try{const t=await navigator.clipboard.readText();if(t)term.paste(t)}catch{toast(tr("xt.paste.no"),true)}};
   const copySel=quiet=>{const t=term.getSelection();if(!t)return false;copyText(t).then(ok=>{if(!quiet||!ok)toast(ok?tr("xt.copied"):tr("xt.copy.no"),!ok)});return true};
   term.attachCustomKeyEventHandler(e=>{
-    if(e.type==="keydown"&&e.ctrlKey&&e.shiftKey&&!e.altKey){
+    if(e.type!=="keydown")return true;
+    if(e.ctrlKey&&e.shiftKey&&!e.altKey){
       if(e.code==="KeyC"){copySel(false);return false}
       if(e.code==="KeyV")return false}   // el navegador lanza el evento paste, que xterm ya gestiona
+    // Ctrl+C with a selection copies it (without a selection it still interrupts); Ctrl+Insert and Meta+C copy
+    // (desktops that offer a universal copy key send Ctrl+Insert); Shift+Insert pastes
+    if(e.ctrlKey&&!e.shiftKey&&!e.altKey&&!e.metaKey&&e.code==="KeyC"&&term.hasSelection()){copySel(false);term.clearSelection();e.preventDefault();return false}
+    if((e.ctrlKey&&!e.shiftKey&&e.code==="Insert")||(e.metaKey&&!e.ctrlKey&&e.code==="KeyC")){copySel(false);e.preventDefault();return false}
+    if(e.shiftKey&&!e.ctrlKey&&e.code==="Insert"){e.preventDefault();paste();return false}
     return true});
   /* Copy on select (desktop, on by default): the selection goes to the clipboard as soon as the mouse is released.
      Inside programs that use the mouse (tmux, editors), hold Shift while dragging to select. */
