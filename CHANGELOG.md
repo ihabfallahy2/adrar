@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.1.0 - 2026-12-08
 
 ### No right-hand panel on Home (#67)
 - The details panel and its toggle only exist inside a chat, a terminal or a repository item; Home and the other pages use the full width. Why: it only showed "Open a chat or a session to see its details".
