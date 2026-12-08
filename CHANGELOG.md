@@ -2,6 +2,12 @@
 
 ## 0.1.0 (unreleased)
 
+### Terminal: copy on select and a Links button (#51, first part)
+- Selecting text in a terminal copies it at once (with a "Copied" notice); right click copies the selection or pastes; Ctrl+Shift+C still copies. Inside programs that take the mouse (tmux, editors), Shift+drag selects.
+- Clipboard writes fall back to the classic copy command where the async clipboard is not available (plain http on a private address).
+- A "Links" button lists the web addresses on the terminal's screen and recent history, read by the server with folded lines joined (`GET /api/term/links`), so a long sign-in address comes back whole; one click copies it.
+- Why: signing in to CLIs from the panel terminal needs to copy long addresses and codes, which was impractical.
+
 ### Changed
 - The session panel's Terminal tab is now a separate shell in the session's folder (created on first open, reused afterwards, linked to the session) instead of attaching to the agent's own terminal, which the header button already offers. It is not repeated as a Shell tab; "+" still adds more (#43).
 

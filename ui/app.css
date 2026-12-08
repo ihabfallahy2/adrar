@@ -796,6 +796,12 @@ html.dsk .wb-exp{flex:none}
 #dsk-ctx .cx-body:has(.wb-term:not([hidden])){overflow:hidden}
 .wb-term[hidden],.wb-pane[hidden]{display:none}
 .wb-xt{position:absolute;inset:0;background:#0f0f10;padding:6px 0 0 8px}
+/* Terminal: links button (top right, quiet until hover) */
+.xt-links{position:absolute;top:8px;right:14px;z-index:5;display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;
+  border:1px solid rgba(255,255,255,.12);border-radius:8px;background:rgba(24,24,26,.82);color:#c9ccc6;font:500 12px/1 var(--k-font,inherit);
+  cursor:pointer;opacity:.55;transition:opacity .15s,background .15s}
+.xt-links:hover,.xt-links:focus-visible{opacity:1;background:rgba(40,40,44,.95)}
+.xt-li{display:grid;width:14px;height:14px}.xt-li svg{width:14px;height:14px}
 #dsk-ctx .cx-body{display:flex;flex-direction:column}
 #dsk-ctx .wb-term:not([hidden]){flex:1}
 .wb-sum{margin:0 0 6px;color:var(--cx-mut);font-size:12.5px}
