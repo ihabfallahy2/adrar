@@ -4317,6 +4317,78 @@ def _runner_host_ok(host):
             or ip in ipaddress.ip_network("192.168.0.0/16") or ip in ipaddress.ip_network("100.64.0.0/10"))
 
 
+_RUNNER_HTTP_NETS = [ipaddress.ip_network(n) for n in ("127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "::1/128", "fc00::/7")]
+
+
+def _runner_addr_ok(addr, scheme):
+    """Is this resolved address acceptable for a runner? Never link-local (cloud metadata), unspecified, multicast or reserved;
+    for http also only loopback, RFC 1918, tailnet or IPv6 ULA (the token travels unencrypted, so only on a private network)."""
+    try:
+        ip = ipaddress.ip_address(str(addr).split("%")[0])
+    except ValueError:
+        return False
+    if ip.version == 6 and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    if ip.is_link_local or ip.is_unspecified or ip.is_multicast or (ip.is_reserved and not ip.is_loopback):    # ::1 sits in the reserved ::/8
+        return False
+    return scheme == "https" or any(ip.version == n.version and ip in n for n in _RUNNER_HTTP_NETS)
+
+
+def _runner_resolve(host, port, scheme):
+    """Resolve host and check every address; returns [(family, sockaddr)] or raises RunnerError (never contains the token)."""
+    try:
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except (socket.gaierror, UnicodeError, OSError):
+        raise RunnerError("cannot resolve the runner's address") from None
+    out = [(i[0], i[4]) for i in infos]
+    if not out:
+        raise RunnerError("cannot resolve the runner's address")
+    for _, sa in out:
+        if not _runner_addr_ok(sa[0], scheme):
+            raise RunnerError("the runner's address resolves to a network that is not allowed (link-local, reserved" + (", or not private for http" if scheme == "http" else "") + ")")
+    return out
+
+
+def _runner_connect(host, port, scheme, timeout):
+    """Connect to an address that was resolved and checked in this same step (no second DNS lookup: closes DNS rebinding)."""
+    err = None
+    for fam, sa in _runner_resolve(host, port, scheme):
+        sock = socket.socket(fam, socket.SOCK_STREAM)
+        try:
+            sock.settimeout(timeout)
+            sock.connect(sa)
+            return sock
+        except OSError as e:
+            sock.close()
+            err = e
+    raise err or OSError("cannot connect")
+
+
+class _CheckedHTTPConnection(http.client.HTTPConnection):
+    def connect(self):
+        self.sock = _runner_connect(self.host, self.port, "http", self.timeout)
+
+
+class _CheckedHTTPSConnection(http.client.HTTPSConnection):
+    def connect(self):
+        sock = _runner_connect(self.host, self.port, "https", self.timeout)
+        try:
+            self.sock = self._context.wrap_socket(sock, server_hostname=self.host)     # SNI and certificate against the original name
+        except BaseException:
+            sock.close()
+            raise
+
+
+def runner_url_resolves(url):
+    """Save-time check: the URL's host must resolve to allowed addresses. ValueError with a readable message."""
+    u = urlparse(url)
+    try:
+        _runner_resolve(u.hostname, u.port or (443 if u.scheme == "https" else 80), u.scheme)
+    except RunnerError as e:
+        raise ValueError(str(e)) from None
+    return url
+
+
 def runner_url(value):
     """Normalized origin (scheme://host[:port]) of a runner URL, or ValueError."""
     if not isinstance(value, str) or not value.strip() or len(value) > 300 or re.search(r"[\x00-\x20\x7f\\]", value.strip()):
@@ -4405,7 +4477,15 @@ def runner_call(r, method, path, body=None):
         data = json.dumps(body or {}).encode()
         headers["Content-Type"] = "application/json"
     req = urllib.request.Request(r["url"] + path, data=data, method=method, headers=headers)
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect, urllib.request.HTTPSHandler(context=ctx))
+    class _H(urllib.request.HTTPHandler):
+        def http_open(self, rq):
+            return self.do_open(_CheckedHTTPConnection, rq)
+
+    class _S(urllib.request.HTTPSHandler):
+        def https_open(self, rq):
+            return self.do_open(lambda host, **kw: _CheckedHTTPSConnection(host, context=ctx, **kw), rq)
+
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect, _H, _S)
     try:
         with opener.open(req, timeout=RUNNER_TIMEOUT) as resp:
             raw = _runner_read(resp)
@@ -4425,6 +4505,8 @@ def runner_call(r, method, path, body=None):
         why = e.reason
         if isinstance(why, ssl.SSLCertVerificationError):
             raise RunnerError("the runner's TLS certificate could not be verified (set ATLAS_RUNNER_CA for a private CA)") from None
+        if isinstance(why, RunnerError):
+            raise why from None
         if isinstance(why, (socket.timeout, TimeoutError)):
             raise RunnerError("the runner took too long to answer") from None
         raise RunnerError("cannot reach the runner") from None
@@ -4456,7 +4538,7 @@ def runners_set(b):
     name = b.get("name")
     if not isinstance(name, str) or not name.strip() or len(name.strip()) > 40 or CTRL_CHARS.search(name):
         raise ValueError("invalid name (1 to 40 characters)")
-    url = runner_url(b.get("url"))
+    url = runner_url_resolves(runner_url(b.get("url")))
     with _runner_lock:
         items = runners_load()
         old = None
@@ -4497,11 +4579,11 @@ def runners_test(b):
         if b.get("url") not in (None, "") and runner_url(b["url"]) != r["url"]:
             if b.get("token") in (None, ""):
                 raise ValueError("a token is required")
-            r["url"] = runner_url(b["url"])
+            r["url"] = runner_url_resolves(runner_url(b["url"]))
         if b.get("token") not in (None, ""):
             r["token"] = runner_token(b["token"])
     else:
-        r = {"url": runner_url(b.get("url")), "token": runner_token(b.get("token"))}
+        r = {"url": runner_url_resolves(runner_url(b.get("url"))), "token": runner_token(b.get("token"))}
     info = runner_info(r)
     info["automations"] = len(runner_call(r, "GET", "/api/automations").get("automations") or [])
     return info

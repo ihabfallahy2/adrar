@@ -57,6 +57,7 @@
 <h3>Notas de seguridad</h3>
 <ul>
 <li>La URL debe ser <code>https://</code>, salvo <code>http://</code> para localhost, direcciones privadas (RFC 1918) y de tailnet y nombres <code>*.ts.net</code> / <code>*.local</code>. Sin credenciales, ruta, consulta ni fragmento. Como máximo 10 ejecutores.</li>
+<li>El nombre se resuelve al guardar y en cada conexión, y la conexión va a la dirección ya comprobada. Nunca se permiten direcciones link-local (incluida la de metadatos de la nube), no especificadas, multicast ni reservadas; con <code>http://</code> el nombre solo puede resolver a direcciones de loopback, privadas, de tailnet o ULA IPv6. La aplicación avisa de los ejecutores <code>http://</code> que no están en loopback: el token se envía sin cifrar.</li>
 <li>El token se guarda en <code>runners.json</code> (modo 0600) y solo se envía a su ejecutor en la cabecera <code>X-Atlas-Token</code>. La API nunca lo devuelve, no se registra y no se envía a otra URL: cambiar la URL exige escribirlo de nuevo. No se siguen redirecciones.</li>
 <li>TLS siempre se verifica; para una CA privada pon <code>ATLAS_RUNNER_CA</code> con el archivo de la CA. Las llamadas caducan a los 8 segundos y las respuestas se limitan a 2 MB.</li>
 <li>Quien tenga el token del ejecutor puede ejecutar agentes en el servidor: mantenlo en una red privada.</li>

@@ -50,6 +50,86 @@ class Urls(Env):
                 self.m.runner_token(bad)
 
 
+class Addresses(Env):
+    """Resolved addresses are checked at save time and again at connect time; DNS is always mocked."""
+
+    def fake_dns(self, *answers):
+        """Each call to getaddrinfo returns the next answer (the last one repeats)."""
+        calls = []
+
+        def gai(host, port, *a, **k):
+            ans = answers[min(len(calls), len(answers) - 1)]
+            calls.append(host)
+            return [(socket.AF_INET6 if ":" in x else socket.AF_INET, socket.SOCK_STREAM, 6, "", (x, port or 0)) for x in ans]
+        old = socket.getaddrinfo
+        socket.getaddrinfo = gai
+        self.addCleanup(setattr, socket, "getaddrinfo", old)
+        return calls
+
+    def save(self, url):
+        return self.m.runner_url_resolves(self.m.runner_url(url))
+
+    def test_never_allowed_addresses(self):
+        for ip in ("169.254.169.254", "169.254.0.1", "fe80::1", "::ffff:169.254.169.254", "0.0.0.0", "224.0.0.1", "240.0.0.1", "ff02::1"):
+            for url in ("http://nas.local", "https://runner.example.com"):
+                self.fake_dns([ip])
+                with self.assertRaises(ValueError, msg=ip + " " + url):
+                    self.save(url)
+
+    def test_http_needs_private_addresses(self):
+        for ip in ("203.0.113.5", "2001:db8::1", "8.8.8.8"):
+            for url in ("http://nas.local", "http://box.example.ts.net"):
+                self.fake_dns([ip])
+                with self.assertRaises(ValueError, msg=ip + " " + url):
+                    self.save(url)
+        self.fake_dns(["10.0.0.5", "203.0.113.5"])      # one bad address among good ones is enough to reject
+        with self.assertRaises(ValueError):
+            self.save("http://nas.local")
+        for ip in ("10.1.2.3", "192.168.1.5", "172.16.0.9", "100.64.0.7", "127.0.0.1", "::1", "fd00::5"):
+            self.fake_dns([ip])
+            self.assertEqual(self.save("http://nas.local"), "http://nas.local")
+
+    def test_https_accepts_public_and_private(self):
+        for ip in ("203.0.113.5", "2001:db8::1", "100.100.1.2", "10.0.0.1"):
+            self.fake_dns([ip])
+            self.assertEqual(self.save("https://runner.example.ts.net"), "https://runner.example.ts.net")
+
+    def test_resolution_failure_is_a_readable_error(self):
+        def boom(*a, **k):
+            raise socket.gaierror(-2, "unknown")
+        old = socket.getaddrinfo
+        socket.getaddrinfo = boom
+        self.addCleanup(setattr, socket, "getaddrinfo", old)
+        with self.assertRaisesRegex(ValueError, "cannot resolve"):
+            self.save("https://runner.example.com")
+
+    def test_set_and_test_reject_on_resolution(self):
+        self.fake_dns(["169.254.169.254"])
+        with self.assertRaises(ValueError):
+            self.m.runners_set({"name": "x", "url": "https://runner.example.com", "token": "t"})
+        with self.assertRaises(ValueError):
+            self.m.runners_test({"url": "https://runner.example.com", "token": "t"})
+        self.assertEqual(self.m.runners_load(), [])
+
+    def test_rebinding_between_save_and_connect(self):
+        calls = self.fake_dns(["10.0.0.5"], ["169.254.169.254"])
+        self.assertEqual(self.save("http://nas.local:8790"), "http://nas.local:8790")
+        with self.assertRaises(self.m.RunnerError) as cm:
+            self.m.runner_call({"url": "http://nas.local:8790", "token": "secret-token"}, "GET", "/api/info")
+        self.assertIn("not allowed", str(cm.exception))
+        self.assertNotIn("secret-token", str(cm.exception))
+        self.assertEqual(len(calls), 2)
+
+    def test_connect_uses_the_checked_address(self):
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), Fake)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.shutdown)
+        calls = self.fake_dns(["127.0.0.1"])
+        out = self.m.runner_call({"url": f"http://nas.local:{srv.server_address[1]}", "token": "t"}, "GET", "/api/info")
+        self.assertIsInstance(out, dict)
+        self.assertEqual(len(calls), 1)         # one lookup: the connection goes to the address that was checked
+
+
 class Pair(Env):
     """Instance A (the local one) and instance B (the runner), both on loopback with their own config and state."""
     tz = "UTC"

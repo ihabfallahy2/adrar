@@ -79,3 +79,4 @@
 .rn-res{display:flex;flex-direction:column;gap:2px;font-size:13px;color:var(--k-label2);min-height:18px}
 .rn-res.ok b{color:var(--d-green,var(--k-label))}.rn-res.bad{color:var(--d-red,#d33)}
 .rn-f .au-fc{width:100%;display:block}
+.rn-warn{color:var(--d-orange,#b36b00);font-size:12px;margin:0}.rn-warn[hidden]{display:none}
