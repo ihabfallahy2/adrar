@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Sidebar: animated flow of the changes in progress (#71)
+- A "Flow" block at the top of the sidebar shows each local branch in progress on a track branch → PR → checks → develop → main, with the current stage animated (running, waiting, failed) and the track filling up when a change moves on. New `GET /api/flow`; the cached `gh pr list` now also reads title, checks and merge commit (`/api/prmap` is unchanged). Why: the sidebar showed a PR icon per worktree but not where each change was in the flow.
+
 ## 0.1.0 (unreleased)
 
 ### No right-hand panel on Home (#67)

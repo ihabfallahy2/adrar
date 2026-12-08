@@ -246,6 +246,67 @@ esac
         self.m.prmap_info()
         self.assertEqual(len((self.tmp / "q.log").read_text().splitlines()), n)   # cached for 60 s
 
+    def test_flow_stages(self):
+        st = lambda pr, dev=True, main=False: [(x["id"], x["state"]) for x in self.m.flow_stages(pr, dev, main)]
+        ck = lambda p=0, f=0: {"passed": 1, "pending": p, "failed": f}
+        self.assertEqual(st(None), [("branch", "run"), ("pr", "todo"), ("checks", "todo"), ("develop", "todo"), ("main", "todo")])
+        self.assertEqual(st(None, dev=False), [("branch", "run"), ("pr", "todo"), ("checks", "todo"), ("main", "todo")])
+        op = {"state": "OPEN", "base": "develop"}
+        self.assertEqual(st({**op, "checks": ck(p=1)})[2:], [("checks", "run"), ("develop", "todo"), ("main", "todo")])
+        self.assertEqual(st({**op, "checks": ck(f=1)})[2:], [("checks", "fail"), ("develop", "todo"), ("main", "todo")])
+        self.assertEqual(st({**op, "checks": ck()})[2:], [("checks", "done"), ("develop", "wait"), ("main", "todo")])
+        mg = {"state": "MERGED", "base": "develop", "checks": ck(f=1)}
+        self.assertEqual(st(mg)[2:], [("checks", "done"), ("develop", "done"), ("main", "wait")])
+        self.assertEqual(st(mg, main=True)[3:], [("develop", "done"), ("main", "done")])
+        self.assertEqual(st({**op, "base": "main", "checks": ck()})[3:], [("develop", "todo"), ("main", "wait")])   # release PR
+        self.assertEqual(st({"state": "MERGED", "base": "main"}, dev=False)[3:], [("main", "done")])
+        self.assertEqual(st({"state": "CLOSED", "base": "develop"})[:3], [("branch", "done"), ("pr", "fail"), ("checks", "todo")])
+
+    def test_flow(self):
+        os.environ["ATLAS_GITHUB"] = "1"
+        a = self.repo("alpha", remote="git@github.com:o/alpha.git")
+        git(a, "branch", "develop")
+        wts = {}
+        for i, br in enumerate(("feature/1-a", "fix/2-b", "feature/3-c"), 1):
+            wts[br] = self.work / f"alpha-wt-{i}"
+            git(a, "worktree", "add", "-q", "-b", br, str(wts[br]), "develop")
+            (wts[br] / f"f{i}.txt").write_text("x")
+            git(wts[br], "add", "."), git(wts[br], "commit", "-q", "-m", f"c{i}")
+            self.sess(wts[br], f"w{i}", age=i)
+        self.sess(a, "a0", age=10)
+        git(a, "checkout", "-q", "develop"), git(a, "merge", "-q", "--no-ff", "-m", "m3", "feature/3-c")
+        oid = subprocess.run(["git", "rev-parse", "HEAD"], cwd=a, capture_output=True, text=True).stdout.strip()
+        git(a, "checkout", "-q", "main"), git(a, "merge", "-q", "--ff-only", "develop")
+        (wts["feature/1-a"] / "dirty.txt").write_text("x")
+        self.prgh([{"headRefName": "fix/2-b", "number": 8, "state": "OPEN", "title": "Fix b", "baseRefName": "develop",
+                    "url": "https://github.com/o/alpha/pull/8", "statusCheckRollup": [{"status": "IN_PROGRESS"}, {"status": "COMPLETED", "conclusion": "SUCCESS"}]},
+                   {"headRefName": "feature/3-c", "number": 9, "state": "MERGED", "title": "Feat c", "baseRefName": "develop",
+                    "mergeCommit": {"oid": oid}, "statusCheckRollup": []}])
+        self.prmap_settled()
+        d = self.m.flow_payload()
+        self.assertTrue(d["github"])
+        c = {x["branch"]: x for x in d["changes"]}
+        self.assertEqual(list(c), ["feature/1-a", "fix/2-b", "feature/3-c"])   # main checkout (on main) is not a change
+        self.assertNotIn("detail", self.m.prmap_info()["repos"]["o/alpha"])
+        log = (self.tmp / "q.log").read_text()
+        self.assertIn("--json headRefName,number,state,title,url,baseRefName,isDraft,mergeCommit,statusCheckRollup", log)
+        s = lambda b: [x["state"] for x in c[b]["stages"]]
+        self.assertEqual((c["feature/1-a"]["issue"], c["feature/1-a"]["dirty"], c["feature/1-a"]["ahead"], c["feature/1-a"]["pr"]), (1, 1, 1, None))
+        self.assertEqual(s("feature/1-a"), ["run", "todo", "todo", "todo", "todo"])
+        self.assertEqual(c["fix/2-b"]["pr"]["checks"], {"passed": 1, "failed": 0, "pending": 1})
+        self.assertEqual(s("fix/2-b"), ["done", "done", "run", "todo", "todo"])
+        self.assertEqual(s("feature/3-c"), ["done", "done", "done", "done", "done"])
+        self.assertEqual(c["fix/2-b"]["session"]["id"], "claude:w2")
+
+    def test_flow_without_github(self):
+        a = self.repo("alpha")
+        git(a, "checkout", "-q", "-b", "feature/4-x")
+        self.sess(a, "a1")
+        d = self.m.flow_cached()
+        self.assertFalse(d["github"])
+        self.assertEqual([(x["branch"], x["pr"], [s["id"] for s in x["stages"]]) for x in d["changes"]],
+                         [("feature/4-x", None, ["branch", "pr", "checks", "main"])])
+
     def test_prmap_failure_is_empty(self):
         os.environ["ATLAS_GITHUB"] = "1"
         self.sess(self.repo("alpha", remote="git@github.com:o/alpha.git"), "a1")
