@@ -108,8 +108,8 @@ try {
   // ---- dark, English, GitHub on: the sidebar
   await load("en", true);
   await waitFor(`!!SB.pr&&!SB.pr.loading&&document.querySelector('.d-pr.open')&&document.querySelector('.d-pr.merged')`, 25000); await sleep(400);
-  check("nav items: Home, My work, Repositories, Search", await ev(`[...document.querySelectorAll('.d-nav .d-ni .d-nt')].map(e=>e.textContent).join()`) === "Home,My work,Repositories,Search");
-  check("nav shortcuts", await ev(`[...document.querySelectorAll('.d-nav .d-ni kbd')].map(e=>e.textContent).join()`) === "Alt H,Alt M,Alt R,Ctrl K");
+  check("nav items: Home, My work, Automations, Repositories, Search", await ev(`[...document.querySelectorAll('.d-nav .d-ni .d-nt')].map(e=>e.textContent).join()`) === "Home,My work,Automations,Repositories,Search");
+  check("nav shortcuts", await ev(`[...document.querySelectorAll('.d-nav .d-ni kbd')].map(e=>e.textContent).join()`) === "Alt H,Alt M,Alt A,Alt R,Ctrl K");
   check("old controls are gone", await ev(`!document.querySelector('input.d-search,.d-grpf,.d-agf,.d-new,.d-top')`));
   check("header has name, back, forward, collapse", await ev(`document.querySelector('.d-brand').textContent`) === "Atlas Command" && await ev(`document.querySelectorAll('.d-hbs .d-ib').length`) === 3);
   check("Sessions header with filter and new", await ev(`document.querySelector('.d-sech').textContent`) === "Sessions" && await ev(`!!document.querySelector('.d-sech .d-filt')&&!!document.querySelector('.d-sech .d-plus')`));
@@ -203,7 +203,7 @@ try {
   // light, Spanish
   await load("es", false);
   await waitFor(`!!SB.pr&&!SB.pr.loading&&document.querySelector('.d-pr.open')&&document.querySelector('.d-pr.merged')`, 25000); await sleep(300);
-  check("Spanish labels", await ev(`[...document.querySelectorAll('.d-nav .d-nt')].map(e=>e.textContent).join()`) === "Inicio,Mi trabajo,Repositorios,Buscar" && await ev(`document.querySelector('.d-sech').textContent`) === "Sesiones");
+  check("Spanish labels", await ev(`[...document.querySelectorAll('.d-nav .d-nt')].map(e=>e.textContent).join()`) === "Inicio,Mi trabajo,Automatizaciones,Repositorios,Buscar" && await ev(`document.querySelector('.d-sech').textContent`) === "Sesiones");
   await shot("sidebar-light.png");
   // GitHub off: navigation and pages still work
   srv.kill(); await sleep(500); start(false); errs = [];

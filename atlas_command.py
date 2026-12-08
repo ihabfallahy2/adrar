@@ -8,6 +8,7 @@
 """
 import argparse
 import calendar
+import datetime
 import glob
 import hmac
 import html
@@ -2948,8 +2949,8 @@ def list_terminals():
         if not name.startswith(PREFIX):
             continue
         p = tmux("display-message", "-p", "-t", name,
-                 "#{pane_current_path}\t#{pane_pid}\t#{pane_dead}\t#{pane_dead_status}\t#{@atlas_parent}\t#{@atlas_label}\t#{session_path}")
-        cwd, pane_pid, dead, status, parent, label, spath = (p.stdout.rstrip("\n").split("\t") + [""] * 7)[:7]
+                 "#{pane_current_path}\t#{pane_pid}\t#{pane_dead}\t#{pane_dead_status}\t#{@atlas_parent}\t#{@atlas_label}\t#{session_path}\t#{@atlas_automation}\t#{@atlas_run}")
+        cwd, pane_pid, dead, status, parent, label, spath, auto_id, auto_run = (p.stdout.rstrip("\n").split("\t") + [""] * 9)[:9]
         if is_run_terminal(name):
             # plain shell / command terminal: never an agent (no transcript, no attention, no restore)
             out.append({"name": name, "agent": "shell", "run": True, "cwd": (spath or cwd) if dead == "1" else cwd, "pid": int(pane_pid or 0),
@@ -2970,7 +2971,7 @@ def list_terminals():
         st = parse_screen(screen, colour)
         out.append({"name": name, "agent": agent, "cwd": cwd, "pid": int(pane_pid or 0),
                     "created": int(created or 0), "attached": attached not in ("", "0"),
-                    "dead": dead == "1", **st, "session": None, "title": None, "bg": [], "blocked": None, "model": ""})
+                    "dead": dead == "1", "automation": auto_id or None, "auto_run": auto_run or None, **st, "session": None, "title": None, "bg": [], "blocked": None, "model": ""})
     out.sort(key=lambda x: -x["created"])
     # enlazar cada terminal con su transcripción
     claimed = set()
@@ -3037,7 +3038,7 @@ def run_shell(cwd, command="", label="", parent=""):
 
 def brief(terms):
     """Status summary of every agent terminal; it rides on the responses that already compute list_terminals()."""
-    return [{"name": t["name"], "agent": t["agent"], "title": t["title"], "cwd": t["cwd"],
+    return [{"name": t["name"], "agent": t["agent"], "title": t["title"], "cwd": t["cwd"], "automation": t.get("automation"),
              "working": t["working"], "attention": t["attention"], "status": t.get("status", "")[:120],
              "ask": ((t["prompt"] or {}).get("question") or [""])[-1][:120],
              "blocked": ({k: t["blocked"][k] for k in ("id", "tool", "reason")} | {"text": t["blocked"]["text"][:120]}
@@ -3218,6 +3219,734 @@ def send_text(name, text, enter=True):
     if enter:
         time.sleep(0.05)
         tmux("send-keys", "-t", name, "Enter", check=True)
+
+
+# ---------------------------------------------------------------- automations
+# Recurring agent work that starts by itself: a cron schedule or a GitHub event (polled through the user's own `gh`,
+# read-only). Definitions live in $CONFIG/<dir>/automations.json, runs in $STATE/<dir>/automation-runs.jsonl and the
+# scheduler's memory (next due time, ids already seen, last check) in $STATE/<dir>/automation-state.json.
+# A run is an ordinary tmux session of the agent, marked with the tmux user options @atlas_automation / @atlas_run.
+
+AUTO_FILE = CONF_DIR / "automations.json"
+AUTO_RUNS = STATE_DIR / "automation-runs.jsonl"
+AUTO_STATE = STATE_DIR / "automation-state.json"
+AUTO_MAX = 100
+AUTO_PROMPT_MAX = 20 * 1024
+AUTO_RUNS_MAX = 2000
+AUTO_TICK = 20
+AUTO_EVENTS = ("pr_opened", "run_failed", "issue_opened", "issue_labeled", "review_requested")
+AUTO_BRANCH_EVENTS = ("pr_opened", "run_failed")
+# Flags that make each agent start read-only, checked against `<cli> --help`: claude --permission-mode plan,
+# codex --sandbox read-only (+ --ask-for-approval on-request), agy --mode plan. An agent without an entry has no propose mode.
+AUTO_READONLY = {"claude": ["--permission-mode", "plan"],
+                 "codex": ["--sandbox", "read-only", "--ask-for-approval", "on-request"],
+                 "gemini": ["--mode", "plan"]}
+AUTO_ACTIVE = ("running", "waiting")
+AUTO_TEMPLATES = [
+    {"id": "pr-digest", "name": "PR triage digest", "mode": "propose", "trigger": {"type": "github", "event": "pr_opened"},
+     "prompt": "A new pull request was opened. Review it and write a short triage digest: what it changes, the risk, "
+               "whether tests cover it, and what the reviewer should look at first. Do not change any files."},
+    {"id": "nightly-security", "name": "Nightly security review", "mode": "propose",
+     "trigger": {"type": "schedule", "cron": "0 2 * * *"},
+     "prompt": "Review the changes merged into the default branch during the last 24 hours for security problems: "
+               "injection, unsafe deserialization, secrets in code, missing authorization checks, risky dependencies. "
+               "Report findings with file and line, ordered by severity. Do not change any files."},
+    {"id": "fix-ci", "name": "Fix failing CI", "mode": "act", "trigger": {"type": "github", "event": "run_failed"},
+     "prompt": "A CI run failed. Read the failed run's log, find the root cause, and fix it on a new branch with a minimal "
+               "change. Run the relevant tests locally before you finish and summarize what you changed."},
+    {"id": "issue-triage", "name": "Issue triage", "mode": "propose", "trigger": {"type": "github", "event": "issue_opened"},
+     "prompt": "A new issue was opened. Read it and the related code, then propose labels, a priority, whether it is "
+               "reproducible, and the likely files involved. Do not change any files."},
+    {"id": "weekly-deps", "name": "Weekly dependency check", "mode": "propose",
+     "trigger": {"type": "schedule", "cron": "0 9 * * 1"},
+     "prompt": "Check the project's dependencies for outdated or vulnerable versions. List what should be updated, "
+               "the risk of each update and a suggested order. Do not change any files."},
+]
+
+_CRON_RANGES = ((0, 59), (0, 23), (1, 31), (1, 12), (0, 7))
+_CRON_MONTHS = {n: i + 1 for i, n in enumerate("jan feb mar apr may jun jul aug sep oct nov dec".split())}
+_CRON_DAYS = {n: i for i, n in enumerate("sun mon tue wed thu fri sat".split())}
+
+
+def _cron_num(tok, lo, hi, names):
+    t = tok.lower()
+    if names and t in names:
+        return names[t]
+    if not re.fullmatch(r"[0-9]{1,2}", t):
+        raise ValueError(f"invalid cron value: {tok}")
+    n = int(t)
+    if not lo <= n <= hi:
+        raise ValueError(f"cron value out of range: {tok}")
+    return n
+
+
+def _cron_field(text, lo, hi, names=None):
+    vals = set()
+    for part in text.split(","):
+        rng, slash, step = part.partition("/")
+        if slash:
+            if not re.fullmatch(r"[0-9]{1,3}", step) or int(step) < 1:
+                raise ValueError(f"invalid cron step: {part}")
+        n = int(step) if slash else 1
+        if rng == "*":
+            a, b = lo, hi
+        elif "-" in rng:
+            x, _, y = rng.partition("-")
+            a, b = _cron_num(x, lo, hi, names), _cron_num(y, lo, hi, names)
+            if a > b:
+                raise ValueError(f"invalid cron range: {part}")
+        elif rng:
+            a = _cron_num(rng, lo, hi, names)
+            b = hi if slash else a
+        else:
+            raise ValueError("empty cron field")
+        vals.update(range(a, b + 1, n))
+    return frozenset(vals)
+
+
+def cron_parse(expr):
+    """Five-field cron (minute hour day-of-month month day-of-week): *, lists, ranges, steps, month and day names."""
+    if not isinstance(expr, str) or len(expr) > 200:
+        raise ValueError("invalid cron expression")
+    f = expr.split()
+    if len(f) != 5:
+        raise ValueError("a cron expression has 5 fields: minute hour day month weekday")
+    sets = [_cron_field(t, lo, hi, names) for t, (lo, hi), names in
+            zip(f, _CRON_RANGES, (None, None, None, _CRON_MONTHS, _CRON_DAYS))]
+    sets[4] = frozenset(v % 7 for v in sets[4])   # 7 is Sunday too
+    return {"minute": sets[0], "hour": sets[1], "dom": sets[2], "month": sets[3], "dow": sets[4],
+            "dom_star": f[2].startswith("*"), "dow_star": f[4].startswith("*")}
+
+
+def _cron_day(spec, d):
+    if d.month not in spec["month"]:
+        return False
+    dom, dow = d.day in spec["dom"], (d.weekday() + 1) % 7 in spec["dow"]
+    if spec["dom_star"] or spec["dow_star"]:
+        return dom and dow
+    return dom or dow
+
+
+def cron_next(spec, after):
+    """First matching local minute strictly after the timestamp `after` (None if it never happens). The calendar is walked in
+    local dates and every candidate goes through time.mktime, so daylight-saving changes stay correct: a local time that
+    does not exist (spring forward) is skipped, an ambiguous one (fall back) fires once."""
+    if isinstance(spec, str):
+        spec = cron_parse(spec)
+    start = (int(after) // 60 + 1) * 60
+    lt = time.localtime(start)
+    day0 = datetime.date(lt.tm_year, lt.tm_mon, lt.tm_mday)
+    hours, minutes = sorted(spec["hour"]), sorted(spec["minute"])
+    for i in range(366 * 9):
+        d = day0 + datetime.timedelta(days=i)
+        if not _cron_day(spec, d):
+            continue
+        best = None
+        for h in hours:
+            for m in minutes:
+                ts = time.mktime((d.year, d.month, d.day, h, m, 0, 0, 0, -1))
+                back = time.localtime(ts)
+                if (back.tm_mday, back.tm_hour, back.tm_min) != (d.day, h, m) or ts < start:
+                    continue
+                best = ts if best is None else min(best, ts)
+        if best is not None:
+            return best
+    return None
+
+
+def cron_preview(expr, n=3, after=None):
+    spec = cron_parse(expr)
+    out, t = [], time.time() if after is None else after
+    for _ in range(max(1, min(int(n), 10))):
+        t = cron_next(spec, t)
+        if t is None:
+            break
+        out.append(t)
+    return out
+
+
+# ---- store
+
+_auto_lock = threading.RLock()
+
+
+def _auto_write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.{secrets.token_hex(3)}.tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
+def auto_load():
+    try:
+        d = json.loads(AUTO_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    items = d.get("automations") if isinstance(d, dict) else None
+    return [a for a in items if isinstance(a, dict) and isinstance(a.get("id"), str)] if isinstance(items, list) else []
+
+
+def auto_save(items):
+    _auto_write(AUTO_FILE, json.dumps({"version": 1, "automations": items}, ensure_ascii=False, indent=1))
+
+
+def auto_check_agent_mode(agent, mode):
+    if mode == "propose" and agent not in AUTO_READONLY:
+        raise ValueError(f"{AGENTS[agent].label} has no read-only mode, so it cannot run automations in propose mode")
+
+
+def auto_validate(b, old=None):
+    """Clean, schema-checked automation from a request body; ValueError with a readable message otherwise."""
+    if not isinstance(b, dict):
+        raise ValueError("invalid request")
+    name = b.get("name")
+    if not isinstance(name, str) or not name.strip() or len(name.strip()) > 80 or CTRL_CHARS.search(name):
+        raise ValueError("invalid name (1 to 80 characters)")
+    cwd = b.get("cwd")
+    if not isinstance(cwd, str) or not cwd.strip():
+        raise ValueError("folder is required")
+    cwd = os.path.expanduser(cwd.strip())
+    if not os.path.isdir(cwd):
+        raise ValueError(f"folder does not exist: {cwd}")
+    agent = b.get("agent")
+    adapter = AGENTS.get(agent) if isinstance(agent, str) else None
+    if not adapter:
+        raise ValueError("invalid agent")
+    if not adapter.installed():
+        raise ValueError(f"{adapter.label} is not installed ({adapter.command})")
+    model, effort = b.get("model") or "", b.get("effort") or ""
+    if model and ("launch_model" not in adapter.capabilities or model not in {m["id"] for m in adapter.models}):
+        raise ValueError("invalid model")
+    if effort and ("launch_effort" not in adapter.capabilities or effort not in adapter.efforts):
+        raise ValueError("invalid effort")
+    prompt = b.get("prompt")
+    if not isinstance(prompt, str) or not prompt.strip() or "\0" in prompt:
+        raise ValueError("prompt is required")
+    if len(prompt.encode("utf-8", "replace")) > AUTO_PROMPT_MAX:
+        raise ValueError("prompt too large (20 KB at most)")
+    mode = b.get("mode", "propose")
+    if mode not in ("propose", "act"):
+        raise ValueError("invalid mode")
+    auto_check_agent_mode(agent, mode)
+    t = b.get("trigger")
+    if not isinstance(t, dict):
+        raise ValueError("invalid trigger")
+    if t.get("type") == "schedule":
+        cron = t.get("cron")
+        spec = cron_parse(cron)
+        if cron_next(spec, time.time()) is None:
+            raise ValueError("this schedule never runs")
+        trig = {"type": "schedule", "cron": " ".join(cron.split())}
+    elif t.get("type") == "github":
+        event = t.get("event")
+        if event not in AUTO_EVENTS:
+            raise ValueError("invalid event")
+        try:
+            repo = gh_check_repo(t.get("repo"), cwd)
+        except GhBad as exc:
+            raise ValueError(f"invalid repository: {exc}") from exc
+        trig = {"type": "github", "repo": repo, "event": event}
+        if event == "issue_labeled":
+            try:
+                trig["label"] = gh_label(t.get("label"))
+            except GhBad as exc:
+                raise ValueError("a label is required") from exc
+        branch = t.get("branch") or ""
+        if branch:
+            if event not in AUTO_BRANCH_EVENTS:
+                raise ValueError("a branch filter only applies to pull requests and failed runs")
+            if not valid_gh_branch(branch):
+                raise ValueError("invalid branch")
+            trig["branch"] = branch
+    else:
+        raise ValueError("invalid trigger type")
+    lim = b.get("limits") if isinstance(b.get("limits"), dict) else {}
+    per_day = lim.get("max_per_day", 10)
+    if isinstance(per_day, bool) or not isinstance(per_day, int) or not 1 <= per_day <= 1000:
+        raise ValueError("invalid max_per_day (1 to 1000)")
+    missed = lim.get("missed", "skip")
+    if missed not in ("skip", "once"):
+        raise ValueError("invalid missed policy")
+    now = int(time.time())
+    out = {"id": (old or {}).get("id") or secrets.token_hex(4), "name": name.strip(), "enabled": bool(b.get("enabled", (old or {}).get("enabled", False))),
+           "cwd": cwd, "agent": agent, "prompt": prompt, "mode": mode, "trigger": trig,
+           "limits": {"max_per_day": per_day, "missed": missed},
+           "created": (old or {}).get("created") or now, "updated": now}
+    if model:
+        out["model"] = model
+    if effort:
+        out["effort"] = effort
+    return out
+
+
+CTRL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
+
+
+def auto_save_one(b):
+    """Create (no id) or update (known id) an automation; returns it."""
+    with _auto_lock:
+        items = auto_load()
+        old = None
+        if b.get("id") is not None:
+            old = next((a for a in items if a["id"] == b.get("id")), None)
+            if not old:
+                raise KeyError("automation not found")
+        elif len(items) >= AUTO_MAX:
+            raise ValueError(f"at most {AUTO_MAX} automations")
+        new = auto_validate(b, old)
+        if old and old.get("trigger") != new["trigger"]:
+            AUTO.forget(new["id"])
+        items = [new if a["id"] == new["id"] else a for a in items] if old else items + [new]
+        auto_save(items)
+        return new
+
+
+def auto_delete(aid):
+    with _auto_lock:
+        items = auto_load()
+        if not any(a["id"] == aid for a in items):
+            raise KeyError("automation not found")
+        auto_save([a for a in items if a["id"] != aid])
+    AUTO.forget(aid)
+
+
+def auto_toggle(aid, enabled=None):
+    with _auto_lock:
+        items = auto_load()
+        a = next((x for x in items if x["id"] == aid), None)
+        if not a:
+            raise KeyError("automation not found")
+        a["enabled"] = (not a.get("enabled")) if enabled is None else bool(enabled)
+        a["updated"] = int(time.time())
+        auto_save(items)
+    AUTO.forget(aid)   # a fresh start: GitHub baseline and next run are taken again, old items never fire
+    return a
+
+
+# ---- runs
+
+def auto_runs_read():
+    out = []
+    try:
+        with open(AUTO_RUNS, encoding="utf-8") as fh:
+            for line in fh:
+                try:
+                    d = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(d, dict) and d.get("id"):
+                    out.append(d)
+    except OSError:
+        pass
+    return out
+
+
+def auto_runs_write(runs):
+    if len(runs) > AUTO_RUNS_MAX:
+        keep = [r for r in runs if r.get("status") in AUTO_ACTIVE]
+        rest = [r for r in runs if r.get("status") not in AUTO_ACTIVE]
+        runs = (rest[-(AUTO_RUNS_MAX - len(keep)):] + keep) if len(keep) < AUTO_RUNS_MAX else keep
+        runs.sort(key=lambda r: r.get("started", 0))
+    _auto_write(AUTO_RUNS, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in runs))
+
+
+def auto_day_start(now):
+    lt = time.localtime(now)
+    return time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 0, 0, 0, 0, 0, -1))
+
+
+def auto_event_text(ev):
+    if not ev:
+        return ""
+    kind = {"pr_opened": "pull request", "run_failed": "failed workflow run", "issue_opened": "issue",
+            "issue_labeled": "labelled issue", "review_requested": "pull request waiting for your review"}.get(ev.get("event"), "event")
+    n = f" #{ev['number']}" if ev.get("number") else ""
+    return (f"\n\n---\nTriggering event: {kind}{n}\nTitle: {ev.get('title', '')}\nURL: {ev.get('url', '')}\n")
+
+
+def auto_fetch_events(repo, event, label=None):
+    """New-event candidates for (repo, event), read-only through gh: [{id, number, title, url, branch}] (raises GhError)."""
+    if event == "pr_opened":
+        rows = gh_json(["pr", "list", "-R", repo, "--state", "open", "--limit", "30", "--json", "number,title,url,headRefName"])
+        return [{"id": r["number"], "number": r["number"], "title": r.get("title", ""), "url": r.get("url", ""),
+                 "branch": r.get("headRefName", "")} for r in rows or []]
+    if event == "run_failed":
+        rows = gh_json(["run", "list", "-R", repo, "--status", "failure", "--limit", "20",
+                        "--json", "databaseId,displayTitle,name,url,headBranch"])
+        return [{"id": r["databaseId"], "number": r["databaseId"], "title": r.get("displayTitle") or r.get("name", ""),
+                 "url": r.get("url", ""), "branch": r.get("headBranch", "")} for r in rows or []]
+    if event in ("issue_opened", "issue_labeled"):
+        args = ["issue", "list", "-R", repo, "--state", "open", "--limit", "30", "--json", "number,title,url"]
+        if event == "issue_labeled":
+            args += ["--label", label or ""]
+        return [{"id": r["number"], "number": r["number"], "title": r.get("title", ""), "url": r.get("url", ""), "branch": ""}
+                for r in gh_json(args) or []]
+    if event == "review_requested":
+        rows = gh_json(["search", "prs", "--review-requested=@me", "--state=open", "--repo", repo, "--limit", "30",
+                        "--json", "number,title,url"])
+        return [{"id": r["number"], "number": r["number"], "title": r.get("title", ""), "url": r.get("url", ""), "branch": ""}
+                for r in rows or []]
+    return []
+
+
+def auto_probe(name):
+    """Look at an automation's tmux session: {alive, working, attention, sid}."""
+    if not valid_target(name) or tmux("has-session", "-t", name).returncode != 0:
+        return {"alive": False}
+    p = tmux("display-message", "-p", "-t", name, "#{pane_pid}\t#{pane_dead}\t#{session_created}\t#{pane_current_path}")
+    pid, dead, created, cwd = (p.stdout.rstrip("\n").split("\t") + [""] * 4)[:4]
+    try:
+        st = parse_screen(capture(name, 0, ansi=False))
+    except ValueError:
+        return {"alive": dead != "1"}
+    agent, sid, pid = terminal_agent(name), None, int(pid or 0)
+    try:
+        if agent == "claude" and pid:
+            sid = claude_session_for(pid)
+        elif agent == "gemini" and pid:
+            sid = agy_session_for(pid)
+        elif agent == "codex":
+            sid = next((s for _, s in codex_candidates(int(created or 0), cwd)), None)
+    except Exception:
+        sid = None
+    return {"alive": dead != "1", "working": bool(st["working"]), "attention": bool(st["attention"]), "sid": sid}
+
+
+def auto_report(sid):
+    """Last assistant message of the linked transcript ('' if there is none)."""
+    agent, path = find_session(sid)
+    if not path:
+        return ""
+    try:
+        events = parsed(agent, path)["events"]
+    except (OSError, ValueError):
+        return ""
+    return next((e["text"] for e in reversed(events) if e.get("k") == "agent" and e.get("text")), "")
+
+
+def auto_start_session(a, run, text, saved=None):
+    """Launch the agent for a run and send it the prompt (the same launch and send_first as a chat started from Home).
+    Propose mode starts the agent read-only; bypass flags are never added. Returns whether the prompt was sent."""
+    args = shlex.join(AUTO_READONLY[a["agent"]]) if a["mode"] == "propose" else ""
+    name = launch(a["agent"], a["cwd"], args, a.get("model") or None, a.get("effort") or None)
+    run["session"] = name
+    tmux("set-option", "-t", name, "@atlas_automation", a["id"])
+    tmux("set-option", "-t", name, "@atlas_run", run["id"])
+    if saved:
+        saved()
+    return send_first(name, a["agent"], text)
+
+
+def auto_int_env(name, default, lo, hi):
+    try:
+        return max(lo, min(hi, int(os.environ.get(name, default))))
+    except ValueError:
+        return default
+
+
+class AutoEngine:
+    """The scheduler. Everything that touches the outside world is a replaceable attribute (clock, fetch, start, probe,
+    report, github), so the tests drive it with a fake clock, a fake gh and a fake agent."""
+
+    def __init__(self):
+        self.clock = time.time
+        self.fetch = auto_fetch_events
+        self.start = auto_start_session
+        self.probe = auto_probe
+        self.report = auto_report
+        self.github = github_enabled
+        self.sync = False           # tests: do the (slow) launch inline instead of in a thread
+        self.lock = threading.RLock()
+        self.state = None
+        self.cache = {}
+        self.stop = threading.Event()
+
+    # configuration (read on use so the environment can change in tests)
+    max_running = property(lambda s: auto_int_env("ATLAS_AUTOMATIONS_MAX", 2, 1, 20))
+    poll = property(lambda s: auto_int_env("ATLAS_AUTOMATIONS_POLL", 300, 60, 86400))
+    timeout = property(lambda s: auto_int_env("ATLAS_AUTOMATIONS_TIMEOUT", 7200, 60, 7 * 86400))
+
+    def _state(self):
+        if self.state is None:
+            try:
+                d = json.loads(AUTO_STATE.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                d = {}
+            self.state = d if isinstance(d, dict) else {}
+            self.state.setdefault("auto", {})
+        return self.state
+
+    def _save(self):
+        try:
+            _auto_write(AUTO_STATE, json.dumps(self._state()))
+        except OSError:
+            pass
+
+    def forget(self, aid):
+        with self.lock:
+            self._state()["auto"].pop(aid, None)
+            self._save()
+
+    # runs
+    def runs(self, aid=None):
+        rs = auto_runs_read()
+        return [r for r in rs if aid is None or r.get("automation") == aid]
+
+    def _put(self, run):
+        with self.lock:
+            rs = auto_runs_read()
+            for i, r in enumerate(rs):
+                if r["id"] == run["id"]:
+                    rs[i] = run
+                    break
+            else:
+                rs.append(run)
+            auto_runs_write(rs)
+
+    def _active(self):
+        return [r for r in self.runs() if r.get("status") in AUTO_ACTIVE]
+
+    def fire(self, a, trig, now, manual=False):
+        """Start a run. Returns the run record, or "busy" when the global concurrency limit is reached (nothing recorded)."""
+        with self.lock:
+            runs = self.runs()
+            run = {"id": secrets.token_hex(4), "automation": a["id"], "name": a["name"],
+                   "trigger": {k: v for k, v in trig.items() if k != "event_info"}, "status": "running",
+                   "started": now, "ended": None, "session": None, "sid": None, "report": "", "error": "",
+                   "worked": False, "idle": 0, "sent": None, "mode": a["mode"]}
+            reason = ""
+            if any(r["automation"] == a["id"] and r["status"] in AUTO_ACTIVE for r in runs):
+                reason = "previous run still running"
+            elif not manual and sum(1 for r in runs if r["automation"] == a["id"] and r["status"] != "skipped"
+                                    and r["started"] >= auto_day_start(now)) >= a["limits"]["max_per_day"]:
+                reason = "daily limit reached"
+            elif sum(1 for r in runs if r["status"] in AUTO_ACTIVE) >= self.max_running:
+                return "busy"
+            if reason:
+                run.update(status="skipped", ended=now, error=reason)
+                self._put(run)
+                return run
+            self._put(run)
+        text = a["prompt"] + auto_event_text(trig.get("event_info"))
+
+        def saved(**changes):
+            with self.lock:
+                cur = next((r for r in auto_runs_read() if r["id"] == run["id"]), None) or run
+                cur.update(session=run.get("session"), sent=run.get("sent"), **changes)
+                self._put(cur)
+
+        def go():
+            try:
+                sent = self.start(a, run, text, saved)
+                run["sent"] = bool(sent)
+                if sent:
+                    saved()
+                else:
+                    saved(status="failed", ended=self.clock(),
+                          error="the prompt was not sent: the agent never became ready (a trust prompt?)")
+            except Exception as exc:
+                saved(status="failed", ended=self.clock(), error=str(exc)[:300] or "launch failed")
+        if self.sync:
+            go()
+        else:
+            threading.Thread(target=go, daemon=True).start()
+        return run
+
+    def run_now(self, aid):
+        a = next((x for x in auto_load() if x["id"] == aid), None)
+        if not a:
+            raise KeyError("automation not found")
+        r = self.fire(a, {"type": "manual"}, self.clock(), manual=True)
+        if r == "busy":
+            raise RuntimeError("too many automations are running; try again when one finishes")
+        return r
+
+    # lifecycle of the runs already started
+    def refresh_runs(self, now):
+        for run in self._active():
+            if not run.get("session"):
+                if now - run["started"] > 300:    # launch never recorded a session
+                    run.update(status="failed", ended=now, error=run.get("error") or "no session")
+                    self._put(run)
+                continue
+            p = self.probe(run["session"]) or {}
+            before = json.dumps(run, sort_keys=True)
+            if p.get("sid"):
+                run["sid"] = p["sid"]
+            if not p.get("alive"):
+                if run.get("worked") or run.get("sid"):
+                    self._finish(run, now)
+                else:
+                    run.update(status="failed", ended=now, error="the session ended before the agent answered")
+            elif p.get("working"):
+                run.update(worked=True, idle=0, status="running")
+            elif p.get("attention"):
+                run["status"] = "waiting"
+                if run.get("mode") == "propose" and run.get("worked"):
+                    # read-only run: a menu after the work is the agent offering its plan, not a request to approve changes
+                    run["idle"] = run.get("idle", 0) + 1
+                    if run["idle"] >= 2:
+                        self._finish(run, now)
+            else:
+                run["status"] = "running"
+                if run.get("worked") or run.get("sent") and now - run["started"] >= 60:
+                    run["idle"] = run.get("idle", 0) + 1
+                    if run["idle"] >= 2:
+                        self._finish(run, now)
+            if run["status"] in AUTO_ACTIVE and now - run["started"] > self.timeout:
+                run.update(status="timeout", ended=now, error="timed out; the session is left open")
+            if json.dumps(run, sort_keys=True) != before:
+                self._put(run)
+
+    def _finish(self, run, now):
+        run.update(status="done", ended=now)
+        if run.get("sid"):
+            try:
+                run["report"] = self.report(run["sid"]) or ""
+            except Exception:
+                run["report"] = ""
+
+    # one scheduler step
+    def tick(self, now=None):
+        now = self.clock() if now is None else now
+        with self.lock:
+            st = self._state()
+            try:
+                self.refresh_runs(now)
+            except Exception as exc:
+                print(f"Automations: {exc}", flush=True)
+            for a in auto_load():
+                if not a.get("enabled"):
+                    continue
+                s = st["auto"].setdefault(a["id"], {})
+                try:
+                    if a["trigger"]["type"] == "schedule":
+                        self._schedule(a, s, now)
+                    elif self.github():
+                        self._poll(a, s, now)
+                except Exception as exc:
+                    print(f"Automation {a['id']}: {exc}", flush=True)
+            st["checked"] = now
+            self._save()
+
+    def _schedule(self, a, s, now):
+        spec = cron_parse(a["trigger"]["cron"])
+        if "next" not in s:
+            s["next"] = cron_next(spec, now)
+            return
+        if s["next"] is not None and now >= s["next"]:
+            due = s["next"]
+            s["next"] = cron_next(spec, now)
+            self.fire(a, {"type": "schedule", "due": due}, now)
+
+    def _poll(self, a, s, now):
+        t = a["trigger"]
+        if now - s.get("polled", 0) < self.poll:
+            return
+        key = (t["repo"], t["event"], t.get("label", ""))
+        hit = self.cache.get(key)
+        if hit and now - hit[0] < self.poll / 2:
+            items = hit[1]
+        else:
+            try:
+                items = self.fetch(*key[:2], key[2] or None)
+            except GhError:
+                s["polled"] = now - self.poll + 60   # gh unavailable or offline: try again in a minute
+                return
+            self.cache[key] = (now, items)
+        s["polled"] = now
+        if t.get("branch"):
+            items = [i for i in items if i.get("branch") == t["branch"]]
+        ids = [i["id"] for i in items]
+        if not s.get("baselined"):           # the first poll only remembers what already exists
+            s.update(baselined=True, seen=ids[-500:])
+            s.pop("catchup", None)
+            return
+        seen = s.setdefault("seen", [])
+        new = sorted((i for i in items if i["id"] not in seen), key=lambda i: i["id"])
+        if s.pop("catchup", False) and len(new) > 1:   # missed "once": a single catch-up run for the newest event
+            seen.extend(i["id"] for i in new[:-1])
+            new = new[-1:]
+        for ev in new:
+            r = self.fire(a, {"type": "github", "event": t["event"], "event_info": {**ev, "event": t["event"]},
+                              "number": ev.get("number"), "title": ev.get("title", ""), "url": ev.get("url", "")}, now)
+            if r == "busy":
+                break                        # not recorded as seen: it fires when a slot frees up
+            seen.append(ev["id"])
+        del seen[:-500]
+
+    def startup(self, now=None):
+        """Missed-run policy, evaluated once when the server starts, from the last time the scheduler ran."""
+        now = self.clock() if now is None else now
+        with self.lock:
+            st = self._state()
+            last = st.get("checked")
+            for a in auto_load():
+                if not a.get("enabled"):
+                    continue
+                s = st["auto"].setdefault(a["id"], {})
+                once = a["limits"]["missed"] == "once"
+                if a["trigger"]["type"] == "schedule":
+                    spec = cron_parse(a["trigger"]["cron"])
+                    missed = last is not None and (cron_next(spec, last) or now + 1) <= now
+                    s["next"] = cron_next(spec, now)
+                    if missed and once:
+                        self.fire(a, {"type": "schedule", "missed": True}, now)
+                elif a["trigger"]["type"] == "github" and last is not None:
+                    if once:
+                        s["catchup"] = True
+                    else:
+                        s.pop("baselined", None)    # skip: what happened while the server was off is forgotten
+                        s.pop("seen", None)
+                    s.pop("polled", None)
+            st["checked"] = now
+            self._save()
+
+    def loop(self):
+        self.startup()
+        while not self.stop.wait(auto_int_env("ATLAS_AUTOMATIONS_TICK", AUTO_TICK, 1, 600)):
+            try:
+                self.tick()
+            except Exception as exc:
+                print(f"Automations: {exc}", flush=True)
+
+    # API payloads
+    def listing(self):
+        now = self.clock()
+        runs = self.runs()
+        st = self._state()["auto"]
+        out = []
+        for a in auto_load():
+            mine = [r for r in runs if r["automation"] == a["id"]]
+            last = max(mine, key=lambda r: r["started"], default=None)
+            nxt = None
+            if a.get("enabled") and a["trigger"]["type"] == "schedule":
+                nxt = (st.get(a["id"]) or {}).get("next") or cron_next(a["trigger"]["cron"], now)
+            out.append({**a, "next_run": nxt, "last_run": last and {k: last.get(k) for k in
+                        ("id", "status", "started", "ended", "session", "error", "trigger")},
+                        "running": any(r["status"] in AUTO_ACTIVE for r in mine)})
+        return {"automations": out, "github": bool(self.github()), "engine": auto_enabled(),
+                "readonly_agents": sorted(AUTO_READONLY), "max": AUTO_MAX}
+
+
+def auto_enabled():
+    return os.environ.get("ATLAS_AUTOMATIONS") != "0"
+
+
+AUTO = AutoEngine()
+
+
+def auto_start_thread():
+    if auto_enabled():
+        threading.Thread(target=AUTO.loop, daemon=True, name="automations").start()
+        return True
+    return False
 
 
 # ---------------------------------------------------------------- skills y comandos
@@ -3695,6 +4424,7 @@ PUBLIC = {"/icon.svg": ("image/svg+xml", ICON), "/manifest.webmanifest": ("appli
 for _name, _ctype in (("ui.css", "text/css; charset=utf-8"), ("ui.js", "text/javascript; charset=utf-8"),
                ("app.css", "text/css; charset=utf-8"), ("app.js", "text/javascript; charset=utf-8"),
                ("work.css", "text/css; charset=utf-8"), ("work.js", "text/javascript; charset=utf-8"),
+               ("automations.css", "text/css; charset=utf-8"), ("automations.js", "text/javascript; charset=utf-8"),
                ("i18n.js", "text/javascript; charset=utf-8")):
     PUBLIC["/ui/" + _name] = (_ctype, (Path(__file__).with_name("ui") / _name).read_bytes())
 # Vendored xterm.js (MIT), loaded by the desktop terminal view only; see ui/vendor/xterm/VERSIONS.
@@ -3923,6 +4653,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(prmap_info())
             elif u.path == "/api/mywork":
                 self._json(mywork_info())
+            elif u.path.startswith("/api/automations"):
+                self._auto(u.path, q, None)
             elif u.path == "/api/session":
                 agent, f = find_session(q.get("id", [""])[0])
                 if not f:
@@ -3995,6 +4727,48 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"error": "not found"}, 404)
         except Exception as e:  # noqa: BLE001
             self._json({"error": str(e)}, 500)
+
+    def _auto(self, path, q, b):
+        """/api/automations*: GET (list, templates, runs, preview) and POST (save, delete, toggle, run). KeyError = 404, ValueError = 400."""
+        try:
+            if b is None:
+                if path == "/api/automations":
+                    return self._json(AUTO.listing())
+                if path == "/api/automations/templates":
+                    return self._json({"templates": AUTO_TEMPLATES})
+                if path == "/api/automations/runs":
+                    aid = q.get("id", [""])[0]
+                    runs = sorted(AUTO.runs(aid), key=lambda r: -r["started"])[:100]
+                    return self._json({"runs": runs})
+                if path == "/api/automations/preview":
+                    try:
+                        n = int(q.get("n", ["3"])[0])
+                    except ValueError:
+                        n = 3
+                    try:
+                        return self._json({"next": cron_preview(q.get("cron", [""])[0], n), "invalid": ""})
+                    except ValueError as exc:   # typed live in the editor: an answer, not an HTTP error
+                        return self._json({"next": [], "invalid": str(exc)})
+                return self._json({"error": "not found"}, 404)
+            if path == "/api/automations":
+                return self._json(auto_save_one(b))
+            aid = b.get("id")
+            if not isinstance(aid, str):
+                return self._json({"error": "invalid id"}, 400)
+            if path == "/api/automations/delete":
+                auto_delete(aid)
+                return self._json({"ok": True})
+            if path == "/api/automations/toggle":
+                return self._json(auto_toggle(aid, b.get("enabled") if isinstance(b.get("enabled"), bool) else None))
+            if path == "/api/automations/run":
+                return self._json(AUTO.run_now(aid))
+            self._json({"error": "not found"}, 404)
+        except KeyError as e:
+            self._json({"error": e.args[0] if e.args else "not found"}, 404)
+        except RuntimeError as e:
+            self._json({"error": str(e)}, 409)
+        except ValueError as e:
+            self._json({"error": str(e)}, 400)
 
     def _gh(self, fn, q):
         """Run a GitHub workspace call; the session (?term= / ?session=), when given, supplies the folder whose repo is allowed."""
@@ -4211,6 +4985,8 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(cwd, str) or not isinstance(b.get("command", ""), str):
                     return self._json({"error": "invalid request"}, 400)
                 return self._json({"name": run_shell(cwd, b.get("command", ""), b.get("label", ""), b.get("parent", ""))})
+            if u.path.startswith("/api/automations"):
+                return self._auto(u.path, {}, b)
             if u.path == "/api/launch":
                 name = launch(b.get("agent"), b.get("cwd"), b.get("args", ""), b.get("model"), b.get("effort"))
                 text = b.get("text")
@@ -4321,6 +5097,7 @@ def main():
     except Exception as exc:
         print(f"Could not restore sessions: {exc}", flush=True)
     threading.Thread(target=keep_open_saved, daemon=True).start()
+    auto_start_thread()
     threading.Thread(target=stream_janitor, daemon=True).start()
     threading.Thread(target=watch_reload, args=(srv,), daemon=True).start()
     print(f"{APP_NAME} listening on {host}:{port}  (run `{CLI_NAME} url` for the link)", flush=True)

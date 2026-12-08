@@ -49,6 +49,11 @@ copy it to `~/.config/systemd/user/` and `systemctl --user enable --now atlas-co
 | `ATLAS_ALLOWED_HOSTS` | empty | Extra Host names accepted, comma separated (needed behind a proxy or on a LAN name) |
 | `ATLAS_GITHUB` | unset | `1` = show a read-only GitHub section (PR, checks, runs, issues) in the workbench panel and the session details. Privacy: the only network access Atlas Command makes, done by your own authenticated `gh` CLI (`pr view`, `run list`, `pr list`, `issue list`); results are cached 10 s (the session's PR and runs), 30 s (repository lists) |
 | `ATLAS_GITHUB_WRITE` | unset | `1` (needs `ATLAS_GITHUB=1`) = allow GitHub write actions from the workbench: comment, create issue / PR, labels, review, merge, re-run failed jobs. Every action asks for an explicit confirmation that shows exactly what will be done. Off by default; see "GitHub workspace" below |
+| `ATLAS_AUTOMATIONS` | on | `0` = do not start the automations scheduler (definitions are still stored and editable; nothing runs by itself). See "Automations" |
+| `ATLAS_AUTOMATIONS_POLL` | `300` | Seconds between GitHub checks for each (repository, event), at least 60. Needs `ATLAS_GITHUB=1` |
+| `ATLAS_AUTOMATIONS_MAX` | `2` | Automation runs allowed at the same time on this machine (1 to 20) |
+| `ATLAS_AUTOMATIONS_TIMEOUT` | `7200` | Seconds before a run that is still going is marked "timeout" (the session is left open, never killed) |
+| `ATLAS_AUTOMATIONS_TICK` | `20` | Seconds between scheduler steps (1 to 600); mostly for tests |
 | `ATLAS_TRUST_PROXY` | unset | `1` = trust `X-Forwarded-Proto: https` from a reverse proxy (marks the cookie `Secure`) |
 | `ATLAS_TLS_RELAY` | unset | `1` = a TLS relay on this machine forwards decrypted bytes from loopback without `X-Forwarded-Proto`: an `Origin` of `https://<Host>` is then accepted too (only for loopback peers; the cookie is not marked `Secure`) |
 | `ATLAS_TMUX_SOCKET` | default tmux server | tmux socket name (`tmux -L`) |
@@ -73,6 +78,7 @@ touch devices keep the phone layout. Sheets open as centred dialogs.
 | --- | --- |
 | Alt+H | Home (close the open chat) |
 | Alt+M | My work |
+| Alt+A | Automations |
 | Alt+R | Repositories |
 | Alt+N | New chat (Ctrl/Cmd+N is reserved by browsers) |
 | Ctrl/Cmd+K | Search sessions, projects and GitHub |
@@ -100,7 +106,7 @@ renames, pins or hides a session; those choices live in `$XDG_CONFIG_HOME/atlas-
 `GET /api/sessions` items (and terminals) carry `repo_root`, the main working tree of their git repository.
 
 Pages in the main area: **My work** (your open PRs, review requests and assigned issues with a repository filter,
-needs `ATLAS_GITHUB=1`), **Repositories** (every local repository seen in your sessions, worktrees included, with branch,
+needs `ATLAS_GITHUB=1`), **Automations** (Alt+A, see below), **Repositories** (every local repository seen in your sessions, worktrees included, with branch,
 changes, GitHub address and open PRs; `GET /api/projects?all=1`) and a repository page (local branch and worktrees,
 "New chat here", and with GitHub: branches, releases, milestones, recent activity and a PR / issue search). Search
 (Ctrl/Cmd+K) is a palette over pages, sessions, projects and, with GitHub, your work items.
@@ -342,6 +348,46 @@ h.setSpace(hostShell.height);
 - To reach it from another device, prefer an SSH tunnel or a private network (VPN/Tailscale) and
   keep the default loopback bind, or put a TLS reverse proxy in front with `ATLAS_ALLOWED_HOSTS`
   and `ATLAS_TRUST_PROXY=1`. Do not expose the plain HTTP port to the internet.
+
+## Automations
+
+Recurring agent work that starts by itself on the machine where Atlas Command runs: a nightly review, a digest of each
+new pull request, a fix attempt when CI fails. Open **Automations** (Alt+A) in the left navigation. Start from a template
+(PR triage digest, Nightly security review, Fix failing CI, Issue triage, Weekly dependency check) or create one from
+scratch. Every automation is **off until you turn it on**.
+
+An automation is: a name, a folder, an agent (with optional model and effort), a prompt, a mode, a trigger and limits.
+
+- **Triggers.** *Schedule*: a 5-field cron expression (`minute hour day-of-month month day-of-week`, with `*`, lists,
+  ranges, steps and month / day names) in the server's local time zone; presets (hourly, daily, weekdays, weekly) write it
+  for you and the editor shows the next three runs. *GitHub*: a new pull request, a failed workflow run, a new issue, an
+  issue that gets a label, or a review requested from you, optionally filtered by branch. GitHub events are found by
+  polling every `ATLAS_AUTOMATIONS_POLL` seconds through your own `gh` login with read-only commands (`gh pr list`,
+  `gh run list --status failure`, `gh issue list`, `gh search prs --review-requested=@me`); this needs `ATLAS_GITHUB=1`
+  and the repository must be the folder's repository or a project you work in. The first poll only remembers what already
+  exists, so old items never fire; each new event starts one run, and its number, title and link are appended to the prompt.
+- **Modes.** *Propose* starts the agent read-only and asks for a report: Claude with `--permission-mode plan`, Codex with
+  `--sandbox read-only --ask-for-approval on-request`, Gemini (agy) with `--mode plan`. An agent without a read-only mode
+  cannot be used in Propose mode. *Act* is a normal session with the usual approvals: edits and commands still ask you, and
+  waiting approvals show up in "Needs your attention" with an **Automation** chip. Dangerous bypass flags are never used.
+- **Limits.** At most `ATLAS_AUTOMATIONS_MAX` runs at once; an automation never overlaps itself (the extra run is recorded
+  as *skipped*); a per-automation daily cap (default 10); and a missed-run policy for when the server was off: *skip* it or
+  *run once* at start-up (for GitHub triggers, "once" runs one catch-up for the newest event). A run that exceeds
+  `ATLAS_AUTOMATIONS_TIMEOUT` is marked *timeout*; its session stays open.
+- **Runs.** A run is an ordinary tmux session (normal prefix) of the agent in the folder, marked with the tmux user
+  options `@atlas_automation` and `@atlas_run`; the sidebar shows a small bolt on it. Status: running, waiting (the agent
+  asks for something), done (the agent went idle after working, or the session ended), failed, skipped, timeout. The
+  report is the last assistant message of the session's transcript. History per automation (trigger, times, session link,
+  report) is on the page ("..." > History). In Propose mode a menu shown after the work (the agent offering its plan) counts
+  as done.
+- **Storage.** Definitions: `$XDG_CONFIG_HOME/atlas-command/automations.json` (written atomically, mode 0600, validated,
+  at most 100, prompts up to 20 KB). Runs: `$XDG_STATE_HOME/atlas-command/automation-runs.jsonl` (last 2000, rotated);
+  scheduler memory (next runs, seen GitHub ids, last check): `automation-state.json` in the same state directory.
+- **API** (token required, like the rest): `GET /api/automations` (list with `next_run`, `last_run`, `running`),
+  `POST /api/automations` (create, or update with `id`), `POST /api/automations/delete|toggle|run` (`{id}`),
+  `GET /api/automations/runs?id=`, `GET /api/automations/templates`, `GET /api/automations/preview?cron=&n=`.
+- **Safety.** Automations run agents with your account's permissions, unattended: that is why they start disabled, why
+  Propose mode exists and why the GitHub side is read-only. Set `ATLAS_AUTOMATIONS=0` to turn the scheduler off.
 
 ## Tests
 

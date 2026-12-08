@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Automatizaciones · Atlas Command</title>
+<meta name="description" content="Horarios y eventos de GitHub que arrancan agentes solos: disparadores, modos, límites y seguridad.">
+<meta name="color-scheme" content="dark light">
+<link rel="stylesheet" href="../style.css">
+<script src="../site.js" defer data-copy="Copiar" data-copied="Copiado"></script>
+</head>
+<body>
+<a class="skip" href="#main">Saltar al contenido</a>
+<header class="top"><div class="wrap bar"><a class="brand" href="index.html">Atlas Command</a><nav aria-label="Main"><a href="index.html">Inicio</a><a href="install.html">Instalar</a><a href="configuration.html">Configuración</a><a href="security.html">Seguridad</a><a href="automations.html" aria-current="page">Automatizaciones</a><a href="extensions.html">Extensiones</a><a href="faq.html">Preguntas</a></nav><a class="lang" href="../automations.html" hreflang="en" lang="en">English</a></div></header>
+<main id="main" class="wrap">
+
+<h1>Automatizaciones</h1>
+<p>Las automatizaciones arrancan un agente solas, en la máquina donde corre Atlas Command: una revisión de seguridad nocturna, un resumen de cada pull request nuevo, un intento de arreglo cuando falla el CI. Abre <strong>Automatizaciones</strong> en la navegación izquierda (Alt+A), empieza con una plantilla o crea una desde cero. Cada automatización está <strong>apagada hasta que la actives</strong>.</p>
+<h2>Disparadores</h2>
+<ul>
+<li><strong>Horario.</strong> Una expresión cron de 5 campos (<code>minuto hora día-del-mes mes día-de-la-semana</code>) en la zona horaria local del servidor. Admite <code>*</code>, listas, rangos, pasos y nombres de meses y días. El editor tiene preajustes (cada hora, cada día, de lunes a viernes, cada semana) y muestra las tres próximas ejecuciones.</li>
+<li><strong>GitHub.</strong> Un pull request nuevo, una ejecución de workflow fallida, una incidencia nueva, una incidencia que recibe una etiqueta o una revisión que te piden; los PR y las ejecuciones se pueden filtrar por rama. Atlas Command consulta cada <code>ATLAS_AUTOMATIONS_POLL</code> segundos con tu propio inicio de sesión de <code>gh</code>, con comandos de solo lectura, y necesita <code>ATLAS_GITHUB=1</code>. La primera consulta solo anota lo que ya existe, así que lo antiguo nunca se dispara. Cada evento nuevo inicia una ejecución y su número, título y enlace se añaden a la instrucción.</li>
+</ul>
+<h2>Modos</h2>
+<div class="tw"><table><thead><tr><th>Modo</th><th>Qué ocurre</th></tr></thead><tbody>
+<tr><td>Proponer</td><td>El agente arranca en solo lectura y escribe un informe: Claude con <code>--permission-mode plan</code>, Codex con <code>--sandbox read-only --ask-for-approval on-request</code>, Gemini (agy) con <code>--mode plan</code>. Un agente sin modo de solo lectura no se puede usar en este modo.</td></tr>
+<tr><td>Actuar</td><td>Una sesión normal con aprobaciones. Las ediciones y comandos te siguen preguntando y las aprobaciones pendientes salen en «Te esperan» con la etiqueta Automatización.</td></tr>
+</tbody></table></div>
+<p>Nunca se añaden opciones peligrosas que se salten los permisos.</p>
+<h2>Límites</h2>
+<ul>
+<li>Como máximo <code>ATLAS_AUTOMATIONS_MAX</code> ejecuciones a la vez (por defecto 2).</li>
+<li>Una automatización nunca se solapa consigo misma: si la ejecución anterior sigue en marcha, la nueva se anota como omitida.</li>
+<li>Un tope diario por automatización (por defecto 10).</li>
+<li>Si el servidor estaba apagado: omitir lo perdido o ejecutar una vez al arrancar.</li>
+<li>Una ejecución que supera <code>ATLAS_AUTOMATIONS_TIMEOUT</code> (por defecto 2 horas) se marca como agotada; su sesión se deja abierta.</li>
+</ul>
+<h2>Ejecuciones e historial</h2>
+<p>Una ejecución es una sesión tmux normal del agente en la carpeta elegida, marcada con las opciones de tmux <code>@atlas_automation</code> y <code>@atlas_run</code>; la barra lateral muestra un pequeño rayo en ella. Estados: en marcha, esperando (el agente pide algo), hecha, fallida, omitida, agotada. El informe es el último mensaje del asistente en la sesión. Cada automatización tiene un historial (disparador, horas, enlace a la sesión, informe) en «...» &gt; Historial.</p>
+<h2>Dónde se guarda</h2>
+<p>Definiciones: <code>$XDG_CONFIG_HOME/atlas-command/automations.json</code> (privado, validado, como máximo 100, instrucciones de hasta 20 KB). Ejecuciones: <code>$XDG_STATE_HOME/atlas-command/automation-runs.jsonl</code> (las últimas 2000). Memoria del planificador: <code>automation-state.json</code> en el mismo directorio.</p>
+<h2>Variables</h2>
+<div class="tw"><table><thead><tr><th>Variable</th><th>Por defecto</th><th>Significado</th></tr></thead><tbody>
+<tr><td><code>ATLAS_AUTOMATIONS</code></td><td>activo</td><td><code>0</code> no arranca el planificador.</td></tr>
+<tr><td><code>ATLAS_AUTOMATIONS_POLL</code></td><td><code>300</code></td><td>Segundos entre consultas a GitHub por repositorio y evento (mínimo 60).</td></tr>
+<tr><td><code>ATLAS_AUTOMATIONS_MAX</code></td><td><code>2</code></td><td>Ejecuciones permitidas a la vez.</td></tr>
+<tr><td><code>ATLAS_AUTOMATIONS_TIMEOUT</code></td><td><code>7200</code></td><td>Segundos antes de marcar una ejecución como agotada.</td></tr>
+<tr><td><code>ATLAS_AUTOMATIONS_TICK</code></td><td><code>20</code></td><td>Segundos entre pasos del planificador.</td></tr>
+</tbody></table></div>
+<h2>Seguridad</h2>
+<div class="note">Una automatización ejecuta un agente sin supervisión con los permisos de tu cuenta. Por eso nacen apagadas, por eso existe el modo Proponer y por eso la parte de GitHub solo lee. Revisa la instrucción antes de activar una, prefiere Proponer y pon <code>ATLAS_AUTOMATIONS=0</code> para apagar el planificador.</div>
+
+</main>
+<footer class="wrap foot"><p>Atlas Command es un proyecto independiente. Claude Code, Codex y Gemini CLI son productos de sus respectivos titulares y se usan aquí solo para describir la compatibilidad.</p></footer>
+</body>
+</html>
