@@ -14,10 +14,12 @@ constraint or destructive step is unclear, stop and ask.
    is only read, never edited: sessions that coordinate work run there.
 3. Open the pull request into `develop` with `Closes #N` in its body. Merge it only after every required check
    has been run and its result observed (see below). Never chain a merge after a check without gating on the
-   result.
+   result. Every issue has exactly one branch and one pull request (ISSUE -> BRANCH -> PR); the `pr-flow` workflow
+   checks the branch name and the `Closes #N` line, and when the pull request merges it closes the issue and
+   deletes the branch.
 4. `main` is release-ready. Promote `develop` to `main` through a release pull request with a Semantic
-   Versioning increment of `VERSION` and a `CHANGELOG.md` update. Keep issues open until the release that
-   contains them has merged into `main`.
+   Versioning increment of `VERSION` and a `CHANGELOG.md` update. The release pull request has no issue of its
+   own to close; the issues of its changes were already closed when their pull requests merged into `develop`.
 5. Never force-push shared branches or bypass checks. Record why a change was made in the issue, the pull
    request and `CHANGELOG.md`.
 

@@ -2,6 +2,9 @@
 
 ## 0.1.0 (unreleased)
 
+### Issue, branch and PR are linked; merging closes the issue and deletes the branch (#62)
+- New `pr-flow` workflow: a pull request into `develop` must come from `feature|fix|chore/N-…` and say `Closes #N`; when it merges, issue N is closed and the branch deleted. Why: GitHub only closes issues on merges into the default branch, so about thirty issues stayed open after their work was in `develop`, and merged branches piled up.
+
 ### Menus without numbers are no longer taken for the input box (#60)
 - A selected option followed by a menu footer ("Enter to confirm · Esc to cancel") is a menu option, not a prompt. Why: the folder trust prompt looked like an idle input box, so its option card flickered or vanished (clicks were lost) and a message sent from the composer pressed Enter on "No, exit", which closed the agent.
 
