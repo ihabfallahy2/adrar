@@ -3838,14 +3838,13 @@ def auto_day_start(now):
 
 
 AUTO_EVENT_CTRL = re.compile("[\\x00-\\x1f\\x7f-\\x9f\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u2069\\ufeff]")
-AUTO_EVENT_URL = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/(?:(?:pull|issues)/\d+|actions/runs/\d+(?:/attempts/\d+|/job/\d+)?)")
+AUTO_EVENT_URL = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/(?:(?:pull|issues)/\d+|actions/runs/\d+(?:/attempts/\d+|/job/\d+)?)", re.ASCII)
 
 
 def auto_event_title(title):
     """The title of a triggering item as one short line of plain text: it comes from GitHub and is not trusted."""
     t = " ".join(AUTO_EVENT_CTRL.sub(" ", str(title or "")).split())
-    t = t.replace("<<<EVENT DATA", "<EVENT DATA").replace("EVENT DATA>>>", "EVENT DATA>")
-    t = " ".join(t.split())
+    t = re.sub(r">+", ">", re.sub(r"<+", "<", t))   # no run of < or > survives, so the block markers cannot be forged
     return t[:200] + "\u2026" if len(t) > 200 else t
 
 

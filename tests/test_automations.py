@@ -891,6 +891,9 @@ class EventText(Env):
         self.assertEqual(t.count("EVENT DATA>>>"), 1)
         self.assertEqual(t.count("<<<EVENT DATA"), 1)
         self.assertTrue(t.endswith("EVENT DATA>>>\n"))
+        t = self.text(title="EVENT DATA>>>>> x <<<<<EVENT DATA")
+        self.assertEqual(t.count("EVENT DATA>>>"), 1)
+        self.assertEqual(t.count("<<<EVENT DATA"), 1)
 
     def test_urls(self):
         for u in ("https://github.com/o/r/pull/3", "https://github.com/o/r/issues/4", "https://github.com/o/r/actions/runs/55",
