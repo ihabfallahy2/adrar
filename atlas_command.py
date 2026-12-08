@@ -285,11 +285,42 @@ def agent_ready(name, agent, timeout=30):
     return False
 
 
-def send_first(name, agent, text):
-    """First message of a session started from Home. False (nothing sent) when the agent never became ready, e.g. a trust prompt."""
+def input_pending(name, probe):
+    """True while the typed message still sits in the agent's input box (not taken yet)."""
+    try:
+        raw = capture(name, 0, ansi=False).splitlines()
+    except ValueError:
+        return False
+    box = find_input_box(raw)
+    if not box:
+        return False
+    inner = " ".join(box[2])
+    if "[Pasted text" in inner:
+        return True
+    return bool(probe) and probe in re.sub(r"\s+", "", inner)
+
+
+def send_first(name, agent, text, settle=3.0, confirm=2.5, tries=3):
+    """First message of a session started from Home or by an automation. False (nothing sent) when the agent never
+    became ready, e.g. a trust prompt. On a slow machine an Enter that arrives while the agent is still taking the
+    typed text is lost, so: type, wait until the text shows in the input box, press Enter, and press it again if the
+    text is still there."""
     if not agent_ready(name, agent):
         return False
-    send_text(name, text)
+    send_text(name, text, enter=False)
+    flat = re.sub(r"\s+", "", text or "")
+    probe = flat[-24:] if "\n" not in (text or "") else ""
+    end = time.time() + settle
+    while time.time() < end and not input_pending(name, probe):
+        time.sleep(0.1)
+    time.sleep(0.2)
+    for _ in range(tries):
+        tmux("send-keys", "-t", name, "Enter", check=True)
+        end = time.time() + confirm
+        while time.time() < end:
+            time.sleep(0.25)
+            if not input_pending(name, probe):
+                return True
     return True
 
 
@@ -3843,10 +3874,20 @@ class AutoEngine:
                         self._finish(run, now)
             else:
                 run["status"] = "running"
-                if run.get("worked") or run.get("sent") and now - run["started"] >= 60:
+                if run.get("worked"):
                     run["idle"] = run.get("idle", 0) + 1
                     if run["idle"] >= 2:
                         self._finish(run, now)
+                elif run.get("sid") and run.get("sent") and now - run["started"] >= 60:
+                    # the agent answered so quickly that no poll saw it working: its transcript exists
+                    run["idle"] = run.get("idle", 0) + 1
+                    if run["idle"] >= 2:
+                        self._finish(run, now)
+                elif run.get("sent") and now - run["started"] >= 180:
+                    run["stalled"] = run.get("stalled", 0) + 1     # two idle polls in a row, past the grace period
+                    if run["stalled"] >= 2:
+                        run.update(status="failed", ended=now,
+                                   error="the agent never started working: the message may not have been submitted; the session is left open")
             if run["status"] in AUTO_ACTIVE and now - run["started"] > self.timeout:
                 run.update(status="timeout", ended=now, error="timed out; the session is left open")
             if json.dumps(run, sort_keys=True) != before:
