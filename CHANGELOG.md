@@ -6,6 +6,7 @@
 - The session panel's Terminal tab is now a separate shell in the session's folder (created on first open, reused afterwards, linked to the session) instead of attaching to the agent's own terminal, which the header button already offers. It is not repeated as a Shell tab; "+" still adds more (#43).
 
 ### Added
+- Work view shows the repository's state when the session's branch has no linked issue or PR (#44): the folder's changes, a few open PRs and open issues (newest first) and the latest runs on the current branch; rows open in the item detail. Branches with an issue or PR are unchanged.
 - Automations, phase 2 (#41): remote runners. Why: automations should also run on an always-on server while the default
   stays this computer. A runner is another Atlas Command instance (URL + its token) stored in `runners.json` (0600, at most
   10); the token is only sent to it in `X-Atlas-Token` (the header the server already accepts), never returned, logged or
