@@ -2,6 +2,9 @@
 
 ## 0.1.0 (unreleased)
 
+### Instructions for coding agents (#58)
+- `AGENTS.md` describes the workflow (issue, branch from `develop`, worktree, gated merge, release), implementation rules and required checks. Why: agent sessions can start in this repository with the rules written down.
+
 ### First message reliably submitted; runs that never started are not "done" (#56)
 - The first message of a new session (Home or automation) is typed, the app waits until it shows in the input box, presses Enter and presses it again if the text is still there. Why: on a slower machine the Enter arrived while the agent was still taking the text and was lost.
 - An automation run whose agent never started working fails after the grace period with a clear error instead of being reported as done with an empty report.
