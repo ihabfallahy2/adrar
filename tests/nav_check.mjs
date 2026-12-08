@@ -207,7 +207,7 @@ try {
   await ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))`); await sleep(900);
   check("Esc again lands on Home", await ev(`!topOf(tab)`) && await ev(`NAV.h[NAV.i].k`) === "home");
   // search palette
-  await keyEv("KeyK", { ctrl: true }); await sleep(600);
+  await keyEv("KeyK", { ctrl: true }); await waitFor(`!!document.querySelector('.sp .sp-in')&&document.activeElement===document.querySelector('.sp-in')`, 6000);
   check("Ctrl+K opens the search palette", await ev(`!!document.querySelector('.sp .sp-in')`) && await ev(`document.activeElement===document.querySelector('.sp-in')`));
   check("palette lists pages, sessions and projects", await ev(`['Go to','Sessions','Projects'].every(x=>[...document.querySelectorAll('.sp-h')].some(h=>h.textContent===x))`));
   await ev(`(()=>{const i=document.querySelector('.sp-in');i.value='parser';i.dispatchEvent(new Event('input'))})()`); await sleep(300);

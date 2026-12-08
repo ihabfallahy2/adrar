@@ -1567,7 +1567,12 @@ function RepoPanel(box,rp){
   const paint=()=>{if(dead)return;const sc=box.scrollTop;box.replaceChildren(el("div",{class:"wb-pane"},...(gw.has()?gw.detail():gw.render(g))));box.scrollTop=sc};
   gw=GhWork({g:()=>g,qs:"",mobile:false,lk:()=>null,paint,refresh:()=>{},checkGroup});
   gw.openItem(rp.kind,rp.n);
-  return{stop(){dead=true;gw.stop()},select(){}}}
+  /* se refresca en vivo como la vista Trabajo: sondea el detalle mientras la página está visible */
+  let tm=0;
+  const poll=()=>{clearTimeout(tm);tm=0;if(dead||document.hidden)return;tm=setTimeout(()=>{gw.tick();poll()},10000)};
+  const onVis=()=>{if(dead)return;if(!document.hidden){gw.tick();poll()}else{clearTimeout(tm);tm=0}};
+  document.addEventListener("visibilitychange",onVis);poll();
+  return{stop(){dead=true;clearTimeout(tm);document.removeEventListener("visibilitychange",onVis);gw.stop()},select(){}}}
 function pgOpenItem(slug,root,kind,n){if(!dsk||!dskEls||!slug)return;
   RP={slug,root,kind:kind==="issue"?"issue":"pr",n};
   if(!store.get("ctx",false)){store.set("ctx",true);dskFlag("ctx-on",true);dskEls.tgC.setAttribute("aria-pressed","true")}
@@ -2052,7 +2057,7 @@ function sbSearch(){
     else if(e.key==="ArrowUp"){e.preventDefault();mark(Math.max(0,sel-1))}
     else if(e.key==="Enter"){e.preventDefault();rows[sel]&&rows[sel].click()}});
   sh=K.sheet({title:tr("search"),detents:["medium"],content:el("div",{class:"sp"},inp,list)});
-  build();setTimeout(()=>inp.focus(),60)}
+  build();inp.focus();setTimeout(()=>{if(inp.isConnected&&document.activeElement!==inp)inp.focus()},60)}   // foco inmediato: no depende de un temporizador que el navegador puede retrasar
 
 /* ancho de la barra: arrastrar el borde (200–480 px), doble clic lo restablece */
 const SB_W=[200,480,260];

@@ -5,6 +5,9 @@
 ### Changed
 - The session panel's Terminal tab is now a separate shell in the session's folder (created on first open, reused afterwards, linked to the session) instead of attaching to the agent's own terminal, which the header button already offers. It is not repeated as a Shell tab; "+" still adds more (#43).
 
+### Fixed
+- Search palette (Ctrl/Cmd+K) focus and repository-page panel refresh (#49). Why: the palette gave focus to its field only from a 60 ms timer, which the browser can delay by hundreds of milliseconds, so the field was sometimes not focused when expected (the intermittent `nav_check` failure; the Terminal-tab shell mounting did not steal focus). The field is now focused immediately (the timer stays as a fallback) and the check waits for the condition instead of a fixed sleep. The detail panel opened from a repository page now refreshes live like the Work view (every 10 s while the page is visible, and on return to it).
+
 ### Added
 - Work view shows the repository's state when the session's branch has no linked issue or PR (#44): the folder's changes, a few open PRs and open issues (newest first) and the latest runs on the current branch; rows open in the item detail. Branches with an issue or PR are unchanged.
 - Automations, phase 2 (#41): remote runners. Why: automations should also run on an always-on server while the default
