@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Starting a run terminal right after closing the last one no longer fails (#74)
+- `POST /api/run` tries once more when tmux answers "server exited unexpectedly". Why: closing the last tmux session shuts the tmux server down, and a run started in that moment reached the dying server and failed; this was also the intermittent failure of `test_run_command_lists_as_shell_and_kill`, which runs right after a test that closes the only session.
+- That test also waits up to 15 s (instead of 3-5 s) for the terminal to appear, end and be killed; the loops return as soon as the condition holds.
+
 ### Sidebar: animated flow of the changes in progress (#71)
 - A "Flow" block at the top of the sidebar shows each local branch in progress on a track branch → PR → checks → develop → main, with the current stage animated (running, waiting, failed) and the track filling up when a change moves on. New `GET /api/flow`; the cached `gh pr list` now also reads title, checks and merge commit (`/api/prmap` is unchanged). Why: the sidebar showed a PR icon per worktree but not where each change was in the flow.
 
