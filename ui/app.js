@@ -1731,7 +1731,7 @@ function langRow(){const I=window.AtlasI18n;
   return el("div",{class:"d-langrow"},el("span",{},tr("set.lang")),m.el)}
 function dskAbout(){
   const rows=[[tr("d.home"),"Alt H"],[tr("nav.mywork"),"Alt M"],[tr("nav.auto"),"Alt A"],[tr("nav.repos"),"Alt R"],[tr("newchat"),"Alt N"],[tr("search"),"Ctrl/Cmd K"],[tr("d.sidebar"),"Ctrl/Cmd B"],[tr("d.ctxpanel2"),"Ctrl/Cmd ."],[tr("d.closedlg"),"Esc"]];
-  const s=K.sheet({title:tr("set.title"),detents:["medium"],content:el("div",{class:"d-about"},el("p",{},tr("set.about")),langRow(),
+  const s=K.sheet({title:tr("set.title"),detents:["large"],content:el("div",{class:"d-about"},el("p",{},tr("set.about")),langRow(),auRunnersSection(),
     el("div",{class:"k-sec"},el("span",{},tr("set.keys"))),el("dl",{},...rows.flatMap(([a,b])=>[el("dt",{},a),el("dd",{},el("kbd",{},b))])))});
   return s}
 const dskStatus=t=>wants(t)?"wait":(t.working||bgRun(t.bg)>0)?"work":"idle";

@@ -36,7 +36,17 @@
     "au.run.open": "Open session", "au.run.report": "Report", "au.run.noreport": "No report was captured.", "au.run.dur": "{d}",
     "au.chip": "Automation", "au.tomorrow": "Tomorrow", "hm.autorun": ["{n} automation running", "{n} automations running"], "au.tpl.pr-digest": "PR triage digest",
     "au.tpl.nightly-security": "Nightly security review", "au.tpl.fix-ci": "Fix failing CI", "au.tpl.issue-triage": "Issue triage", "au.tpl.weekly-deps": "Weekly dependency check",
-    "au.pick.repo": "Pick a repository", "au.folder.need": "Pick a folder", "au.status.none": "–"
+    "au.pick.repo": "Pick a repository", "au.folder.need": "Pick a folder", "au.status.none": "–",
+    "au.thiscomp": "This computer", "au.runner": "Runs on", "au.runner.all": "All", "au.runner.off": "{n} is offline: {e}",
+    "au.runner.noro": "This runner has no read-only agents.", "au.runner.load": "Could not load folders and agents from {n}: {e}", "au.runner.open": "Open on {n}",
+    "au.runner.fixed": "The runner of an automation cannot change.", "au.runner.nofolder": "No folders known on this runner.",
+    "rn.title": "Runners", "rn.sub": "Servers that run automations for you. Each one is another Atlas Command instance.", "rn.none": "No runners yet.",
+    "rn.add": "Add a runner", "rn.name": "Name", "rn.name.ph": "Home server", "rn.url": "URL", "rn.url.ph": "https://server.example.net:8790", "rn.token": "Access token",
+    "rn.token.ph": "Printed by atlas-command url on the server", "rn.test": "Test connection", "rn.testing": "Testing…", "rn.save": "Save", "rn.remove": "Remove",
+    "rn.rm.q": "Remove this runner?", "rn.rm.t": "\"{n}\" is forgotten here. Its automations stay on the server and no longer show in this list.", "rn.removed": "Runner removed", "rn.saved": "Runner saved",
+    "rn.ok": "Connected: version {v}", "rn.agents": "Agents: {a}", "rn.autos": "Automations: {n}", "rn.gh": "GitHub triggers: {s}", "rn.eng": "Scheduler: {s}",
+    "rn.on": "on", "rn.off": "off", "rn.status.ok": "Online", "rn.status.offline": "Offline", "rn.status.unknown": "Not checked", "rn.token.keep": "Leave empty to keep the stored token",
+    "rn.edit": "Edit"
   });
   Object.assign(A.dict.es, {
     "nav.auto": "Automatizaciones", "au.title": "Automatizaciones", "au.sub": "Agentes que arrancan solos, con un horario o cuando pasa algo en GitHub.",
@@ -69,7 +79,17 @@
     "au.run.open": "Abrir sesión", "au.run.report": "Informe", "au.run.noreport": "No se capturó ningún informe.", "au.run.dur": "{d}",
     "au.chip": "Automatización", "au.tomorrow": "Mañana", "hm.autorun": ["{n} automatización en marcha", "{n} automatizaciones en marcha"], "au.tpl.pr-digest": "Resumen de PR",
     "au.tpl.nightly-security": "Revisión de seguridad nocturna", "au.tpl.fix-ci": "Arreglar el CI roto", "au.tpl.issue-triage": "Triaje de incidencias", "au.tpl.weekly-deps": "Revisión semanal de dependencias",
-    "au.pick.repo": "Elige un repositorio", "au.folder.need": "Elige una carpeta", "au.status.none": "–"
+    "au.pick.repo": "Elige un repositorio", "au.folder.need": "Elige una carpeta", "au.status.none": "–",
+    "au.thiscomp": "Este equipo", "au.runner": "Se ejecuta en", "au.runner.all": "Todos", "au.runner.off": "{n} está sin conexión: {e}",
+    "au.runner.noro": "Este ejecutor no tiene agentes de solo lectura.", "au.runner.load": "No se pudieron cargar carpetas y agentes de {n}: {e}", "au.runner.open": "Abrir en {n}",
+    "au.runner.fixed": "El ejecutor de una automatización no se puede cambiar.", "au.runner.nofolder": "Este ejecutor no conoce ninguna carpeta.",
+    "rn.title": "Ejecutores", "rn.sub": "Servidores que ejecutan automatizaciones por ti. Cada uno es otra instancia de Atlas Command.", "rn.none": "Aún no hay ejecutores.",
+    "rn.add": "Añadir un ejecutor", "rn.name": "Nombre", "rn.name.ph": "Servidor de casa", "rn.url": "URL", "rn.url.ph": "https://servidor.ejemplo.net:8790", "rn.token": "Token de acceso",
+    "rn.token.ph": "Lo muestra atlas-command url en el servidor", "rn.test": "Probar conexión", "rn.testing": "Probando…", "rn.save": "Guardar", "rn.remove": "Quitar",
+    "rn.rm.q": "¿Quitar este ejecutor?", "rn.rm.t": "Se olvida «{n}» aquí. Sus automatizaciones siguen en el servidor y dejan de salir en esta lista.", "rn.removed": "Ejecutor quitado", "rn.saved": "Ejecutor guardado",
+    "rn.ok": "Conectado: versión {v}", "rn.agents": "Agentes: {a}", "rn.autos": "Automatizaciones: {n}", "rn.gh": "Disparadores de GitHub: {s}", "rn.eng": "Planificador: {s}",
+    "rn.on": "activado", "rn.off": "apagado", "rn.status.ok": "En línea", "rn.status.offline": "Sin conexión", "rn.status.unknown": "Sin comprobar", "rn.token.keep": "Déjalo vacío para conservar el token guardado",
+    "rn.edit": "Editar"
   });
 })();
 
@@ -114,12 +134,20 @@ function auRunTrigText(r) {
 const auSwitch = (on, label, fn) => el("button", { class: "au-sw" + (on ? " on" : ""), type: "button", role: "switch", "aria-checked": String(!!on), "aria-label": label, title: label, onclick: e => { e.stopPropagation(); fn(!on); } }, el("i"));
 const auStatus = s => el("span", { class: "au-st au-st-" + s }, el("span", { class: "au-sti", html: (AU_STATUS_ICON[s] || (() => ""))() }), tr("au.s." + s));
 
-const AU = { list: null, tpl: null, t: 0, view: "list", edit: null, hist: null, runs: null, rt: 0 };
+const AU = { list: null, tpl: null, t: 0, view: "list", edit: null, hist: null, runs: null, rt: 0, filter: "all", rdata: {}, rv: 0 };
+const auRunners = () => (AU.list && AU.list.runners) || [];
+const auRunner = id => auRunners().find(r => r.id === id);
+const auRunnerName = id => !id || id === "local" ? tr("au.thiscomp") : (auRunner(id) || {}).name || id;
+const auRq = a => a && a.runner && a.runner !== "local" ? { runner: a.runner } : {};
 function PgAuto(body, ent) {
   let key = "", dead = false, flight = false;
+  const d0 = () => AU.list || {};
+  const loadRdata = async id => { if (AU.rdata[id] && AU.rdata[id].loading) return; AU.rdata[id] = { loading: true };
+    try { AU.rdata[id] = Object.assign(await api("/api/runners/data?id=" + encodeURIComponent(id)), { ok: true }); } catch (e) { AU.rdata[id] = { error: e.message }; }
+    AU.rv++; key = ""; paint(); };
   const load = async () => { if (flight) return; flight = true; try { AU.list = await api("/api/automations"); } catch (e) { AU.err = e.message; } flight = false; };
   const loadTpl = async () => { if (!AU.tpl) try { AU.tpl = (await api("/api/automations/templates")).templates; } catch { AU.tpl = []; } };
-  const loadRuns = async () => { if (!AU.hist) return; try { AU.runs = (await api("/api/automations/runs?id=" + encodeURIComponent(AU.hist.id))).runs; } catch (e) { AU.runs = AU.runs || []; } };
+  const loadRuns = async () => { if (!AU.hist) return; try { AU.runs = (await api("/api/automations/runs?id=" + encodeURIComponent(AU.hist.id) + (AU.hist.runner && AU.hist.runner !== "local" ? "&runner=" + encodeURIComponent(AU.hist.runner) : ""))).runs; } catch (e) { AU.runs = AU.runs || []; } };
   const go = (view, extra) => { Object.assign(AU, { view }, extra || {}); key = ""; paint(); if (view === "history") loadRuns().then(() => { key = ""; paint(); }); };
   const refresh = async () => { await load(); key = ""; paint(); };
   const guard = fn => async (...a) => { try { return await fn(...a); } catch (e) { toast(e.message, true); } };
@@ -131,7 +159,8 @@ function PgAuto(body, ent) {
     if (a.enabled && a.next_run) return el("span", { class: "au-last" }, tr("au.next", { t: auStamp(a.next_run) }));
     return l ? el("span", { class: "au-last" }, auStatus(l.status), " ", el("span", {}, auStamp(l.started))) : el("span", { class: "au-last mut" }, tr("au.never"));
   };
-  const openLast = a => { const s = a.last_run && a.last_run.session; const t = s && (cache && cache.terminals || []).find(x => x.name === s); if (t) openTerm(t); else go("history", { hist: a, runs: null }); };
+  const openRemote = a => { const r = auRunner(a.runner); if (r) window.open(r.url + "/", "_blank", "noopener"); };
+  const openLast = a => { if (a.runner && a.runner !== "local") return go("history", { hist: a, runs: null }); const s = a.last_run && a.last_run.session; const t = s && (cache && cache.terminals || []).find(x => x.name === s); if (t) openTerm(t); else go("history", { hist: a, runs: null }); };
   function card(a) {
     const run = el("button", { class: "btn-ghost btn-sm au-runbtn", type: "button", disabled: a.running ? "disabled" : null, title: tr("au.runnow"), onclick: e => { e.stopPropagation(); runNow(a); } },
       el("span", { class: "au-ri", html: K.icons.play, "aria-hidden": "true" }), tr("au.runnow"));
@@ -144,15 +173,16 @@ function PgAuto(body, ent) {
     return el("article", { class: "au-card" + (a.enabled ? "" : " off"), "data-auto": a.id },
       el("div", { class: "au-top" }, el("h3", { class: "au-name", title: a.name }, a.name), el("span", { class: "au-acts" }, run, auSwitch(a.enabled, tr("au.toggle"), v => toggle(a, v)), more)),
       el("p", { class: "au-prompt" }, a.prompt),
-      el("div", { class: "au-meta" }, K.chip(base(a.cwd), { icon: K.icons.folder, title: short(a.cwd) }), K.chip(auTrigText(a.trigger), { icon: a.trigger.type === "github" ? ICON.git : K.icons.clock }),
+      el("div", { class: "au-meta" }, auRunners().length ? K.chip(auRunnerName(a.runner), { icon: a.runner && a.runner !== "local" ? K.icons.globe : K.icons.laptop, title: tr("au.runner") }) : null,
+        K.chip(base(a.cwd), { icon: K.icons.folder, title: short(a.cwd) }), K.chip(auTrigText(a.trigger), { icon: a.trigger.type === "github" ? ICON.git : K.icons.clock }),
         el("span", { class: "au-ag " + a.agent, title: ag.label, html: MARK[a.agent] || MARK.claude }),
         K.chip(tr(a.mode === "act" ? "au.mode.act" : "au.mode.propose"), { tone: a.mode === "act" ? "warn" : undefined, icon: a.mode === "act" ? K.icons.pencil : K.icons.eye }),
         el("button", { class: "au-lastb", type: "button", onclick: () => openLast(a) }, statusChip(a))));
   }
-  const runNow = guard(async a => { const r = await api("/api/automations/run", { id: a.id }); toast(r.status === "skipped" ? r.error : tr("au.started"), r.status === "skipped"); await refresh(); });
-  const toggle = guard(async (a, v) => { await api("/api/automations/toggle", { id: a.id, enabled: v }); toast(tr(v ? "au.on" : "au.off")); await refresh(); });
+  const runNow = guard(async a => { const r = await api("/api/automations/run", { id: a.id, ...auRq(a) }); toast(r.status === "skipped" ? r.error : tr("au.started"), r.status === "skipped"); await refresh(); });
+  const toggle = guard(async (a, v) => { await api("/api/automations/toggle", { id: a.id, enabled: v, ...auRq(a) }); toast(tr(v ? "au.on" : "au.off")); await refresh(); });
   const del = guard(async a => { if (!await confirmSheet({ title: tr("au.del.q"), text: tr("au.del.t", { n: a.name }), ok: tr("au.delete") })) return;
-    await api("/api/automations/delete", { id: a.id }); toast(tr("au.deleted")); await refresh(); });
+    await api("/api/automations/delete", { id: a.id, ...auRq(a) }); toast(tr("au.deleted")); await refresh(); });
 
   /* ---- templates ---- */
   function gallery() {
@@ -172,10 +202,16 @@ function PgAuto(body, ent) {
     if (!d) return [head, pgSkel(), pgSkel()];
     const notes = [];
     if (!d.engine) notes.push(el("p", { class: "au-note" }, tr("au.disabled")));
-    if (!d.github && d.automations.some(a => a.trigger.type === "github")) notes.push(el("p", { class: "au-note" }, tr("au.gh.off")));
+    if (!d.github && d.automations.some(a => a.trigger.type === "github" && a.runner === "local")) notes.push(el("p", { class: "au-note" }, tr("au.gh.off")));
+    for (const r of auRunners()) if (r.status !== "ok") notes.push(el("p", { class: "au-note au-offline", "data-runner": r.id }, tr("au.runner.off", { n: r.name, e: r.error || "" })));
     if (!d.automations.length) return [head, ...notes, el("div", { class: "au-empty" }, el("h2", {}, tr("au.empty")), el("p", {}, tr("au.empty.t"))), el("h2", { class: "au-sh" }, tr("au.fromtpl")), gallery()];
+    const rs = auRunners(), filt = rs.length ? el("div", { class: "hm-seg au-filter", role: "tablist", "aria-label": tr("au.runner") },
+      ...[["all", tr("au.runner.all")], ["local", tr("au.thiscomp")], ...rs.map(r => [r.id, r.name])].map(([id, l]) => el("button", { type: "button", role: "tab", class: AU.filter === id ? "on" : "", "aria-selected": String(AU.filter === id), "data-runner": id,
+        onclick: () => { AU.filter = id; key = ""; paint(); } }, l))) : null;
+    if (filt && !rs.length) AU.filter = "all";
+    const all = d.automations, shown = AU.filter === "all" || !auRunner(AU.filter) && AU.filter !== "local" ? all : all.filter(a => a.runner === AU.filter);
     const sec = (title, list, cls) => list.length ? el("section", { class: "hm-sec " + cls }, el("div", { class: "hm-sh" }, el("h2", {}, title), el("span", { class: "hm-n" }, String(list.length))), el("div", { class: "au-cards" }, ...list.map(card))) : null;
-    return [head, ...notes, sec(tr("au.active"), d.automations.filter(a => a.enabled), "au-on"), sec(tr("au.inactive"), d.automations.filter(a => !a.enabled), "au-off")].filter(Boolean);
+    return [head, ...notes, filt, sec(tr("au.active"), shown.filter(a => a.enabled), "au-on"), sec(tr("au.inactive"), shown.filter(a => !a.enabled), "au-off")].filter(Boolean);
   }
   function paintTemplates() {
     return [pgHead(tr("au.templates"), tr("au.fromtpl"), el("button", { class: "btn-ghost btn-sm", type: "button", onclick: () => go("list") }, tr("au.back"))), gallery()];
@@ -185,12 +221,13 @@ function PgAuto(body, ent) {
   function paintHistory() {
     const a = AU.hist, rs = AU.runs;
     const back = el("button", { class: "btn-ghost btn-sm au-back", type: "button", onclick: () => go("list") }, tr("au.back"));
-    const out = [pgHead(a.name, auTrigText(a.trigger), back)];
+    const out = [pgHead(a.name, (a.runner && a.runner !== "local" ? auRunnerName(a.runner) + " · " : "") + auTrigText(a.trigger), back)];
     if (!rs) out.push(pgSkel());
     else if (!rs.length) out.push(el("p", { class: "hm-mut" }, tr("au.run.none")));
     else out.push(el("div", { class: "au-runs" }, ...rs.map(r => {
       const live = r.session && (cache && cache.terminals || []).find(x => x.name === r.session);
-      const open = live ? el("button", { class: "btn-ghost btn-sm au-open", type: "button", onclick: () => openTerm(live) }, tr("au.run.open")) :
+      const remote = AU.hist.runner && AU.hist.runner !== "local";
+      const open = remote ? el("button", { class: "btn-ghost btn-sm au-open", type: "button", onclick: () => openRemote(AU.hist) }, tr("au.runner.open", { n: auRunnerName(AU.hist.runner) })) : live ? el("button", { class: "btn-ghost btn-sm au-open", type: "button", onclick: () => openTerm(live) }, tr("au.run.open")) :
         r.sid ? el("button", { class: "btn-ghost btn-sm au-open", type: "button", onclick: () => hmOpenSession({ id: r.sid }) }, tr("au.run.open")) : null;
       const rep = r.status === "done" || r.report ? el("details", { class: "au-rep" }, el("summary", {}, tr("au.run.report")),
         r.report ? el("div", { class: "au-md md", html: md(r.report) }) : el("p", { class: "hm-mut" }, tr("au.run.noreport"))) : null;
@@ -203,8 +240,22 @@ function PgAuto(body, ent) {
 
   /* ---- editor ---- */
   function paintEdit() {
-    const src = AU.edit || {}, isNew = !src.id;
-    const f = { id: src.id, name: src.name || "", cwd: src.cwd || store.get("cwd", ""), agent: src.agent || (AGENT_CATALOG.find(x => x.installed) || {}).id || "claude", model: src.model || "", effort: src.effort || "",
+    const src = AU.edit || {}, isNew = !src.id, runner = src.runner || "local", remote = runner !== "local";
+    const rd = remote ? AU.rdata[runner] : null;
+    const back = el("button", { class: "btn-ghost btn-sm au-back", type: "button", onclick: () => go("list") }, tr("au.back"));
+    const rmenu = auRunners().length || remote ? K.menu({ className: "au-runnerm", label: tr("au.runner"), icon: remote ? K.icons.globe : K.icons.laptop, search: false, minWidth: 220, value: runner,
+      items: [{ id: "local", label: tr("au.thiscomp"), icon: K.icons.laptop }, ...auRunners().map(r => ({ id: r.id, label: r.name, icon: K.icons.globe }))],
+      onChange: v => { if (v === runner) return; AU.edit = Object.assign({}, snap(), { runner: v, cwd: "", agent: "", model: "", effort: "" }); if (v !== "local") loadRdata(v); key = ""; paint(); } }) : null;
+    const rel = !(auRunners().length || remote) ? null : isNew ? rmenu.el : K.chip(auRunnerName(runner), { icon: remote ? K.icons.globe : K.icons.laptop, title: tr("au.runner.fixed") });
+    const head = pgHead(isNew ? tr("au.new") : src.name || tr("au.edit"), null, back);
+    if (remote && !(rd && rd.ok)) {
+      if (!rd) loadRdata(runner);
+      return [head, rel && el("div", { class: "au-f" }, el("label", { class: "au-fl" }, tr("au.runner")), el("div", { class: "au-fc" }, rel)),
+        rd ? el("p", { class: "au-err", role: "alert" }, tr("au.runner.load", { n: auRunnerName(runner), e: rd.error })) : pgSkel()].filter(Boolean);
+    }
+    const catalog = remote ? rd.agents : AGENT_CATALOG, projects = () => remote ? rd.projects : ((SB.proj && SB.proj.projects) || (HM.proj && HM.proj.projects) || []);
+    const meta = id => catalog.find(a => a.id === id) || agentMeta(id), rinfo = remote ? (auRunner(runner) || rd) : d0();
+    const f = { id: src.id, runner, name: src.name || "", cwd: src.cwd || (remote ? "" : store.get("cwd", "")), agent: src.agent || (catalog.find(x => x.installed) || {}).id || "claude", model: src.model || "", effort: src.effort || "",
       prompt: src.prompt || "", mode: src.mode || "propose", enabled: !!src.enabled,
       trigger: JSON.parse(JSON.stringify(src.trigger || { type: "schedule", cron: "0 9 * * 1-5" })), limits: Object.assign({ max_per_day: 10, missed: "skip" }, src.limits || {}) };
     if (f.trigger.type === "github" && !f.trigger.event) f.trigger.event = "pr_opened";
@@ -212,20 +263,21 @@ function PgAuto(body, ent) {
     if (sched.kind === "custom") sched.cron = f.trigger.cron || "";
     if (sched.h == null) { sched.h = 9; sched.m = sched.m || 0; sched.d = sched.d == null ? 1 : sched.d; }
     const gh = f.trigger.type === "github" ? f.trigger : { type: "github", repo: "", event: "pr_opened" };
+    const snap = () => ({ id: f.id, name: f.name, cwd: f.cwd, agent: f.agent, model: f.model, effort: f.effort, prompt: f.prompt, mode: f.mode, enabled: f.enabled, trigger: f.trigger, limits: f.limits });
     const field = (label, ...kids) => el("div", { class: "au-f" }, el("label", { class: "au-fl" }, label), el("div", { class: "au-fc" }, ...kids));
     const err = el("p", { class: "au-err", role: "alert", hidden: true });
     const inp = (cls, v, ph, on, attrs) => el("input", Object.assign({ class: "au-in " + cls, type: "text", value: v || "", placeholder: ph || "", autocomplete: "off", spellcheck: "false", oninput: e => on(e.target.value) }, attrs || {}));
 
     const name = inp("au-name-in", f.name, tr("au.name.ph"), v => { f.name = v; }, { maxlength: "80", "aria-label": tr("au.name") });
     const folderItems = () => {
-      const seen = new Set(), out = [], projs = ((SB.proj && SB.proj.projects) || (HM.proj && HM.proj.projects) || []);
+      const seen = new Set(), out = [], projs = projects();
       for (const p of projs) { const c = p.cwd; if (!seen.has(c)) { seen.add(c); out.push({ id: c, label: p.name, short: p.name, desc: short(c), icon: K.icons.git || ICON.git }); } }
       if (f.cwd && !seen.has(f.cwd)) out.unshift({ id: f.cwd, label: base(f.cwd), short: base(f.cwd), desc: short(f.cwd), icon: K.icons.folder });
-      out.push({ id: "__browse__", action: true, label: tr("hm.browse"), icon: K.icons.folder }); return out; };
+      if (!remote) out.push({ id: "__browse__", action: true, label: tr("hm.browse"), icon: K.icons.folder }); return out; };
     const fold = K.menu({ className: "au-fold", label: tr("folder"), icon: K.icons.folder, minWidth: 280, placeholder: tr("au.folder.need"), items: folderItems(), value: f.cwd,
       onChange: v => { f.cwd = v; syncRepo(); }, onAction: () => pickFolder(f.cwd, v => { f.cwd = v; fold.set(folderItems(), v); syncRepo(); }) });
     fold.el.addEventListener("click", () => fold.set(folderItems()), true);   // the projects may have arrived since the form was built
-    const agents = AGENT_CATALOG.filter(a => a.installed);
+    const agents = catalog.filter(a => a.installed);
     const agm = K.menu({ className: "au-agm", label: tr("au.agent"), minWidth: 180, items: agents.map(a => ({ id: a.id, label: a.label, icon: MARK[a.id] || MARK.claude })), value: f.agent,
       onChange: v => { f.agent = v; f.model = ""; f.effort = ""; syncAgent(); } });
     const mdm = K.menu({ className: "au-mdl", label: tr("model"), icon: K.icons.sparkles, onChange: v => { f.model = v; } });
@@ -233,7 +285,7 @@ function PgAuto(body, ent) {
     const modeNote = el("p", { class: "au-hint" });
     const modeSeg = el("div", { class: "hm-seg au-mode", role: "radiogroup", "aria-label": tr("au.mode") });
     const syncAgent = () => {
-      const a = agentMeta(f.agent), caps = a.capabilities || [], ro = !d().readonly_agents || d().readonly_agents.includes(f.agent);
+      const a = meta(f.agent), caps = a.capabilities || [], ro = !rinfo.readonly_agents || rinfo.readonly_agents.includes(f.agent);
       mdm.el.hidden = !(caps.includes("launch_model") && (a.models || []).length); efm.el.hidden = !caps.includes("launch_effort");
       if (!mdm.el.hidden) mdm.set(modelItems(a), f.model);
       if (!efm.el.hidden) efm.set([{ id: "", label: tr("effort") + " · " + tr("eff.auto"), short: tr("eff.auto") }, ...(a.efforts || []).map(id => ({ id, label: EFFN[id] || id }))], f.effort);
@@ -242,7 +294,7 @@ function PgAuto(body, ent) {
         disabled: m === "propose" && !ro ? "disabled" : null, onclick: () => { f.mode = m; syncAgent(); } }, tr(m === "act" ? "au.mode.act" : "au.mode.propose"))));
       modeNote.textContent = (ro ? "" : tr("au.mode.noro", { a: a.label }) + " ") + tr(f.mode === "act" ? "au.mode.act.t" : "au.mode.propose.t");
     };
-    const d = () => AU.list || {};
+    const d = () => rinfo;
 
     /* trigger */
     const kindSeg = el("div", { class: "hm-seg au-kind", role: "tablist", "aria-label": tr("au.trigger") });
@@ -269,7 +321,7 @@ function PgAuto(body, ent) {
         const cron = sched.kind === "custom" ? el("div", { class: "au-cronrow" }, inp("au-cron", sched.cron, "0 9 * * 1-5", v => { sched.cron = v; f.trigger.cron = v; pvRun(); }, { "aria-label": tr("au.cron") }), el("small", {}, tr("au.cron.h"))) : null;
         f.trigger.cron = auCron(sched); trigBox.replaceChildren(el("div", { class: "au-row" }, ...row), cron, preview); pvRun();
       } else {
-        const repoList = () => { const projs = ((SB.proj && SB.proj.projects) || (HM.proj && HM.proj.projects) || []);
+        const repoList = () => { const projs = projects();
           return [...new Set(projs.map(p => p.repo).filter(Boolean).concat(gh.repo ? [gh.repo] : []))]; };
         const repoItems = () => repoList().map(r => ({ id: r, label: r, icon: ICON.git })), repos = repoList();
         const rp = K.menu({ className: "au-repo", label: tr("au.repo"), minWidth: 240, placeholder: tr("au.pick.repo"), value: gh.repo || "", search: repos.length > 8, items: repoItems(), onChange: v => { gh.repo = v; f.trigger.repo = v; } });
@@ -284,7 +336,7 @@ function PgAuto(body, ent) {
         trigBox.replaceChildren(el("div", { class: "au-row" }, rp.el, ev.el), !repos.length ? el("p", { class: "au-hint" }, tr("au.repo.none")) : null, !d().github ? el("p", { class: "au-hint" }, tr("au.gh.off")) : null, ...extra);
       }
     }
-    const syncRepo = () => { const p = ((SB.proj && SB.proj.projects) || (HM.proj && HM.proj.projects) || []).find(x => short(x.cwd) === f.cwd || x.cwd === f.cwd); if (f.trigger.type === "github" && p && p.repo && !gh.repo) { gh.repo = p.repo; f.trigger.repo = p.repo; } if (f.trigger.type === "github") paintTrig(); };
+    const syncRepo = () => { const p = projects().find(x => short(x.cwd) === f.cwd || x.cwd === f.cwd); if (f.trigger.type === "github" && p && p.repo && !gh.repo) { gh.repo = p.repo; f.trigger.repo = p.repo; } if (f.trigger.type === "github") paintTrig(); };
 
     const perday = el("input", { class: "au-in au-perday", type: "number", min: "1", max: "1000", value: String(f.limits.max_per_day), "aria-label": tr("au.perday"), onchange: e => { f.limits.max_per_day = Math.max(1, Math.min(1000, Math.round(+e.target.value) || 10)); } });
     const missed = K.menu({ className: "au-missed", label: tr("au.missed"), search: false, minWidth: 220, value: f.limits.missed, items: [{ id: "skip", label: tr("au.missed.skip") }, { id: "once", label: tr("au.missed.once") }], onChange: v => { f.limits.missed = v; } });
@@ -292,14 +344,14 @@ function PgAuto(body, ent) {
     prompt.value = f.prompt;
     const save = el("button", { class: "btn-primary btn-sm au-save", type: "button", onclick: guard(async () => {
       err.hidden = true; save.disabled = true; save.textContent = tr("au.saving");
-      try { const out = { id: f.id, name: f.name, cwd: f.cwd, agent: f.agent, model: f.model, effort: f.effort, prompt: f.prompt, mode: f.mode, trigger: f.trigger, limits: f.limits, enabled: f.enabled };
+      try { const out = { id: f.id, runner: f.runner, name: f.name, cwd: f.cwd, agent: f.agent, model: f.model, effort: f.effort, prompt: f.prompt, mode: f.mode, trigger: f.trigger, limits: f.limits, enabled: f.enabled };
         if (!f.id) delete out.id; if (f.trigger.type === "github") { if (!f.trigger.branch) delete f.trigger.branch; }
-        const a = await api("/api/automations", out); store.set("cwd", a.cwd); toast(tr("au.saved")); AU.edit = null; await load(); go("list");
+        const a = await api("/api/automations", out); if (!remote) store.set("cwd", a.cwd); toast(tr("au.saved")); AU.edit = null; await load(); go("list");
       } catch (e) { err.textContent = e.message; err.hidden = false; } finally { save.disabled = false; save.textContent = tr("au.save"); } }) }, tr("au.save"));
     syncAgent(); paintKind(); paintTrig();
-    return [pgHead(isNew ? tr("au.new") : f.name || tr("au.edit"), null, el("button", { class: "btn-ghost btn-sm au-back", type: "button", onclick: () => go("list") }, tr("au.back"))),
+    return [pgHead(isNew ? tr("au.new") : f.name || tr("au.edit"), null, back),
       el("div", { class: "au-form" },
-        field(tr("au.name"), name), field(tr("folder"), fold.el), field(tr("au.agent"), el("div", { class: "au-row" }, agm.el, mdm.el, efm.el)),
+        rel ? field(tr("au.runner"), rel) : null, field(tr("au.name"), name), field(tr("folder"), fold.el), field(tr("au.agent"), el("div", { class: "au-row" }, agm.el, mdm.el, efm.el)),
         field(tr("au.mode"), modeSeg, modeNote), field(tr("au.trigger"), kindSeg, trigBox),
         field(tr("au.limits"), el("div", { class: "au-row" }, el("label", { class: "au-inl" }, tr("au.perday"), perday), missed.el)),
         field(tr("au.prompt"), prompt), err, el("div", { class: "au-foot" }, save, el("button", { class: "btn-ghost btn-sm", type: "button", onclick: () => go("list") }, tr("cancel"))))];
@@ -307,7 +359,7 @@ function PgAuto(body, ent) {
 
   function paint() {
     if (dead) return;
-    const k = JSON.stringify([AU.view, AU.view === "list" || AU.view === "templates" ? [AU.list, AU.tpl] : AU.view === "history" ? [AU.hist && AU.hist.id, AU.runs, (cache && cache.terminals || []).map(t => t.name)] : AU.edit && (AU.edit.id || "n")]);
+    const k = JSON.stringify([AU.view, AU.view === "list" || AU.view === "templates" ? [AU.list, AU.tpl] : AU.view === "history" ? [AU.hist && AU.hist.id, AU.runs, (cache && cache.terminals || []).map(t => t.name)] : AU.edit && [AU.edit.id || "n", AU.edit.runner, AU.rv]]);
     if (k === key) return; key = k;
     if (AU.view === "edit") { body.replaceChildren(...paintEdit()); return; }
     body.replaceChildren(...(AU.view === "history" ? paintHistory() : AU.view === "templates" ? paintTemplates() : paintList()));
@@ -319,4 +371,42 @@ function PgAuto(body, ent) {
     if (AU.view !== "edit" && n - AU.t > 4000) { AU.t = n; await load(); if (AU.view === "history") await loadRuns(); }
     if (AU.view === "history" && !AU.runs) await loadRuns();
     paint(); }, destroy() { dead = true; } };
+}
+
+/* Settings → Runners: servers (other Atlas Command instances) that run automations. The token is typed here once and never comes back. */
+function auRunnersSection() {
+  const box = el("div", { class: "rn-sec" }), list = el("div", { class: "rn-list" });
+  let rows = null;
+  const guard = fn => async (...a) => { try { return await fn(...a); } catch (e) { toast(e.message, true); } };
+  const load = async () => { try { rows = (await api("/api/runners")).runners; } catch (e) { rows = rows || []; } paint(); };
+  const result = (el0, r) => el0.replaceChildren(el("b", {}, tr("rn.ok", { v: r.version })), el("span", {}, tr("rn.agents", { a: r.agents.join(", ") || "–" })),
+    el("span", {}, tr("rn.autos", { n: r.automations })), el("span", {}, tr("rn.gh", { s: tr(r.github ? "rn.on" : "rn.off") }) + " · " + tr("rn.eng", { s: tr(r.engine ? "rn.on" : "rn.off") })));
+  function form(cur) {
+    const out = el("div", { class: "rn-res", role: "status", "aria-live": "polite" });
+    const mk = (type, ph, v, label, extra) => el("input", Object.assign({ class: "au-in", type, placeholder: ph, value: v || "", autocomplete: "off", spellcheck: "false", "aria-label": label }, extra || {}));
+    const name = mk("text", tr("rn.name.ph"), cur && cur.name, tr("rn.name"), { maxlength: "40" }), url = mk("url", tr("rn.url.ph"), cur && cur.url, tr("rn.url"), { maxlength: "300" });
+    const tok = mk("password", cur ? tr("rn.token.keep") : tr("rn.token.ph"), "", tr("rn.token"), { autocomplete: "new-password" });
+    const body = () => ({ name: name.value, url: url.value, token: tok.value || undefined });
+    const fld = (l, i) => el("div", { class: "au-f rn-f" }, el("label", { class: "au-fl" }, l), el("div", { class: "au-fc" }, i));
+    const test = el("button", { class: "k-btn k-gray k-press rn-test", type: "button", onclick: async () => { out.className = "rn-res"; out.textContent = tr("rn.testing");
+      try { result(out, await api("/api/runners/test", Object.assign(cur ? { id: cur.id } : {}, body()))); out.classList.add("ok"); }
+      catch (e) { out.className = "rn-res bad"; out.textContent = e.message; } } }, tr("rn.test"));
+    const save = el("button", { class: "k-btn k-lg k-press rn-save", type: "button", onclick: guard(async () => { await api("/api/runners", Object.assign(cur ? { id: cur.id } : {}, body()));
+      toast(tr("rn.saved")); s.close(); AU.t = 0; await load(); }) }, tr("rn.save"));
+    const s = K.sheet({ title: tr(cur ? "rn.edit" : "rn.add"), detents: ["large"], content: el("div", { class: "rn-form" }, fld(tr("rn.name"), name), fld(tr("rn.url"), url), fld(tr("rn.token"), tok), test, out, save) });
+    return s;
+  }
+  const remove = guard(async r => { if (!await confirmSheet({ title: tr("rn.rm.q"), text: tr("rn.rm.t", { n: r.name }), ok: tr("rn.remove") })) return;
+    await api("/api/runners/delete", { id: r.id }); toast(tr("rn.removed")); AU.t = 0; await load(); });
+  function paint() {
+    list.replaceChildren(...(rows || []).map(r => el("div", { class: "rn-row", "data-runner": r.id },
+      el("div", { class: "rn-i" }, el("b", {}, r.name), el("span", { class: "rn-u" }, r.url)), K.chip(tr("rn.status." + r.status), { tone: r.status === "offline" ? "warn" : undefined }),
+      el("button", { class: "btn-ghost btn-sm rn-ed", type: "button", onclick: () => form(r) }, tr("rn.edit")),
+      el("button", { class: "btn-ghost btn-sm rn-rm", type: "button", "aria-label": tr("rn.remove") + " " + r.name, onclick: () => remove(r) }, tr("rn.remove")))));
+    if (rows && !rows.length) list.append(el("p", { class: "rn-none" }, tr("rn.none")));
+  }
+  box.append(el("div", { class: "k-sec" }, el("span", {}, tr("rn.title"))), el("p", { class: "rn-sub" }, tr("rn.sub")), list,
+    el("button", { class: "btn-ghost btn-sm rn-addb", type: "button", onclick: () => form(null) }, tr("rn.add")));
+  load();
+  return box;
 }

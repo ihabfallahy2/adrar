@@ -35,10 +35,13 @@ import struct
 import termios
 import tempfile
 import time
+import http.client
+import urllib.error
+import urllib.request
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlencode, urlparse
 
 DEFAULT_HOST = "127.0.0.1"
 
@@ -3935,6 +3938,317 @@ class AutoEngine:
                 "readonly_agents": sorted(AUTO_READONLY), "max": AUTO_MAX}
 
 
+# ---------------------------------------------------------------- remote runners
+# A runner is another Atlas Command instance (usually on an always-on server). Its URL and access token live in
+# $CONFIG/<dir>/runners.json (atomic, mode 0600). The token never goes to the browser nor into a log or an error message:
+# the browser only sees id, name, url and has_token. Automations of a runner are created, edited and run through that
+# runner's own automations API, authenticated with the X-Atlas-Token header (the documented header any API client may use).
+
+RUNNERS_FILE = CONF_DIR / "runners.json"
+RUNNERS_MAX = 10
+RUNNER_TIMEOUT = 8          # seconds, for the whole exchange
+RUNNER_MAX_BYTES = 2 * 1024 * 1024
+RUNNER_CACHE_TTL = 15
+_runner_lock = threading.RLock()
+_runner_cache = {}          # id -> {"t": time, "data": {...}, "error": str|None, "busy": bool}
+
+
+class RunnerError(Exception):
+    def __init__(self, msg, code=502):
+        super().__init__(msg)
+        self.code = code
+
+
+def _runner_host_ok(host):
+    """http is only for hosts that are not on the public internet: loopback, RFC 1918, tailnet (100.64.0.0/10), *.ts.net, *.local."""
+    h = host.lower().rstrip(".")
+    if h == "localhost" or h.endswith(".ts.net") or h.endswith(".local"):
+        return True
+    try:
+        ip = ipaddress.ip_address(h)
+    except ValueError:
+        return False
+    if ip.version == 6:
+        return ip.is_loopback
+    return (ip.is_loopback or ip in ipaddress.ip_network("10.0.0.0/8") or ip in ipaddress.ip_network("172.16.0.0/12")
+            or ip in ipaddress.ip_network("192.168.0.0/16") or ip in ipaddress.ip_network("100.64.0.0/10"))
+
+
+def runner_url(value):
+    """Normalized origin (scheme://host[:port]) of a runner URL, or ValueError."""
+    if not isinstance(value, str) or not value.strip() or len(value) > 300 or re.search(r"[\x00-\x20\x7f\\]", value.strip()):
+        raise ValueError("invalid URL")
+    try:
+        u = urlparse(value.strip())
+        port = u.port
+        host = u.hostname
+    except ValueError:
+        raise ValueError("invalid URL") from None
+    if u.scheme not in ("http", "https") or not host:
+        raise ValueError("the URL must start with https:// (or http:// on a private network)")
+    if u.username is not None or u.password is not None or "@" in u.netloc:
+        raise ValueError("the URL must not contain credentials")
+    if u.fragment or u.query or u.params or u.path not in ("", "/") or value.strip().endswith("#"):
+        raise ValueError("the URL must be only the address of the server, without path, query or fragment")
+    if u.scheme == "http" and not _runner_host_ok(host):
+        raise ValueError("http is only allowed for localhost, private network addresses, tailnet addresses and *.ts.net or *.local names; use https")
+    shown = f"[{host}]" if ":" in host else host.lower()
+    return f"{u.scheme}://{shown}" + (f":{port}" if port else "")
+
+
+def runner_token(value):
+    if not isinstance(value, str) or not value or len(value) > 512 or not re.fullmatch(r"[\x21-\x7e]+", value):
+        raise ValueError("invalid token")
+    return value
+
+
+def runners_load():
+    try:
+        d = json.loads(RUNNERS_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    items = d.get("runners") if isinstance(d, dict) else None
+    return [r for r in items if isinstance(r, dict) and all(isinstance(r.get(k), str) for k in ("id", "name", "url", "token"))] if isinstance(items, list) else []
+
+
+def runners_save(items):
+    _auto_write(RUNNERS_FILE, json.dumps({"version": 1, "runners": items}, ensure_ascii=False, indent=1))
+
+
+def runner_find(rid):
+    r = next((x for x in runners_load() if x["id"] == rid), None) if isinstance(rid, str) else None
+    if not r:
+        raise KeyError("runner not found")
+    return r
+
+
+def runner_public(r):
+    with _runner_lock:
+        c = _runner_cache.get(r["id"])
+    return {"id": r["id"], "name": r["name"], "url": r["url"], "has_token": bool(r.get("token")),
+            "status": "unknown" if not c else ("offline" if c["error"] else "ok")}
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):
+        return None     # a redirect could carry the token to another host
+
+
+def _runner_read(resp):
+    """Body of a response, at most RUNNER_MAX_BYTES, within the time limit."""
+    end = time.monotonic() + RUNNER_TIMEOUT
+    buf = b""
+    while True:
+        if time.monotonic() > end:
+            raise RunnerError("the runner took too long to answer")
+        chunk = resp.read(65536)
+        if not chunk:
+            return buf
+        buf += chunk
+        if len(buf) > RUNNER_MAX_BYTES:
+            raise RunnerError("the runner's answer is too large")
+
+
+def runner_call(r, method, path, body=None):
+    """Call a runner's API; returns the parsed JSON. RunnerError carries a message that never contains the token."""
+    cafile = os.environ.get("ATLAS_RUNNER_CA") or None
+    try:
+        ctx = ssl.create_default_context(cafile=cafile)
+    except (OSError, ssl.SSLError):
+        raise RunnerError("cannot read the CA file in ATLAS_RUNNER_CA") from None
+    headers = {"X-Atlas-Token": r["token"], "Accept": "application/json", "User-Agent": "atlas-command-runner"}
+    data = None
+    if method == "POST":
+        data = json.dumps(body or {}).encode()
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(r["url"] + path, data=data, method=method, headers=headers)
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect, urllib.request.HTTPSHandler(context=ctx))
+    try:
+        with opener.open(req, timeout=RUNNER_TIMEOUT) as resp:
+            raw = _runner_read(resp)
+    except urllib.error.HTTPError as e:
+        try:
+            msg = (json.loads(_runner_read(e)) or {}).get("error")
+        except (RunnerError, ValueError, AttributeError):
+            msg = None
+        finally:
+            e.close()
+        if e.code in (401, 403):
+            raise RunnerError("the runner rejected the access token or does not accept this server's address (see ATLAS_ALLOWED_HOSTS on the runner)") from None
+        if e.code in (400, 404, 409) and isinstance(msg, str):
+            raise RunnerError(msg[:300], e.code) from None
+        raise RunnerError(f"the runner answered HTTP {e.code}" + (f": {msg[:200]}" if isinstance(msg, str) else "")) from None
+    except urllib.error.URLError as e:
+        why = e.reason
+        if isinstance(why, ssl.SSLCertVerificationError):
+            raise RunnerError("the runner's TLS certificate could not be verified (set ATLAS_RUNNER_CA for a private CA)") from None
+        if isinstance(why, (socket.timeout, TimeoutError)):
+            raise RunnerError("the runner took too long to answer") from None
+        raise RunnerError("cannot reach the runner") from None
+    except (socket.timeout, TimeoutError):
+        raise RunnerError("the runner took too long to answer") from None
+    except (OSError, http.client.HTTPException):
+        raise RunnerError("cannot reach the runner") from None
+    try:
+        out = json.loads(raw)
+    except ValueError:
+        raise RunnerError("the runner did not answer like Atlas Command") from None
+    if not isinstance(out, dict):
+        raise RunnerError("the runner did not answer like Atlas Command")
+    return out
+
+
+def runner_info(r):
+    """What a runner offers: version, installed agents, read-only capable agents, GitHub and scheduler state."""
+    info = runner_call(r, "GET", "/api/info")
+    if not isinstance(info.get("version"), str):
+        raise RunnerError("the runner is too old: update Atlas Command on it")
+    return {"version": info["version"][:40], "agents": [a for a in info.get("agents", []) if isinstance(a, str)][:20],
+            "readonly_agents": [a for a in info.get("readonly_agents", []) if isinstance(a, str)][:20],
+            "github": bool(info.get("github")), "engine": bool(info.get("engine"))}
+
+
+def runners_set(b):
+    """Add (no id) or update (id) a runner; the token is optional when updating."""
+    name = b.get("name")
+    if not isinstance(name, str) or not name.strip() or len(name.strip()) > 40 or CTRL_CHARS.search(name):
+        raise ValueError("invalid name (1 to 40 characters)")
+    url = runner_url(b.get("url"))
+    with _runner_lock:
+        items = runners_load()
+        old = None
+        if b.get("id") is not None:
+            old = next((x for x in items if x["id"] == b.get("id")), None)
+            if not old:
+                raise KeyError("runner not found")
+        elif len(items) >= RUNNERS_MAX:
+            raise ValueError(f"at most {RUNNERS_MAX} runners")
+        tok = b.get("token")
+        if tok in (None, ""):
+            if not old or old["url"] != url:      # a stored token is never sent to another address
+                raise ValueError("a token is required")
+            tok = old["token"]
+        else:
+            tok = runner_token(tok)
+        if any(x["name"].lower() == name.strip().lower() and x is not old for x in items):
+            raise ValueError("a runner with this name already exists")
+        new = {"id": old["id"] if old else "r" + secrets.token_hex(3), "name": name.strip(), "url": url, "token": tok}
+        runners_save([new if x is old else x for x in items] if old else items + [new])
+        _runner_cache.pop(new["id"], None)
+    return runner_public(new)
+
+
+def runners_delete(rid):
+    with _runner_lock:
+        items = runners_load()
+        if not any(x["id"] == rid for x in items):
+            raise KeyError("runner not found")
+        runners_save([x for x in items if x["id"] != rid])
+        _runner_cache.pop(rid, None)
+
+
+def runners_test(b):
+    """Test a stored runner (id) or a candidate (url + token, not stored). Returns version, agents, ... or raises RunnerError."""
+    if isinstance(b.get("id"), str):
+        r = dict(runner_find(b["id"]))
+        if b.get("url") not in (None, "") and runner_url(b["url"]) != r["url"]:
+            if b.get("token") in (None, ""):
+                raise ValueError("a token is required")
+            r["url"] = runner_url(b["url"])
+        if b.get("token") not in (None, ""):
+            r["token"] = runner_token(b["token"])
+    else:
+        r = {"url": runner_url(b.get("url")), "token": runner_token(b.get("token"))}
+    info = runner_info(r)
+    info["automations"] = len(runner_call(r, "GET", "/api/automations").get("automations") or [])
+    return info
+
+
+def _runner_fetch(r):
+    """Fresh listing of a runner's automations into the cache."""
+    try:
+        d = runner_call(r, "GET", "/api/automations")
+        data = {"automations": [a for a in d.get("automations", []) if isinstance(a, dict)][:AUTO_MAX], "engine": bool(d.get("engine")),
+                "github": bool(d.get("github")), "readonly_agents": [a for a in d.get("readonly_agents", []) if isinstance(a, str)]}
+        err = None
+    except RunnerError as e:
+        data, err = None, str(e)
+    with _runner_lock:
+        _runner_cache[r["id"]] = {"t": time.time(), "data": data, "error": err, "busy": False}
+
+
+def runners_listing():
+    """Remote automations merged for the list page: [{id, name, url, status, error, engine, github, readonly_agents}], automations tagged with runner id."""
+    rs = runners_load()
+    now = time.time()
+    need = []
+    for r in rs:
+        with _runner_lock:
+            c = _runner_cache.get(r["id"])
+            if c and now - c["t"] < RUNNER_CACHE_TTL:
+                continue
+            if c and c.get("data") is not None:     # stale but known: answer from it, refresh in the background
+                if not c["busy"]:
+                    c["busy"] = True
+                    threading.Thread(target=_runner_fetch, args=(r,), daemon=True, name="runner-" + r["id"]).start()
+                continue
+        need.append(r)
+    ths = [threading.Thread(target=_runner_fetch, args=(r,), daemon=True) for r in need]
+    for t in ths:
+        t.start()
+    for t in ths:
+        t.join(RUNNER_TIMEOUT + 2)
+    meta, autos = [], []
+    for r in rs:
+        with _runner_lock:
+            c = _runner_cache.get(r["id"]) or {"data": None, "error": "no answer"}
+        d = c["data"]
+        meta.append({"id": r["id"], "name": r["name"], "url": r["url"], "status": "ok" if d is not None and not c["error"] else "offline",
+                     "error": c["error"], "engine": bool(d and d["engine"]), "github": bool(d and d["github"]),
+                     "readonly_agents": d["readonly_agents"] if d else []})
+        for a in (d["automations"] if d else []):
+            autos.append({**a, "runner": r["id"]})
+    return meta, autos
+
+
+AUTO_PROXY = {False: ("/api/automations", "/api/automations/runs", "/api/automations/preview"),
+              True: ("/api/automations", "/api/automations/delete", "/api/automations/toggle", "/api/automations/run")}
+
+
+def auto_listing_all():
+    """Local automations plus those of every runner, each tagged with its runner id; remote failures are reported per runner."""
+    d = AUTO.listing()
+    d["automations"] = [{**a, "runner": "local"} for a in d["automations"]]
+    meta, remote = runners_listing()
+    d["runners"] = meta
+    d["automations"] += remote
+    return d
+
+
+def runners_forget(rid):
+    with _runner_lock:
+        _runner_cache.pop(rid, None)
+
+
+def runner_data(rid):
+    """Folders and agents a remote editor needs."""
+    r = runner_find(rid)
+    info = runner_info(r)
+    proj = runner_call(r, "GET", "/api/projects")
+    ag = runner_call(r, "GET", "/api/agents")
+    return {**info, "projects": proj.get("projects", []) if isinstance(proj.get("projects"), list) else [],
+            "agents": ag.get("agents", []) if isinstance(ag.get("agents"), list) else [], "installed": info["agents"]}
+
+
+def runner_info_local():
+    try:
+        version = (Path(__file__).with_name("VERSION")).read_text(encoding="utf-8").strip()[:40] or "unknown"
+    except OSError:
+        version = "unknown"
+    return {"name": APP_NAME, "version": version, "agents": [a.id for a in AGENTS.values() if a.installed()],
+            "readonly_agents": sorted(AUTO_READONLY), "github": bool(AUTO.github()), "engine": auto_enabled()}
+
+
 def auto_enabled():
     return os.environ.get("ATLAS_AUTOMATIONS") != "0"
 
@@ -4655,6 +4969,10 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(mywork_info())
             elif u.path.startswith("/api/automations"):
                 self._auto(u.path, q, None)
+            elif u.path == "/api/info":
+                self._json(runner_info_local())
+            elif u.path.startswith("/api/runners"):
+                self._runners(u.path, q, None)
             elif u.path == "/api/session":
                 agent, f = find_session(q.get("id", [""])[0])
                 if not f:
@@ -4728,12 +5046,58 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:  # noqa: BLE001
             self._json({"error": str(e)}, 500)
 
+    def _runners(self, path, q, b):
+        """/api/runners*: GET list and data (folders, agents), POST save, delete, test. The token is never part of an answer."""
+        try:
+            if b is None:
+                if path == "/api/runners":
+                    return self._json({"runners": [runner_public(r) for r in runners_load()], "max": RUNNERS_MAX})
+                if path == "/api/runners/data":
+                    return self._json(runner_data(q.get("id", [""])[0]))
+                return self._json({"error": "not found"}, 404)
+            if path == "/api/runners":
+                return self._json(runners_set(b))
+            if path == "/api/runners/delete":
+                runners_delete(b.get("id") if isinstance(b.get("id"), str) else "")
+                return self._json({"ok": True})
+            if path == "/api/runners/test":
+                return self._json({"ok": True, **runners_test(b)})
+            self._json({"error": "not found"}, 404)
+        except KeyError as e:
+            self._json({"error": e.args[0] if e.args else "not found"}, 404)
+        except RunnerError as e:
+            self._json({"error": str(e)}, e.code)
+        except ValueError as e:
+            self._json({"error": str(e)}, 400)
+
+    def _auto_remote(self, rid, method, path, q, b):
+        """Forward an automations call to a runner and tag what comes back with the runner id."""
+        r = runner_find(rid)
+        if method == "GET":
+            qs = urlencode({k: v[0] for k, v in q.items() if k != "runner" and v})
+            out = runner_call(r, "GET", path + ("?" + qs if qs else ""))
+        else:
+            out = runner_call(r, "POST", path, b)
+            runners_forget(rid)
+        if isinstance(out.get("id"), str) and "trigger" in out:
+            out["runner"] = rid
+        self._json(out)
+
     def _auto(self, path, q, b):
         """/api/automations*: GET (list, templates, runs, preview) and POST (save, delete, toggle, run). KeyError = 404, ValueError = 400."""
         try:
+            rid = (q.get("runner", [""])[0] if b is None else b.get("runner")) or "local"
+            if rid != "local":
+                if b is not None:
+                    b = {k: v for k, v in b.items() if k != "runner"}
+                if path not in AUTO_PROXY[b is not None]:
+                    return self._json({"error": "not found"}, 404)
+                return self._auto_remote(rid, "GET" if b is None else "POST", path, q, b)
+            if b is not None:
+                b = {k: v for k, v in b.items() if k != "runner"}
             if b is None:
                 if path == "/api/automations":
-                    return self._json(AUTO.listing())
+                    return self._json(auto_listing_all())
                 if path == "/api/automations/templates":
                     return self._json({"templates": AUTO_TEMPLATES})
                 if path == "/api/automations/runs":
@@ -4765,6 +5129,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"error": "not found"}, 404)
         except KeyError as e:
             self._json({"error": e.args[0] if e.args else "not found"}, 404)
+        except RunnerError as e:
+            self._json({"error": str(e)}, e.code)
         except RuntimeError as e:
             self._json({"error": str(e)}, 409)
         except ValueError as e:
@@ -4987,6 +5353,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"name": run_shell(cwd, b.get("command", ""), b.get("label", ""), b.get("parent", ""))})
             if u.path.startswith("/api/automations"):
                 return self._auto(u.path, {}, b)
+            if u.path.startswith("/api/runners"):
+                return self._runners(u.path, {}, b)
             if u.path == "/api/launch":
                 name = launch(b.get("agent"), b.get("cwd"), b.get("args", ""), b.get("model"), b.get("effort"))
                 text = b.get("text")
