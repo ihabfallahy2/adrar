@@ -976,8 +976,136 @@
     return { el, update: () => { h = 0; last = ''; update(); } };
   }
 
+  /* ---------- menu / dropdown / chip ----------
+     popover(anchor, {items, value, onPick, search, label, align, minWidth}) opens a listbox under (or above) anchor.
+       items: {id, label, icon?, desc?, disabled?, danger?} or {header:'Section'}; value marks the selected one.
+       search: true | false | undefined (undefined = type-to-filter when there are more than 8 options).
+     menu({items, value, onChange, onAction, label, icon, placeholder, iconOnly, className, search}) returns {el, set(items, value), value, open, close}:
+       a trigger button (current value + chevron) that opens the popover. Keys: arrows, Home/End, Enter/Space, Esc, type to filter.
+       An item with action:true does not become the value: onAction(item) runs instead.
+     chip(text, {tone, icon, title}) is a small badge. */
+  let openPop = null;
+  function closePop(back) { if (openPop) openPop.close(back); }
+  function popover(anchor, o) {
+    closePop();
+    const t = (k) => window.AtlasI18n ? window.AtlasI18n.t(k) : k;
+    const items = (o.items || []).slice();
+    const opts = items.filter(x => !x.header);
+    const wantSearch = o.search === undefined ? opts.length > 8 : !!o.search;
+    const uid = 'k-pop' + Math.random().toString(36).slice(2, 7);
+    const pop = mk('div', 'k-pop');
+    pop.style.minWidth = Math.max(o.minWidth || 0, anchor.offsetWidth) + 'px';
+    const input = wantSearch ? mk('input', 'k-pop-q') : null;
+    if (input) { input.type = 'text'; input.placeholder = t('ui.search'); input.setAttribute('aria-label', t('ui.search')); input.autocomplete = 'off'; input.spellcheck = false; input.setAttribute('role', 'combobox'); input.setAttribute('aria-expanded', 'true'); input.setAttribute('aria-controls', uid); pop.appendChild(input); }
+    const list = mk('div', 'k-pop-list'); list.id = uid; list.setAttribute('role', 'listbox'); if (o.label) list.setAttribute('aria-label', o.label);
+    pop.appendChild(list);
+    const nodes = [];
+    items.forEach((it, i) => {
+      if (it.header) { const h = mk('div', 'k-pop-h'); h.textContent = it.header; h.setAttribute('role', 'presentation'); list.appendChild(h); nodes.push({ it, n: h }); return; }
+      const sel = o.value != null && !it.action && String(it.id) === String(o.value);
+      const n = mk('div', 'k-pop-i' + (sel ? ' k-picked' : '') + (it.danger ? ' k-dng' : '') + (it.disabled ? ' k-dis' : ''));
+      n.id = uid + '-' + i; n.setAttribute('role', 'option'); n.setAttribute('aria-selected', String(sel)); if (it.disabled) n.setAttribute('aria-disabled', 'true');
+      const ic = mk('span', 'k-pop-ic'); if (it.icon) ic.innerHTML = it.icon; n.appendChild(ic);
+      const tx = mk('span', 'k-pop-tx'); const b = mk('b', ''); b.textContent = it.label; tx.appendChild(b);
+      if (it.desc) { const d = mk('small', ''); d.textContent = it.desc; tx.appendChild(d); }
+      n.appendChild(tx);
+      const ck = mk('span', 'k-pop-ck'); if (sel) ck.innerHTML = icons.check; n.appendChild(ck);
+      n.addEventListener('click', () => { if (it.disabled) return; closePop(true); o.onPick && o.onPick(it); });
+      n.addEventListener('pointermove', () => setActive(n));
+      list.appendChild(n); nodes.push({ it, n, text: (it.label + ' ' + (it.desc || '')).toLowerCase() });
+    });
+    const empty = mk('div', 'k-pop-empty'); empty.textContent = '–'; empty.hidden = true; list.appendChild(empty);
+    let active = null;
+    const visible = () => nodes.filter(x => !x.it.header && !x.n.hidden && !x.it.disabled).map(x => x.n);
+    function setActive(n) { if (active) active.classList.remove('k-hot'); active = n; if (n) { n.classList.add('k-hot'); n.scrollIntoView({ block: 'nearest' }); (input || list).setAttribute('aria-activedescendant', n.id); } }
+    function move(d) { const v = visible(); if (!v.length) return; const i = v.indexOf(active); setActive(v[d === 'first' ? 0 : d === 'last' ? v.length - 1 : Math.max(0, Math.min(v.length - 1, (i < 0 ? (d > 0 ? -1 : v.length) : i) + d))]); }
+    function filter() {
+      const q = input ? input.value.trim().toLowerCase() : '';
+      let any = false, hdr = null, hdrHas = false;
+      nodes.forEach(x => {
+        if (x.it.header) { if (hdr) hdr.hidden = !hdrHas; hdr = x.n; hdrHas = false; return; }
+        const ok = !q || x.text.includes(q); x.n.hidden = !ok; if (ok) { any = true; hdrHas = true; }
+      });
+      if (hdr) hdr.hidden = !hdrHas;
+      empty.hidden = any; setActive(visible()[0] || null);
+    }
+    if (input) input.addEventListener('input', filter);
+    const keydown = (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePop(true); }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); move(1); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); move(-1); }
+      else if (e.key === 'Home' && !input) { e.preventDefault(); move('first'); }
+      else if (e.key === 'End' && !input) { e.preventDefault(); move('last'); }
+      else if (e.key === 'Enter' || (e.key === ' ' && !input)) { e.preventDefault(); if (active) active.click(); }
+      else if (e.key === 'Tab') { closePop(false); }
+      else if (!input && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) { const q = e.key.toLowerCase(); const v = visible(); const i = v.indexOf(active); const nx = v.slice(i + 1).concat(v.slice(0, i + 1)).find(n => n.textContent.trim().toLowerCase().startsWith(q)); if (nx) setActive(nx); }
+    };
+    pop.addEventListener('keydown', keydown, true);
+    pop.tabIndex = -1;
+    document.body.appendChild(pop);
+    anchor.setAttribute('aria-expanded', 'true');
+    // anchored placement: below the anchor, flipped above when it does not fit; clamped to the viewport
+    const place = () => {
+      const r = anchor.getBoundingClientRect(), m = 8;
+      pop.style.maxHeight = ''; const ph = pop.offsetHeight, pw = pop.offsetWidth;
+      const below = innerHeight - r.bottom - m, above = r.top - m;
+      const up = ph > below && above > below;
+      const h = Math.min(ph, Math.max(120, up ? above : below) - 4);
+      pop.style.maxHeight = h + 'px';
+      pop.style.top = (up ? r.top - h - 4 : r.bottom + 4) + 'px';
+      const x = o.align === 'end' ? r.right - pw : r.left;
+      pop.style.left = Math.max(m, Math.min(x, innerWidth - pw - m)) + 'px';
+      pop.classList.toggle('k-up', up);
+    };
+    place();
+    const outside = (e) => { if (!pop.contains(e.target) && !anchor.contains(e.target)) closePop(false); };
+    const away = (e) => { if (!e || !e.target || !e.target.nodeType || !pop.contains(e.target)) closePop(false); };
+    setTimeout(() => document.addEventListener('pointerdown', outside, true), 0);
+    addEventListener('resize', away); addEventListener('scroll', away, true); addEventListener('blur', away);
+    const h = { close(back) {
+      if (openPop !== h) return; openPop = null;
+      document.removeEventListener('pointerdown', outside, true); removeEventListener('resize', away); removeEventListener('scroll', away, true); removeEventListener('blur', away);
+      pop.remove(); anchor.setAttribute('aria-expanded', 'false'); if (back && anchor.isConnected) anchor.focus({ preventScroll: true });
+      o.onClose && o.onClose();
+    } };
+    openPop = h;
+    const cur = nodes.find(x => x.n.classList && x.n.classList.contains('k-picked'));
+    setActive(cur ? cur.n : visible()[0] || null);
+    (input || pop).focus({ preventScroll: true });
+    return h;
+  }
+  function menu(o) {
+    let items = o.items || [], value = o.value;
+    const b = mk('button', 'k-menu' + (o.className ? ' ' + o.className : '') + (o.iconOnly ? ' k-menu-ico' : ''));
+    b.type = 'button'; b.setAttribute('aria-haspopup', 'listbox'); b.setAttribute('aria-expanded', 'false'); if (o.label) b.setAttribute('aria-label', o.label);
+    const find = () => items.find(x => !x.header && !x.action && String(x.id) === String(value));
+    const paint = () => {
+      const it = find(), lab = it ? (it.short || it.label) : (o.placeholder || '');
+      b.dataset.value = b.value = value == null ? '' : value;
+      b.textContent = '';
+      const ic = (it && it.icon) || o.icon; if (ic) { const s = mk('span', 'k-menu-ic'); s.innerHTML = ic; b.appendChild(s); }
+      const t = mk('span', 'k-menu-t'); t.textContent = lab; b.appendChild(t);
+      const c = mk('span', 'k-menu-chev'); c.innerHTML = icons['down'] || ''; b.appendChild(c);
+      b.title = o.label ? (o.label + (lab ? ': ' + lab : '')) : lab;
+    };
+    const open = () => popover(b, { items, value, label: o.label, search: o.search, align: o.align, minWidth: o.minWidth || 200,
+      onPick: it => { if (it.action) { o.onAction && o.onAction(it); return; } value = it.id; paint(); o.onChange && o.onChange(it.id, it); } });
+    b.addEventListener('click', () => { b.getAttribute('aria-expanded') === 'true' ? closePop(true) : open(); });
+    b.addEventListener('keydown', e => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); open(); } });
+    paint();
+    return { el: b, open, close: closePop, get value() { return value; },
+      set(next, v) { if (next) items = next; if (arguments.length > 1) value = v; paint(); }, setValue(v) { value = v; paint(); } };
+  }
+  function chip(text, o) {
+    o = o || {};
+    const c = mk('span', 'k-chip' + (o.tone ? ' k-chip-' + o.tone : '')); if (o.title) c.title = o.title;
+    if (o.icon) { const i = mk('span', 'k-chip-ic'); i.innerHTML = o.icon; c.appendChild(i); }
+    c.appendChild(document.createTextNode(text)); return c;
+  }
+
+
   window.AtlasUI = { icons, chev, esc, navBar, tabBar, appBar, cssOk, version: 1, onVisibility, setVisibility, registerBarHost, getBarState,
-    stack, sheet, seg, search, contextMenu, swipe, empty, hero,
+    stack, sheet, seg, search, contextMenu, swipe, empty, hero, menu, popover, chip,
     get visible() { return visibleNow(); }, onPerf, perfAllows, setPerf, levels: LEVELS.slice(),
     get perf() { return perf.level; },
     device, onDevice };

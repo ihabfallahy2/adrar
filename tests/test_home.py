@@ -110,6 +110,21 @@ class Home(unittest.TestCase):
         self.assertNotIn("github", al)
         self.assertEqual(len(self.m.projects_payload(limit=1)["projects"]), 1)
 
+    def test_projects_worktrees_and_non_repo(self):
+        a = self.repo("alpha")
+        wt = self.work / "alpha-wt-1"
+        git(a, "worktree", "add", "-q", "-b", "feat", str(wt))
+        plain = self.work / "plain"
+        plain.mkdir()
+        self.sess(a, "a1", age=100), self.sess(wt, "w1", age=10), self.sess(plain, "p1", age=1), self.sess(self.work, "r1", age=2)
+        d = self.m.projects_payload()
+        self.assertEqual([p["name"] for p in d["projects"]], ["alpha"])
+        p = d["projects"][0]
+        self.assertEqual(p["cwd"], str(a))
+        self.assertEqual(p["sessions"], 2)
+        self.assertEqual(p["session"]["id"], "claude:w1")
+        self.assertEqual([(w["cwd"], w["branch"]) for w in p["worktrees"]], [(str(wt), "feat")])
+
     def test_projects_github(self):
         os.environ["ATLAS_GITHUB"] = "1"
         a = self.repo("alpha", remote="git@github.com:o/alpha.git")

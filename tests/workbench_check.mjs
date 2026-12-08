@@ -183,7 +183,7 @@ try {
   await open([{ t: "sess", id: "claude:abc" }]);
   check("tabs persist across reload", await ev(`[...document.querySelectorAll('.wb-tab')].filter(e=>/^(Shell|Run)/.test(e.textContent)).length`) === 3);
   // agent actions in the read-only session view
-  await clickText(".wb-tab", "#4705"); await sleep(500);
+  await clickText(".wb-tab", "#4705"); await waitFor(`document.querySelectorAll('.wb-row .wb-act').length>=2`, 8000);   // the link to the live terminal arrives with the next refresh
   check("session view shows agent actions when a live terminal is linked", await ev(`document.querySelectorAll('.wb-row .wb-act').length`) >= 2);
   await clickText(".wb-act", "Fix failing checks"); await waitFor(`document.querySelector('.composer textarea')?.value`, 6000);
   check("action opens the live view and prefills without sending", await ev(`topOf(tab).kind`) === "term" && /#4705/.test(await ev(`document.querySelector('.composer textarea').value`)));
