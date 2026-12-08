@@ -1,5 +1,5 @@
-// Headless Chromium check of the Flow section of the Work view (session panel): the track branch -> PR -> checks -> develop -> main
-// of the session's branch, live while the PR moves on. Not part of `unittest` (needs Chromium, git and Node >= 22).
+// Headless Chromium check of the Flow section of the Work view (session panel): the branch tree with one lane per task in flight
+// (the session's branch first, another worktree, another open pull request), live while the session's PR moves on. Not part of `unittest` (needs Chromium, git and Node >= 22).
 // Usage: node tests/flow_check.mjs [outdir]
 // Own server (temporary HOME/XDG, ephemeral port, private tmux socket), a temporary git repository and the fake `gh` of
 // tests/fake_gh.py (it never touches GitHub; it re-reads its fixtures on every call, so the check changes them while the page is open).
@@ -24,6 +24,9 @@ sh(repo, "init", "-q", "-b", "main"); fs.writeFileSync(`${repo}/a.txt`, "a\n"); 
 sh(repo, "remote", "add", "origin", "git@github.com:o/r.git"); sh(repo, "checkout", "-qb", "develop");
 sh(repo, "worktree", "add", "-q", "-b", br, wt, "develop");
 fs.writeFileSync(`${wt}/f.txt`, "x\n"); sh(wt, "add", "."); sh(wt, "commit", "-qm", "Flow"); fs.writeFileSync(`${wt}/dirty.txt`, "x");
+const wt2 = `${tmp}/alpha-wt-4`;   // another task: a worktree with two commits and no pull request
+sh(repo, "worktree", "add", "-q", "-b", "fix/4-other", wt2, "develop");
+for (const n of ["o1", "o2"]) { fs.writeFileSync(`${wt2}/${n}.txt`, n); sh(wt2, "add", "."); sh(wt2, "commit", "-qm", n); }
 const rows = cwd => [{ type: "user", timestamp: "2026-01-01T10:00:00Z", cwd, message: { role: "user", content: "hello" } },
   { type: "assistant", timestamp: "2026-01-01T10:00:10Z", cwd, message: { id: "m1", role: "assistant", model: "claude-test", content: [{ type: "text", text: "ok" }] } }];
 fs.mkdirSync(`${tmp}/.claude/projects/p`, { recursive: true });
@@ -32,6 +35,9 @@ fs.writeFileSync(`${tmp}/.claude/projects/p/dev.jsonl`, rows(repo).map(j).join("
 const fx = `${tmp}/fx`;
 spawnSync("python3", ["-c", "import sys;sys.path.insert(0, sys.argv[1]);import gh_fixtures;gh_fixtures.write_fixtures(sys.argv[2])", path.join(root, "tests"), fx]);
 fs.writeFileSync(`${fx}/no_pr.txt`, `${br}\ndevelop\n`);
+// one more task only on GitHub: an open pull request whose checks failed
+fs.writeFileSync(`${fx}/list_lanes.json`, j([{ number: 12, title: "Remote", url: "https://github.com/o/r/pull/12", state: "OPEN", headRefName: "feature/5-remote",
+  baseRefName: "develop", statusCheckRollup: [{ name: "build", status: "COMPLETED", conclusion: "FAILURE" }], mergeCommit: null }]));
 const rd = n => JSON.parse(fs.readFileSync(`${fx}/${n}`, "utf8")), wr = (n, v) => fs.writeFileSync(`${fx}/${n}`, j(v));
 const pr0 = rd("pr_detail.json");
 const setPr = patch => wr("pr_detail.json", { ...pr0, headRefName: br, baseRefName: "develop", closingIssuesReferences: [], ...patch });
@@ -63,7 +69,7 @@ try {
   const send = (method, params = {}) => new Promise(r => { const i = ++id; pend.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
   const ev = async expr => { const r = await send("Runtime.evaluate", { expression: expr, returnByValue: true, awaitPromise: true }); if (r.result.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails)); return r.result.result.value; };
   const waitFor = async (expr, ms = 12000) => { for (let t = 0; t < ms; t += 250) { try { if (await ev(expr)) return true; } catch {} await sleep(250); } return false; };
-  const shot = async n => { const r = await ev(`(()=>{const b=document.querySelector('#dsk-ctx').getBoundingClientRect(),f=document.querySelector('.fl-box').getBoundingClientRect();return {x:b.x,y:b.y,width:b.width,height:Math.min(f.bottom-b.y+160,b.height)}})()`);
+  const shot = async n => { const r = await ev(`(()=>{const b=document.querySelector('#dsk-ctx').getBoundingClientRect(),f=document.querySelector('.fl-box').getBoundingClientRect();return {x:b.x,y:b.y,width:b.width,height:Math.min(f.bottom-b.y+40,b.height)}})()`);
     fs.writeFileSync(path.join(out, n), Buffer.from((await send("Page.captureScreenshot", { format: "png", clip: { ...r, scale: 2 } })).result.data, "base64")); };
   await send("Runtime.enable"); await send("Page.enable"); await send("Log.enable");
   await send("Emulation.setFocusEmulationEnabled", { enabled: true });   // a headless page otherwise turns "hidden", which pauses the panel on purpose
@@ -79,41 +85,61 @@ try {
     await waitFor(`document.querySelectorAll('.wb-tab').length>=2`); await ev(`document.querySelectorAll('.wb-tab')[1].click()`);
   };
   const sub = () => ev(`document.querySelector('.fl-box .fl-sub')?.textContent||''`);
-  const until = (want, ms = 35000) => waitFor(`[...document.querySelectorAll('.fl-box .fl-st')].map(s=>s.className.replace('fl-st ','')).join(',')===${j(want)}`, ms);
+  const lane = b => `document.querySelector('.fl-box .fl-lane[data-lane=${j(b)}]')`;
+  // states of a lane's nodes (branch, PR, checks, merge), "cur" marking the current one
+  const states = b => `[...(${lane(b)}?.querySelectorAll('.fl-n')||[])].map(n=>n.getAttribute('class').replace('fl-n ','').replace(' chg','')).join(',')`;
+  const until = (want, ms = 35000) => waitFor(`${states(br)}===${j(want)}`, ms);
+  const anim = sel => ev(`(()=>{const e=document.querySelector(${j(sel)});return e?getComputedStyle(e).animationName:''})()`);
 
   await openWork("claude:wt", "en", true);
-  check("Flow section right under the Work bar", await waitFor(`!!document.querySelector('.fl-box')`, 20000) &&
+  check("Flow section right under the Work bar", await waitFor(`!!document.querySelector('.fl-box .fl-svg')`, 20000) &&
     await ev(`document.querySelector('.fl-box').previousElementSibling?.classList.contains('wk-bar')`));
-  check("left sidebar has no Flow block", await ev(`!document.querySelector('#dsk-side .fl-box,#dsk-side .fl-row,#dsk-side .fl-head')`));
-  check("no PR yet: branch stage running", await until("run cur,todo,todo,todo,todo", 20000) &&
+  check("left sidebar has no Flow block", await ev(`!document.querySelector('#dsk-side .fl-box')`));
+  check("no PR yet: the session's lane is first, highlighted, working on the branch", await until("run cur,todo,todo,todo", 20000) &&
+    await ev(`document.querySelector('.fl-box .fl-lane').dataset.lane`) === br && await ev(`${lane(br)}.classList.contains('mine')`) &&
     await sub() === "Working on the branch · 1 commit · 1 uncommitted change" && await ev(`document.querySelector('.fl-br').textContent`) === br, await sub());
+  check("every task in flight has its lane: the other worktree (2 commits) and the remote PR (checks failed)",
+    await waitFor(`!!${lane("feature/5-remote")}`, 40000) && await ev(`${lane("fix/4-other")}.querySelectorAll('.fl-cm').length`) === 2 &&
+    await ev(`${states("feature/5-remote")}`) === "done,done,fail cur,todo" &&
+    await ev(`[...document.querySelectorAll('.fl-box .fl-li')].map(l=>l.className+' '+l.textContent).join('|')`) ===
+      "fl-li run fix/4-otherWorking on the branch · 2 commits|fl-li fail #12 feature/5-remote1 check failed",
+    await ev(`[...document.querySelectorAll('.fl-box .fl-li')].map(l=>l.className+' '+l.textContent).join('|')`));
+  check("the trunk is develop, with the release link to main", await ev(`[...document.querySelectorAll('.fl-box .fl-tl')].map(t=>t.textContent).join(',')`) === "main,develop" &&
+    await ev(`!!document.querySelector('.fl-box .fl-n[data-n=tag].done')`));
   // the PR opens, its checks are running
   fs.writeFileSync(`${fx}/no_pr.txt`, "develop\n");
   setPr({ state: "OPEN", statusCheckRollup: [{ name: "build", status: "IN_PROGRESS", conclusion: "" }, { name: "lint", status: "COMPLETED", conclusion: "SUCCESS" }] });
-  check("PR opened, checks running: the track moves on and a packet travels", await until("done,done,run cur,todo,todo") &&
-    await ev(`!!document.querySelector('.fl-box .fl-pk.run')`) && await ev(`!!document.querySelector('.fl-box .fl-fill.adv')`) &&
-    await ev(`getComputedStyle(document.querySelector('.fl-box .fl-st.cur .fl-dt')).animationName`) === "fl-pulse" && /^1 check running/.test(await sub()), await sub());
+  check("PR opened, checks running: dashes flow, a packet travels, the node pulses and spins", await until("done,done,run cur,todo") &&
+    await anim(`.fl-lane.mine .fl-s.act.run`) === "fl-flow" && await anim(`.fl-lane.mine .fl-pk.run`) === "fl-move" &&
+    await anim(`.fl-lane.mine .fl-n.cur .fl-ring`) === "fl-ring" && await anim(`.fl-lane.mine .fl-n[data-n=checks] .fl-spin`) === "fl-rot" &&
+    await ev(`!!document.querySelector('.fl-lane.mine .fl-n.chg[data-n=pr]')`) && /^1 check running/.test(await sub()), await sub());
   await shot("flow-work-dark.png");
   setPr({ state: "OPEN", statusCheckRollup: [{ name: "build", status: "COMPLETED", conclusion: "FAILURE" }, { name: "lint", status: "COMPLETED", conclusion: "SUCCESS" }] });
-  check("a check fails", await until("done,done,fail cur,todo,todo") && /^1 check failed/.test(await sub()), await sub());
+  check("a check fails", await until("done,done,fail cur,todo") && /^1 check failed/.test(await sub()), await sub());
   setPr({ state: "OPEN", statusCheckRollup: [{ name: "build", status: "COMPLETED", conclusion: "SUCCESS" }] });
-  check("checks pass: ready to merge into develop", await until("done,done,done,wait cur,todo") && /^Ready to merge into develop/.test(await sub()), await sub());
+  check("checks pass: ready to merge into develop", await until("done,done,done,wait cur") && /^Ready to merge into develop/.test(await sub()), await sub());
   // merged into develop (merge commit known locally), not yet in main
   sh(repo, "merge", "-q", "--no-ff", "-m", "Merge flow", br);
   const oid = sh(repo, "rev-parse", "HEAD").stdout.trim();
   setPr({ state: "MERGED", mergeCommit: { oid }, statusCheckRollup: [{ name: "build", status: "COMPLETED", conclusion: "SUCCESS" }] });
-  check("merged: waiting for the release to main", await until("done,done,done,done,wait cur") && /^Waiting for the release to main/.test(await sub()), await sub());
+  check("merged: back on the trunk, the release link waits", await until("done,done,done,done") &&
+    await ev(`!!document.querySelector('.fl-box .fl-n[data-n=tag].wait.cur')`) && /^Waiting for the release to main/.test(await sub()), await sub());
   // released: main contains the merge commit
   sh(repo, "branch", "-f", "main", "develop");
-  check("released to main: every stage done", await until("done,done,done,done,done") && await ev(`document.querySelector('.fl-box .fl-tk').classList.contains('all')`) &&
-    /^Released to main/.test(await sub()), await sub());
-  // a session on develop, in Spanish and light
+  check("released to main: the lane turns released", await waitFor(`${lane(br)}?.classList.contains('shipped')`, 35000) &&
+    await ev(`!!document.querySelector('.fl-box .fl-n[data-n=tag].done')`) && /^Released to main/.test(await sub()), await sub());
+  // reduced motion: nothing moves
+  await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }, { name: "prefers-color-scheme", value: "dark" }] });
+  check("reduced motion stops the animations", await anim(`.fl-box .fl-s.act`) === "none" &&
+    await ev(`[...document.querySelectorAll('.fl-box .fl-pk')].every(p=>getComputedStyle(p).display==='none')`));
+  // a session on develop, in Spanish and light: every task's lane, no lane of its own
   sh(repo, "commit", "-q", "--allow-empty", "-m", "Pending");
   await openWork("claude:dev", "es", false);
-  check("session on develop: develop -> main with the commits not yet released", await waitFor(`!!document.querySelector('.fl-box')`, 20000) &&
-    await until("done,wait cur") && await sub() === "1 commit pendiente de publicar en main" &&
-    await ev(`[...document.querySelectorAll('.fl-box .fl-st b')].map(b=>b.textContent).join(',')`) === "develop,main" &&
-    await ev(`document.querySelector('.fl-box .wk-h').textContent`) === "Flujo", await sub());
+  check("session on develop: the commits not yet released and every task", await waitFor(`!!document.querySelector('.fl-box .fl-svg')`, 20000) &&
+    await waitFor(`!!${lane("feature/5-remote")}`, 40000) && await sub() === "1 commit pendiente de publicar en main" &&
+    !(await ev(`!!document.querySelector('.fl-box .fl-lane.mine')`)) && await ev(`document.querySelectorAll('.fl-box .fl-lane').length`) === 3 &&
+    await ev(`document.querySelector('.fl-box .wk-h').textContent`) === "Flujo" &&
+    /Publicación en main: 1 commit pendiente/.test(await ev(`document.querySelector('.fl-box .fl-n[data-n=tag] title').textContent`)), await sub());
   await shot("flow-work-light-es.png");
   check("no page errors", errs.length === 0, j(errs));
 } catch (e) { check("script ran to the end", false, String(e).slice(0, 300) + " errors: " + j(errs)); }
