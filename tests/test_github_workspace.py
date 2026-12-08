@@ -355,6 +355,51 @@ class Workspace(unittest.TestCase):
         with contextlib.redirect_stderr(buf), contextlib.redirect_stdout(buf):
             self.act(action="comment", kind="issue", number=1, body="SECRET-TEXT")
         self.assertNotIn("SECRET-TEXT", buf.getvalue())
+    # ---- session work view ----
+    def settled_get(self, path, **q):
+        import time
+        for _ in range(100):
+            d = self.get(path, **q)
+            if not (d.get("github") or {}).get("refreshing") and not (d.get("github") or {}).get("loading"):
+                return d
+            time.sleep(0.05)
+        self.fail("refresh did not finish")
+
+    def test_work_endpoint_pr_issue_and_link(self):
+        d = self.settled_get("/api/gh/work", session="claude:abc")
+        self.assertEqual(d["github"]["pr"]["number"], 4705)
+        self.assertEqual(d["link"], {"number": 21, "source": "pr"})
+        self.assertEqual((d["issue"]["number"], d["issue"]["title"]), (21, "Workbench panel: tabs"))
+        self.assertNotIn("prs", d["github"])   # the lists belong to /api/gh/related
+        # a link the user chose (no write flag needed: it is not a GitHub write) wins and is read back
+        r = self.m.gh_set_link({"repo": "o/r", "number": 19}, str(self.repo), "claude:abc")
+        self.assertEqual(r["links"], {"claude:abc": {"repo": "o/r", "number": 19}})
+        d = self.get("/api/gh/work", session="claude:abc")
+        self.assertEqual(d["link"], {"number": 19, "source": "manual"})
+        self.assertEqual(d["issue"]["number"], 19)
+        self.assertTrue(any(c["argv"][:3] == ["issue", "view", "19"] for c in self.calls()))
+
+    def test_work_endpoint_without_pr_uses_branch_number(self):
+        git(self.repo, "checkout", "-q", "-b", "fix/30-crash")
+        (self.fx / "no_pr.txt").write_text("fix/30-crash\n")
+        d = self.settled_get("/api/gh/work", session="claude:abc")
+        self.assertIsNone(d["github"]["pr"])
+        self.assertEqual(d["link"], {"number": 30, "source": "branch"})
+
+    def test_related_endpoint_lists(self):
+        d = self.settled_get("/api/gh/related", session="claude:abc")
+        self.assertEqual([i["number"] for i in d["issues"]], [21, 19])
+        self.assertEqual([p["number"] for p in d["prs"]], [4705])
+        self.assertEqual({r["id"] for r in d["runs"]}, {2, 3})
+        self.assertTrue(all("updated" in r for r in d["runs"]))
+
+    def test_work_endpoints_need_github_on(self):
+        os.environ["ATLAS_GITHUB"] = "0"
+        for path in ("/api/gh/work", "/api/gh/related"):
+            with self.assertRaises(self.m.GhBad):
+                self.get(path, session="claude:abc")
+        with self.assertRaises(self.m.GhBad):
+            self.m.gh_set_link({"repo": "o/r", "number": 1}, str(self.repo), "claude:abc")
 
 
 class WorkspaceHttp(unittest.TestCase):

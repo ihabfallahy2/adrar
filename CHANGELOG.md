@@ -3,6 +3,25 @@
 ## 0.1.0 (unreleased)
 
 ### Added
+- Session panel: Summary + live Work view (#36). The Changes, PR and GitHub tabs became one **Work** tab (label `#<PR>`,
+  else `#<issue>`, else "Work", with `+a -d`) beside Summary, Terminal and the "+" tabs. One scrolling column: the linked
+  issue (collapsible description), the branch's PR (24 px title, state pill, description card), Check Status together
+  with the branch's workflow runs (in-progress runs show step progress, a failed run shows the failing step's log inline),
+  the changes with inline diff and commits ahead, and a compact "Related" list (open PRs, issues and latest runs in one
+  list by update time, with All / PRs / Issues / Runs chips; a row opens its detail in the panel; "Open repository" goes
+  to the Repositories page via `window.Atlas.openRepository(repo)` when present, else GitHub). With no issue and no PR the
+  changes come first, then "New issue" / "New pull request" (same confirmations as before). The issue is, in order, the
+  one you linked ("Link issue" menu: searchable list of open issues, stored per session in `sidebar.json` under `links`,
+  validated, `POST /api/gh/link`), the one the PR closes, or the number in the branch name (`feature/29-x`, `fix/30-y`,
+  `29-z`, `issue-31`; `branch_issue()`). New: `GET /api/gh/work`, `GET /api/gh/related`, `ui/work.js`, `ui/work.css`.
+  Tabs are plain text with a small icon (no pill background, a thin accent line under the active one). The repository-wide
+  PR / issue / Actions lists, their filters and the Repo view are no longer rendered in the panel (the functions and
+  endpoints remain for the Repositories page). Tests: `tests/test_work.py`, `tests/work_check.mjs`; `workbench_check.mjs`
+  and `github_check.mjs` follow the new layout (the removed list-filter and repository-view steps are covered by
+  `test_github_workspace.py`).
+- Live GitHub data in the panel (#36): while the Work tab is visible the session's PR / runs / issue are polled every 10 s,
+  in-progress runs every 3 s and the related list every 30 s, with a refresh button and an "Updated Xs ago" label;
+  everything pauses when the page is hidden.
 - Design pass on Home and shared components (#33). New shared components in `ui/ui.js` / `ui.css`, exposed on `AtlasUI`:
   `menu` (button trigger with the current value, anchored popover that flips to stay on screen, items with icon,
   description, check mark and section headers, type-to-filter above 8 items, arrows / Home / End / Enter / Esc, closes on
@@ -162,6 +181,9 @@
   use by others.
 
 ### Changed
+- GitHub cache TTLs (#36): the session's PR and branch runs are cached 10 s (was 60), the repository lists 30 s, item
+  details 10 s (was 30), runs 3 s. The two parts are cached and refreshed separately. A failed refresh now keeps the last
+  good data and reports `refresh_error` instead of replacing it with an error. `/api/context` `github` gained `fetched`.
 - All user-visible strings of `ui/app.js` and `ui/ui.js` moved to the dictionaries.
 - Language-neutral server labels: model, command, skill-source and built-in command descriptions, "(untitled)",
   denial reasons, notices and list previews are sent in English (ids stay stable) and the UI translates them by
@@ -174,6 +196,17 @@
   be worked on in parts; no behaviour change.
 
 ### Fixed
+- Stale GitHub lists in the panel (#36): the same two issues, "PR 0" and Actions that never moved. Root cause, found with a
+  fake `gh` whose answers change over time: the server cache itself was correct (an expired entry is served once, flagged
+  `refreshing`, while one background `gh` run refreshes it), but the client ignored that flag and re-asked only on its
+  next poll, and that poll existed only while the session was live at the moment the panel opened. A history session,
+  a session that ended, or the single request made right after the TTL expired therefore kept showing the pre-refresh
+  data until something else reloaded the panel; item and run details were fetched once; and every part was cached for 60 s
+  from the end of the previous fetch, so a change took up to a minute plus a poll to appear. Fix: the Work view polls
+  while visible whatever the session state (10 s / 3 s / 30 s), asks again after 1.5 s when the answer says
+  `refreshing` or `loading`, repaints only when the data changed, shows the age of the data, and the TTLs match the poll
+  intervals (see Changed). Regression tests: `tests/test_work.py` (stale value, then new value, `fetched` advances) and
+  the live step of `tests/work_check.mjs` (fixtures change while a non-live session's panel is open).
 - `ui/ui.js` referenced an undefined `$wide` while the tab bar minimised on scroll (a console error on desktop).
 
 ### Security

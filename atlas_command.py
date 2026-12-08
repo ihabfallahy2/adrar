@@ -1119,7 +1119,8 @@ def ctx_usage(agent, c):
 
 
 # ---------- GitHub (opt-in: ATLAS_GITHUB=1). Read-only, through the user's own `gh` login ----------
-GH_TTL = 60
+GH_TTL = 10        # PR and branch runs of the session
+GH_LIST_TTL = 30   # repository-wide lists (open PRs, issues, latest runs)
 GH_TIMEOUT = 8
 _gh = {}
 _gh_lock = threading.Lock()
@@ -1217,7 +1218,18 @@ def gh_reviewers(d):
     return seen[:8]
 
 
-def gh_fetch(owner, repo, branch):
+GH_NUM_BRANCH = re.compile(r"(?:^|/)(?:issues?[-_/]?)?(\d{1,7})(?=[-_/]|$)", re.I)
+
+
+def branch_issue(branch):
+    """The issue number named by a branch such as feature/29-x, fix/30-y, 29-z or issue-31 (None when it names none)."""
+    m = GH_NUM_BRANCH.search(branch or "")
+    n = int(m.group(1)) if m else 0
+    return n if 0 < n < 10_000_000 else None
+
+
+def gh_fetch_branch(owner, repo, branch):
+    """The part of the "github" section that belongs to the session's branch: its PR and its latest runs."""
     slug = f"{owner}/{repo}"
     pr = None
     try:
@@ -1238,14 +1250,22 @@ def gh_fetch(owner, repo, branch):
     except GhError as e:
         if "no pull requests found" not in str(e).lower():
             raise
-    run_fields = "databaseId,name,status,conclusion,url,createdAt,event,headBranch"
+    return {"pr": pr, "runs": gh_run_rows(gh_json(["run", "list", "-R", slug, "--branch", branch, "--limit", "5", "--json", GH_RUN_FIELDS]))}
 
-    def run_rows(rows):
-        return [{"id": r.get("databaseId"), "name": r.get("name"), "status": r.get("status"), "conclusion": r.get("conclusion") or None,
-                 "url": r.get("url"), "created": r.get("createdAt"), "event": r.get("event"), "branch": r.get("headBranch")}
-                for r in rows or [] if isinstance(r, dict)]
-    runs = run_rows(gh_json(["run", "list", "-R", slug, "--branch", branch, "--limit", "5", "--json", run_fields]))
-    repo_runs = run_rows(gh_json(["run", "list", "-R", slug, "--limit", "10", "--json", run_fields]))
+
+GH_RUN_FIELDS = "databaseId,name,status,conclusion,url,createdAt,updatedAt,event,headBranch"
+
+
+def gh_run_rows(rows):
+    return [{"id": r.get("databaseId"), "name": r.get("name"), "status": r.get("status"), "conclusion": r.get("conclusion") or None,
+             "url": r.get("url"), "created": r.get("createdAt"), "updated": r.get("updatedAt") or r.get("createdAt"),
+             "event": r.get("event"), "branch": r.get("headBranch")} for r in rows or [] if isinstance(r, dict)]
+
+
+def gh_fetch_repo(owner, repo):
+    """The repository-wide part: latest runs and open PRs / issues (the "related" list)."""
+    slug = f"{owner}/{repo}"
+    repo_runs = gh_run_rows(gh_json(["run", "list", "-R", slug, "--limit", "10", "--json", GH_RUN_FIELDS]))
     prs = gh_json(["pr", "list", "-R", slug, "--state", "open", "--limit", "100", "--json",
                    "number,title,author,isDraft,updatedAt,reviewDecision,url"]) or []
     issues = gh_json(["issue", "list", "-R", slug, "--state", "open", "--limit", "100", "--json",
@@ -1256,21 +1276,39 @@ def gh_fetch(owner, repo, branch):
     list_issues = [{"number": i.get("number"), "title": i.get("title"), "labels": [gh_name(x) for x in i.get("labels") or []][:8],
                     "assignees": [gh_name(x) for x in i.get("assignees") or []][:5], "updated": i.get("updatedAt"),
                     "url": i.get("url")} for i in issues[:30] if isinstance(i, dict)]
-    return {"pr": pr, "runs": runs, "repo_runs": repo_runs, "open_prs": len(prs), "open_issues": len(issues),
-            "prs": list_prs, "issues": list_issues}
+    return {"repo_runs": repo_runs, "open_prs": len(prs), "open_issues": len(issues), "prs": list_prs, "issues": list_issues}
 
 
-def _gh_refresh(key):
+def _gh_refresh(key, fn):
+    """Runs in a thread. A failed refresh keeps the last good value (and says so) instead of replacing it with an error."""
+    with _gh_lock:
+        old = (_gh.get(key) or {}).get("val")
     try:
-        val = {"available": True, **gh_fetch(*key)}
+        val = {"available": True, **fn(*[k for k in key if k is not None])}
     except Exception as e:   # never raise: shown as unavailable
-        val = {"available": False, "reason": "error", "message": str(e)[:160]}
+        msg = str(e)[:160]
+        val = {**old, "refresh_error": msg} if old and old.get("available") else {"available": False, "reason": "error", "message": msg}
     with _gh_lock:
         _gh[key] = {"t": time.time(), "val": val, "busy": False}
 
 
-def github_info(cwd):
-    """The "github" section of /api/context. Cached per (owner, repo, branch) for GH_TTL s; one refresh in flight per key."""
+def _gh_part(key, ttl, fn):
+    """(value, busy, fetched-at) of one cached part. Stale-while-revalidate: an expired entry is served as it was while one
+    background refresh runs; the caller sees busy=True and must ask again to get the fresh value."""
+    with _gh_lock:
+        ent = _gh.get(key)
+        start = False
+        if not ent or (time.time() - ent["t"] >= ttl and not ent["busy"]):
+            _gh[key] = ent = {"t": ent["t"] if ent else 0, "val": ent["val"] if ent else None, "busy": True}
+            start = True
+        val, busy, t = ent["val"], ent["busy"], ent["t"]
+    if start:
+        threading.Thread(target=_gh_refresh, args=(key, fn), daemon=True).start()
+    return val, busy, t
+
+
+def gh_repo_of(cwd):
+    """(owner, repo, branch) of a folder, or an {"available": False, ...} dict."""
     if not github_enabled():
         return {"available": False, "reason": "disabled"}
     try:
@@ -1293,26 +1331,41 @@ def github_info(cwd):
             return {"available": False, "reason": "no-branch"}
     except (OSError, subprocess.SubprocessError):
         return {"available": False, "reason": "error", "message": "git failed"}
-    key = (hit[0], hit[1], branch)
-    with _gh_lock:
-        ent = _gh.get(key)
-        start = False
-        if not ent or (time.time() - ent["t"] >= GH_TTL and not ent["busy"]):
-            _gh[key] = ent = {"t": ent["t"] if ent else 0, "val": ent["val"] if ent else None, "busy": True}
-            start = True
-        val, busy = ent["val"], ent["busy"]
-    if start:
-        threading.Thread(target=_gh_refresh, args=(key,), daemon=True).start()
-    base = {"repo": f"{hit[0]}/{hit[1]}", "branch": branch, "refreshing": busy}
-    if val is None:
-        return {"available": True, **base, "write": gh_write_enabled(), "pr": None, "runs": [], "repo_runs": [], "prs": [], "issues": [], "open_prs": None, "open_issues": None, "loading": True}
-    return {**val, **base, "write": gh_write_enabled()}
+    return hit[0], hit[1], branch
+
+
+def github_info(cwd, lists=True):
+    """The "github" section of /api/context: the branch part (PR, runs) is cached GH_TTL s per (owner, repo, branch) and the
+    repository part (open PRs/issues, latest runs) GH_LIST_TTL s per (owner, repo); one refresh in flight per key.
+    "fetched" is when the oldest part was read, "refreshing" says a newer value is on its way."""
+    hit = gh_repo_of(cwd)
+    if isinstance(hit, dict):
+        return hit
+    o, r, branch = hit
+    bv, bb, bt = _gh_part((o, r, branch), GH_TTL, gh_fetch_branch)
+    base = {"repo": f"{o}/{r}", "branch": branch, "refreshing": bb, "write": gh_write_enabled()}
+    if lists:
+        lv, lb, lt = _gh_part((o, r), GH_LIST_TTL, gh_fetch_repo)
+        base["refreshing"] = bb or lb
+    else:
+        lv, lt = {"available": True}, bt
+    if bv is None or lv is None:
+        return {"available": True, **base, "pr": None, "runs": [], "repo_runs": [], "prs": [], "issues": [], "open_prs": None,
+                "open_issues": None, "loading": True}
+    for v in (bv, lv):
+        if not v.get("available"):
+            return {**v, **base}
+    out = {**lv, **bv, **base, "fetched": min(bt, lt)}
+    err = bv.get("refresh_error") or lv.get("refresh_error")
+    if err:
+        out["refresh_error"] = err
+    return out
 
 
 # ---------- GitHub workspace: item detail, runs, repository view, write actions (all through the user's own `gh`) ----------
 # Reading needs ATLAS_GITHUB=1; writing additionally needs ATLAS_GITHUB_WRITE=1. Every value that reaches `gh` is validated here
 # and passed as its own argv element (never through a shell); free text goes through a private temporary --body-file.
-GH_ITEM_TTL = 30
+GH_ITEM_TTL = 10
 GH_RUN_TTL = 3
 GH_REPO_TTL = 60
 GH_LOG_MAX = 300 * 1024
@@ -1810,12 +1863,79 @@ def gh_action(b, cwd=None):
     return res
 
 
+def work_key(q):
+    """The key a session's issue link is stored under: its session id, or the terminal's name when no session is linked."""
+    sess = (q.get("session") or [None])[0]
+    if sess:
+        return sess
+    name = (q.get("term") or [""])[0]
+    t = next((t for t in list_terminals() if t["name"] == name), None)
+    return (t or {}).get("session") or name
+
+
+def gh_work(cwd, key):
+    """GET /api/gh/work: everything the Work view needs about the session's branch (cached GH_TTL s, never blocking on a refresh):
+    the PR and runs, the linked issue (stored link > the PR's closing reference > the branch name) and when it was read."""
+    g = github_info(cwd, lists=False)
+    out = {"github": g, "link": None, "issue": None, "key": key}
+    if not g.get("available") or g.get("loading"):
+        return out
+    repo = g["repo"]
+    link = read_sidebar()["links"].get(key)
+    if link and link["repo"].lower() == repo.lower():
+        out["link"] = {"number": link["number"], "source": "manual"}
+    elif (g.get("pr") or {}).get("closes"):
+        out["link"] = {"number": g["pr"]["closes"][0]["number"], "source": "pr"}
+    elif branch_issue(g["branch"]):
+        out["link"] = {"number": branch_issue(g["branch"]), "source": "branch"}
+    if out["link"]:
+        try:
+            out["issue"] = gh_item(repo, "issue", out["link"]["number"])
+        except (GhBad, GhError) as e:
+            out["issue_error"] = str(e)[:160]
+    return out
+
+
+def gh_related(cwd):
+    """GET /api/gh/related: the repository's open PRs, open issues and latest runs (cached GH_LIST_TTL s)."""
+    g = github_info(cwd)
+    if not g.get("available"):
+        return {"github": g}
+    return {"github": {k: g.get(k) for k in ("available", "repo", "branch", "refreshing", "loading", "fetched", "write", "refresh_error")},
+            "prs": g.get("prs") or [], "issues": g.get("issues") or [], "runs": g.get("repo_runs") or []}
+
+
+def gh_set_link(b, cwd, key):
+    """POST /api/gh/link {repo, number | null}: store (or clear) the issue the user linked to this session. Not a GitHub write."""
+    if not github_enabled():
+        raise GhBad("GitHub is disabled (ATLAS_GITHUB=1)", 403)
+    if not LINK_KEY.fullmatch(key or ""):
+        raise GhBad("invalid session")
+    repo = gh_check_repo(b.get("repo"), cwd)
+    links = read_sidebar()["links"]
+    if b.get("number") is None:
+        links.pop(key, None)
+    else:
+        links.pop(key, None)
+        links[key] = {"repo": repo, "number": gh_num(b.get("number"))}
+        while len(links) > SIDEBAR_MAX:
+            links.pop(next(iter(links)))
+    try:
+        return {"links": save_sidebar({"links": links})["links"]}
+    except OSError as e:
+        raise GhError("could not save: " + str(e)[:100])
+
+
 def gh_get(path, q, cwd):
     """GET /api/gh/*: returns the JSON payload. Raises GhBad / GhError."""
     if not github_enabled():
         raise GhBad("GitHub is disabled (ATLAS_GITHUB=1)", 403)
     if not shutil.which("gh"):
         raise GhBad("GitHub CLI (gh) not found", 503)
+    if path == "/api/gh/work":
+        return gh_work(cwd, work_key(q))
+    if path == "/api/gh/related":
+        return gh_related(cwd)
     one = lambda k: (q.get(k) or [""])[0]   # noqa: E731
     repo = gh_check_repo(one("repo"), cwd)
     if path == "/api/gh/item":
@@ -2308,6 +2428,7 @@ def list_sessions(limit=60):
 SIDEBAR_FILE = CONF_DIR / "sidebar.json"
 SIDEBAR_MAX = 500
 _SID = re.compile(r"[a-z]+:[A-Za-z0-9_.-]{1,120}")
+LINK_KEY = re.compile(r"[A-Za-z0-9_.:-]{1,120}")
 
 
 def read_sidebar():
@@ -2319,7 +2440,19 @@ def read_sidebar():
     names = d.get("names") if isinstance(d.get("names"), dict) else {}
     return {"names": {k: v for k, v in names.items() if isinstance(v, str)},
             "pinned": [x for x in d.get("pinned", []) if isinstance(x, str)] if isinstance(d.get("pinned"), list) else [],
-            "hidden": [x for x in d.get("hidden", []) if isinstance(x, str)] if isinstance(d.get("hidden"), list) else []}
+            "hidden": [x for x in d.get("hidden", []) if isinstance(x, str)] if isinstance(d.get("hidden"), list) else [],
+            "links": clean_links(d.get("links"))}
+
+
+def clean_links(v):
+    """Per-session GitHub issue links {session or terminal id: {"repo": "o/r", "number": n}}; anything malformed is dropped."""
+    out = {}
+    for k, x in (v.items() if isinstance(v, dict) else []):
+        if (isinstance(k, str) and LINK_KEY.fullmatch(k) and isinstance(x, dict) and isinstance(x.get("repo"), str)
+                and GH_SLUG.fullmatch(x["repo"]) and isinstance(x.get("number"), int) and not isinstance(x["number"], bool)
+                and 0 < x["number"] < 10_000_000):
+            out[k] = {"repo": x["repo"], "number": x["number"]}
+    return out
 
 
 def save_sidebar(body):
@@ -2346,6 +2479,11 @@ def save_sidebar(body):
                     isinstance(x, str) and _SID.fullmatch(x) for x in ids):
                 raise ValueError(f"invalid {key}")
             cur[key] = list(dict.fromkeys(ids))
+    if "links" in body:
+        links = body["links"]
+        if not isinstance(links, dict) or len(links) > SIDEBAR_MAX or clean_links(links) != links:
+            raise ValueError("invalid links")
+        cur["links"] = links
     CONF_DIR.mkdir(parents=True, exist_ok=True)
     tmp = SIDEBAR_FILE.with_suffix(".tmp")
     tmp.write_text(json.dumps(cur, indent=1, ensure_ascii=False))
@@ -3479,6 +3617,7 @@ PUBLIC = {"/icon.svg": ("image/svg+xml", ICON), "/manifest.webmanifest": ("appli
 # Own UI layer (tab bar, sheets, stack navigation...), shipped with the page.
 for _name, _ctype in (("ui.css", "text/css; charset=utf-8"), ("ui.js", "text/javascript; charset=utf-8"),
                ("app.css", "text/css; charset=utf-8"), ("app.js", "text/javascript; charset=utf-8"),
+               ("work.css", "text/css; charset=utf-8"), ("work.js", "text/javascript; charset=utf-8"),
                ("i18n.js", "text/javascript; charset=utf-8")):
     PUBLIC["/ui/" + _name] = (_ctype, (Path(__file__).with_name("ui") / _name).read_bytes())
 # Vendored xterm.js (MIT), loaded by the desktop terminal view only; see ui/vendor/xterm/VERSIONS.
@@ -3974,6 +4113,9 @@ class Handler(BaseHTTPRequestHandler):
                 if not valid_target(b.get("name", "")):
                     return self._json({"error": "invalid terminal"}, 400)
                 return self._json(pc_capture(b["name"], b.get("what")))
+            if u.path == "/api/gh/link":
+                bq = {k: [b[k]] for k in ("term", "session") if isinstance(b.get(k), str)}
+                return self._gh(lambda cwd: gh_set_link(b, cwd, work_key(bq)), bq)
             if u.path == "/api/gh/action":
                 bq = {k: [b[k]] for k in ("term", "session") if isinstance(b.get(k), str)}
                 return self._gh(lambda cwd: gh_action(b, cwd), bq)

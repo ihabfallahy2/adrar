@@ -80,7 +80,7 @@ class SidebarData(unittest.TestCase):
 
     def test_sidebar_save_validates_and_persists(self):
         m = self.m
-        self.assertEqual(m.read_sidebar(), {"names": {}, "pinned": [], "hidden": []})
+        self.assertEqual(m.read_sidebar(), {"names": {}, "pinned": [], "hidden": [], "links": {}})
         out = m.save_sidebar({"names": {"claude:a": " My\nname "}, "pinned": ["claude:a", "claude:a"]})
         self.assertEqual(out["names"], {"claude:a": "My name"})
         self.assertEqual(out["pinned"], ["claude:a"])

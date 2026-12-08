@@ -1,0 +1,359 @@
+"use strict";
+/* Vista «Trabajo» del panel de la sesión: la incidencia, el PR de la rama, sus comprobaciones y ejecuciones, los cambios y lo
+   relacionado del repositorio, en una sola columna y en vivo. Se carga antes que app.js y solo usa sus funciones al pintar
+   (el, tr, ghFetch, ghLink, wbAv, tsAgo, md, store, toast, K…), que son globales de app.js.
+   Datos: /api/gh/work (PR, ejecuciones, incidencia; cada 10 s), /api/gh/run (ejecuciones en curso; cada 3 s),
+   /api/gh/related (PR/incidencias/ejecuciones del repositorio; cada 30 s). Si el servidor contesta «refreshing» (acaba de empezar a
+   releer) se vuelve a pedir enseguida, de modo que el dato nuevo llega sin esperar al siguiente turno. Todo se detiene con el
+   panel oculto. */
+(function () {
+  const A = window.AtlasI18n;
+  Object.assign(A.dict.en, {
+    "wk.tab": "Work", "wk.issue": "Issue", "wk.pr": "Pull request", "wk.link": "Link issue", "wk.change": "Change", "wk.unlink": "Unlink issue",
+    "wk.pick": "Pick an issue", "wk.noissues": "There are no open issues to link.", "wk.linked": "Issue linked", "wk.unlinked": "Issue unlinked",
+    "wk.src.branch": "from the branch name", "wk.src.pr": "closed by the PR", "wk.src.manual": "linked by you",
+    "wk.nolink": "No issue linked to this session.", "wk.desc": "Description", "wk.loading": "Loading the GitHub data…",
+    "wk.issueerr": "Could not load the issue: {e}", "wk.checks": "Check Status", "wk.runs": "Workflow runs", "wk.noruns": "No runs on this branch yet.",
+    "wk.steps": "{a}/{b} steps", "wk.log": "Failed step log", "wk.viewlog": "View the log", "wk.rundetail": "Details",
+    "wk.related": "Related", "wk.f.all": "All", "wk.f.pr": "PRs", "wk.f.issue": "Issues", "wk.f.run": "Runs",
+    "wk.openrepo": "Open repository", "wk.norelated": "Nothing open in this repository.", "wk.refresh": "Refresh",
+    "wk.upd.now": "Updated just now", "wk.upd": "Updated {t} ago", "wk.upd.none": "Not updated yet", "wk.refresherr": "Could not refresh: {e}",
+    "wk.create": "Nothing on GitHub for this branch yet.", "wk.readonly": "Creating issues and pull requests from here needs ATLAS_GITHUB_WRITE=1.",
+    "wk.r.success": "Passed", "wk.r.failure": "Failed", "wk.r.cancelled": "Cancelled", "wk.r.timed_out": "Timed out", "wk.r.skipped": "Skipped",
+    "wk.kind.pr": "Pull request", "wk.kind.issue": "Issue", "wk.kind.run": "Run", "wk.changes": "Changes", "wk.commentsn": ["{n} comment", "{n} comments"],
+    "wk.base": "into {b}"
+  });
+  Object.assign(A.dict.es, {
+    "wk.tab": "Trabajo", "wk.issue": "Incidencia", "wk.pr": "Pull request", "wk.link": "Vincular incidencia", "wk.change": "Cambiar", "wk.unlink": "Desvincular incidencia",
+    "wk.pick": "Elige una incidencia", "wk.noissues": "No hay incidencias abiertas que vincular.", "wk.linked": "Incidencia vinculada", "wk.unlinked": "Incidencia desvinculada",
+    "wk.src.branch": "por el nombre de la rama", "wk.src.pr": "la cierra el PR", "wk.src.manual": "vinculada por ti",
+    "wk.nolink": "Ninguna incidencia vinculada a esta sesión.", "wk.desc": "Descripción", "wk.loading": "Cargando los datos de GitHub…",
+    "wk.issueerr": "No se pudo cargar la incidencia: {e}", "wk.checks": "Estado de las comprobaciones", "wk.runs": "Ejecuciones de workflows", "wk.noruns": "Aún no hay ejecuciones en esta rama.",
+    "wk.steps": "{a}/{b} pasos", "wk.log": "Registro del paso fallido", "wk.viewlog": "Ver el registro", "wk.rundetail": "Detalles",
+    "wk.related": "Relacionado", "wk.f.all": "Todo", "wk.f.pr": "PR", "wk.f.issue": "Incidencias", "wk.f.run": "Ejecuciones",
+    "wk.openrepo": "Abrir repositorio", "wk.norelated": "No hay nada abierto en este repositorio.", "wk.refresh": "Actualizar",
+    "wk.upd.now": "Actualizado ahora mismo", "wk.upd": "Actualizado hace {t}", "wk.upd.none": "Sin actualizar aún", "wk.refresherr": "No se pudo actualizar: {e}",
+    "wk.create": "Aún no hay nada en GitHub para esta rama.", "wk.readonly": "Crear incidencias y pull requests desde aquí necesita ATLAS_GITHUB_WRITE=1.",
+    "wk.r.success": "Correcta", "wk.r.failure": "Fallida", "wk.r.cancelled": "Cancelada", "wk.r.timed_out": "Tiempo agotado", "wk.r.skipped": "Omitida",
+    "wk.kind.pr": "Pull request", "wk.kind.issue": "Incidencia", "wk.kind.run": "Ejecución", "wk.changes": "Cambios", "wk.commentsn": ["{n} comentario", "{n} comentarios"],
+    "wk.base": "hacia {b}"
+  });
+})();
+
+const WK_WORK_MS = 10000, WK_RUN_MS = 3000, WK_REL_MS = 30000, WK_QUICK_MS = 1500, WK_QUICK_MAX = 6;
+function WorkView(env) {
+  const WK_ICON = {
+    pr: SVG('<circle cx="6" cy="6" r="2.2"/><circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="18" r="2.2"/><path d="M6 8.2v7.6M18 15.8V10a3 3 0 0 0-3-3h-3M14 4.8L11.8 7 14 9.2"/>', 1.9),
+    issue: SVG('<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="1.3"/>', 1.9),
+    run: SVG('<circle cx="12" cy="12" r="8.5"/><path d="M10 8.8l5 3.2-5 3.2z"/>', 1.9),
+    refresh: SVG('<path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/>', 2),
+    chev: SVG('<path d="M9 6l6 6-6 6"/>', 2),
+    link: SVG('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>', 1.9)
+  };
+  const sess = () => Object.fromEntries(new URLSearchParams(env.qs));
+  const gw = env.gw;
+  let wk = null, rel = null, wkSig = "", relSig = "", err = null, relErr = null, active = false, relFilter = store.get("wkFilter", "all");
+  let lastOk = 0, quick = { work: 0, rel: 0 }, flight = {}, tm = {}, tick = 0, updEl = null, logs = {};
+  const rd = {};              // ejecuciones: id -> {data, err}
+  const open = new Set(store.get("wkOpen", []));   // <details> abiertos o cerrados por el usuario (id -> abierto)
+  const closed = new Set(store.get("wkClosed", []));
+  const isOpen = (id, dflt) => open.has(id) ? true : closed.has(id) ? false : dflt;
+  const save = () => { store.set("wkOpen", [...open].slice(-80)); store.set("wkClosed", [...closed].slice(-80)); };
+  const det = (id, dflt, cls, summary, ...body) => {
+    const d = el("details", { class: cls, open: isOpen(id, dflt) ? "open" : null }, el("summary", {}, ...summary), ...body);
+    d.addEventListener("toggle", () => { if (d.open) { open.add(id); closed.delete(id); } else { closed.add(id); open.delete(id); } save(); });
+    return d;
+  };
+  const G = () => (wk && wk.github && wk.github.available ? wk.github : env.g()) || {};
+  const sigOf = o => JSON.stringify(o, (k, v) => k === "fetched" || k === "refreshing" ? undefined : v);
+  const repaint = () => env.paint(false);
+
+  /* ---- sondeo ---- */
+  const later = (name, ms, fn) => { clearTimeout(tm[name]); tm[name] = 0; if (active) tm[name] = setTimeout(fn, ms); };
+  async function loadWork() {
+    if (flight.work) return;
+    flight.work = true;
+    let again = false;
+    try {
+      const d = await ghFetch("/api/gh/work", sess());
+      const sg = sigOf(d);
+      const ch = sg !== wkSig;
+      wk = d; wkSig = sg; err = null; lastOk = Date.now();
+      const g = d.github || {};
+      again = !!(g.refreshing || g.loading) && quick.work++ < WK_QUICK_MAX;   // el servidor está releyendo: pedir otra vez enseguida
+      if (!again) quick.work = 0;
+      syncRuns();
+      if (ch) repaint(); else paintUpd();
+    } catch (e) { err = e.message; repaint(); }
+    flight.work = false;
+    gw.tick();
+    later("work", again ? WK_QUICK_MS : WK_WORK_MS, loadWork);
+  }
+  async function loadRel() {
+    if (flight.rel) return;
+    flight.rel = true;
+    let again = false;
+    try {
+      const d = await ghFetch("/api/gh/related", sess());
+      const sg = sigOf(d);
+      const ch = sg !== relSig;
+      rel = d; relSig = sg; relErr = null; lastOk = Date.now();
+      const g = d.github || {};
+      again = !!(g.refreshing || g.loading) && quick.rel++ < WK_QUICK_MAX;
+      if (!again) quick.rel = 0;
+      if (ch) repaint(); else paintUpd();
+    } catch (e) { relErr = e.message; repaint(); }
+    flight.rel = false;
+    later("rel", again ? WK_QUICK_MS : WK_REL_MS, loadRel);
+  }
+  const runsOf = () => ((wk && wk.github && wk.github.runs) || []).slice(0, 5);
+  const live = r => (rd[r.id] && rd[r.id].data ? rd[r.id].data.status : r.status) !== "completed";
+  /* ejecuciones en curso: detalle (trabajos y pasos) cada 3 s; las fallidas: detalle una vez y el registro del paso que falló */
+  async function loadRun(r) {
+    try { const d = await ghFetch("/api/gh/run", { ...sess(), repo: G().repo, id: r.id }); rd[r.id] = { data: d }; }
+    catch (e) { rd[r.id] = { ...(rd[r.id] || {}), err: e.message }; }
+  }
+  async function loadLog(id) {
+    logs[id] = { loading: true }; repaint();
+    try { logs[id] = { data: await ghFetch("/api/gh/runlog", { ...sess(), repo: G().repo, id }) }; } catch (e) { logs[id] = { err: e.message }; }
+    repaint();
+  }
+  function syncRuns() {
+    const rs = runsOf();
+    let anyLive = false, firstBad = true;
+    for (const r of rs) {
+      const bad = r.status === "completed" && (r.conclusion === "failure" || r.conclusion === "timed_out");
+      if (r.status !== "completed") { anyLive = true; if (!rd[r.id] && !flight["r" + r.id]) { flight["r" + r.id] = true; loadRun(r).then(() => { flight["r" + r.id] = false; repaint(); }); } }
+      else if (bad && !rd[r.id] && !flight["r" + r.id]) { flight["r" + r.id] = true; loadRun(r).then(() => { flight["r" + r.id] = false; repaint(); }); }
+      if (bad && firstBad) { firstBad = false; if (!logs[r.id]) loadLog(r.id); }
+    }
+    if (anyLive) later("runs", WK_RUN_MS, runTick); else { clearTimeout(tm.runs); tm.runs = 0; }
+  }
+  async function runTick() {
+    if (flight.runs) return;
+    flight.runs = true;
+    const was = runsOf().filter(r => r.status !== "completed").map(r => r.id);
+    await Promise.all(runsOf().filter(r => r.status !== "completed" || (rd[r.id] && rd[r.id].data && rd[r.id].data.status !== "completed")).slice(0, 3).map(loadRun));
+    flight.runs = false;
+    const done = was.filter(id => rd[id] && rd[id].data && rd[id].data.status === "completed");
+    if (done.length) { quick.work = 0; loadWork(); loadRel(); }   // una ejecución acaba de terminar: el PR y las listas han cambiado
+    repaint();
+    if (!done.length || runsOf().some(r => r.status !== "completed")) later("runs", WK_RUN_MS, runTick);
+  }
+  function refreshNow() {
+    quick.work = quick.rel = 0;
+    gw.tick();
+    loadWork(); loadRel();
+    for (const r of runsOf()) if (live(r)) loadRun(r).then(repaint);
+  }
+  function start() {
+    const age = Date.now() - lastOk;
+    if (!wk || age > WK_WORK_MS) loadWork(); else later("work", WK_WORK_MS - age, loadWork);
+    if (!rel || age > WK_REL_MS) loadRel(); else later("rel", WK_REL_MS - age, loadRel);
+    syncRuns();
+    clearInterval(tick); tick = setInterval(paintUpd, 1000);
+  }
+  function halt() { for (const k in tm) { clearTimeout(tm[k]); tm[k] = 0; } clearInterval(tick); tick = 0; }
+  /* el panel enseña la vista (y la página está visible): sondear; si no, parar */
+  function sync(on) {
+    on = !!on && !document.hidden;
+    if (on && !active) { active = true; start(); } else if (!on && active) { active = false; halt(); }
+  }
+  const updText = () => {
+    const t = (G().fetched ? G().fetched * 1000 : 0) || lastOk;
+    if (!t) return tr("wk.upd.none");
+    const s = Math.max(0, Math.round((Date.now() - t) / 1000));
+    return s < 5 ? tr("wk.upd.now") : tr("wk.upd", { t: s < 60 ? s + "s" : Math.round(s / 60) + " min" });
+  };
+  function paintUpd() { if (updEl && updEl.isConnected) updEl.textContent = err ? tr("wk.refresherr", { e: err }) : updText(); }
+
+  /* ---- piezas ---- */
+  const pill = st => el("span", { class: "wk-pill " + st }, tr("gh.s." + st));
+  const kindIcon = (k, cls) => el("span", { class: "wk-ic " + (cls || ""), "aria-hidden": "true", html: WK_ICON[k] });
+  const runKind = r => r.status !== "completed" ? "run" : r.conclusion === "success" ? "ok" : r.conclusion === "failure" || r.conclusion === "timed_out" ? "bad" : "na";
+  const runWord = r => r.status !== "completed" ? tr("wb.inprog") : r.conclusion ? (tr("wk.r." + r.conclusion) === "wk.r." + r.conclusion ? r.conclusion : tr("wk.r." + r.conclusion)) : "";
+  const who = (login, t, verb) => el("div", { class: "wk-by" }, login ? wbAv(login) : null, login ? el("b", {}, login) : null, el("span", { class: "wk-mut" }, verb ? verb(tsAgo(t)) : tsAgo(t)));
+
+  function bar() {
+    updEl = el("span", { class: "wk-upd", role: "status" }, err ? tr("wk.refresherr", { e: err }) : updText());
+    return el("div", { class: "wk-bar" }, updEl,
+      el("button", { type: "button", class: "wk-refresh", title: tr("wk.refresh"), "aria-label": tr("wk.refresh"), html: WK_ICON.refresh, onclick: refreshNow }));
+  }
+
+  /* a. incidencia */
+  function linkMenu(btn) {
+    const go = async () => {
+      const L = wk && wk.link;
+      const items = [...(L && L.source === "manual" ? [{ id: "none", label: tr("wk.unlink") }] : []),
+        ...((rel && rel.issues) || []).map(i => ({ id: i.number, label: "#" + i.number + " " + (i.title || ""), desc: (i.labels || []).join(", ") }))];
+      if (!items.length) { toast(tr("wk.noissues")); return; }
+      K.popover(btn, { items, search: true, label: tr("wk.pick"), minWidth: 280, value: L ? L.number : null, onPick: it => setLink(it.id === "none" ? null : it.id) });
+    };
+    if (!rel) loadRel().then(go); else go();
+  }
+  async function setLink(n) {
+    try { await ghFetch("/api/gh/link", null, { ...sess(), repo: G().repo, number: n }); toast(tr(n == null ? "wk.unlinked" : "wk.linked")); quick.work = 0; await loadWork(); }
+    catch (e) { toast(e.message, true); }
+  }
+  const linkBtn = (label, cls) => el("button", { type: "button", class: "wk-btn " + (cls || ""), onclick: e => linkMenu(e.currentTarget) }, el("span", { class: "wk-bi", html: WK_ICON.link }), label);
+  function issueSection() {
+    const L = wk && wk.link, d = wk && wk.issue;
+    if (!L) return el("section", { class: "wk-sec wk-slim" }, el("span", { class: "wk-mut" }, tr("wk.nolink")), linkBtn(tr("wk.link")));
+    const head = el("div", { class: "wk-sh" }, kindIcon("issue", "wk-ok"), el("b", {}, tr("wk.issue")), el("span", { class: "wk-src" }, tr("wk.src." + L.source)), el("span", { class: "wk-sp" }), linkBtn(tr("wk.change"), "wk-sm"));
+    if (!d) return el("section", { class: "wk-sec wk-issue" }, head, el("div", { class: "wk-t3" }, el("span", { class: "wk-num" }, "#" + L.number)),
+      wk.issue_error ? el("p", { class: "wk-mut" }, tr("wk.issueerr", { e: wk.issue_error })) : el("div", { class: "k-skel", style: "height:40px;border-radius:10px" }));
+    const st = d.state === "CLOSED" ? "closed" : "open";
+    return el("section", { class: "wk-sec wk-issue" }, head,
+      el("div", { class: "wk-t3" }, ghLink(d.url, [d.title || ""], "wk-tl"), el("span", { class: "wk-num" }, " #" + d.number)),
+      el("div", { class: "wk-meta" }, pill(st), ...(d.labels || []).map(ghLabel),
+        (d.assignees || []).length ? el("span", { class: "wb-avs" }, ...d.assignees.map(a => el("span", { class: "wb-avn" }, wbAv(a), a))) : null),
+      det("wk-idesc", false, "wk-desc", [el("span", {}, tr("wk.desc"))],
+        el("div", { class: "wk-card" }, d.body && d.body.trim() ? el("div", { class: "md k-select", html: md(d.body) }) : el("span", { class: "wk-mut" }, tr("wb.nodesc")))));
+  }
+
+  /* b. PR */
+  function prSection(p) {
+    const st = p.state === "MERGED" ? "merged" : p.state === "CLOSED" ? "closed" : p.draft ? "draft" : "open";
+    const rvk = p.review === "APPROVED" ? "approved" : p.review === "CHANGES_REQUESTED" ? "changes" : p.review === "REVIEW_REQUIRED" ? "required" : null;
+    const items = p.check_items || [], bad = items.filter(c => c.group === "failed");
+    const out = [el("section", { class: "wk-sec wk-pr" },
+      el("h1", { class: "wk-title" }, ghLink(p.url, [p.title || ""], "wk-tl"), el("span", { class: "wk-num" }, " #" + p.number)),
+      el("div", { class: "wk-byl" }, pill(st), who(p.author, p.created, t => tr("wb.opened", { t }))),
+      el("div", { class: "wk-facts" },
+        rvk ? el("span", { class: "wk-fact" }, tr("wb.review") + ": ", el("b", {}, tr("gh.r." + rvk))) : null,
+        p.mergeable ? el("span", { class: "wk-fact" }, tr("wb.mergeable") + ": ", el("b", {}, tr("wb.m." + String(p.mergeable).toLowerCase()))) : null,
+        p.base ? el("span", { class: "wk-fact" }, tr("wk.base", { b: p.base })) : null,
+        p.additions != null ? el("span", { class: "wb-nums" }, ...sgn(p.additions || 0, p.deletions || 0)) : null,
+        p.comments ? el("span", { class: "wk-fact" }, tr("wk.commentsn", { n: p.comments })) : null,
+        p.reviewers && p.reviewers.length ? el("span", { class: "wb-avs" }, ...p.reviewers.map(r => el("span", { class: "wb-avn" }, wbAv(r), r))) : null),
+      p.body && p.body.trim() ? el("div", { class: "wk-card wk-body" }, el("div", { class: "md k-select", html: md(p.body) })) : el("div", { class: "wk-card" }, el("span", { class: "wk-mut" }, tr("wb.nodesc"))))];
+    const acts = [];
+    if (bad.length) acts.push(wbAct(tr("wb.a.fix"), tr("wb.p.fix", { n: p.number, c: bad.map(c => c.name).slice(0, 10).join(", ") }), env.lk()));
+    acts.push(wbAct(tr("wb.a.review"), tr("wb.p.review", { n: p.number, r: rvk ? tr("gh.r." + rvk) : "–" }), env.lk()));
+    acts.push(wbAct(tr("wb.a.merge"), tr("wb.p.merge", { n: p.number, b: p.base || "main" }), env.lk()));
+    const w = G().write ? gw.writeActions({ kind: "pr", number: p.number, title: p.title, mergeable: p.mergeable, checks: p.checks, head: G().branch, base: p.base || "main", labels: [] }, st, false) : [];
+    out[0].append(el("div", { class: "wk-acts" }, ghLink(p.url, [tr("wb.opengh")], "k-btn k-gray k-sm wb-open"),
+      el("button", { type: "button", class: "wk-btn", onclick: () => gw.openItem("pr", p.number) }, tr("wk.rundetail")), ...acts.filter(Boolean), ...w));
+    return out;
+  }
+
+  /* c. comprobaciones y ejecuciones */
+  function checksCard(p) {
+    const items = p.check_items || [], by = k => items.filter(c => c.group === k), bad = by("failed"), pend = by("pending"), ok = by("passed");
+    const k = bad.length ? "bad" : pend.length ? "pe" : items.length ? "ok" : "";
+    const sum = !items.length ? tr("wb.nochecks") : bad.length ? tr("wb.failedn", { n: bad.length }) : pend.length ? tr("wb.pendn", { n: pend.length }) : tr("wb.allok");
+    return el("div", { class: "wk-card wk-checks" },
+      el("div", { class: "wk-chk " + k }, el("span", { class: "wk-ci " + k, "aria-hidden": "true" }, k === "ok" ? "✓" : k === "bad" ? "✕" : k === "pe" ? "…" : "–"),
+        el("div", {}, el("b", {}, sum), items.length ? el("span", { class: "wk-mut" }, " · " + tr("wb.completed", { n: ok.length + bad.length })) : null)),
+      env.checkGroup(bad, "failed", true), env.checkGroup(pend, "pending", false), env.checkGroup(ok, "passed", false));
+  }
+  function logNode(id) {
+    const L = logs[id];
+    if (!L) return el("button", { type: "button", class: "wb-act", onclick: () => loadLog(id) }, tr("wk.viewlog"));
+    if (L.loading) return el("div", { class: "k-skel", style: "height:70px;border-radius:10px" });
+    if (L.err) return el("p", { class: "wk-mut" }, L.err);
+    const lines = L.data.lines.slice(-40);
+    return el("div", { class: "wk-log k-select", tabindex: "0", "aria-label": tr("wk.log") },
+      ...lines.map(l => el("div", { class: "gh-ll" }, el("span", { class: "tx" }, (l.step ? l.step + " › " : "") + l.text))));
+  }
+  function runRow(r, newestBad) {
+    const k = runKind(r), d = rd[r.id] && rd[r.id].data, lv = live(r);
+    const bad = k === "bad", g = d || {};
+    const prog = lv && g.steps_total ? tr("wk.steps", { a: g.steps_done, b: g.steps_total }) : g.jobs && !lv ? "" : "";
+    const body = [];
+    if (lv && g.steps_total) body.push(el("div", { class: "cx-bar", role: "progressbar", "aria-valuenow": String(g.steps_done), "aria-valuemax": String(g.steps_total) },
+      el("i", { style: "width:" + Math.round(g.steps_done * 100 / g.steps_total) + "%" })));
+    for (const j of g.jobs || []) {
+      const [jk, ji] = ghIcon(j.status, j.conclusion);
+      body.push(el("div", { class: "wk-job" }, el("div", { class: "wk-jh" }, el("span", { class: "cx-gi gi-" + jk }, ji), el("b", {}, j.name), el("span", { class: "cx-tt" }, ghDur(j.secs))),
+        ...(jk === "ok" && !lv ? [] : j.steps.filter(s => s.status !== "completed" || s.conclusion !== "success").map(s => {
+          const [sk, si] = ghIcon(s.status, s.conclusion);
+          return el("div", { class: "wk-step" }, el("span", { class: "cx-gi gi-" + sk }, si), el("span", {}, s.name), el("span", { class: "cx-tt" }, ghDur(s.secs)));
+        }))));
+    }
+    if (bad) body.push(newestBad || logs[r.id] ? logNode(r.id) : el("button", { type: "button", class: "wb-act", onclick: () => loadLog(r.id) }, tr("wk.viewlog")));
+    body.push(el("div", { class: "wk-acts" }, el("button", { type: "button", class: "wk-btn", onclick: () => gw.openRun(r.id) }, tr("wk.rundetail")), ghLink(r.url, [tr("wb.opengh")], "k-btn k-gray k-sm wb-open")));
+    return det("wk-run" + r.id, lv || newestBad, "wk-run", [
+      el("span", { class: "cx-gi gi-" + k }, k === "ok" ? "✓" : k === "bad" ? "✕" : k === "na" ? "–" : "●"),
+      el("span", { class: "wk-rt" }, el("b", {}, r.name || "#" + r.id), el("span", { class: "wk-mut" }, (r.branch || "") + " · " + runWord(r) + " · " + tsAgo(r.updated || r.created))),
+      prog ? el("span", { class: "wk-prog" }, prog) : null], ...body);
+  }
+  function runsBlock() {
+    const rs = runsOf();
+    if (!rs.length) return el("p", { class: "wk-mut" }, tr("wk.noruns"));
+    const nb = rs.find(r => runKind(r) === "bad");
+    return el("div", { class: "wk-runs" }, ...rs.map(r => runRow(r, r === nb)));
+  }
+  function checksSection(p) {
+    return el("section", { class: "wk-sec" }, el("h3", { class: "wk-h" }, tr("wk.checks")), p ? checksCard(p) : null,
+      el("h4", { class: "wk-h2" }, tr("wk.runs")), runsBlock());
+  }
+
+  /* d. cambios */
+  function changesSection() {
+    return el("section", { class: "wk-sec wk-chg" }, el("h3", { class: "wk-h" }, tr("wk.changes")),
+      ...env.changes());
+  }
+
+  /* e. relacionado: PR, incidencias y ejecuciones del repositorio en una sola lista por fecha */
+  function relatedSection() {
+    const kids = [el("h3", { class: "wk-h" }, tr("wk.related"))];
+    if (!rel) { kids.push(relErr ? el("p", { class: "wk-mut" }, relErr) : el("div", { class: "k-skel", style: "height:70px;border-radius:10px" })); return el("section", { class: "wk-sec wk-rel" }, ...kids); }
+    if (!rel.github || !rel.github.available) { kids.push(el("p", { class: "wk-mut" }, wbGate(rel.github) || "")); return el("section", { class: "wk-sec wk-rel" }, ...kids); }
+    const all = [
+      ...(rel.prs || []).map(x => ({ t: "pr", n: x.number, title: x.title, sub: "#" + x.number + (x.author ? " · " + x.author : ""), who: x.author, at: x.updated, url: x.url, st: x.draft ? "draft" : "open",
+        extra: x.review === "APPROVED" ? tr("gh.r.approved") : x.review === "CHANGES_REQUESTED" ? tr("gh.r.changes") : "" })),
+      ...(rel.issues || []).map(x => ({ t: "issue", n: x.number, title: x.title, sub: "#" + x.number + ((x.labels || []).length ? " · " + x.labels.join(", ") : ""), at: x.updated, url: x.url, st: "open", extra: "" })),
+      ...(rel.runs || []).map(x => ({ t: "run", n: x.id, title: x.name, sub: (x.branch || "") + " · " + x.event, at: x.updated || x.created, url: x.url, st: runKind(x), extra: runWord(x) }))]
+      .sort((a, b) => (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0));
+    const cnt = { all: all.length, pr: all.filter(x => x.t === "pr").length, issue: all.filter(x => x.t === "issue").length, run: all.filter(x => x.t === "run").length };
+    kids.push(el("div", { class: "wk-chips", role: "tablist" }, ...["all", "pr", "issue", "run"].map(f => el("button", {
+      type: "button", role: "tab", class: "wk-chipf" + (f === relFilter ? " on" : ""), "aria-selected": String(f === relFilter), "data-f": f,
+      onclick: () => { relFilter = f; store.set("wkFilter", f); repaint(); } }, tr("wk.f." + f) + " " + cnt[f]))));
+    const rows = all.filter(x => relFilter === "all" || x.t === relFilter).slice(0, 20);
+    const act = x => x.t === "issue" ? wbAct(tr("wb.a.work", { n: x.n }), tr("wb.p.work", { n: x.n, t: x.title || "" }), env.lk())
+      : x.t === "run" && x.st === "bad" ? wbAct(tr("wb.a.inv"), tr("wb.p.inv", { n: x.title || "", u: x.url || "" }), env.lk()) : null;
+    kids.push(rows.length ? el("ul", { class: "wk-list" }, ...rows.map(x => el("li", { "data-t": x.t }, el("button", { type: "button", class: "wk-row", onclick: () => x.t === "run" ? gw.openRun(x.n) : gw.openItem(x.t, x.n) },
+      kindIcon(x.t, "wk-k-" + x.st), el("span", { class: "wk-rt" }, el("b", {}, x.title || ""), el("span", { class: "wk-mut" }, x.who ? [wbAv(x.who), " "] : null, tr("wk.kind." + x.t) + " · " + x.sub + " · " + tsAgo(x.at))),
+      el("span", { class: "wk-st wk-s-" + x.st }, x.t === "run" ? x.extra : x.extra || (x.st === "draft" ? tr("gh.s.draft") : tr("gh.s.open")))), act(x)))) : el("p", { class: "wk-mut" }, tr("wk.norelated")));
+    const g = rel.github, openRepo = () => {
+      if (window.Atlas && typeof window.Atlas.openRepository === "function") window.Atlas.openRepository(g.repo);
+      else if (ghUrl("https://github.com/" + g.repo)) window.open("https://github.com/" + g.repo, "_blank", "noopener,noreferrer");
+    };
+    kids.push(el("div", { class: "wk-acts" }, el("button", { type: "button", class: "k-btn k-gray k-sm wk-openrepo", onclick: openRepo }, tr("wk.openrepo") + " ", el("span", { class: "wk-mut" }, g.repo))));
+    return el("section", { class: "wk-sec wk-rel" }, ...kids);
+  }
+
+  /* crear (sin incidencia ni PR) */
+  function createSection(g, hasIssue, hasPr) {
+    const a = [];
+    if (g.write) {
+      if (!hasIssue) a.push(el("button", { type: "button", class: "wb-act gh-w gh-newissue", onclick: () => gw.newIssue() }, tr("gh2.newissue")));
+      if (!hasPr && g.branch) a.push(el("button", { type: "button", class: "wb-act gh-w gh-newpr", onclick: () => gw.newPr() }, tr("gh2.newpr")));
+    }
+    return el("section", { class: "wk-sec wk-slim wk-create" }, el("span", { class: "wk-mut" }, g.write ? tr("wk.create") : tr("wk.readonly")), ...a);
+  }
+
+  function render() {
+    const g = G(), gate = wbGate(env.g());
+    if (gate && !(wk && wk.github && wk.github.available)) return [el("section", { class: "wk-sec wk-slim" }, el("span", { class: "wk-mut" }, gate)), changesSection()];
+    if (gw.has()) return [bar(), ...gw.detail()];
+    const out = [bar()];
+    if (!wk) { out.push(el("div", { class: "wk-sec" }, err ? el("p", { class: "wk-mut" }, err) : el("div", { class: "k-skel", style: "height:90px;border-radius:12px" })), changesSection(), relatedSection()); return out; }
+    const p = g.pr || null, hasIssue = !!wk.link;
+    if (!p && !hasIssue) { out.push(changesSection(), createSection(g, false, false)); if (g.available) out.push(issueSection()); }
+    else {
+      out.push(issueSection());
+      if (p) out.push(...prSection(p));
+      out.push(...(p || runsOf().length ? [checksSection(p)] : []), changesSection());
+      if (!p) out.push(createSection(g, true, false));
+    }
+    out.push(relatedSection());
+    return out;
+  }
+  return {
+    render, sync, stop() { active = false; halt(); },
+    issueNumber: () => (wk && wk.link ? wk.link.number : null),
+    refreshNow
+  };
+}
