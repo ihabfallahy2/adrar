@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.2 - 2026-12-09
+
+### Narrow desktop windows keep the desktop shell (#50)
+- With a mouse, the desktop shell is used from 480 px wide (it was 1024 px for the shell and 700 px for the device kind, so a tiled half-screen window got the phone layout). Below 1100 px the sidebar and the session panel float over the page and a button opens the sidebar; choosing an item or pressing Esc closes it. Touch devices keep the phone layout. Why: a desktop window next to a terminal looked and behaved like a phone app.
+
 ## 0.4.1 - 2026-12-08
 
 ### Flow: release branches rise into main; released work is not shown as pending (#94)

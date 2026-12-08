@@ -234,6 +234,19 @@ try {
   await waitFor(`!!SB.pr&&!SB.pr.loading&&document.querySelector('.d-pr.open')&&document.querySelector('.d-pr.merged')`, 25000); await sleep(300);
   check("Spanish labels", await ev(`[...document.querySelectorAll('.d-nav .d-nt')].map(e=>e.textContent).join()`) === "Inicio,Mi trabajo,Automatizaciones,Repositorios,Buscar" && await ev(`document.querySelector('.d-sech').textContent`) === "Sesiones");
   await shot("sidebar-light.png");
+  // narrow desktop windows keep the desktop shell
+  for (const w of [900, 560]) {
+    await send("Emulation.setDeviceMetricsOverride", { width: w, height: 800, deviceScaleFactor: 1, mobile: false }); await ev(`dispatchEvent(new Event("resize"))`); await sleep(600);
+    check(`${w} px with a mouse: desktop shell, not the phone layout`, await ev(`document.documentElement.classList.contains('dsk') && document.documentElement.classList.contains('narrow') && K.device.kind === 'pc'`));
+    await waitFor(`document.querySelector('.tabv').getBoundingClientRect().width >= innerWidth - 2`, 3000);
+    check(`${w} px: sidebar hidden until asked, page uses the full width`, await ev(`getComputedStyle(document.querySelector('#dsk-side')).visibility === 'hidden' && document.querySelector('.tabv').getBoundingClientRect().width >= innerWidth - 2`));
+    await ev(`document.querySelector('.d-fab-side').click()`); await sleep(400);
+    check(`${w} px: the toggle opens the sidebar as an overlay`, await ev(`getComputedStyle(document.querySelector('#dsk-side')).visibility === 'visible' && document.querySelector('.tabv').getBoundingClientRect().width >= innerWidth - 2`));
+    await ev(`document.querySelector('.d-ni').click()`); await sleep(400);
+    check(`${w} px: choosing an item closes the overlay`, await ev(`!document.documentElement.classList.contains('side-ov')`));
+  }
+  await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false }); await ev(`dispatchEvent(new Event("resize"))`); await sleep(600);
+  check("back to wide: sidebar is a column again", await ev(`!document.documentElement.classList.contains('narrow') && getComputedStyle(document.querySelector('#dsk-side')).position === 'relative'`));
   // GitHub off: navigation and pages still work
   srv.kill(); await sleep(500); start(false); errs = [];
   for (let i = 0; i < 50; i++) { try { if ((await fetch(`http://127.0.0.1:${port}/api/agents`, { headers: { "X-Atlas-Token": tok } })).ok) break; } catch {} await sleep(200); }
