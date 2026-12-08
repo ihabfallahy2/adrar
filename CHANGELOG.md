@@ -3,6 +3,25 @@
 ## 0.1.0 (unreleased)
 
 ### Added
+- Automations, phase 1 (#39). A new **Automations** page (left navigation, Alt+A, between My work and Repositories) runs
+  agents by themselves on this machine. An automation has a name, folder, agent (model / effort), prompt, trigger, mode and
+  limits, and is **off by default**. Triggers: a 5-field cron schedule in local time (`cron_parse` / `cron_next`, DST-safe
+  because every candidate goes through `time.mktime`) or GitHub events found by polling your own `gh` read-only
+  (`ATLAS_GITHUB=1`): new PR, failed run, new issue, labelled issue, review requested; the first poll only records a baseline
+  and each new id fires once. Modes: *Propose* starts the agent read-only (Claude `--permission-mode plan`, Codex `--sandbox
+  read-only --ask-for-approval on-request`, Gemini/agy `--mode plan`, each checked against the CLI's `--help`; an agent without
+  one cannot propose) and *Act* is a normal session with approvals (waiting ones appear in "Needs your attention" with an
+  Automation chip); bypass flags are never used. Limits: `ATLAS_AUTOMATIONS_MAX` concurrent runs (2), no overlap per
+  automation, per-day cap, missed policy at start-up (skip / run once), timeout (`ATLAS_AUTOMATIONS_TIMEOUT`, session left
+  open). Runs are ordinary tmux sessions marked with `@atlas_automation` / `@atlas_run`, tracked as running, waiting, done,
+  failed, skipped or timeout, with the last assistant message as report; the sidebar marks them with a bolt and Home counts
+  them. Storage: `automations.json` (config, 0600, validated, max 100), `automation-runs.jsonl` and `automation-state.json`
+  (state). API: `/api/automations`, `/delete`, `/toggle`, `/run`, `/runs`, `/templates`, `/preview`. The scheduler thread starts
+  with `serve` (`ATLAS_AUTOMATIONS=0` turns it off; `_POLL`, `_MAX`, `_TIMEOUT`, `_TICK` documented). Why: recurring agent
+  work (PR digests, nightly reviews, CI fixes, issue triage) should happen on its own, visibly and safely. `GET /api/sessions`
+  terminals gain `automation` / `auto_run`. Tests: `tests/test_automations.py` (cron, store, scheduler with a fake clock and fake
+  gh, lifecycle against a throwaway tmux server with a fake agent, API) and `tests/automations_check.mjs`; `nav_check.mjs`
+  follows the new navigation item. Docs: README and a new site page (en / es).
 - Session panel: Summary + live Work view (#36). The Changes, PR and GitHub tabs became one **Work** tab (label `#<PR>`,
   else `#<issue>`, else "Work", with `+a -d`) beside Summary, Terminal and the "+" tabs. One scrolling column: the linked
   issue (collapsible description), the branch's PR (24 px title, state pill, description card), Check Status together

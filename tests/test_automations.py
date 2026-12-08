@@ -1,0 +1,993 @@
+import http.client
+import importlib.util
+import json
+import os
+import shutil
+import stat
+import subprocess
+import tempfile
+import threading
+import time
+import unittest
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+ENV_KEYS = ("HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "ATLAS_TMUX_SOCKET", "SHELL", "PATH", "TZ", "ATLAS_GITHUB",
+            "ATLAS_AUTOMATIONS", "ATLAS_AUTOMATIONS_MAX", "ATLAS_AUTOMATIONS_POLL", "ATLAS_AUTOMATIONS_TIMEOUT", "FAKE_AGENT_LOG")
+
+# A fake agent CLI: prints the prompt screen Claude Code shows when it is ready, takes lines from the terminal, shows a
+# "working" screen for 3 s, writes a transcript with its answer and shows an idle screen. A line containing ASK makes it
+# stop at an approval menu first. Its arguments are logged, so the tests can see which flags a run was started with.
+FAKE_AGENT = r'''#!/usr/bin/python3
+import json, os, sys, time, uuid
+home = os.environ["HOME"]
+open(os.environ["FAKE_AGENT_LOG"], "a").write(json.dumps(sys.argv[1:]) + "\n")
+sid = str(uuid.uuid4())
+os.makedirs(home + "/.claude/sessions", exist_ok=True)
+json.dump({"sessionId": sid}, open(f"{home}/.claude/sessions/{os.getpid()}.json", "w"))
+os.makedirs(home + "/.claude/projects/p", exist_ok=True)
+tr = f"{home}/.claude/projects/p/{sid}.jsonl"
+def add(d):
+    open(tr, "a").write(json.dumps(d) + "\n")
+def clear():
+    sys.stdout.write("\033[2J\033[H")
+clear()
+print("? for shortcuts", flush=True)
+for line in sys.stdin:
+    add({"type": "user", "timestamp": "2026-01-01T10:00:00Z", "cwd": os.getcwd(), "message": {"role": "user", "content": line.strip()[:200]}})
+    if "ASK" in line:
+        clear()
+        print("Do you want to proceed?\n  1. Yes\n  2. No", flush=True)
+        sys.stdin.readline()
+    for i in range(3):
+        clear()
+        print(f"* Working... ({i + 1}s - esc to interrupt)", flush=True)
+        time.sleep(1)
+    add({"type": "assistant", "timestamp": "2026-01-01T10:00:09Z", "cwd": os.getcwd(),
+         "message": {"id": "m1", "role": "assistant", "model": "claude-test", "content": [{"type": "text", "text": "Report: all good"}]}})
+    clear()
+    print("Report: all good", flush=True)
+'''
+
+
+def load(tmp, tz=None):
+    os.environ.update({"HOME": str(tmp), "XDG_CONFIG_HOME": str(tmp / "c"), "XDG_STATE_HOME": str(tmp / "s")})
+    spec = importlib.util.spec_from_file_location("atlas_command_auto", ROOT / "atlas_command.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+class Env(unittest.TestCase):
+    """Temporary HOME / config / state, a bin directory first on PATH, and a freshly loaded module."""
+    tz = None
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.bin = self.tmp / "bin"
+        self.bin.mkdir()
+        self.old = {k: os.environ.get(k) for k in ENV_KEYS}
+        os.environ["PATH"] = f"{self.bin}:{os.environ['PATH']}"
+        os.environ["SHELL"] = "/bin/sh"
+        os.environ["FAKE_AGENT_LOG"] = str(self.tmp / "agent.log")
+        for k in ("ATLAS_AUTOMATIONS", "ATLAS_AUTOMATIONS_MAX", "ATLAS_AUTOMATIONS_POLL", "ATLAS_AUTOMATIONS_TIMEOUT"):
+            os.environ.pop(k, None)
+        if self.tz:
+            os.environ["TZ"] = self.tz
+            time.tzset()
+        self.m = load(self.tmp)
+        self.work = self.tmp / "work"
+        self.work.mkdir()
+
+    def tearDown(self):
+        for k, v in self.old.items():
+            os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
+        time.tzset()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def script(self, name, text):
+        p = self.bin / name
+        p.write_text(text)
+        p.chmod(p.stat().st_mode | stat.S_IEXEC)
+
+    def body(self, **kw):
+        b = {"name": "Nightly", "cwd": str(self.work), "agent": "claude", "prompt": "Do the thing", "mode": "propose",
+             "trigger": {"type": "schedule", "cron": "0 2 * * *"}}
+        b.update(kw)
+        return b
+
+
+def at(y, mo, d, h=0, mi=0):
+    return time.mktime((y, mo, d, h, mi, 0, 0, 0, -1))
+
+
+def lt(ts):
+    t = time.localtime(ts)
+    return (t.tm_year, t.tm_mon, t.tm_mday, t.tm_hour, t.tm_min)
+
+
+class Cron(Env):
+    tz = "UTC"
+
+    def nxt(self, expr, after):
+        return self.m.cron_next(self.m.cron_parse(expr), after)
+
+    def test_syntax_errors(self):
+        for bad in ("", "* * * *", "* * * * * *", "60 * * * *", "* 24 * * *", "* * 0 * *", "* * 32 * *", "* * * 13 *", "* * * * 8",
+                    "a * * * *", "*/0 * * * *", "*/x * * * *", "5-1 * * * *", "1,,2 * * * *", ",1 * * * *", "1- * * * *", "-1 * * * *",
+                    "* * * foo *", "* * * * monday", "*/-1 * * * *", "1/ * * * *", "0 0 * jan/x *", None, 5):
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                self.m.cron_parse(bad)
+
+    def test_fields(self):
+        s = self.m.cron_parse("*/15 8-10,20 1,15 jan,mar-may mon-fri")
+        self.assertEqual(s["minute"], {0, 15, 30, 45})
+        self.assertEqual(s["hour"], {8, 9, 10, 20})
+        self.assertEqual(s["dom"], {1, 15})
+        self.assertEqual(s["month"], {1, 3, 4, 5})
+        self.assertEqual(s["dow"], {1, 2, 3, 4, 5})
+        self.assertEqual(self.m.cron_parse("0 0 * * 7")["dow"], {0})
+        self.assertEqual(self.m.cron_parse("0 0 * * SUN,sat")["dow"], {0, 6})
+        self.assertEqual(self.m.cron_parse("5/20 * * * *")["minute"], {5, 25, 45})
+        self.assertEqual(self.m.cron_parse("0 0 * * 5-7")["dow"], {5, 6, 0})
+        self.assertEqual(len(self.m.cron_parse("* * * * *")["minute"]), 60)
+        self.assertEqual(self.m.cron_parse("  0   9 * *  1 ")["hour"], {9})
+
+    def test_next_basic(self):
+        t = at(2026, 12, 8, 10, 30)
+        self.assertEqual(lt(self.nxt("* * * * *", t)), (2026, 12, 8, 10, 31))
+        self.assertEqual(lt(self.nxt("*/15 * * * *", t)), (2026, 12, 8, 10, 45))
+        self.assertEqual(lt(self.nxt("0 * * * *", t)), (2026, 12, 8, 11, 0))
+        self.assertEqual(lt(self.nxt("0 2 * * *", t)), (2026, 12, 9, 2, 0))
+        self.assertEqual(lt(self.nxt("45 10 * * *", t)), (2026, 12, 8, 10, 45))
+        self.assertEqual(lt(self.nxt("30 10 * * *", t)), (2026, 12, 9, 10, 30))   # strictly after
+        self.assertEqual(lt(self.nxt("30 10 * * *", t - 1)), (2026, 12, 8, 10, 30))
+        self.assertEqual(lt(self.nxt("30 10 * * *", t + 59)), (2026, 12, 9, 10, 30))
+        self.assertEqual(lt(self.nxt("0 9 * * 1", t)), (2026, 12, 14, 9, 0))      # Dec 8 2026 is a Tuesday
+        self.assertEqual(lt(self.nxt("0 9 * * 1-5", at(2026, 12, 11, 9, 0))), (2026, 12, 14, 9, 0))   # Friday -> Monday
+        self.assertEqual(lt(self.nxt("0 9 * * mon", t)), (2026, 12, 14, 9, 0))
+
+    def test_next_calendar(self):
+        self.assertEqual(lt(self.nxt("0 0 1 1 *", at(2026, 12, 8))), (2027, 1, 1, 0, 0))
+        self.assertEqual(lt(self.nxt("0 0 31 * *", at(2026, 4, 1))), (2026, 5, 31, 0, 0))   # April has no 31st
+        self.assertEqual(lt(self.nxt("0 0 29 2 *", at(2026, 3, 1))), (2028, 2, 29, 0, 0))
+        self.assertEqual(lt(self.nxt("0 0 29 2 *", at(2096, 3, 1))), (2104, 2, 29, 0, 0))   # 2100 is not a leap year
+        self.assertEqual(lt(self.nxt("59 23 31 12 *", at(2026, 12, 31, 23, 59))), (2027, 12, 31, 23, 59))
+        self.assertEqual(lt(self.nxt("0 0 * * *", at(2026, 12, 31, 23, 59))), (2027, 1, 1, 0, 0))
+        self.assertIsNone(self.nxt("0 0 31 2 *", at(2026, 1, 1)))
+        self.assertIsNone(self.nxt("0 0 30 2 *", at(2026, 1, 1)))
+
+    def test_day_of_month_and_week_are_ored_when_both_restricted(self):
+        # the 13th OR any Friday (classic cron); Dec 2026: Fridays 4, 11, 18, 25
+        t = at(2026, 12, 1)
+        got = []
+        for _ in range(5):
+            t = self.nxt("0 0 13 * 5", t)
+            got.append(lt(t)[2])
+        self.assertEqual(got, [4, 11, 13, 18, 25])
+        # with a * in either field it is an AND
+        self.assertEqual(lt(self.nxt("0 0 13 * *", at(2026, 12, 1)))[2], 13)
+        self.assertEqual(lt(self.nxt("0 0 */2 * 1", at(2026, 12, 1)))[2], 7)   # odd day of month AND Monday: Dec 7 2026
+
+    def test_preview(self):
+        out = self.m.cron_preview("0 9 * * 1", 3, at(2026, 12, 8))
+        self.assertEqual([lt(x)[1:3] for x in out], [(12, 14), (12, 21), (12, 28)])
+        self.assertEqual(len(self.m.cron_preview("* * * * *", 99, at(2026, 1, 1))), 10)
+        self.assertEqual(self.m.cron_preview("0 0 31 2 *", 3, at(2026, 1, 1)), [])
+        with self.assertRaises(ValueError):
+            self.m.cron_preview("nope")
+
+    def test_cron_from_string(self):
+        self.assertEqual(lt(self.m.cron_next("0 2 * * *", at(2026, 12, 8, 3))), (2026, 12, 9, 2, 0))
+
+
+class CronDst(Env):
+    tz = "America/New_York"
+
+    def test_spring_forward_skips_the_missing_hour(self):
+        # 2026-03-08 02:30 does not exist in New York (clocks go 02:00 -> 03:00)
+        t = self.m.cron_next("30 2 * * *", at(2026, 3, 7, 12))
+        self.assertEqual(lt(t), (2026, 3, 9, 2, 30))
+        # hourly keeps firing through the change, one hour of wall clock is simply absent
+        t = at(2026, 3, 8, 1, 0)
+        seen = []
+        for _ in range(3):
+            t = self.m.cron_next("0 * * * *", t)
+            seen.append(lt(t)[3])
+        self.assertEqual(seen, [3, 4, 5])
+
+    def test_fall_back_fires_once(self):
+        # 2026-11-01 01:30 happens twice; it must fire once for that wall-clock time
+        t = at(2026, 10, 31, 12)
+        first = self.m.cron_next("30 1 * * *", t)
+        self.assertEqual(lt(first), (2026, 11, 1, 1, 30))
+        second = self.m.cron_next("30 1 * * *", first)
+        self.assertEqual(lt(second), (2026, 11, 2, 1, 30))
+
+    def test_daily_time_is_stable_across_the_change(self):
+        t = at(2026, 3, 7, 12)
+        out = []
+        for _ in range(3):
+            t = self.m.cron_next("0 9 * * *", t)
+            out.append(lt(t)[2:5])
+        self.assertEqual(out, [(8, 9, 0), (9, 9, 0), (10, 9, 0)])
+        self.assertEqual((at(2026, 3, 8, 9) - at(2026, 3, 7, 9)), 23 * 3600)   # real elapsed time shrinks, wall clock does not
+
+
+class CronZones(Env):
+    def test_half_hour_zone(self):
+        os.environ["TZ"] = "Asia/Kolkata"
+        time.tzset()
+        t = self.m.cron_next("0 9 * * *", at(2026, 12, 8, 10))
+        self.assertEqual(lt(t), (2026, 12, 9, 9, 0))
+        self.assertEqual(time.gmtime(t).tm_min, 30)   # 09:00 IST is 03:30 UTC
+        self.assertEqual(time.gmtime(t).tm_hour, 3)
+
+    def test_same_expression_differs_by_zone(self):
+        os.environ["TZ"] = "UTC"
+        time.tzset()
+        a = self.m.cron_next("0 9 * * *", at(2026, 12, 8, 10))
+        os.environ["TZ"] = "Asia/Tokyo"
+        time.tzset()
+        b = self.m.cron_next("0 9 * * *", a - 86400)
+        self.assertNotEqual(a, b)
+
+
+class Store(Env):
+    tz = "UTC"
+
+    def setUp(self):
+        super().setUp()
+        self.script("claude", "#!/bin/sh\n")
+        self.script("codex", "#!/bin/sh\n")
+        self.script("agy", "#!/bin/sh\n")
+        os.environ["ATLAS_GITHUB"] = "1"
+
+    def test_valid_schedule(self):
+        a = self.m.auto_validate(self.body())
+        self.assertEqual(a["enabled"], False)
+        self.assertEqual(a["limits"], {"max_per_day": 10, "missed": "skip"})
+        self.assertEqual(len(a["id"]), 8)
+        self.assertEqual(a["trigger"], {"type": "schedule", "cron": "0 2 * * *"})
+        self.assertEqual(a["mode"], "propose")
+
+    def test_rejects(self):
+        bad = [{"name": ""}, {"name": "x" * 81}, {"name": "a\nb"}, {"cwd": str(self.tmp / "nope")}, {"cwd": ""}, {"cwd": 5},
+               {"agent": "nope"}, {"agent": None}, {"prompt": ""}, {"prompt": "  "}, {"prompt": "x" * (20 * 1024 + 1)}, {"prompt": "a\0b"},
+               {"mode": "bypass"}, {"model": "gpt-9"}, {"effort": "ultra"}, {"trigger": None}, {"trigger": {"type": "cron"}},
+               {"trigger": {"type": "schedule", "cron": "bad"}}, {"trigger": {"type": "schedule", "cron": "0 0 31 2 *"}},
+               {"trigger": {"type": "github", "repo": "o/r", "event": "nope"}},
+               {"limits": {"max_per_day": 0}}, {"limits": {"max_per_day": "3"}}, {"limits": {"max_per_day": True}},
+               {"limits": {"missed": "always"}}]
+        for patch in bad:
+            with self.assertRaises(ValueError, msg=str(patch)[:60]):
+                self.m.auto_validate(self.body(**patch))
+        self.assertEqual(self.m.auto_validate(self.body(prompt="x" * (20 * 1024)))["prompt"], "x" * (20 * 1024))
+
+    def test_agent_must_be_installed(self):
+        (self.bin / "claude").unlink()
+        saved = os.environ["PATH"]
+        os.environ["PATH"] = str(self.bin)
+        try:
+            with self.assertRaisesRegex(ValueError, "not installed"):
+                self.m.auto_validate(self.body())
+        finally:
+            os.environ["PATH"] = saved
+
+    def test_propose_needs_a_readonly_mode(self):
+        orig = dict(self.m.AUTO_READONLY)
+        self.m.AUTO_READONLY.pop("gemini")
+        try:
+            with self.assertRaisesRegex(ValueError, "no read-only mode"):
+                self.m.auto_validate(self.body(agent="gemini"))
+            self.assertEqual(self.m.auto_validate(self.body(agent="gemini", mode="act"))["mode"], "act")
+        finally:
+            self.m.AUTO_READONLY.update(orig)
+        self.assertEqual(set(orig), {"claude", "codex", "gemini"})
+        self.assertEqual(self.m.auto_validate(self.body(agent="codex"))["agent"], "codex")
+
+    def test_never_a_bypass_flag(self):
+        for flags in self.m.AUTO_READONLY.values():
+            self.assertFalse([f for f in flags if "dangerous" in f or "bypass" in f or f in ("auto", "yolo")])
+
+    def test_model_and_effort(self):
+        a = self.m.auto_validate(self.body(model="opus", effort="high"))
+        self.assertEqual((a["model"], a["effort"]), ("opus", "high"))
+        with self.assertRaises(ValueError):
+            self.m.auto_validate(self.body(agent="codex", model="opus"))
+
+    def test_github_trigger(self):
+        t = {"type": "github", "repo": "o/r", "event": "run_failed"}
+        with self.assertRaisesRegex(ValueError, "repository"):
+            self.m.auto_validate(self.body(trigger=t))          # not the folder's repo, not a known project
+        subprocess.run(["git", "init", "-q"], cwd=self.work)
+        subprocess.run(["git", "remote", "add", "origin", "git@github.com:o/r.git"], cwd=self.work)
+        a = self.m.auto_validate(self.body(trigger={**t, "branch": "main"}))
+        self.assertEqual(a["trigger"], {"type": "github", "repo": "o/r", "event": "run_failed", "branch": "main"})
+        for patch in ({"repo": "o/other"}, {"repo": "../x"}, {"repo": 5}, {"event": "issue_labeled"}, {"event": "issue_opened", "branch": "main"},
+                      {"branch": "bad branch;"}, {"event": "issue_labeled", "label": "a,b"}):
+            with self.assertRaises(ValueError, msg=str(patch)):
+                self.m.auto_validate(self.body(trigger={**t, **patch}))
+        a = self.m.auto_validate(self.body(trigger={**t, "event": "issue_labeled", "label": "bug"}))
+        self.assertEqual(a["trigger"]["label"], "bug")
+
+    def test_save_update_delete_and_file_mode(self):
+        a = self.m.auto_save_one(self.body())
+        f = self.m.AUTO_FILE
+        self.assertEqual(stat.S_IMODE(f.stat().st_mode), 0o600)
+        self.assertEqual([x["id"] for x in self.m.auto_load()], [a["id"]])
+        b = self.m.auto_save_one(self.body(id=a["id"], name="Renamed", enabled=True))
+        self.assertEqual((b["id"], b["name"], b["enabled"], b["created"]), (a["id"], "Renamed", True, a["created"]))
+        self.assertEqual(len(self.m.auto_load()), 1)
+        with self.assertRaises(KeyError):
+            self.m.auto_save_one(self.body(id="nope"))
+        t = self.m.auto_toggle(a["id"])
+        self.assertFalse(t["enabled"])
+        self.assertTrue(self.m.auto_toggle(a["id"], True)["enabled"])
+        self.m.auto_delete(a["id"])
+        self.assertEqual(self.m.auto_load(), [])
+        with self.assertRaises(KeyError):
+            self.m.auto_delete(a["id"])
+        self.assertEqual([p.name for p in f.parent.iterdir() if p.name.endswith(".tmp")], [])
+
+    def test_limit_of_100(self):
+        for i in range(100):
+            self.m.auto_save_one(self.body(name=f"n{i}"))
+        with self.assertRaisesRegex(ValueError, "at most 100"):
+            self.m.auto_save_one(self.body(name="one more"))
+
+    def test_corrupt_file_is_empty(self):
+        self.m.AUTO_FILE.parent.mkdir(parents=True, exist_ok=True)
+        self.m.AUTO_FILE.write_text("{nope")
+        self.assertEqual(self.m.auto_load(), [])
+        self.m.AUTO_FILE.write_text('{"automations": [5, {"id": "a"}]}')
+        self.assertEqual([a["id"] for a in self.m.auto_load()], ["a"])
+
+    def test_templates_are_valid_shapes(self):
+        ids = {t["id"] for t in self.m.AUTO_TEMPLATES}
+        self.assertEqual(len(ids), 5)
+        for t in self.m.AUTO_TEMPLATES:
+            self.assertIn(t["mode"], ("propose", "act"))
+            self.assertLessEqual(len(t["prompt"]), 20 * 1024)
+            if t["trigger"]["type"] == "schedule":
+                self.m.cron_parse(t["trigger"]["cron"])
+            else:
+                self.assertIn(t["trigger"]["event"], self.m.AUTO_EVENTS)
+
+
+class Scheduler(Env):
+    """The engine with a fake clock, a fake gh and a fake agent (no tmux, no process)."""
+    tz = "UTC"
+
+    def setUp(self):
+        super().setUp()
+        self.script("claude", "#!/bin/sh\n")
+        os.environ["ATLAS_GITHUB"] = "1"
+        subprocess.run(["git", "init", "-q"], cwd=self.work)
+        subprocess.run(["git", "remote", "add", "origin", "git@github.com:o/r.git"], cwd=self.work)
+        self.now = at(2026, 12, 8, 12, 0)
+        self.e = self.m.AutoEngine()
+        self.e.sync = True
+        self.e.clock = lambda: self.now
+        self.started, self.probes, self.items = [], {}, {}
+        self.fetches = []
+        self.e.start = self.fake_start
+        self.e.probe = lambda name: self.probes.get(name, {"alive": True})
+        self.e.report = lambda sid: "report of " + sid
+        self.m.AUTO = self.e
+
+    def fake_start(self, a, run, text, saved=None):
+        run["session"] = f"atlas-claude-{len(self.started)}"
+        self.started.append({"auto": a["id"], "run": run["id"], "text": text, "mode": a["mode"]})
+        saved and saved()
+        return True
+
+    def fake_fetch(self, repo, event, label=None):
+        self.fetches.append((repo, event, label))
+        return [dict(i) for i in self.items.get((repo, event, label or ""), [])]
+
+    def add(self, enabled=True, **kw):
+        a = self.m.auto_save_one(self.body(enabled=enabled, **kw))
+        return a
+
+    def gh_add(self, event="pr_opened", **kw):
+        self.e.fetch = self.fake_fetch
+        return self.add(trigger={"type": "github", "repo": "o/r", "event": event, **kw.pop("trig", {})}, **kw)
+
+    def advance(self, secs):
+        self.now += secs
+        self.e.tick()
+
+    def test_schedule_not_due_then_due(self):
+        a = self.add(trigger={"type": "schedule", "cron": "30 12 * * *"})
+        self.e.tick()
+        self.assertEqual(self.started, [])
+        self.advance(29 * 60)
+        self.assertEqual(self.started, [])
+        self.advance(60)
+        self.assertEqual(len(self.started), 1)
+        self.assertEqual(self.started[0]["auto"], a["id"])
+        r = self.e.runs(a["id"])[0]
+        self.assertEqual((r["status"], r["trigger"]["type"]), ("running", "schedule"))
+        self.probes[r["session"]] = {"alive": True}
+        self.advance(60)
+        self.assertEqual(len(self.started), 1)   # same minute passed: it does not fire again
+        self.assertEqual(self.e.listing()["automations"][0]["next_run"], at(2026, 12, 9, 12, 30))
+
+    def test_disabled_never_fires_and_enabling_starts_fresh(self):
+        a = self.add(enabled=False, trigger={"type": "schedule", "cron": "* * * * *"})
+        self.advance(300)
+        self.assertEqual(self.started, [])
+        self.m.auto_toggle(a["id"], True)
+        self.e.tick()
+        self.assertEqual(self.started, [])     # first tick after enabling only computes the next run
+        self.advance(60)
+        self.assertEqual(len(self.started), 1)
+
+    def test_no_overlap_records_a_skipped_run(self):
+        a = self.add(trigger={"type": "schedule", "cron": "* * * * *"})
+        self.e.tick()
+        self.advance(60)
+        self.advance(60)
+        rs = sorted(self.e.runs(a["id"]), key=lambda r: r["started"])
+        self.assertEqual([r["status"] for r in rs], ["running", "skipped"])
+        self.assertIn("still running", rs[1]["error"])
+        self.assertEqual(len(self.started), 1)
+        self.e.refresh_runs(self.now)
+        # when the first one finishes the next minute starts a new one
+        self.probes[rs[0]["session"]] = {"alive": False}
+        self.advance(60)
+        self.assertEqual(len(self.started), 2)
+
+    def test_max_per_day(self):
+        a = self.add(trigger={"type": "schedule", "cron": "* * * * *"}, limits={"max_per_day": 2, "missed": "skip"})
+        self.e.tick()
+        for _ in range(5):
+            self.advance(60)
+            for r in self.e.runs(a["id"]):
+                if r["status"] == "running":
+                    self.probes[r["session"]] = {"alive": False}
+            self.e.refresh_runs(self.now)
+        statuses = [r["status"] for r in sorted(self.e.runs(a["id"]), key=lambda r: r["started"])]
+        self.assertEqual(len(self.started), 2)
+        self.assertEqual(statuses.count("skipped"), 3, statuses)
+        self.assertIn("daily limit", [r for r in self.e.runs(a["id"]) if r["status"] == "skipped"][0]["error"])
+        # the next day the budget is back
+        self.now = at(2026, 12, 9, 0, 0)
+        self.e.tick()
+        self.advance(60)
+        self.assertEqual(len(self.started), 3)
+
+    def test_manual_run_ignores_the_daily_cap_but_not_overlap(self):
+        a = self.add(limits={"max_per_day": 1, "missed": "skip"})
+        r1 = self.e.run_now(a["id"])
+        self.assertEqual(r1["status"], "running")
+        self.assertEqual(r1["trigger"], {"type": "manual"})
+        r2 = self.e.run_now(a["id"])
+        self.assertEqual(r2["status"], "skipped")
+        self.probes[r1["session"]] = {"alive": False}
+        self.e.refresh_runs(self.now)
+        self.assertEqual(self.e.run_now(a["id"])["status"], "running")   # past the cap of 1: manual runs are not counted
+        with self.assertRaises(KeyError):
+            self.e.run_now("nope")
+
+    def test_global_concurrency(self):
+        os.environ["ATLAS_AUTOMATIONS_MAX"] = "2"
+        ids = [self.add(name=f"a{i}", trigger={"type": "schedule", "cron": "* * * * *"})["id"] for i in range(3)]
+        self.e.tick()
+        self.advance(60)
+        self.assertEqual(len(self.started), 2)        # the third one found no free slot
+        started_ids = {s["auto"] for s in self.started}
+        # no record is kept for a run that could not start; a manual request says so
+        left = next(i for i in ids if i not in started_ids)
+        with self.assertRaisesRegex(RuntimeError, "too many"):
+            self.e.run_now(left)
+        self.assertEqual(self.e.runs(left), [])
+
+    def test_concurrency_env_bounds(self):
+        os.environ["ATLAS_AUTOMATIONS_MAX"] = "nope"
+        self.assertEqual(self.e.max_running, 2)
+        os.environ["ATLAS_AUTOMATIONS_MAX"] = "0"
+        self.assertEqual(self.e.max_running, 1)
+        os.environ["ATLAS_AUTOMATIONS_POLL"] = "5"
+        self.assertEqual(self.e.poll, 60)
+        os.environ["ATLAS_AUTOMATIONS_TIMEOUT"] = "7200"
+        self.assertEqual(self.e.timeout, 7200)
+        os.environ.pop("ATLAS_AUTOMATIONS_POLL")
+        self.assertEqual(self.e.poll, 300)
+
+    def test_missed_skip_and_once(self):
+        a = self.add(trigger={"type": "schedule", "cron": "0 9 * * *"}, limits={"max_per_day": 10, "missed": "skip"})
+        b = self.add(name="once", trigger={"type": "schedule", "cron": "0 9 * * *"}, limits={"max_per_day": 10, "missed": "once"})
+        self.e.tick()                                  # the scheduler last ran at 12:00 on Dec 8
+        self.assertEqual(self.m.json.loads(self.m.AUTO_STATE.read_text())["checked"], self.now)
+        self.now = at(2026, 12, 11, 12, 0)             # the server was off for three days (three missed 09:00)
+        e2 = self.m.AutoEngine()
+        e2.sync, e2.clock, e2.start, e2.probe, e2.report = True, lambda: self.now, self.fake_start, self.e.probe, self.e.report
+        e2.startup()
+        self.assertEqual([s["auto"] for s in self.started], [b["id"]])    # a single catch-up for "once", none for "skip"
+        self.assertEqual(e2.runs(b["id"])[0]["trigger"], {"type": "schedule", "missed": True})
+        self.assertEqual(e2.runs(a["id"]), [])
+        e2.tick()
+        self.assertEqual(len(self.started), 1)         # next regular run is tomorrow 09:00, nothing more now
+        self.assertEqual(e2.listing()["automations"][0]["next_run"], at(2026, 12, 12, 9, 0))
+
+    def test_missed_does_nothing_if_nothing_was_missed(self):
+        self.add(trigger={"type": "schedule", "cron": "0 9 * * *"}, limits={"max_per_day": 10, "missed": "once"})
+        self.e.tick()
+        self.now += 600
+        e2 = self.m.AutoEngine()
+        e2.sync, e2.clock, e2.start = True, lambda: self.now, self.fake_start
+        e2.startup()
+        self.assertEqual(self.started, [])
+
+    def test_first_start_ever_has_no_catch_up(self):
+        self.add(trigger={"type": "schedule", "cron": "0 9 * * *"}, limits={"max_per_day": 10, "missed": "once"})
+        self.e.startup()
+        self.assertEqual(self.started, [])
+
+    # ---- GitHub
+    def item(self, n, title="t", branch="b"):
+        return {"id": n, "number": n, "title": title, "url": f"https://github.com/o/r/pull/{n}", "branch": branch}
+
+    def test_github_baseline_then_new_event_fires_once(self):
+        self.items[("o/r", "pr_opened", "")] = [self.item(1), self.item(2)]
+        a = self.gh_add()
+        self.e.tick()
+        self.assertEqual(self.started, [])                       # first poll: baseline only, nothing fires for old items
+        self.assertEqual(len(self.fetches), 1)
+        self.advance(100)
+        self.assertEqual(len(self.fetches), 1)                   # not before ATLAS_AUTOMATIONS_POLL (300)
+        self.items[("o/r", "pr_opened", "")].append(self.item(3, "Add feature"))
+        self.advance(200)
+        self.assertEqual(len(self.fetches), 2)
+        self.assertEqual(len(self.started), 1)
+        txt = self.started[0]["text"]
+        self.assertIn("Do the thing", txt)
+        self.assertIn("#3", txt)
+        self.assertIn("Add feature", txt)
+        self.assertIn("https://github.com/o/r/pull/3", txt)
+        run = self.e.runs(a["id"])[0]
+        self.assertEqual(run["trigger"]["number"], 3)
+        self.assertNotIn("event_info", run["trigger"])
+        for k in range(3):                                       # dedupe: the same item never fires twice
+            self.advance(300)
+        self.assertEqual(len(self.started), 1)
+
+    def test_github_one_run_per_new_event(self):
+        os.environ["ATLAS_AUTOMATIONS_MAX"] = "5"
+        self.items[("o/r", "issue_opened", "")] = []
+        a = self.gh_add("issue_opened", limits={"max_per_day": 10, "missed": "skip"})
+        self.e.tick()
+        self.items[("o/r", "issue_opened", "")] = [self.item(5), self.item(6)]
+        self.advance(300)
+        # both are new, but the same automation never overlaps: one runs, the other is recorded as skipped (not lost silently)
+        rs = self.e.runs(a["id"])
+        self.assertEqual(sorted(r["status"] for r in rs), ["running", "skipped"])
+        self.assertEqual(len(self.started), 1)
+        self.assertEqual(self.started[0]["text"].count("Triggering event"), 1)
+
+    def test_github_busy_event_is_retried(self):
+        os.environ["ATLAS_AUTOMATIONS_MAX"] = "1"
+        blocker = self.add(name="blocker")
+        self.e.run_now(blocker["id"])
+        self.items[("o/r", "pr_opened", "")] = []
+        self.gh_add()
+        self.e.tick()
+        self.items[("o/r", "pr_opened", "")] = [self.item(9)]
+        self.advance(300)
+        self.assertEqual(len(self.started), 1)                    # only the blocker: no slot for the PR
+        self.e.probe = lambda name: {"alive": False}
+        self.e.refresh_runs(self.now)
+        self.advance(300)
+        self.assertEqual(len(self.started), 2)                    # the PR was not marked seen, so it fires now
+        self.assertIn("#9", self.started[1]["text"])
+
+    def test_github_branch_filter_label_and_repo_sharing(self):
+        self.items[("o/r", "pr_opened", "")] = []
+        a = self.gh_add(trig={"branch": "release"})
+        b = self.gh_add(name="all")
+        self.e.tick()
+        self.assertEqual(len(self.fetches), 1)                   # one gh call serves both automations
+        self.items[("o/r", "pr_opened", "")] = [self.item(1, branch="feat"), self.item(2, branch="release")]
+        self.advance(300)
+        runs_a = [r for r in self.e.runs(a["id"])]
+        runs_b = [r for r in self.e.runs(b["id"])]
+        self.assertEqual([r["trigger"]["number"] for r in runs_a], [2])
+        self.assertEqual(sorted(r["status"] for r in runs_b), ["running", "skipped"])   # b has no filter: both PRs are new, no overlap
+        self.assertEqual(len(self.fetches), 2)
+
+    def test_github_label_event_passes_the_label(self):
+        self.items[("o/r", "issue_labeled", "bug")] = []
+        self.gh_add("issue_labeled", trig={"label": "bug"})
+        self.e.tick()
+        self.assertEqual(self.fetches, [("o/r", "issue_labeled", "bug")])
+
+    def test_github_error_keeps_the_baseline_pending(self):
+        calls = []
+
+        def boom(*a):
+            calls.append(a)
+            raise self.m.GhError("offline")
+        a = self.gh_add()
+        self.e.fetch = boom
+        self.e.tick()
+        self.advance(30)
+        self.assertEqual(len(calls), 1)                          # backs off for a minute
+        self.advance(60)
+        self.assertEqual(len(calls), 2)
+        self.e.fetch = self.fake_fetch
+        self.items[("o/r", "pr_opened", "")] = [self.item(1)]
+        self.advance(60)
+        self.assertEqual(self.started, [])                       # the first successful poll is still the baseline
+        self.assertTrue(self.e._state()["auto"][a["id"]]["baselined"])
+
+    def test_github_polling_needs_atlas_github(self):
+        os.environ.pop("ATLAS_GITHUB")
+        self.e.github = self.m.github_enabled
+        self.items[("o/r", "pr_opened", "")] = []
+        self.gh_add()
+        self.e.tick()
+        self.advance(600)
+        self.assertEqual(self.fetches, [])
+
+    def test_github_toggle_rebaselines(self):
+        self.items[("o/r", "pr_opened", "")] = [self.item(1)]
+        a = self.gh_add()
+        self.e.tick()
+        self.m.auto_toggle(a["id"], False)
+        self.items[("o/r", "pr_opened", "")].append(self.item(2))
+        self.m.auto_toggle(a["id"], True)
+        self.advance(300)
+        self.assertEqual(self.started, [])                       # 2 arrived while it was off: it is the new baseline
+
+    def test_github_missed_policies(self):
+        self.items[("o/r", "pr_opened", "")] = [self.item(1)]
+        skip = self.gh_add(name="skip")
+        once = self.gh_add(name="once", limits={"max_per_day": 10, "missed": "once"})
+        self.e.tick()
+        self.items[("o/r", "pr_opened", "")] = [self.item(1), self.item(2), self.item(3)]   # three PRs while the server was off
+        self.now += 3600
+        e2 = self.m.AutoEngine()
+        e2.sync, e2.clock, e2.start, e2.fetch, e2.github = True, lambda: self.now, self.fake_start, self.fake_fetch, lambda: True
+        e2.probe, e2.report = self.e.probe, self.e.report
+        e2.startup()
+        e2.tick()
+        self.assertEqual({s["auto"] for s in self.started}, {once["id"]})
+        self.assertIn("#3", self.started[0]["text"])             # one catch-up run, for the newest
+        self.assertEqual(e2.runs(skip["id"]), [])
+
+    def test_fetch_events_uses_only_read_only_gh_commands(self):
+        log = self.tmp / "gh.log"
+        self.script("gh", f"""#!/bin/sh
+echo "$@" >> {log}
+case "$*" in
+  "pr list"*) echo '[{{"number":4,"title":"P","url":"u4","headRefName":"feat"}}]';;
+  "run list"*) echo '[{{"databaseId":77,"displayTitle":"CI","name":"ci","url":"u77","headBranch":"main"}}]';;
+  "issue list"*) echo '[{{"number":8,"title":"I","url":"u8"}}]';;
+  "search prs"*) echo '[{{"number":6,"title":"R","url":"u6"}}]';;
+esac
+""")
+        f = self.m.auto_fetch_events
+        self.assertEqual(f("o/r", "pr_opened")[0], {"id": 4, "number": 4, "title": "P", "url": "u4", "branch": "feat"})
+        self.assertEqual(f("o/r", "run_failed")[0]["id"], 77)
+        self.assertEqual(f("o/r", "run_failed")[0]["branch"], "main")
+        self.assertEqual(f("o/r", "issue_opened")[0]["id"], 8)
+        self.assertEqual(f("o/r", "issue_labeled", "bug")[0]["id"], 8)
+        self.assertEqual(f("o/r", "review_requested")[0]["id"], 6)
+        lines = log.read_text().splitlines()
+        self.assertTrue(all(l.split()[0] in ("pr", "run", "issue", "search") and l.split()[1] in ("list", "prs") for l in lines), lines)
+        self.assertTrue(any("--status failure" in l for l in lines))
+        self.assertTrue(any("--review-requested=@me" in l for l in lines))
+        self.assertTrue(any("--label bug" in l for l in lines))
+        self.assertFalse(any(w in l for l in lines for w in ("create", "merge", "comment", "edit", "close", "rerun")))
+
+    # ---- lifecycle with a fake probe
+    def test_lifecycle_running_waiting_done_and_report(self):
+        a = self.add()
+        r = self.e.run_now(a["id"])
+        ses = r["session"]
+        self.probes[ses] = {"alive": True, "working": True, "attention": False, "sid": "claude:abc"}
+        self.e.tick()
+        r = self.e.runs(a["id"])[0]
+        self.assertEqual((r["status"], r["worked"], r["sid"]), ("running", True, "claude:abc"))
+        self.probes[ses] = {"alive": True, "working": False, "attention": True, "sid": "claude:abc"}
+        self.advance(20)
+        self.assertEqual(self.e.runs(a["id"])[0]["status"], "waiting")
+        self.probes[ses] = {"alive": True, "working": True, "attention": False, "sid": "claude:abc"}
+        self.advance(20)
+        self.assertEqual(self.e.runs(a["id"])[0]["status"], "running")
+        self.probes[ses] = {"alive": True, "working": False, "attention": False, "sid": "claude:abc"}
+        self.advance(20)
+        self.assertEqual(self.e.runs(a["id"])[0]["status"], "running")   # idle once: not yet
+        self.advance(20)
+        r = self.e.runs(a["id"])[0]
+        self.assertEqual(r["status"], "done")
+        self.assertEqual(r["report"], "report of claude:abc")
+        self.assertEqual(r["ended"], self.now)
+
+    def test_propose_menu_after_work_means_done_but_act_keeps_waiting(self):
+        for mode, expect in (("propose", "done"), ("act", "waiting")):
+            a = self.add(name=mode, mode=mode)
+            r = self.e.run_now(a["id"])
+            self.probes[r["session"]] = {"alive": True, "working": True, "sid": "claude:x"}
+            self.e.tick()
+            self.probes[r["session"]] = {"alive": True, "working": False, "attention": True, "sid": "claude:x"}
+            self.advance(20)
+            self.advance(20)
+            self.advance(20)
+            self.assertEqual(self.e.runs(a["id"])[0]["status"], expect, mode)
+
+    def test_session_gone(self):
+        a = self.add()
+        r = self.e.run_now(a["id"])
+        self.probes[r["session"]] = {"alive": False}
+        self.e.tick()
+        r = self.e.runs(a["id"])[0]
+        self.assertEqual(r["status"], "failed")
+        self.assertIn("ended before", r["error"])
+        b = self.add(name="b")
+        r = self.e.run_now(b["id"])
+        self.probes[r["session"]] = {"alive": True, "working": True, "sid": "claude:z"}
+        self.e.tick()
+        self.probes[r["session"]] = {"alive": False}
+        self.advance(20)
+        self.assertEqual(self.e.runs(b["id"])[0]["status"], "done")
+
+    def test_timeout_leaves_the_session(self):
+        os.environ["ATLAS_AUTOMATIONS_TIMEOUT"] = "3600"
+        a = self.add()
+        r = self.e.run_now(a["id"])
+        self.probes[r["session"]] = {"alive": True, "working": True, "sid": "claude:t"}
+        self.advance(3000)
+        self.assertEqual(self.e.runs(a["id"])[0]["status"], "running")
+        self.advance(700)
+        r = self.e.runs(a["id"])[0]
+        self.assertEqual(r["status"], "timeout")
+        self.assertIn("left open", r["error"])
+        self.assertEqual(r["session"], "atlas-claude-0")
+
+    def test_launch_failure_and_unsent_prompt(self):
+        def boom(a, run, text, saved=None):
+            raise ValueError("Claude is not installed (claude)")
+        self.e.start = boom
+        a = self.add()
+        self.e.run_now(a["id"])
+        r = self.e.runs(a["id"])[-1]
+        self.assertEqual((r["status"], r["error"]), ("failed", "Claude is not installed (claude)"))
+        self.e.start = lambda a, run, text, saved=None: False
+        self.e.run_now(a["id"])
+        r = self.e.runs(a["id"])[-1]
+        self.assertEqual(r["status"], "failed")
+        self.assertIn("not sent", r["error"])
+        # failed runs do not block the next one
+        self.e.start = self.fake_start
+        self.assertEqual(self.e.run_now(a["id"])["status"], "running")
+
+    def test_runs_file_rotates(self):
+        os.environ["ATLAS_AUTOMATIONS_MAX"] = "20"
+        rs = [{"id": f"r{i}", "automation": "x", "status": "done", "started": i} for i in range(2100)]
+        rs.append({"id": "act", "automation": "x", "status": "running", "started": 1})
+        self.m.auto_runs_write(rs)
+        got = self.m.auto_runs_read()
+        self.assertEqual(len(got), 2000)
+        self.assertIn("act", [r["id"] for r in got])             # an active run is never dropped
+        self.assertEqual(got[-1]["id"], "r2099")
+        self.assertEqual(stat.S_IMODE(self.m.AUTO_RUNS.stat().st_mode), 0o600)
+
+    def test_listing(self):
+        a = self.add(trigger={"type": "schedule", "cron": "0 9 * * *"})
+        d = self.e.listing()
+        self.assertEqual(d["automations"][0]["next_run"], at(2026, 12, 9, 9, 0))
+        self.assertIsNone(d["automations"][0]["last_run"])
+        self.assertFalse(d["automations"][0]["running"])
+        self.e.run_now(a["id"])
+        d = self.e.listing()["automations"][0]
+        self.assertTrue(d["running"])
+        self.assertEqual(d["last_run"]["status"], "running")
+        self.assertEqual(self.e.listing()["readonly_agents"], ["claude", "codex", "gemini"])
+
+
+@unittest.skipUnless(shutil.which("tmux"), "tmux not installed")
+class RealAgent(Env):
+    """A run against a throwaway tmux server and a fake agent CLI: launch, send the prompt, working, waiting, done, report."""
+    tz = "UTC"
+
+    def setUp(self):
+        super().setUp()
+        self.sock = f"auto{os.getpid()}{int(time.time() * 1000) % 100000}"
+        os.environ["ATLAS_TMUX_SOCKET"] = self.sock
+        self.script("claude", FAKE_AGENT)
+        self.script("codex", FAKE_AGENT)
+        self.e = self.m.AutoEngine()
+        self.e.sync = True
+        self.m.AUTO = self.e
+
+    def tearDown(self):
+        subprocess.run(["tmux", "-L", self.sock, "kill-server"], capture_output=True)
+        super().tearDown()
+
+    def drive(self, aid, want, timeout=40):
+        end = time.time() + timeout
+        while time.time() < end:
+            self.e.tick()
+            r = self.e.runs(aid)[0]
+            if r["status"] in want:
+                return r
+            time.sleep(0.4)
+        self.fail(f"run stayed {self.e.runs(aid)[0]['status']}")
+
+    def test_propose_run_end_to_end(self):
+        a = self.m.auto_save_one(self.body(prompt="Please WORK now"))
+        r = self.e.run_now(a["id"])
+        self.assertEqual(r["status"], "running")
+        name = self.e.runs(a["id"])[0]["session"]
+        self.assertRegex(name, rf"^{self.m.PREFIX}claude-work-[0-9a-f]{{4}}$")
+        opts = self.m.tmux("show-options", "-t", name).stdout
+        self.assertIn(f"@atlas_automation {a['id']}", opts)
+        self.assertIn(f"@atlas_run {r['id']}", opts)
+        t = next(x for x in self.m.list_terminals() if x["name"] == name)
+        self.assertEqual(t["automation"], a["id"])
+        self.assertEqual(t["auto_run"], r["id"])
+        self.assertEqual(self.m.brief([t])[0]["automation"], a["id"])
+        log = [json.loads(l) for l in (self.tmp / "agent.log").read_text().splitlines()]
+        self.assertEqual(log, [["--permission-mode", "plan"]])      # propose: read-only start flags, nothing else
+        done = self.drive(a["id"], ("done", "failed"))
+        self.assertEqual(done["status"], "done", done)
+        self.assertTrue(done["worked"])
+        self.assertEqual(done["report"], "Report: all good")
+        self.assertTrue(done["sid"].startswith("claude:"))
+        self.assertIsNotNone(done["ended"])
+        sc = self.m.capture(name, 0, ansi=False)
+        self.assertIn("all good", sc)                                 # the session is left open for the user
+
+    def test_act_run_has_no_readonly_flags_and_waits_for_approval(self):
+        a = self.m.auto_save_one(self.body(prompt="ASK then WORK", mode="act", model="opus", effort="high"))
+        self.e.run_now(a["id"])
+        r = self.drive(a["id"], ("waiting", "failed"), 20)
+        self.assertEqual(r["status"], "waiting")                      # the approval menu shows up as attention
+        log = [json.loads(l) for l in (self.tmp / "agent.log").read_text().splitlines()]
+        self.assertEqual(log, [["--model", "opus", "--effort", "high"]])
+        self.m.send_text(r["session"], "1")
+        done = self.drive(a["id"], ("done", "failed"))
+        self.assertEqual(done["status"], "done")
+        self.assertEqual(done["report"], "Report: all good")
+
+    def test_codex_propose_flags(self):
+        a = self.m.auto_save_one(self.body(agent="codex", prompt="WORK"))
+        self.e.run_now(a["id"])
+        end = time.time() + 15
+        while time.time() < end and not (self.tmp / "agent.log").exists():
+            time.sleep(0.2)
+        log = [json.loads(l) for l in (self.tmp / "agent.log").read_text().splitlines()]
+        self.assertEqual(log, [["--sandbox", "read-only", "--ask-for-approval", "on-request"]])
+
+
+@unittest.skipUnless(shutil.which("tmux"), "tmux not installed")
+class Api(Env):
+    tz = "UTC"
+
+    def setUp(self):
+        super().setUp()
+        self.script("claude", "#!/bin/sh\n")
+        self.m.AUTO.sync = True
+        self.token = self.m.get_token()
+        self.m.Handler.token = self.token
+        self.m.Handler.bound_host = "127.0.0.1"
+        self.srv = ThreadingHTTPServer(("127.0.0.1", 0), self.m.Handler)
+        self.port = self.srv.server_address[1]
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.started = []
+
+        def start(a, run, text, saved=None):
+            run["session"] = "atlas-claude-x"
+            self.started.append(text)
+            return True
+        self.m.AUTO.start = start
+        self.m.AUTO.probe = lambda name: {"alive": True}
+
+    def tearDown(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+        super().tearDown()
+
+    def call(self, method, path, body=None, token=True):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        h = {"Content-Type": "application/json"}
+        if token:
+            h["X-Atlas-Token"] = self.token
+        c.request(method, path, json.dumps(body) if body is not None else None, h)
+        r = c.getresponse()
+        raw = r.read()
+        c.close()
+        try:
+            return r.status, json.loads(raw or b"{}")
+        except ValueError:
+            return r.status, {}
+
+    def test_auth_required_everywhere(self):
+        for method, path in (("GET", "/api/automations"), ("GET", "/api/automations/templates"), ("GET", "/api/automations/runs?id=x"),
+                             ("GET", "/api/automations/preview?cron=*"), ("POST", "/api/automations"), ("POST", "/api/automations/delete"),
+                             ("POST", "/api/automations/toggle"), ("POST", "/api/automations/run")):
+            st, _ = self.call(method, path, {} if method == "POST" else None, token=False)
+            self.assertIn(st, (401, 403), path)
+
+    def test_origin_guard(self):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        c.request("POST", "/api/automations", json.dumps(self.body()), {"Content-Type": "application/json", "X-Atlas-Token": self.token,
+                                                                         "Origin": "http://evil.example"})
+        self.assertEqual(c.getresponse().status, 403)
+
+    def test_crud_flow(self):
+        st, d = self.call("GET", "/api/automations")
+        self.assertEqual((st, d["automations"], d["engine"]), (200, [], True))
+        st, a = self.call("POST", "/api/automations", self.body())
+        self.assertEqual(st, 200, a)
+        self.assertFalse(a["enabled"])
+        st, d = self.call("GET", "/api/automations")
+        self.assertEqual([x["id"] for x in d["automations"]], [a["id"]])
+        st, b = self.call("POST", "/api/automations", self.body(id=a["id"], name="Changed", prompt="New prompt"))
+        self.assertEqual((st, b["name"], b["id"]), (200, "Changed", a["id"]))
+        st, t = self.call("POST", "/api/automations/toggle", {"id": a["id"]})
+        self.assertEqual((st, t["enabled"]), (200, True))
+        st, t = self.call("POST", "/api/automations/toggle", {"id": a["id"], "enabled": False})
+        self.assertEqual((st, t["enabled"]), (200, False))
+        st, r = self.call("POST", "/api/automations/run", {"id": a["id"]})
+        self.assertEqual((st, r["status"], r["session"]), (200, "running", "atlas-claude-x"))
+        self.assertEqual(self.started, ["New prompt"])
+        st, d = self.call("GET", f"/api/automations/runs?id={a['id']}")
+        self.assertEqual([x["id"] for x in d["runs"]], [r["id"]])
+        st, d = self.call("GET", "/api/automations/runs?id=other")
+        self.assertEqual(d["runs"], [])
+        st, r2 = self.call("POST", "/api/automations/run", {"id": a["id"]})
+        self.assertEqual(r2["status"], "skipped")                    # still running
+        self.assertEqual(self.call("POST", "/api/automations/delete", {"id": a["id"]})[0], 200)
+        self.assertEqual(self.call("GET", "/api/automations")[1]["automations"], [])
+
+    def test_errors(self):
+        self.assertEqual(self.call("POST", "/api/automations", self.body(name=""))[0], 400)
+        st, d = self.call("POST", "/api/automations", self.body(cwd=str(self.tmp / "x")))
+        self.assertEqual(st, 400)
+        self.assertIn("does not exist", d["error"])
+        self.assertEqual(self.call("POST", "/api/automations", self.body(id="nope"))[0], 404)
+        self.assertEqual(self.call("POST", "/api/automations/delete", {"id": "nope"})[0], 404)
+        self.assertEqual(self.call("POST", "/api/automations/toggle", {"id": "nope"})[0], 404)
+        self.assertEqual(self.call("POST", "/api/automations/run", {"id": "nope"})[0], 404)
+        self.assertEqual(self.call("POST", "/api/automations/run", {})[0], 400)
+        self.assertEqual(self.call("POST", "/api/automations/run", {"id": 5})[0], 400)
+        self.assertEqual(self.call("POST", "/api/automations/other", {"id": "x"})[0], 404)
+        self.assertEqual(self.call("GET", "/api/automations/other")[0], 404)
+        self.assertEqual(self.call("POST", "/api/automations", [1])[0], 400)
+
+    def test_templates_and_preview(self):
+        st, d = self.call("GET", "/api/automations/templates")
+        self.assertEqual([t["id"] for t in d["templates"]], ["pr-digest", "nightly-security", "fix-ci", "issue-triage", "weekly-deps"])
+        st, d = self.call("GET", "/api/automations/preview?cron=0%209%20*%20*%201&n=3")
+        self.assertEqual((st, len(d["next"])), (200, 3))
+        self.assertEqual(d["next"][1] - d["next"][0], 7 * 86400)
+        st, d = self.call("GET", "/api/automations/preview?cron=nope")
+        self.assertEqual((st, d["next"]), (200, []))
+        self.assertIn("5 fields", d["invalid"])
+        self.assertEqual(self.call("GET", "/api/automations/preview?cron=60%20*%20*%20*%20*")[1]["next"], [])
+        self.assertEqual(self.call("GET", "/api/automations/preview?cron=*%20*%20*%20*%20*&n=zzz")[1]["next"][0] % 60, 0)
+
+    def test_max_concurrent_is_a_conflict(self):
+        os.environ["ATLAS_AUTOMATIONS_MAX"] = "1"
+        a = self.call("POST", "/api/automations", self.body())[1]
+        b = self.call("POST", "/api/automations", self.body(name="b"))[1]
+        self.assertEqual(self.call("POST", "/api/automations/run", {"id": a["id"]})[0], 200)
+        st, d = self.call("POST", "/api/automations/run", {"id": b["id"]})
+        self.assertEqual(st, 409)
+        self.assertIn("too many", d["error"])
+
+    def test_opt_out(self):
+        os.environ["ATLAS_AUTOMATIONS"] = "0"
+        self.assertFalse(self.m.auto_start_thread())
+        self.assertFalse(self.call("GET", "/api/automations")[1]["engine"])
+        os.environ["ATLAS_AUTOMATIONS"] = "1"
+        self.assertTrue(self.m.auto_enabled())
+
+
+if __name__ == "__main__":
+    unittest.main()
