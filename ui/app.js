@@ -1442,7 +1442,7 @@ function Workbench(box,target,opt){
   function mountTerm(){
     let name=tabId.startsWith("sh:")?tabId.slice(3):(side()||{}).name;
     if(!name&&tabId==="terminal"){   // primera apertura: reutiliza un shell de la sesión o crea uno en su carpeta; nunca el agente
-      if(!sideBusy){const f=shells()[0];if(f){setSide(f.name);paint(true)}else{sideBusy=true;wbRun(cwdNow(),parentId(),"",n=>{sideBusy=false;setSide(n);paint(true)});setTimeout(()=>{sideBusy=false},4000)}}
+      if(!sideBusy){const f=shells().find(x=>!x.label);if(f){setSide(f.name);paint(true)}else{sideBusy=true;wbRun(cwdNow(),parentId(),"",n=>{sideBusy=false;setSide(n);paint(true)});setTimeout(()=>{sideBusy=false},4000)}}
       return}
     if(!name)return;
     if(xt&&xtName!==name)unmountTerm();if(xt)return;
