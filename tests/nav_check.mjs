@@ -72,7 +72,7 @@ function start(github) {
   port = freePort(); const env = { ...base }; if (github) env.ATLAS_GITHUB = "1"; else delete env.ATLAS_GITHUB;
   srv = spawn("/usr/bin/python3", [path.join(root, "atlas_command.py"), "serve", "--port", String(port)], { env, stdio: "ignore" });
 }
-function done(code) { try { ch && ch.kill(); } catch {} try { srv && srv.kill(); } catch {} spawnSync("tmux", ["-L", sock, "kill-server"]); fs.rmSync(tmp, { recursive: true, force: true }); fs.rmSync(tmpWork, { recursive: true, force: true }); process.exit(code); }
+function done(code) { try { ch && ch.kill(); } catch {} try { srv && srv.kill(); } catch {} spawnSync("tmux", ["-L", sock, "kill-server"]); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); fs.rmSync(tmpWork, { recursive: true, force: true }); process.exit(code); }
 let errs = [];
 try {
   start(true);

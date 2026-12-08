@@ -56,7 +56,7 @@ const srv = spawn("/usr/bin/python3", [path.join(root, "atlas_command.py"), "ser
 let ch, ws;
 const results = [];
 const check = (name, ok, extra = "") => { results.push({ name, ok: !!ok, extra }); console.log(`${ok ? "PASS" : "FAIL"} ${name} ${extra}`); };
-function done(code) { try { ch && ch.kill(); } catch {} srv.kill("SIGKILL"); try { srvB.kill("SIGKILL"); } catch {} spawnSync("sleep", ["0.3"]); spawnSync("tmux", ["-L", sock, "kill-server"]); spawnSync("tmux", ["-L", sockB, "kill-server"]); fs.rmSync(tmp, { recursive: true, force: true }); process.exit(code); }
+function done(code) { try { ch && ch.kill(); } catch {} srv.kill("SIGKILL"); try { srvB.kill("SIGKILL"); } catch {} spawnSync("sleep", ["0.3"]); spawnSync("tmux", ["-L", sock, "kill-server"]); spawnSync("tmux", ["-L", sockB, "kill-server"]); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); process.exit(code); }
 const errs = [];
 try {
   let tok = "", tokB = "";
