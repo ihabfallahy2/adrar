@@ -32,13 +32,13 @@ python3 atlas_command.py serve        # or ./atlas-command serve
 ./atlas-command url                   # prints the link with your access token
 ```
 
-Open the printed link once per browser; it stores a cookie. To start an agent from a terminal and
+Open the printed link once per browser; it stores a cookie that lasts 30 days and is renewed each time you open the page. To start an agent from a terminal and
 still drive it from the web UI, use `./atlas-command-run claude|codex|gemini`.
 
 A user service is provided in `atlas-command.service` (edit `ExecStart` to point at your clone, then
 copy it to `~/.config/systemd/user/` and `systemctl --user enable --now atlas-command`).
 
-`./atlas-command rotate-token` replaces the token.
+`./atlas-command rotate-token` replaces the token and so logs out every device.
 
 ## Configuration
 
@@ -365,7 +365,7 @@ h.setSpace(hostShell.height);
 - Requests with an `Origin` header must be same-origin; a POST authenticated only by cookie must
   carry one. Scripts can POST without `Origin` using the `X-Atlas-Token` header. JSON endpoints
   require `Content-Type: application/json`.
-- The cookie is `HttpOnly; SameSite=Strict`, plus `Secure` over HTTPS.
+- The cookie is `HttpOnly; SameSite=Strict`, plus `Secure` over HTTPS. It lasts 30 days and is renewed while you use the app.
 - Tokens are compared in constant time; `--dangerously-skip-permissions` and agy auto mode are
   refused; uploads go only to a per-project `.atlas-command/uploads` folder (name configurable) with a size cap.
 - To reach it from another device, prefer an SSH tunnel or a private network (VPN/Tailscale) and

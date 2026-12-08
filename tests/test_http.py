@@ -75,6 +75,33 @@ class Http(unittest.TestCase):
         r, _ = self.req("GET", "/api/agents", {"Cookie": f"atlas_command={self.token}"})
         self.assertEqual(r.status, 200)
 
+    def test_login_cookie_is_30_days_and_not_cached(self):
+        r, _ = self.req("GET", f"/?token={self.token}")
+        self.assertIn("Max-Age=2592000", r.getheader("Set-Cookie"))
+        self.assertEqual(r.getheader("Cache-Control"), "no-store")
+        self.assertEqual(r.getheader("Referrer-Policy"), "no-referrer")
+
+    def test_wrong_token_sets_no_cookie(self):
+        r, _ = self.req("GET", "/?token=nope")
+        self.assertEqual(r.status, 401)
+        self.assertIsNone(r.getheader("Set-Cookie"))
+
+    def test_cookie_is_refreshed_on_main_page(self):
+        r, _ = self.req("GET", "/", {"Cookie": f"atlas_command={self.token}"})
+        self.assertEqual(r.status, 200)
+        cookie = r.getheader("Set-Cookie")
+        self.assertIn(f"atlas_command={self.token}", cookie)
+        self.assertIn("Max-Age=2592000", cookie)
+        self.assertIn("HttpOnly", cookie)
+        self.assertIn("SameSite=Strict", cookie)
+        r, _ = self.req("GET", "/", {"X-Atlas-Token": self.token})
+        self.assertIsNone(r.getheader("Set-Cookie"))
+
+    def test_unauthenticated_main_page_sets_no_cookie(self):
+        r, _ = self.req("GET", "/")
+        self.assertEqual(r.status, 401)
+        self.assertIsNone(r.getheader("Set-Cookie"))
+
     def test_header_auth(self):
         r, data = self.req("GET", "/api/agents", {"X-Atlas-Token": self.token})
         self.assertEqual(r.status, 200)
