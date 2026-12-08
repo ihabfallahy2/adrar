@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 - 2026-12-08
 
 ### Flow: live branch tree with one lane per task (#89)
 - The Flow at the top of the Work panel is now a branch tree instead of a flat track. The trunk is develop, drawn under a main line, with a release node (tag icon) between them. Each task in flight has a lane that forks down, carries its commits and its pull request, checks and merge nodes, then rises back into the trunk. Every node has an icon.
