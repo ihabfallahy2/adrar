@@ -3,6 +3,12 @@
 ## 0.1.0 (unreleased)
 
 ### Added
+- Navigation follow-ups (#42). Sessions in the same folder with the same title collapse into one "×N" row in the session
+  tree (click to expand into nested one-line rows; the icon is the most urgent state: waiting, working, open PR, branch;
+  pinned sessions are never grouped; expansion is remembered in localStorage). Closing a chat with Esc (or any other way)
+  is recorded in the back/forward history. PR and issue search results on a repository page open their detail in the
+  right-hand panel (opened if closed), reusing the Work tab detail view; "Open on GitHub" stays as a small icon action.
+  Why: gaps left after the navigation rework.
 - Automations, phase 1 (#39). A new **Automations** page (left navigation, Alt+A, between My work and Repositories) runs
   agents by themselves on this machine. An automation has a name, folder, agent (model / effort), prompt, trigger, mode and
   limits, and is **off by default**. Triggers: a 5-field cron schedule in local time (`cron_parse` / `cron_next`, DST-safe

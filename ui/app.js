@@ -229,10 +229,10 @@ function barSync(){appBar.hide(!wide()&&(T[tab].views.length>0||document.documen
 function pushView(id,build,opts){
   const t=T[id];let ctl=null;
   const ent=t.st.push(e=>{e.el.classList.add("sessv");ctl=build(e)},Object.assign({back:""},opts,{onPop:()=>{
-    const i=t.views.indexOf(ctl);if(i>=0)t.views.splice(i,1);ctl.destroy&&ctl.destroy();after()}}));
+    const i=t.views.indexOf(ctl);if(i>=0)t.views.splice(i,1);ctl.destroy&&ctl.destroy();after();if(!NAV.quiet)navClosed(id)}}));
   ctl.ent=ent;ctl.sc=ent.sc;t.views.push(ctl);after();return ctl}
 function popToRoot(id){const t=T[id];if(!t.views.length)return false;
-  const gone=t.views.slice(0,-1);t.views=t.views.slice(-1);gone.forEach(c=>c.destroy&&c.destroy());t.st.popToRoot();return true}
+  const gone=t.views.slice(0,-1);t.views=t.views.slice(-1);gone.forEach(c=>c.destroy&&c.destroy());NAV.quiet=true;try{t.st.popToRoot()}finally{NAV.quiet=false}return true}
 function showTab(id){tab=id;for(const k in T)T[k].box.hidden=k!==id;appBar.select(id);const top=topOf(id);appBar.attach((top&&top.sc)||T[id].sc);
   if(id==="hist")histTuck();after()}
 function after(){barSync();schedule();saveHash();emitAgents(lastTerms);markSel();hmShow()}
@@ -1435,12 +1435,6 @@ function Workbench(box,target,opt){
     if(chg.commits.length)out.push(ctxSec(tr("wb.commits",{n:chg.ahead||chg.commits.length,b:chg.base||""}),el("ul",{class:"cx-tl wb-cm"},...chg.commits.map(c=>
       el("li",{},el("code",{class:"wb-h"},c.hash),el("span",{class:"cx-tb"},el("span",{},c.subject)),el("span",{class:"wb-nums"},...sgn(c.add,c.del)))))));
     return out}
-  /* --- grupo de comprobaciones (lo usan la vista de trabajo y el detalle de un PR) --- */
-  function checkGroup(items,kind,open){
-    if(!items.length)return null;
-    return el("details",{class:"wb-cg g-"+kind,open:open||null},el("summary",{},el("span",{class:"wb-cs"},tr("wb.c."+kind)+" ("+items.length+")")),
-      el("ul",{class:"cx-tl"},...items.map(c=>el("li",{},ghLink(c.url,[el("span",{class:"cx-gi gi-"+(kind==="passed"?"ok":kind==="failed"?"bad":"na")},kind==="passed"?"✓":kind==="failed"?"✕":"…"),
-        el("span",{class:"cx-tb"},el("b",{},c.name||"?"))],"cx-ghrow",true)))))}
   /* --- Terminal --- */
   function mountTerm(){
     const name=tabId.startsWith("sh:")?tabId.slice(3):termName();if(!name)return;
@@ -1482,6 +1476,12 @@ function Workbench(box,target,opt){
   pane.replaceChildren(el("div",{class:"k-skel",style:"height:120px;border-radius:12px;margin:14px 16px"}));
   go();
   return{repaint(){ctx&&paint()},stop(){dead=true;seq++;clearTimeout(timer);ac&&ac.abort();gw&&gw.stop();wv.stop();document.removeEventListener("visibilitychange",onVis);unmountTerm()},select(id){if(ctx&&avail().includes(id))select(id);else{const m=store.get("wbTabs",{});m[skey]=id;store.set("wbTabs",m);tabId=id}}}}
+/* --- grupo de comprobaciones (lo usan la vista de trabajo y el detalle de un PR) --- */
+function checkGroup(items,kind,open){
+  if(!items.length)return null;
+  return el("details",{class:"wb-cg g-"+kind,open:open||null},el("summary",{},el("span",{class:"wb-cs"},tr("wb.c."+kind)+" ("+items.length+")")),
+    el("ul",{class:"cx-tl"},...items.map(c=>el("li",{},ghLink(c.url,[el("span",{class:"cx-gi gi-"+(kind==="passed"?"ok":kind==="failed"?"bad":"na")},kind==="passed"?"✓":kind==="failed"?"✕":"…"),
+      el("span",{class:"cx-tb"},el("b",{},c.name||"?"))],"cx-ghrow",true)))))}
 const ctxLive=t=>t.kind==="term"||!!(cache&&cache.sessions&&cache.sessions.some(s=>s.id===t.id&&s.live));
 /* Móvil: hoja con las mismas secciones (menú «más» de la vista de sesión o terminal) */
 function openDetails(target){
@@ -1540,16 +1540,30 @@ function dskToggleCtx(){const v=dskTog("ctx","ctx-on");dskEls.tgC.setAttribute("
 /* El panel solo pide datos con el panel abierto, la página visible y algo seleccionado; al cambiar de selección se cancela lo anterior. */
 let ctxCur=null,ctxKey="";
 function ctxSync(){
-  const c=dsk&&dskEls?topOf(tab):null,want=dsk&&dskEls&&store.get("ctx",false)&&K.visible!==false&&c&&(c.kind==="term"||c.kind==="sess");
-  const key=want?(c.kind==="term"?"t:"+c.name:"s:"+c.id):"";
+  const c=dsk&&dskEls?topOf(tab):null,rp=c&&c.kind==="page"&&c.page==="repo"&&RP&&RP.root===c.repo?RP:null;
+  const want=dsk&&dskEls&&store.get("ctx",false)&&K.visible!==false&&c&&(c.kind==="term"||c.kind==="sess"||rp);
+  const key=want?(rp?"r:"+rp.root+":"+rp.kind+rp.n:c.kind==="term"?"t:"+c.name:"s:"+c.id):"";
   if(key===ctxKey)return;
   ctxCur&&ctxCur.stop();ctxCur=null;ctxKey=key;
   if(!dsk||!dskEls)return;
   dskEls.wbStrip.replaceChildren();
   if(!key){if(!(dsk&&store.get("ctx",false)&&K.visible!==false))return;dskEls.ctxBody.replaceChildren(ctxMuted(tr("cx.pick")));return}
+  if(rp){ctxCur=RepoPanel(dskEls.ctxBody,rp);return}
   const t=c.kind==="term"?{kind:"term",name:c.name}:{kind:"sess",id:c.id};
   ctxCur=Workbench(dskEls.ctxBody,t,{strip:dskEls.wbStrip,live:ctxLive(t)})}
 K.onVisibility(ctxSync);
+/* Panel de un PR o incidencia abierto desde la página de un repositorio (sin sesión): el mismo detalle que en la pestaña Trabajo */
+let RP=null;
+function RepoPanel(box,rp){
+  let dead=false,gw=null;const g={repo:rp.slug,write:false};
+  const paint=()=>{if(dead)return;const sc=box.scrollTop;box.replaceChildren(el("div",{class:"wb-pane"},...(gw.has()?gw.detail():gw.render(g))));box.scrollTop=sc};
+  gw=GhWork({g:()=>g,qs:"",mobile:false,lk:()=>null,paint,refresh:()=>{},checkGroup});
+  gw.openItem(rp.kind,rp.n);
+  return{stop(){dead=true;gw.stop()},select(){}}}
+function pgOpenItem(slug,root,kind,n){if(!dsk||!dskEls||!slug)return;
+  RP={slug,root,kind:kind==="issue"?"issue":"pr",n};
+  if(!store.get("ctx",false)){store.set("ctx",true);dskFlag("ctx-on",true);dskEls.tgC.setAttribute("aria-pressed","true")}
+  ctxSync()}
 /* Ancho del banco de trabajo: arrastrar el borde izquierdo (320 px – 70 % de la ventana); «expandir» lo pone a pantalla completa y Esc vuelve */
 const WB_W=[320,.7,480];
 function wbWidth(w){w=Math.max(WB_W[0],Math.min(Math.round(innerWidth*WB_W[1]),Math.round(w)));document.documentElement.style.setProperty("--wbw",w+"px");return w}
@@ -1780,6 +1794,16 @@ function sbRow(kind,x,o={}){
   row.title=title+" · "+agentLabel(x.agent)+" · "+short(x.cwd);
   K.contextMenu(row,()=>t?termMenu(x):sbMenu(x),{radius:8});
   return row}
+const sbRank=(st,inf)=>{if(st==="wait")return 5;if(st==="work")return 4;const pr=sbPrOf(inf);return pr&&pr.state==="OPEN"?3:pr&&pr.state==="MERGED"?2:inf&&inf.branch?1:0};
+function sbGroup(mem,gk,lv,title,infOf,open){
+  let best=null,bs=-1;
+  for(const e of mem){const st=e.k==="term"?dskStatus(e.x):(e.x.live?"work":""),r=sbRank(st,infOf(e));if(r>bs){bs=r;best={st,inf:infOf(e)}}}
+  const toggle=()=>{const c=Object.assign({},store.get("sbGrp",{}));if(c[gk])delete c[gk];else c[gk]=1;store.set("sbGrp",c);dskKey="";dskPaint()};
+  const row=el("div",{class:"d-row d-grp d-l"+lv,role:"button",tabindex:"0","aria-expanded":String(open),"data-g":gk,title:tr("sb.grp",{n:mem.length}),onclick:toggle,
+    onkeydown:e=>{if((e.key==="Enter"||e.key===" ")&&e.target===row){e.preventDefault();toggle()}}},
+    sbIcon(best.st,best.inf),el("span",{class:"d-tt"},title),el("span",{class:"d-cnt"},"×"+mem.length),
+    el("span",{class:"d-tm"},ago(Math.max(...mem.map(e=>e.when)))));
+  return row}
 function sbFolder(key,label,icon,o={}){
   const col=store.get("sbCol",{}),closed=!!col[key];
   const b=el("button",{class:"d-fold d-l"+(o.lv||0),type:"button","aria-expanded":String(!closed),title:o.title||label,"data-f":key,
@@ -1820,7 +1844,7 @@ function dskPaint(){
   const terms=cache.terminals.filter(t=>okA(t.agent));
   const inf=sbCwd();
   const nm=s=>p.names[s.id]||srv(s.title);
-  const key=JSON.stringify([ag,mode,showAuto,showTmp,showHid,p,col,Object.keys(seen).length,[...inf],SB.pr&&SB.pr.repos,
+  const key=JSON.stringify([ag,mode,showAuto,showTmp,showHid,p,col,Object.keys(seen).length,[...inf],SB.pr&&SB.pr.repos,store.get("sbGrp",{}),
     terms.map(t=>[t.name,trName(t),dskStatus(t),ago(t.created),t.agent,t.cwd,t.repo_root,t.automation]),
     sess.map(s=>[s.id,nm(s),s.live,s.term,ago(s.mtime),s.kind,s.cwd,s.repo_root,seen[s.id]<s.mtime])]);
   if(key===dskKey||document.querySelector(".k-cmenu,.k-pop"))return;dskKey=key;
@@ -1829,7 +1853,16 @@ function dskPaint(){
   const byRecent=(a,b)=>(pinned(b)-pinned(a))||b.when-a.when;
   const quickOf=e=>(e.k==="sess"&&e.x.kind==="temporary")||!e.x.cwd||short(e.x.cwd)==="~";
   const out=[];
+  const infOf=e=>inf.get(e.x.cwd)||(e.x.repo_root?{branch:null,repo:null}:null);
   const rowOf=(e,lv)=>sbRow(e.k,e.x,{lv,inf:inf.get(e.x.cwd)||(e.x.repo_root?{branch:null,repo:null}:null),pin:pinned(e),dim:e.k==="sess"&&p.hidden.includes(e.x.id)});
+  /* sesiones de la misma carpeta con el mismo título: una fila «×N» que se despliega */
+  const titleOf=e=>e.k==="term"?trName(e.x):nm(e.x),grpOpen=store.get("sbGrp",{});
+  const emit=(list,lv)=>{const done=new Set();
+    for(const e of list){if(pinned(e)){out.push(rowOf(e,lv));continue}
+      const gk=(e.x.cwd||"")+"\u0000"+titleOf(e);if(done.has(gk))continue;
+      const mem=list.filter(o=>!pinned(o)&&(o.x.cwd||"")+"\u0000"+titleOf(o)===gk);
+      if(mem.length<2){out.push(rowOf(e,lv));continue}
+      done.add(gk);out.push(sbGroup(mem,gk,lv,titleOf(e),infOf,!!grpOpen[gk]));if(grpOpen[gk])mem.forEach(m=>out.push(rowOf(m,lv+1)))}};
   if(mode==="project"){
     const quick=[],g=new Map();
     for(const e of ents){if(quickOf(e)){quick.push(e);continue}
@@ -1837,20 +1870,20 @@ function dskPaint(){
       f.last=Math.max(f.last,e.when);
       if(!e.x.repo_root||e.x.cwd===root||e.x.cwd===root+"/")f.own.push(e);else{const l=f.wt.get(e.x.cwd)||[];l.push(e);f.wt.set(e.x.cwd,l)}}
     if(quick.length){const [fr,closed]=sbFolder("~quick",tr("sb.quick"),ICON.chat,{wait:quick.some(e=>e.k==="term"&&dskStatus(e.x)==="wait")});
-      out.push(fr);if(!closed)quick.sort(byRecent).forEach(e=>out.push(rowOf(e,1)))}
+      out.push(fr);if(!closed)emit(quick.sort(byRecent),1)}
     for(const f of[...g.values()].sort((a,b)=>b.last-a.last)){
       const all=[...f.own,...[...f.wt.values()].flat()];
       const [fr,closed]=sbFolder(f.root,base(f.root),K.icons.folder,{title:short(f.root),cwd:f.root,wait:all.some(e=>e.k==="term"&&dskStatus(e.x)==="wait")});
       out.push(fr);if(closed)continue;
-      f.own.sort(byRecent).forEach(e=>out.push(rowOf(e,1)));
+      emit(f.own.sort(byRecent),1);
       for(const[wc,l]of[...f.wt].sort((a,b)=>Math.max(...b[1].map(e=>e.when))-Math.max(...a[1].map(e=>e.when)))){
         const [wr,wclosed]=sbFolder(wc,base(wc),ICON.git,{lv:1,title:short(wc),cwd:wc,wait:l.some(e=>e.k==="term"&&dskStatus(e.x)==="wait")});
-        out.push(wr);if(!wclosed)l.sort(byRecent).forEach(e=>out.push(rowOf(e,2)))}}}
+        out.push(wr);if(!wclosed)emit(l.sort(byRecent),2)}}}
   else{
     const pin=ents.filter(pinned).sort(byRecent);
     if(pin.length){out.push(el("div",{class:"d-sub"},tr("sb.pinned")));pin.forEach(e=>out.push(rowOf(e,0)))}
     const g=new Map();for(const e of ents.filter(e=>!pinned(e)).sort(byRecent)){const k=e.k==="term"?tr("tab.agents"):dskGroup(e.when);if(!g.has(k))g.set(k,[]);g.get(k).push(e)}
-    for(const[k,arr]of g){out.push(el("div",{class:"d-sub"},k));arr.forEach(e=>out.push(rowOf(e,0)))}}
+    for(const[k,arr]of g){out.push(el("div",{class:"d-sub"},k));emit(arr,0)}}
   if(!ents.length)out.push(el("p",{class:"d-none"},ag!=="all"?tr("d.nores"):tr("d.nothing")));
   const sc=dskEls.list.scrollTop;dskEls.list.replaceChildren(...out);dskEls.list.scrollTop=sc;dskMark()}
 function dskMark(){if(!dsk||!dskEls)return;ctxSync();const c=topOf(tab);
@@ -1866,7 +1899,10 @@ async function sbFetch(){if(!dsk||!visible())return;const n=Date.now();
   if(SB.proj&&SB.proj.github&&n-SB.rt>(SB.pr&&SB.pr.loading?2500:30000)){SB.rt=n;try{SB.pr=await api("/api/prmap");dskPaint()}catch{}}}
 setInterval(sbFetch,2500);
 /* historial de navegación (atrás/adelante) entre Inicio, páginas, chats y sesiones */
-const NAV={h:[],i:-1};
+const NAV={h:[],i:-1,quiet:false};
+/* cerrar un chat o una página (Esc, atrás, cualquier vía) deja constancia de dónde se vuelve */
+function navClosed(id){if(!dsk||id!==tab)return;const c=topOf(id);
+  navPush(!c?{k:"home"}:c.kind==="term"?{k:"term",name:c.name,agent:c.key&&c.key.agent}:c.kind==="sess"?{k:"sess",id:c.id}:c.kind==="page"?{k:"page",page:c.page,repo:c.repo}:{k:"home"})}
 const navKey=l=>l.k+"|"+(l.name||l.id||l.page||"")+"|"+(l.repo||"");
 function navPush(l){if(!dsk)return;
   if(!NAV.h.length||navKey(NAV.h[NAV.i])!==navKey(l)){NAV.h=NAV.h.slice(0,NAV.i+1);NAV.h.push(l);if(NAV.h.length>50)NAV.h.shift();NAV.i=NAV.h.length-1}
@@ -1945,7 +1981,8 @@ function PgRepo(body,ent,root){
   let resBox=el("div",{class:"pg-res"}),slugNow="";
   function paintRes(){const r=f.res;
     resBox.replaceChildren(!r?el("p",{class:"hm-mut"},tr("rp.searchhint")):r.loading?pgSkel():r.err?el("p",{class:"hm-mut"},r.err):
-      r.data.items.length?el("div",{class:"hm-rows pg-rows"},...r.data.items.map(i=>hmRow({cls:"hm-it",lead:f.kind==="issue"?K.icons.info:K.icons.merge,leadCls:i.draft?"draft":f.kind==="issue"?"iss":"ok",title:i.title,href:i.url,
+      r.data.items.length?el("div",{class:"hm-rows pg-rows"},...r.data.items.map(i=>hmRow({cls:"hm-it",lead:f.kind==="issue"?K.icons.info:K.icons.merge,leadCls:i.draft?"draft":f.kind==="issue"?"iss":"ok",title:i.title,onclick:()=>pgOpenItem(slugNow,root,f.kind,i.number),
+        actions:[ghLink(i.url,[el("span",{html:K.icons.external})],"btn-icon btn-sm gh-ext")].map(a=>{a.title=tr("wb.opengh");a.setAttribute("aria-label",tr("wb.opengh"));return a}),
         meta:[el("span",{},"#"+i.number),i.state&&i.state!=="OPEN"?K.chip(i.state.toLowerCase()):null,i.draft?K.chip(tr("hm.draft")):null,i.author?el("span",{},i.author):null,i.updated?el("span",{},tsAgo(i.updated)):null].filter(Boolean)}))):el("p",{class:"hm-mut"},tr("hm.none")))}
   function buildSearch(slug){slugNow=slug;
     const kinds=[["pr","rp.t.prs"],["issue","rp.t.issues"]];
