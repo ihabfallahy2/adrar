@@ -71,6 +71,7 @@ APP_NAME = env_name("ATLAS_APP_NAME", "Atlas Command", r"[^\x00-\x1f<>]{1,40}")
 CLI_NAME = env_name("ATLAS_CLI_NAME", "atlas-command", r"[A-Za-z0-9][A-Za-z0-9._-]{0,40}")
 LIVE_SECONDS = 120
 MAX_TEXT = 4000
+COOKIE_MAX_AGE = 30 * 24 * 3600   # 30 days, renewed each time the main page is served to a cookie-authenticated client
 COOKIE = env_name("ATLAS_COOKIE", "atlas_command", r"[A-Za-z0-9!#$%&'*+.^_`|~-]+")
 AGY_SAFE_MODE = "accept-edits"
 AGY_SAFE_MODE_NOTE = ("By default Atlas Command starts agy with --mode accept-edits. Edits are accepted; "
@@ -5167,6 +5168,14 @@ class Handler(BaseHTTPRequestHandler):
             return False
         return True
 
+    def _cookie_header(self):
+        return (f"{COOKIE}={self.token}; Path=/; Max-Age={COOKIE_MAX_AGE}; HttpOnly; SameSite=Strict"
+                + ("; Secure" if self._https() else ""))
+
+    def _cookie_authed(self):
+        c = SimpleCookie(self.headers.get("Cookie", ""))
+        return COOKIE in c and hmac.compare_digest(c[COOKIE].value, self.token)
+
     def _authed(self):
         c = SimpleCookie(self.headers.get("Cookie", ""))
         val = c[COOKIE].value if COOKIE in c else ""
@@ -5186,7 +5195,9 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/" and "token" in q:
             if hmac.compare_digest(q["token"][0], self.token):
                 self.send_response(302)
-                self.send_header("Set-Cookie", f"{COOKIE}={self.token}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict" + ("; Secure" if self._https() else ""))
+                self.send_header("Set-Cookie", self._cookie_header())
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Referrer-Policy", "no-referrer")
                 self.send_header("Location", "/")
                 self.end_headers()
                 return
@@ -5215,6 +5226,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Cache-Control", "no-store")
+                if self._cookie_authed():
+                    self.send_header("Set-Cookie", self._cookie_header())   # rolling: active users stay logged in
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
