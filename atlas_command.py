@@ -3197,9 +3197,38 @@ def capture(name, lines=200, ansi=True):
 TERM_URL = re.compile(r"https?://[^\s<>\"'`\x00-\x1f]+")
 
 
-def term_links(text, limit=15):
+URL_TAIL = re.compile(r"\S*https?://\S+$")
+URL_CONT = re.compile(r"^\s*([^\s<>\"'`\x00-\x1f]+)")
+
+
+def unfold_urls(text, cols):
+    """Join an address that a full-screen program folded itself: a row whose last word is an address (or the
+    continuation of one) and that reaches the right edge goes on with the next row's first word."""
+    lines = text.split("\n")
+    out, i, cont = [], 0, False
+    while i < len(lines):
+        cur = lines[i].rstrip()
+        while (i + 1 < len(lines) and len(cur) >= cols - 1 and (cont or URL_TAIL.search(cur))
+               and URL_CONT.match(lines[i + 1])):
+            nxt = URL_CONT.match(lines[i + 1]).group(1)
+            cur += nxt
+            i += 1
+            cont = True
+            if len(lines[i].rstrip()) < cols - 1 or lines[i].strip() != nxt:
+                cur += lines[i].rstrip()[lines[i].index(nxt) + len(nxt):]
+                break
+        cont = False
+        out.append(cur)
+        i += 1
+    return "\n".join(out)
+
+
+def term_links(text, limit=15, cols=0):
     """Web addresses on a terminal's screen and recent history, newest first. The pane is read with wrapped lines
-    joined, so a long sign-in address that the terminal folded over several rows comes back whole."""
+    joined, and with `cols` an address that a full-screen program folded at the right edge is joined too, so a
+    long sign-in address comes back whole."""
+    if cols > 20:
+        text = unfold_urls(text, cols)
     out = []
     for m in reversed(TERM_URL.findall(text)):
         url = m.rstrip(".,;:!?)]}'\"")
@@ -5053,7 +5082,11 @@ class Handler(BaseHTTPRequestHandler):
                     text = capture(name, 500, ansi=False)
                 except ValueError as e:
                     return self._json({"error": str(e)}, 404)
-                self._json({"links": term_links(text)})
+                try:
+                    cols = term_info(name)["cols"]
+                except (ValueError, IndexError):
+                    cols = 0
+                self._json({"links": term_links(text, cols=cols)})
             elif u.path == "/api/term":
                 name = q.get("name", [""])[0]
                 if not valid_target(name):

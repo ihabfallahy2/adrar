@@ -2,6 +2,10 @@
 
 ## 0.1.0 (unreleased)
 
+### Terminal copy follow-up (#54)
+- Links also joins an address that a full-screen program folded itself at the right edge (no wrapped mark), so long sign-in addresses come back whole.
+- Ctrl+C copies when there is a selection (it still interrupts otherwise); Ctrl+Insert and Meta+C copy, Shift+Insert pastes. Why: desktops with a universal copy key send Ctrl+Insert, and Ctrl+C is the habit.
+
 ### Terminal: copy on select and a Links button (#51, first part)
 - Selecting text in a terminal copies it at once (with a "Copied" notice); right click copies the selection or pastes; Ctrl+Shift+C still copies. Inside programs that take the mouse (tmux, editors), Shift+drag selects.
 - Clipboard writes fall back to the classic copy command where the async clipboard is not available (plain http on a private address).

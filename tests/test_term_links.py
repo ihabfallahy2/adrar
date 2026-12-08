@@ -26,3 +26,26 @@ class TermLinks(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Unfold(unittest.TestCase):
+    url = ("https://auth.example.test/oauth/authorize?response_type=code&client_id=app_X&redirect_uri="
+           "http%3A%2F%2Flocalhost%3A1455%2Fcb&scope=openid+profile&state=abcdefghijklmnop")
+
+    def rows(self, width, indent=""):
+        w = width - len(indent)
+        return [indent + self.url[i:i + w] for i in range(0, len(self.url), w)]
+
+    def test_full_screen_fold_is_joined(self):
+        text = "\n".join(["  Visit:"] + self.rows(40) + ["", "  Press Esc to cancel"])
+        self.assertEqual(m.term_links(text, cols=40)[0], self.url)
+
+    def test_indented_continuation(self):
+        self.assertEqual(m.term_links("\n".join(self.rows(40, "  ")), cols=40)[0], self.url)
+
+    def test_short_rows_are_not_joined(self):
+        self.assertEqual(m.term_links("see https://a.test/x\nnext line words", cols=40), ["https://a.test/x"])
+
+    def test_without_width_nothing_is_joined(self):
+        text = "\n".join(self.rows(40))
+        self.assertEqual(m.term_links(text)[0], self.url[:40])
