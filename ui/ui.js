@@ -519,8 +519,8 @@
     const touch = mq('(pointer: coarse)') || (!mq("(pointer: fine)") && "ontouchstart" in window);
     const w = window.innerWidth || 0, h = window.innerHeight || 0;
     /* touch: the short side tells phone from tablet (an iPhone in landscape is still a phone);
-       with a mouse, only the width does, so a narrow window on the PC lays out like a phone */
-    const kind = touch ? (Math.min(w, h) < 500 ? 'phone' : 'tablet') : (w < 700 ? 'phone' : 'pc');
+       with a mouse a window stays a PC down to 480 px (tiled windows), below that it is a phone */
+    const kind = touch ? (Math.min(w, h) < 500 ? 'phone' : 'tablet') : (w < 480 ? 'phone' : 'pc');
     const standalone = mq('(display-mode: standalone)') || (window.navigator && window.navigator.standalone === true);
     if (kind === device.kind && touch === device.touch && standalone === device.standalone && document.documentElement.dataset.kDevice) return;
     device.kind = kind; device.touch = touch; device.standalone = standalone;

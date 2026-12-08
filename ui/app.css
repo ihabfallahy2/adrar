@@ -383,6 +383,15 @@ html.dsk body{display:grid;grid-template-columns:var(--sw,var(--sbw,260px)) minm
 html.dsk.side-off{--sw:0px}
 html.dsk.ctx-on{--cw:var(--wbw,420px)}
 html.dsk.ctx-idle{--cw:0px}
+/* narrow windows (< 1100 px, mouse): the sidebar and the session panel float over the page instead of taking columns */
+html.dsk.narrow body{grid-template-columns:0 minmax(0,1fr) 0}
+html.dsk.narrow .tabv{grid-column:2}
+html.dsk.narrow #dsk-side{position:fixed;top:0;bottom:0;left:0;grid-column:auto;width:min(var(--sbw,260px),86vw);z-index:40;transform:translateX(-100%);visibility:hidden;box-shadow:0 0 24px rgba(0,0,0,.35)}
+html.dsk.narrow.side-ov #dsk-side{transform:none;visibility:visible;border-right:1px solid var(--d-bd)}
+html.dsk.narrow #dsk-ctx{position:fixed;top:0;bottom:0;right:0;grid-column:auto;width:min(var(--wbw,420px),92vw);z-index:38;box-shadow:0 0 24px rgba(0,0,0,.35)}
+html.dsk.narrow .d-fab-side{display:grid}
+html.dsk.narrow.side-ov .d-fab-side{display:none}
+html.dsk.narrow .tabv>.k-pv .k-nav,html.dsk.narrow .pane0{padding-left:56px}
 html.dsk.ctx-idle #dsk-ctx,html.dsk.ctx-idle .d-fab-ctx{display:none}
 html.dsk .tabv{position:relative;grid-column:2;grid-row:1;left:auto;right:auto;top:auto;bottom:auto;min-width:0;overflow:hidden}
 html.dsk .tabv>.rootv,html.dsk .k-tabbar{display:none}
