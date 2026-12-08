@@ -3194,6 +3194,22 @@ def capture(name, lines=200, ansi=True):
     return r.stdout.rstrip("\n")
 
 
+TERM_URL = re.compile(r"https?://[^\s<>\"'`\x00-\x1f]+")
+
+
+def term_links(text, limit=15):
+    """Web addresses on a terminal's screen and recent history, newest first. The pane is read with wrapped lines
+    joined, so a long sign-in address that the terminal folded over several rows comes back whole."""
+    out = []
+    for m in reversed(TERM_URL.findall(text)):
+        url = m.rstrip(".,;:!?)]}'\"")
+        if len(url) > 9 and url not in out:
+            out.append(url)
+        if len(out) >= limit:
+            break
+    return out
+
+
 def term_info(name):
     r = tmux("display-message", "-p", "-t", name, "#{window_width}\t#{window_height}\t#{session_attached}")
     w, h, att = (r.stdout.strip().split("\t") + ["0", "0", "0"])[:3]
@@ -5029,6 +5045,15 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"agent": agent, "skills": list_skills(agent, pane_cwd(name))})
             elif u.path == "/api/term/stream":
                 self._term_stream(q)
+            elif u.path == "/api/term/links":
+                name = q.get("name", [""])[0]
+                if not valid_target(name):
+                    return self._json({"error": "invalid terminal"}, 400)
+                try:
+                    text = capture(name, 500, ansi=False)
+                except ValueError as e:
+                    return self._json({"error": str(e)}, 404)
+                self._json({"links": term_links(text)})
             elif u.path == "/api/term":
                 name = q.get("name", [""])[0]
                 if not valid_target(name):
