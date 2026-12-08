@@ -2,6 +2,9 @@
 
 ## 0.1.0 (unreleased)
 
+### Changed
+- The session panel's Terminal tab is now a separate shell in the session's folder (created on first open, reused afterwards, linked to the session) instead of attaching to the agent's own terminal, which the header button already offers. It is not repeated as a Shell tab; "+" still adds more (#43).
+
 ### Added
 - Automations, phase 1 (#39). A new **Automations** page (left navigation, Alt+A, between My work and Repositories) runs
   agents by themselves on this machine. An automation has a name, folder, agent (model / effort), prompt, trigger, mode and

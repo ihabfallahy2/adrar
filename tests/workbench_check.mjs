@@ -142,8 +142,17 @@ try {
   await shot("work-related.png");
   await clickText(".wk-chipf", "Runs"); await sleep(300);
   check("failed run offers Investigate", await ev(`[...document.querySelectorAll('.wb-act')].some(b=>b.textContent==='Investigate this failure')`));
-  await clickText(".wb-tab", "Terminal"); await sleep(1800);
+  const shellTabs = `[...document.querySelectorAll('.wb-tab')].filter(e=>/^Shell/.test(e.textContent)).length`;
+  const nSh0 = await ev(shellTabs);
+  await clickText(".wb-tab", "Terminal"); await waitFor(`!!document.querySelector('.wb-term .xterm')`, 8000); await sleep(800);
   check("terminal tab mounts xterm", await ev(`!!document.querySelector('.wb-term .xterm')`));
+  const sideNm = await ev(`Object.values(JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k=>/wbSide/.test(k))||'null')||'{}'))[0]||''`);
+  check("terminal tab is a separate shell, never the agent", !!sideNm && sideNm !== "atlas-claude-wb" && await ev(`(cache.shells||[]).some(x=>x.name===${j(sideNm)}&&x.parent==='atlas-claude-wb')`), sideNm);
+  check("terminal shell is not duplicated as a Shell tab", await ev(shellTabs) === nSh0);
+  const nPar = await ev(`(cache.shells||[]).filter(x=>x.parent==='atlas-claude-wb').length`);
+  await clickText(".wb-tab", "Overview"); await sleep(300);
+  await clickText(".wb-tab", "Terminal"); await sleep(1200);
+  check("terminal tab reuses its shell", await ev(`(cache.shells||[]).filter(x=>x.parent==='atlas-claude-wb').length`) === nPar && await ev(`Object.values(JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k=>/wbSide/.test(k)))))[0]`) === sideNm && await ev(`!!document.querySelector('.wb-term .xterm')`));
   await shot("terminal-tab.png");
   await clickText(".wb-tab", "Overview"); await sleep(300);
   check("leaving the tab cleans up xterm", await ev(`document.querySelectorAll('.wb-term .xterm').length`) === 0);

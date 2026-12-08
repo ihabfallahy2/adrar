@@ -1324,12 +1324,15 @@ function Workbench(box,target,opt){
   const termName=()=>target.kind==="term"?target.name:((lastTerms||[]).find(t=>t.session===target.id)||{}).name||null;
   const pr=()=>ctx&&ctx.github&&ctx.github.pr||null;
   const shells=()=>{const ids=[target.id,termName()].filter(Boolean);return((cache&&cache.shells)||[]).filter(x=>x.parent&&ids.includes(x.parent)).sort((a,b)=>a.created-b.created)};
+  const sideKey=()=>termName()||target.id,sideName=()=>store.get("wbSide",{})[sideKey()];   // misma clave en la vista del terminal y en la de la sesión
+  const side=()=>shells().find(x=>x.name===sideName())||null;   // shell de la pestaña Terminal (no se repite como «sh:»)
   const shOf=id=>String(id).startsWith("sh:")?shells().find(x=>"sh:"+x.name===id):null;
   const shLabel=x=>x.label?tr("run.tab",{c:x.label.length>24?x.label.slice(0,23)+"…":x.label}):tr("run.shell");
-  const avail=()=>["overview","work",!mobile&&termName()?"terminal":null,...(mobile?[]:shells().map(x=>"sh:"+x.name))].filter(Boolean);
+  const avail=()=>["overview","work",!mobile&&cwdNow()?"terminal":null,...(mobile?[]:shells().filter(x=>x!==side()).map(x=>"sh:"+x.name))].filter(Boolean);
   const lk=()=>target.kind==="sess"?termName():null;
   const cwdNow=()=>(ctx&&ctx.cwd)||(target.kind==="term"?((lastTerms||[]).find(t=>t.name===target.name)||{}).cwd:"")||"";
   const parentId=()=>target.kind==="term"?target.name:target.id;
+  let sideBusy=false;const setSide=n=>{const m=store.get("wbSide",{});m[sideKey()]=n;const ks=Object.keys(m);if(ks.length>40)delete m[ks[0]];store.set("wbSide",m)};
   const added=n=>{drawStrip();select("sh:"+n)};
   async function closeSh(x){if(!await confirmSheet({title:tr("run.close"),text:tr("run.close.t"),ok:tr("run.closeok")}))return;
     try{const r=await fetch("/api/kill",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:x.name})});if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error||"");
@@ -1443,7 +1446,11 @@ function Workbench(box,target,opt){
         el("span",{class:"cx-tb"},el("b",{},c.name||"?"))],"cx-ghrow",true)))))}
   /* --- Terminal --- */
   function mountTerm(){
-    const name=tabId.startsWith("sh:")?tabId.slice(3):termName();if(!name)return;
+    let name=tabId.startsWith("sh:")?tabId.slice(3):(side()||{}).name;
+    if(!name&&tabId==="terminal"){   // primera apertura: reutiliza un shell de la sesión o crea uno en su carpeta; nunca el agente
+      if(!sideBusy){const f=shells()[0];if(f){setSide(f.name);paint(true)}else{sideBusy=true;wbRun(cwdNow(),parentId(),"",n=>{sideBusy=false;setSide(n);paint(true)});setTimeout(()=>{sideBusy=false},4000)}}
+      return}
+    if(!name)return;
     if(xt&&xtName!==name)unmountTerm();if(xt)return;
     xt="loading";xtName=name;termHost.replaceChildren(el("div",{class:"wb-xt"}));
     loadXterm().then(()=>{if(dead||!(tabId==="terminal"||tabId.startsWith("sh:"))||xt!=="loading"||xtName!==name)return;xt=XTerm(name,termHost.firstChild,()=>{})}).catch(()=>{xt=null;termHost.replaceChildren(ctxMuted(tr("xt.off")))})}
