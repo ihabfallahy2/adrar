@@ -3066,11 +3066,16 @@ def run_shell(cwd, command="", label="", parent=""):
     sh = os.environ.get("SHELL") or "bash"
     argv = [sh, "-lc", command] if command else [sh, "-l"]
     name = f"{PREFIX}run-{secrets.token_hex(3)}"
-    r = tmux("new-session", "-d", "-s", name, "-x", "120", "-y", "40", "-c", cwd, *argv, ";",
-             "set-option", "-w", "-t", name, "remain-on-exit", "on", ";",
-             "set-option", "-t", name, "status", "off", ";",
-             "set-option", "-t", name, "@atlas_parent", parent, ";",
-             "set-option", "-t", name, "@atlas_label", label or command)
+    for attempt in range(2):
+        r = tmux("new-session", "-d", "-s", name, "-x", "120", "-y", "40", "-c", cwd, *argv, ";",
+                 "set-option", "-w", "-t", name, "remain-on-exit", "on", ";",
+                 "set-option", "-t", name, "status", "off", ";",
+                 "set-option", "-t", name, "@atlas_parent", parent, ";",
+                 "set-option", "-t", name, "@atlas_label", label or command)
+        # the last session was just closed and the tmux server is still shutting down: a new one starts on the next try
+        if r.returncode == 0 or "server exited unexpectedly" not in r.stderr or attempt:
+            break
+        time.sleep(0.3)
     if r.returncode != 0:
         raise ValueError(r.stderr.strip() or "tmux failed")
     return name
