@@ -1,0 +1,57 @@
+name: Issue, branch and PR flow
+
+# ISSUE -> BRANCH -> PR. The branch is named feature|fix|chore/N-..., the PR body says "Closes #N".
+# When the PR merges, its issue is closed and its branch deleted (GitHub only auto-closes on merges
+# into the default branch, so PRs into develop need this).
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, closed]
+    branches: [develop]
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: read
+
+jobs:
+  check:
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Branch name and issue link
+        env:
+          BRANCH: ${{ github.head_ref }}
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          if ! [[ "$BRANCH" =~ ^(feature|fix|chore)/([0-9]+)- ]]; then
+            echo "::error::Branch '$BRANCH' must be named feature/N-..., fix/N-... or chore/N-... (N = issue number)"; exit 1
+          fi
+          n="${BASH_REMATCH[2]}"
+          if ! grep -Eiq "(closes|fixes|resolves) #$n\b" <<<"$BODY"; then
+            echo "::error::The PR body must contain 'Closes #$n'"; exit 1
+          fi
+
+  cleanup:
+    if: github.event.action == 'closed' && github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    steps:
+      - name: Close issues and delete branch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+          BODY: ${{ github.event.pull_request.body }}
+          SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+        run: |
+          issues=$(grep -Eio "(closes|fixes|resolves) #[0-9]+" <<<"$BODY" | grep -Eo "[0-9]+" | sort -u || true)
+          for n in $issues; do
+            state=$(gh issue view "$n" --repo "$REPO" --json state -q .state || echo "")
+            if [ "$state" = "OPEN" ]; then
+              gh issue close "$n" --repo "$REPO" --reason completed --comment "Closed: merged in #$PR."
+            fi
+          done
+          if [ "$SAME_REPO" = "true" ] && [ "$BRANCH" != "develop" ] && [ "$BRANCH" != "main" ]; then
+            gh api -X DELETE "repos/$REPO/git/refs/heads/$BRANCH" || true
+          fi

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Install · Atlas Command</title>
+<meta name="description" content="Requirements and steps to install, update and remove Atlas Command.">
+<meta name="color-scheme" content="dark light">
+<link rel="stylesheet" href="style.css">
+<script src="site.js" defer data-copy="Copy" data-copied="Copied"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="wrap bar"><a class="brand" href="index.html">Atlas Command</a><nav aria-label="Main"><a href="index.html">Home</a><a href="install.html" aria-current="page">Install</a><a href="configuration.html">Configuration</a><a href="security.html">Security</a><a href="automations.html">Automations</a><a href="extensions.html">Extensions</a><a href="faq.html">FAQ</a></nav><a class="lang" href="es/install.html" hreflang="es" lang="es">Español</a></div></header>
+<main id="main" class="wrap">
+
+<h1>Install</h1>
+<h2>Requirements</h2>
+<ul><li>Linux (the app reads <code>/proc</code> and drives <code>tmux</code>; other systems are not supported yet).</li>
+<li>Python 3.10 or newer. Nothing else to install: it uses only the standard library.</li>
+<li><code>tmux</code>.</li>
+<li>At least one agent CLI, installed and logged in with your own account: <code>claude</code> (Claude Code), <code>codex</code> (Codex) or <code>agy</code> (Gemini CLI).</li></ul>
+<h2>Steps</h2>
+<ol class="steps"><li><p>Clone the repository and start the server:</p><div class="code"><button class="copy" type="button" data-copy></button><pre><code>git clone &lt;repository-url&gt; atlas-command
+cd atlas-command
+python3 atlas_command.py serve</code></pre></div></li>
+<li><p>In another terminal, print the link with your access token:</p><div class="code"><button class="copy" type="button" data-copy></button><pre><code>./atlas-command url</code></pre></div><p>Open it once per browser. The browser stores a cookie, so you do not need the token in the address afterwards. The server listens on <code>127.0.0.1:8790</code> by default.</p></li>
+<li><p>Pick an agent in the page to start a chat, or start one from a terminal and still drive it from the browser:</p><div class="code"><button class="copy" type="button" data-copy></button><pre><code>./atlas-command-run claude    # or codex, gemini</code></pre></div></li></ol>
+<h2>Run it as a systemd user service</h2>
+<p>The repository includes <code>atlas-command.service</code>. Edit <code>ExecStart</code> so that it points to your clone, then:</p><div class="code"><button class="copy" type="button" data-copy></button><pre><code>mkdir -p ~/.config/systemd/user
+cp atlas-command.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now atlas-command</code></pre></div>
+<p>The unit uses <code>%h</code>, so with a clone at <code>~/atlas-command</code> it works unchanged. To keep the service running when you are logged out, run <code>loginctl enable-linger</code>.</p>
+<h2>Update</h2>
+<p>Pull the new version. A running server watches its own source file and restarts itself when <code>atlas_command.py</code> changes (it keeps the previous version if the new file has a syntax error). Changes to the files in <code>ui/</code> are served on the next page load.</p><div class="code"><button class="copy" type="button" data-copy></button><pre><code>cd atlas-command
+git pull</code></pre></div>
+<p>Check the <code>CHANGELOG.md</code> in the repository before updating. To replace your access token use <code>./atlas-command rotate-token</code> and restart the service.</p>
+<h2>Uninstall</h2>
+<div class="code"><button class="copy" type="button" data-copy></button><pre><code>systemctl --user disable --now atlas-command
+rm ~/.config/systemd/user/atlas-command.service
+rm -r ~/.config/atlas-command ~/.local/state/atlas-command
+rm -r atlas-command            # the clone</code></pre></div>
+<p>The first two lines apply only if you installed the service. The two directories hold your token, extensions and the list of open sessions; paths follow <a href="configuration.html">XDG variables</a> if you set them. Project folders may contain a <code>.atlas-command/uploads</code> directory with files you attached; delete it if you no longer need it. Running tmux sessions named <code>atlas-*</code> are not removed automatically: close them from the app or with <code>tmux kill-session</code>.</p>
+
+</main>
+<footer class="wrap foot"><p>Atlas Command is an independent project. Claude Code, Codex and Gemini CLI are products of their respective owners and are used here only to describe compatibility.</p></footer>
+</body>
+</html>

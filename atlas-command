@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# atlas-command serve | url [--qr] | rotate-token | status | restart | logs
+export ATLAS_CLI_NAME="${ATLAS_CLI_NAME:-$(basename "$0")}"
+DIR="$(dirname "$(readlink -f "$0")")"
+case "${1:-}" in
+  status)  systemctl --user status atlas-command --no-pager ;;
+  restart) systemctl --user restart atlas-command ;;
+  logs)    journalctl --user -u atlas-command -n 50 --no-pager ;;
+  *)       exec python3 "$DIR/atlas_command.py" "$@" ;;
+esac

@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Lanza Claude, Codex o Gemini (agy) dentro de una sesión tmux "atlas-*" y se engancha a ella,
+# para usarlo en el PC y a la vez poder controlarlo desde Atlas Command (móvil).
+# Usage: atlas-command-run claude|codex|gemini [args...]
+set -euo pipefail
+agent="${1:-claude}"; shift || true
+case "$agent" in
+  claude|codex) command="$agent" ;;
+  gemini|agy) agent="gemini"; command="agy" ;;
+  *) echo "Usage: atlas-command-run claude|codex|gemini [args]"; exit 1;;
+esac
+previous=""
+mode_seen=0
+for a in "$@"; do
+  if [ "$a" = "--dangerously-skip-permissions" ] || [[ "$a" == --dangerously-skip-permissions=* ]]; then
+    echo "Atlas Command does not allow --dangerously-skip-permissions" >&2
+    exit 2
+  fi
+  if { [ "$previous" = "--mode" ] && [ "$a" = "auto" ]; } || [ "$a" = "--mode=auto" ]; then
+    echo "Atlas Command does not allow agy auto mode because it weakens approvals" >&2
+    exit 2
+  fi
+  if [ "$a" = "--mode" ] || [[ "$a" == --mode=* ]]; then mode_seen=1; fi
+  previous="$a"
+done
+base="$(basename "$PWD" | tr -c 'A-Za-z0-9_-' '-' | cut -c1-20)"
+prefix="${ATLAS_TMUX_PREFIX:-atlas-}"
+if ! [[ "$prefix" =~ ^[A-Za-z0-9_-]+$ ]]; then echo "ATLAS_TMUX_PREFIX has an invalid value" >&2; exit 2; fi
+name="${prefix}${agent}-${base%-}-$(printf '%04x' $RANDOM)"
+cmd="$command"
+if [ "$agent" = gemini ] && [ "$mode_seen" = 0 ]; then cmd+=" --mode accept-edits"; fi
+for a in "$@"; do cmd+=" $(printf '%q' "$a")"; done
+tmux_args=()
+if [ -n "${ATLAS_TMUX_SOCKET:-}" ]; then tmux_args=(-L "$ATLAS_TMUX_SOCKET"); fi
+tmux "${tmux_args[@]}" new-session -d -s "$name" -c "$PWD" "${SHELL:-bash}" -lc "$cmd; exec ${SHELL:-bash} -l"
+if [ -n "${TMUX:-}" ]; then tmux "${tmux_args[@]}" switch-client -t "$name"; else exec tmux "${tmux_args[@]}" attach -t "$name"; fi

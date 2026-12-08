@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Extensions · Atlas Command</title>
+<meta name="description" content="The window.Atlas API and how to add extension scripts.">
+<meta name="color-scheme" content="dark light">
+<link rel="stylesheet" href="style.css">
+<script src="site.js" defer data-copy="Copy" data-copied="Copied"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="wrap bar"><a class="brand" href="index.html">Atlas Command</a><nav aria-label="Main"><a href="index.html">Home</a><a href="install.html">Install</a><a href="configuration.html">Configuration</a><a href="security.html">Security</a><a href="automations.html">Automations</a><a href="extensions.html" aria-current="page">Extensions</a><a href="faq.html">FAQ</a></nav><a class="lang" href="es/extensions.html" hreflang="es" lang="es">Español</a></div></header>
+<main id="main" class="wrap">
+
+<h1>Extensions</h1>
+<p>Extensions are plain JavaScript files loaded into the page. They let you add small integrations without patching the core.</p>
+<h2>Where files go</h2>
+<p>Put <code>*.js</code> files in <code>$XDG_CONFIG_HOME/atlas-command/extensions/</code> (default <code>~/.config/atlas-command/extensions/</code>) or in the directory named by <code>ATLAS_EXTENSIONS_DIR</code>. Files are picked up on each page load, in alphabetical order. Only regular files named with <code>[A-Za-z0-9._-]</code> and ending in <code>.js</code> count; dot files and symlinks pointing outside the directory are ignored. Each one is served at <code>/ext/&lt;name&gt;</code> to authenticated clients only and added to the page as <code>&lt;script src="/ext/&lt;name&gt;" defer&gt;</code> just before <code>&lt;/body&gt;</code>. With no extensions, the page is served unchanged.</p>
+<h2>The window.Atlas API</h2><div class="tw"><table><thead><tr><th>API</th><th>Meaning</th></tr></thead><tbody><tr><td><code>Atlas.on(event, fn)</code> / <code>Atlas.off(event, fn)</code></td><td>Subscribe or unsubscribe. A listener added late is called once at once with the latest value, if any. Errors thrown by listeners are caught and logged to the console.</td></tr><tr><td>event <code>"agents"</code></td><td>Array with one summary per terminal: <code>{name, agent, title, state, text, background}</code>. <code>state</code> is <code>"working"</code>, <code>"waiting"</code> (needs your answer or has a blocked action) or <code>"idle"</code>. <code>text</code> is what it is doing or asking (may be empty); <code>background</code> is the number of background processes. Emitted whenever the page receives fresh terminal status.</td></tr><tr><td>event <code>"visibility"</code></td><td><code>true</code> or <code>false</code> when the page becomes visible or hidden.</td></tr><tr><td><code>Atlas.openTerminal(name)</code></td><td>Opens that terminal in the Agents tab.</td></tr><tr><td><code>Atlas.version</code></td><td>Atlas Command version string.</td></tr></tbody></table></div>
+<h2>Example</h2>
+<p>Save as <code>~/.config/atlas-command/extensions/title.js</code> to show in the tab title how many agents are waiting for you:</p><div class="code"><button class="copy" type="button" data-copy></button><pre><code>Atlas.on(&quot;agents&quot;, list =&gt; {
+  const n = list.filter(a =&gt; a.state === &quot;waiting&quot;).length;
+  document.title = (n ? `(${n}) ` : &quot;&quot;) + &quot;Atlas Command&quot;;
+});</code></pre></div>
+<h2>Security note</h2>
+<div class="note">An extension runs with the full privileges of the page, so it can use the token-authenticated API and control every session. Only install files you wrote or trust.</div>
+
+</main>
+<footer class="wrap foot"><p>Atlas Command is an independent project. Claude Code, Codex and Gemini CLI are products of their respective owners and are used here only to describe compatibility.</p></footer>
+</body>
+</html>

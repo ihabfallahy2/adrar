@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Automations · Atlas Command</title>
+<meta name="description" content="Schedules and GitHub events that start agents by themselves: triggers, modes, limits and safety.">
+<meta name="color-scheme" content="dark light">
+<link rel="stylesheet" href="style.css">
+<script src="site.js" defer data-copy="Copy" data-copied="Copied"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="wrap bar"><a class="brand" href="index.html">Atlas Command</a><nav aria-label="Main"><a href="index.html">Home</a><a href="install.html">Install</a><a href="configuration.html">Configuration</a><a href="security.html">Security</a><a href="automations.html" aria-current="page">Automations</a><a href="extensions.html">Extensions</a><a href="faq.html">FAQ</a></nav><a class="lang" href="es/automations.html" hreflang="es" lang="es">Español</a></div></header>
+<main id="main" class="wrap">
+
+<h1>Automations</h1>
+<p>Automations start an agent by themselves, on the machine where Atlas Command runs: a nightly security review, a digest of every new pull request, a fix attempt when CI fails. Open <strong>Automations</strong> in the left navigation (Alt+A), start from a template or create one from scratch. Every automation is <strong>off until you turn it on</strong>.</p>
+<h2>Triggers</h2>
+<ul>
+<li><strong>Schedule.</strong> A 5-field cron expression (<code>minute hour day-of-month month day-of-week</code>) in the server's local time zone. It accepts <code>*</code>, lists, ranges, steps and month and day names. The editor has presets (hourly, daily, weekdays, weekly) and previews the next three runs.</li>
+<li><strong>GitHub.</strong> A new pull request, a failed workflow run, a new issue, an issue that gets a label, or a review requested from you; pull requests and runs can be filtered by branch. Atlas Command polls every <code>ATLAS_AUTOMATIONS_POLL</code> seconds through your own <code>gh</code> login with read-only commands, and needs <code>ATLAS_GITHUB=1</code>. The first poll only records what already exists, so old items never fire. Each new event starts one run and its number, title and link are added to the prompt.</li>
+</ul>
+<h2>Modes</h2>
+<div class="tw"><table><thead><tr><th>Mode</th><th>What happens</th></tr></thead><tbody>
+<tr><td>Propose</td><td>The agent starts read-only and writes a report: Claude with <code>--permission-mode plan</code>, Codex with <code>--sandbox read-only --ask-for-approval on-request</code>, Gemini (agy) with <code>--mode plan</code>. An agent with no read-only mode cannot be used in this mode.</td></tr>
+<tr><td>Act</td><td>A normal session with approvals on. Edits and commands still ask you, and waiting approvals appear in "Needs your attention" with an Automation chip.</td></tr>
+</tbody></table></div>
+<p>Dangerous bypass flags are never added.</p>
+<h2>Limits</h2>
+<ul>
+<li>At most <code>ATLAS_AUTOMATIONS_MAX</code> runs at once (default 2).</li>
+<li>An automation never overlaps itself: if the previous run is still going, the new one is recorded as skipped.</li>
+<li>A daily cap per automation (default 10).</li>
+<li>If the server was off: skip what was missed, or run once at start-up.</li>
+<li>A run that exceeds <code>ATLAS_AUTOMATIONS_TIMEOUT</code> (default 2 hours) is marked timed out; its session is left open.</li>
+</ul>
+<h2>Runs and history</h2>
+<p>A run is an ordinary tmux session of the agent in the chosen folder, marked with the tmux options <code>@atlas_automation</code> and <code>@atlas_run</code>; the sidebar shows a small bolt on it. Statuses: running, waiting (the agent asks for something), done, failed, skipped, timeout. The report is the last assistant message of the session. Each automation has a history (trigger, times, link to the session, report) under "..." &gt; History.</p>
+<h2>Where things are stored</h2>
+<p>Definitions: <code>$XDG_CONFIG_HOME/atlas-command/automations.json</code> (private, validated, at most 100, prompts up to 20 KB). Runs: <code>$XDG_STATE_HOME/atlas-command/automation-runs.jsonl</code> (the last 2000). Scheduler memory: <code>automation-state.json</code> next to it.</p>
+<h2>Variables</h2>
+<div class="tw"><table><thead><tr><th>Variable</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>ATLAS_AUTOMATIONS</code></td><td>on</td><td><code>0</code> does not start the scheduler.</td></tr>
+<tr><td><code>ATLAS_AUTOMATIONS_POLL</code></td><td><code>300</code></td><td>Seconds between GitHub checks per repository and event (at least 60).</td></tr>
+<tr><td><code>ATLAS_AUTOMATIONS_MAX</code></td><td><code>2</code></td><td>Runs allowed at the same time.</td></tr>
+<tr><td><code>ATLAS_AUTOMATIONS_TIMEOUT</code></td><td><code>7200</code></td><td>Seconds before a run is marked timed out.</td></tr>
+<tr><td><code>ATLAS_AUTOMATIONS_TICK</code></td><td><code>20</code></td><td>Seconds between scheduler steps.</td></tr>
+</tbody></table></div>
+<h2 id="server">Run automations on a server</h2>
+<p>Automations run on this computer by default. To run them on an always-on server, install Atlas Command there and connect it as a <em>runner</em>. The runner owns the scheduler, the sessions and the run history; this instance only proxies the list and the editor.</p>
+<ol>
+<li><strong>On the server.</strong> Install <code>python3</code>, <code>tmux</code>, <code>git</code> and the agent CLIs you want, log each in as the account that runs Atlas Command, and run <code>gh auth login</code> for GitHub triggers (<code>ATLAS_GITHUB=1</code>). Run it as a systemd user unit (<code>atlas-command.service</code>) and enable lingering: <code>loginctl enable-linger $USER</code>.</li>
+<li><strong>Bind it privately.</strong> Set <code>ATLAS_HOST</code> to a private or tailnet address and put the name clients use in <code>ATLAS_ALLOWED_HOSTS</code>, or keep it on loopback behind a TLS reverse proxy with <code>ATLAS_TRUST_PROXY=1</code>. <code>atlas-command url</code> on the server prints the access token.</li>
+<li><strong>Connect it.</strong> Settings and shortcuts, Runners, Add a runner: name, URL and token, then Test connection to see its version and agents. Automations then show where they run, can be filtered by runner, and the editor has a Runs on menu (folders and agents come from the runner).</li>
+</ol>
+<h3>Security notes</h3>
+<ul>
+<li>The URL must be <code>https://</code>, except <code>http://</code> for localhost, private (RFC 1918) and tailnet addresses and <code>*.ts.net</code> / <code>*.local</code> names. No credentials, path, query or fragment. At most 10 runners.</li>
+<li>The token is stored in <code>runners.json</code> (mode 0600) and sent only to its runner in the <code>X-Atlas-Token</code> header. It is never returned by the API, never logged, and not sent to another URL: changing the URL needs the token again. Redirects are not followed.</li>
+<li>TLS is always verified; for a private CA set <code>ATLAS_RUNNER_CA</code> to the CA file. Calls time out after 8 seconds and answers are limited to 2 MB.</li>
+<li>Anyone with the runner's token can run agents on the server: keep it on a private network.</li>
+</ul>
+<h2>Safety</h2>
+<div class="note">An automation runs an agent unattended with your account's permissions. That is why they start disabled, why Propose mode exists, and why the GitHub side only reads. Review the prompt before turning one on, prefer Propose, and set <code>ATLAS_AUTOMATIONS=0</code> to turn the scheduler off.</div>
+
+</main>
+<footer class="wrap foot"><p>Atlas Command is an independent project. Claude Code, Codex and Gemini CLI are products of their respective owners and are used here only to describe compatibility.</p></footer>
+</body>
+</html>

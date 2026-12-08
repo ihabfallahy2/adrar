@@ -1,0 +1,315 @@
+# Changelog
+
+## 0.1.0 - 2026-12-08
+
+### No right-hand panel on Home (#67)
+- The details panel and its toggle only exist inside a chat, a terminal or a repository item; Home and the other pages use the full width. Why: it only showed "Open a chat or a session to see its details".
+
+### Browser checks retry removing their temp directory (#64)
+- The checks remove their temporary directory with retries. Why: Chromium could still be writing its profile, the removal failed with ENOTEMPTY after all assertions passed and the cleanup stopped half way.
+
+### Issue, branch and PR are linked; merging closes the issue and deletes the branch (#62)
+- New `pr-flow` workflow: a pull request into `develop` must come from `feature|fix|chore/N-…` and say `Closes #N`; when it merges, issue N is closed and the branch deleted. Why: GitHub only closes issues on merges into the default branch, so about thirty issues stayed open after their work was in `develop`, and merged branches piled up.
+
+### Menus without numbers are no longer taken for the input box (#60)
+- A selected option followed by a menu footer ("Enter to confirm · Esc to cancel") is a menu option, not a prompt. Why: the folder trust prompt looked like an idle input box, so its option card flickered or vanished (clicks were lost) and a message sent from the composer pressed Enter on "No, exit", which closed the agent.
+
+### Instructions for coding agents (#58)
+- `AGENTS.md` describes the workflow (issue, branch from `develop`, worktree, gated merge, release), implementation rules and required checks. Why: agent sessions can start in this repository with the rules written down.
+
+### First message reliably submitted; runs that never started are not "done" (#56)
+- The first message of a new session (Home or automation) is typed, the app waits until it shows in the input box, presses Enter and presses it again if the text is still there. Why: on a slower machine the Enter arrived while the agent was still taking the text and was lost.
+- An automation run whose agent never started working fails after the grace period with a clear error instead of being reported as done with an empty report.
+
+### Terminal copy follow-up (#54)
+- Links also joins an address that a full-screen program folded itself at the right edge (no wrapped mark), so long sign-in addresses come back whole.
+- Ctrl+C copies when there is a selection (it still interrupts otherwise); Ctrl+Insert and Meta+C copy, Shift+Insert pastes. Why: desktops with a universal copy key send Ctrl+Insert, and Ctrl+C is the habit.
+
+### Terminal: copy on select and a Links button (#51, first part)
+- Selecting text in a terminal copies it at once (with a "Copied" notice); right click copies the selection or pastes; Ctrl+Shift+C still copies. Inside programs that take the mouse (tmux, editors), Shift+drag selects.
+- Clipboard writes fall back to the classic copy command where the async clipboard is not available (plain http on a private address).
+- A "Links" button lists the web addresses on the terminal's screen and recent history, read by the server with folded lines joined (`GET /api/term/links`), so a long sign-in address comes back whole; one click copies it.
+- Why: signing in to CLIs from the panel terminal needs to copy long addresses and codes, which was impractical.
+
+### Changed
+- The session panel's Terminal tab is now a separate shell in the session's folder (created on first open, reused afterwards, linked to the session) instead of attaching to the agent's own terminal, which the header button already offers. It is not repeated as a Shell tab; "+" still adds more (#43).
+
+### Fixed
+- Search palette (Ctrl/Cmd+K) focus and repository-page panel refresh (#49). Why: the palette gave focus to its field only from a 60 ms timer, which the browser can delay by hundreds of milliseconds, so the field was sometimes not focused when expected (the intermittent `nav_check` failure; the Terminal-tab shell mounting did not steal focus). The field is now focused immediately (the timer stays as a fallback) and the check waits for the condition instead of a fixed sleep. The detail panel opened from a repository page now refreshes live like the Work view (every 10 s while the page is visible, and on return to it).
+
+### Added
+- Work view shows the repository's state when the session's branch has no linked issue or PR (#44): the folder's changes, a few open PRs and open issues (newest first) and the latest runs on the current branch; rows open in the item detail. Branches with an issue or PR are unchanged.
+- Automations, phase 2 (#41): remote runners. Why: automations should also run on an always-on server while the default
+  stays this computer. A runner is another Atlas Command instance (URL + its token) stored in `runners.json` (0600, at most
+  10); the token is only sent to it in `X-Atlas-Token` (the header the server already accepts), never returned, logged or
+  followed through redirects, and TLS is always verified (`ATLAS_RUNNER_CA` for a private CA). URLs must be https, or http
+  only for loopback, RFC 1918, tailnet, `*.ts.net` and `*.local`. Automations gain a `runner` (default local): the list merges
+  local and remote ones (remote lists cached 15 s, errors per runner, 8 s / 2 MB limits) and create, edit, toggle, run,
+  history and preview are proxied to the runner, which owns the scheduler, sessions and history. New endpoints: `GET /api/info`,
+  `/api/runners*`. UI: Settings > Runners (add, test, remove), runner chip, filter and offline banner on the Automations
+  page, a runner menu in the editor. Guide: "Run automations on a server" (README, site en/es).
+- Navigation follow-ups (#42). Sessions in the same folder with the same title collapse into one "×N" row in the session
+  tree (click to expand into nested one-line rows; the icon is the most urgent state: waiting, working, open PR, branch;
+  pinned sessions are never grouped; expansion is remembered in localStorage). Closing a chat with Esc (or any other way)
+  is recorded in the back/forward history. PR and issue search results on a repository page open their detail in the
+  right-hand panel (opened if closed), reusing the Work tab detail view; "Open on GitHub" stays as a small icon action.
+  Why: gaps left after the navigation rework.
+- Automations, phase 1 (#39). A new **Automations** page (left navigation, Alt+A, between My work and Repositories) runs
+  agents by themselves on this machine. An automation has a name, folder, agent (model / effort), prompt, trigger, mode and
+  limits, and is **off by default**. Triggers: a 5-field cron schedule in local time (`cron_parse` / `cron_next`, DST-safe
+  because every candidate goes through `time.mktime`) or GitHub events found by polling your own `gh` read-only
+  (`ATLAS_GITHUB=1`): new PR, failed run, new issue, labelled issue, review requested; the first poll only records a baseline
+  and each new id fires once. Modes: *Propose* starts the agent read-only (Claude `--permission-mode plan`, Codex `--sandbox
+  read-only --ask-for-approval on-request`, Gemini/agy `--mode plan`, each checked against the CLI's `--help`; an agent without
+  one cannot propose) and *Act* is a normal session with approvals (waiting ones appear in "Needs your attention" with an
+  Automation chip); bypass flags are never used. Limits: `ATLAS_AUTOMATIONS_MAX` concurrent runs (2), no overlap per
+  automation, per-day cap, missed policy at start-up (skip / run once), timeout (`ATLAS_AUTOMATIONS_TIMEOUT`, session left
+  open). Runs are ordinary tmux sessions marked with `@atlas_automation` / `@atlas_run`, tracked as running, waiting, done,
+  failed, skipped or timeout, with the last assistant message as report; the sidebar marks them with a bolt and Home counts
+  them. Storage: `automations.json` (config, 0600, validated, max 100), `automation-runs.jsonl` and `automation-state.json`
+  (state). API: `/api/automations`, `/delete`, `/toggle`, `/run`, `/runs`, `/templates`, `/preview`. The scheduler thread starts
+  with `serve` (`ATLAS_AUTOMATIONS=0` turns it off; `_POLL`, `_MAX`, `_TIMEOUT`, `_TICK` documented). Why: recurring agent
+  work (PR digests, nightly reviews, CI fixes, issue triage) should happen on its own, visibly and safely. `GET /api/sessions`
+  terminals gain `automation` / `auto_run`. Tests: `tests/test_automations.py` (cron, store, scheduler with a fake clock and fake
+  gh, lifecycle against a throwaway tmux server with a fake agent, API) and `tests/automations_check.mjs`; `nav_check.mjs`
+  follows the new navigation item. Docs: README and a new site page (en / es).
+- Session panel: Summary + live Work view (#36). The Changes, PR and GitHub tabs became one **Work** tab (label `#<PR>`,
+  else `#<issue>`, else "Work", with `+a -d`) beside Summary, Terminal and the "+" tabs. One scrolling column: the linked
+  issue (collapsible description), the branch's PR (24 px title, state pill, description card), Check Status together
+  with the branch's workflow runs (in-progress runs show step progress, a failed run shows the failing step's log inline),
+  the changes with inline diff and commits ahead, and a compact "Related" list (open PRs, issues and latest runs in one
+  list by update time, with All / PRs / Issues / Runs chips; a row opens its detail in the panel; "Open repository" goes
+  to the Repositories page via `window.Atlas.openRepository(repo)` when present, else GitHub). With no issue and no PR the
+  changes come first, then "New issue" / "New pull request" (same confirmations as before). The issue is, in order, the
+  one you linked ("Link issue" menu: searchable list of open issues, stored per session in `sidebar.json` under `links`,
+  validated, `POST /api/gh/link`), the one the PR closes, or the number in the branch name (`feature/29-x`, `fix/30-y`,
+  `29-z`, `issue-31`; `branch_issue()`). New: `GET /api/gh/work`, `GET /api/gh/related`, `ui/work.js`, `ui/work.css`.
+  Tabs are plain text with a small icon (no pill background, a thin accent line under the active one). The repository-wide
+  PR / issue / Actions lists, their filters and the Repo view are no longer rendered in the panel (the functions and
+  endpoints remain for the Repositories page). Tests: `tests/test_work.py`, `tests/work_check.mjs`; `workbench_check.mjs`
+  and `github_check.mjs` follow the new layout (the removed list-filter and repository-view steps are covered by
+  `test_github_workspace.py`).
+- Live GitHub data in the panel (#36): while the Work tab is visible the session's PR / runs / issue are polled every 10 s,
+  in-progress runs every 3 s and the related list every 30 s, with a refresh button and an "Updated Xs ago" label;
+  everything pauses when the page is hidden.
+- Left navigation and pages (#35). The desktop sidebar is rebuilt after agent-IDE sidebars: a header with the app name,
+  back / forward history arrows and the collapse button; a navigation list (Home Alt+H, My work Alt+M, Repositories
+  Alt+R, Search Ctrl/Cmd+K); and a "Sessions" tree with a filter menu (agent, group by project or date, show automated /
+  temporary / hidden) and a "+" for a new chat. The tree has "Quick chats" and project folders with git worktrees nested
+  under their repository; one-line 34 px rows with no borders or pills, an icon per state (spinner working, amber dot
+  waiting, green / purple pull-request icon for open / merged PRs, branch icon, dashed circle), time that becomes a "..."
+  menu on hover, live agents marked in the tree (no separate Agents section) and an amber dot on a collapsed folder with a
+  waiting agent. New pages in the main area: My work (moved out of Home; segmented PRs / reviews / issues with a
+  repository filter), Repositories (all local repositories with branch, worktrees, GitHub address and open PRs) and a
+  full-width repository page (the panel's repository summary, now a shared `ghRepoCards`, plus local worktrees and a PR /
+  issue search). Search is a palette over pages, sessions, projects and GitHub work. Server: sessions and terminals carry
+  `repo_root`; `GET /api/projects?all=1` lists every repository (worktrees nested, no per-folder GitHub calls) and now
+  backs the repository allow-list for `gh`; `GET /api/prmap` maps branch to PR state per repository with one lazy
+  `gh pr list` per repository cached for 60 s (a failure retries after 10 s). Mobile lists are unchanged.
+  Why: the old sidebar mixed filters, segmented controls and a flat list, and My work and the repository view competed with
+  the session panel; global places belong in navigation and the sessions in a compact tree.
+- Design pass on Home and shared components (#33). New shared components in `ui/ui.js` / `ui.css`, exposed on `AtlasUI`:
+  `menu` (button trigger with the current value, anchored popover that flips to stay on screen, items with icon,
+  description, check mark and section headers, type-to-filter above 8 items, arrows / Home / End / Enter / Esc, closes on
+  outside click, `listbox` / `option` roles), `popover` (the same list anchored to any element), `chip`, and the button
+  variants `.btn-primary`, `.btn-secondary`, `.btn-ghost`, `.btn-icon` (sizes `.btn-sm`, `.btn-md`). Spacing (4 to 40 px),
+  type (12 to 28 px), radius and elevation tokens live in `ui/app.css`. Every native `<select>` of the desktop UI is
+  replaced by the menu (Home composer, model and effort in the new-chat dialog, GitHub state filter, settings language);
+  touch devices keep the list and segmented control in the new-chat sheet. Home: one composer card whose control row
+  never wraps (agent segmented control with marks, folder menu with recent projects and other folders plus "Browse",
+  model and effort menus, round Send button; labels collapse to icons when narrow); 28 px greeting; 32 px rhythm between
+  sections with 13 px headers and counts; equal-height project cards (primary text repo name, then path, branch and
+  status, CI / PR badge) that open the last session, with "New chat here" as a ghost button revealed on hover or focus
+  (always visible on touch) and a "..." menu; "My work" is one section with a segmented control (My PRs / Review
+  requests / Assigned issues, with counts) and dense rows showing the full title (two-line clamp), `owner/name` chip,
+  number and age, with "Work on this" as a hover icon action; attention, running and recent lists use the same row.
+  `/api/projects` now groups git worktrees under their main repository (`git rev-parse --git-common-dir`; each project
+  has a `worktrees` list shown as an "N worktrees" chip and menu) and leaves out folders that are not git repositories.
+  Why: the native dropdowns looked out of place, the control row wrapped, every card shouted with the same orange button,
+  worktrees and the parent folder showed up as projects and "My work" titles were truncated by their buttons.
+- GitHub workspace (#29), all through the user's own `gh` login. Read (`ATLAS_GITHUB=1`): PR / issue detail inside the
+  panel (description, comments, coloured labels, assignees, milestone, linked items, reviews, files, commits, checks,
+  timeline; `GET /api/gh/item`), live Actions (jobs and steps with duration, progress polled every 5 s, "View log" of the
+  failed steps capped at 300 KB with ANSI stripped; `GET /api/gh/run`, `/api/gh/runlog`), a "Repo" segment (description,
+  branches with their PR, releases, milestones with progress, recent commits; one GraphQL query) and search plus filters
+  (state, label, author, assignee) for the PR and issue lists (`GET /api/gh/list`, values validated and passed as single
+  arguments). Write, behind the new separate flag `ATLAS_GITHUB_WRITE=1` (default off, needs `ATLAS_GITHUB=1`,
+  `POST /api/gh/action`): comment, create issue, create PR from the session branch (never pushes; asks to push first),
+  labels, approve / request changes / review comment, merge (disabled unless mergeable, failing checks need a second
+  confirmation) and re-run failed jobs. Every action shows a confirmation dialog with the repository, number and exact
+  text; the server re-checks flag, token, Host/Origin, strict validation, size caps (65 KB text, 256 title) and that the
+  repository is the session's or a recent project's, and sends text through a private temporary `--body-file`. Why: the
+  GitHub tab was a thin list; the owner wants to work with GitHub from the workbench without leaving the app, while
+  keeping writes opt-in and explicit.
+- Live card rebuilt from the agent's screen (#26). `parse_screen` now returns a `live` object (`mode` menu / input /
+  working, `question`, `options`, `suggestion`, `footer` with mode, branch, background agents and notices, `working`
+  with label and elapsed). Options appear only for a real numbered menu (consecutive from 1, above any input box);
+  when the input box is on screen nothing below or inside it is ever an option. The ghost-text suggestion is read from
+  the dim/gray/inverse styling of the input line (a second colour capture), never invented. The UI shows a one-line
+  working card, a "Suggestion: ..." chip above the composer (click or Tab fills it, never sends), a small status bar
+  (mode, branch, background agents with a popover list, dismissible update notice), a compact background-process
+  card (collapsed when more than one, tokens when known, finished ones fade and drop after 10 minutes) and composer
+  chips aligned with the composer. Why: the card showed the suggestion and footer lines as numbered options and leaked
+  text of the previous message, so a tap could send wrong keys.
+- Workbench "+" tabs: "Shell here" and "Run command..." open a plain shell or one command (e.g. a dev server) in a new
+  tmux terminal (`POST /api/run`, same guard and power as `/api/launch`, command up to 500 characters, output kept after
+  exit) shown as its own closable tab with the live xterm view and a running / exited N status; they are listed apart
+  from agents (`shells` in `/api/sessions`, `agent: "shell"`, never matched as agents, not restored) and tied to their
+  session by the tmux user option `@atlas_parent`, so the tabs persist across reloads. With `ATLAS_GITHUB=1`, 20 px
+  GitHub avatars (initial as fallback, no avatars or external images otherwise) for the PR author, reviewers and the PR /
+  issue lists. The agent actions now also show in the read-only session view when a live terminal is linked: they open
+  that terminal and prefill its message box. Why: completes the workbench (run a dev server or a quick shell next to the
+  agent, see who is behind a PR, act from the transcript view).
+- Home on the desktop (main area when nothing is open; "Home" at the top of the sidebar; Alt+H): greeting and status
+  line, a large composer (agent, folder, model/effort, Enter sends) that launches a session and types the first
+  message once the agent is ready, "Needs your attention", "Running now", "Projects" (six recent folders with branch,
+  changes, last session, PR/CI badge with `ATLAS_GITHUB=1`, "New chat here", "Open last"), "My work" from GitHub (my
+  PRs, review requests, assigned issues; read-only `gh`, "Work on this" fills the composer) and "Recent sessions". New
+  `GET /api/projects` (10 s cache) and `GET /api/mywork` (120 s cache, background refresh); `POST /api/launch` takes
+  an optional `text`. On a phone the Agents list gains a "Needs your attention" block. Why: the start page was an
+  almost empty screen while the useful overview was scattered.
+- Sessions in temporary folders (system temp dir, `/tmp`, `/var/tmp`, `tmp.XXXX`) get kind `temporary`: excluded from
+  Projects and grouped under one collapsed "Temporary" sidebar group, shown only with "Show". Why: throwaway runs
+  flooded the history as if they were projects.
+- Workbench panel on the desktop (replaces the context panel; Ctrl/Cmd+. still toggles it): tabs Overview, Changes
+  (+a -d), #N (pull request, only when one exists), GitHub and Terminal; drag-resizable (320 px to 70 %, remembered),
+  expand to full screen (Esc returns), active tab remembered per session. Overview keeps Session and Usage and reduces
+  Activity to a one-line summary, the last 3 actions and "Show all". Changes lists the session folder's work tree
+  against HEAD and the commits ahead of the base branch, marks files the session touched and opens a coloured unified
+  diff inline. The PR tab shows description (markdown, sanitised like the chat), checks grouped failed / pending /
+  successful, review, mergeability and counts; the GitHub tab lists open PRs, issues and workflow runs. Buttons such
+  as "Fix failing checks", "Work on #N" or "Investigate this failure" only prefill the message box of a live agent,
+  never send. The Terminal tab reuses the xterm view and disconnects when you leave it. Chips "Changes +a -d" and
+  "#N" above the composer open those tabs; on a phone the details sheet gains Changes, PR and GitHub sections. New
+  `GET /api/changes` and `GET /api/diff` (local read-only git, 5 s cache, path must be in the changes list, 200 KB cap);
+  with `ATLAS_GITHUB=1` the GitHub data gains the PR body, author, every check and open PR / issue / run lists (more
+  read-only `gh` calls, same 60 s cache). Why: the old panel was one long list, the activity timeline overwhelmed it,
+  files showed only what the agent touched and GitHub was a thin summary.
+- Real terminal on the desktop layout: the terminal view now uses xterm.js (vendored under `ui/vendor/xterm/`, MIT,
+  xterm 6.0.0 + fit addon 0.11.0, no CDN, loaded only when that view opens) and fills the whole main area with
+  direct typing, copy/paste, colours and 5000 lines of scrollback. The server streams each viewer's tmux client over
+  SSE (`GET /api/term/stream`) with `POST /api/term/input` and `POST /api/term/resize`; at most 8 streams, cleaned up
+  on disconnect. The floating key bar and the message box are gone in that view; phones keep the previous terminal
+  view. Why: the polled screen capture used a fixed tmux size, wasted most of the window, lagged and could not take
+  direct typing. The window follows the most recent viewer's size (tmux default `window-size latest`). Third-party
+  notice: xterm.js is (c) The xterm.js authors, MIT.
+- Opt-in GitHub section in the session details (desktop panel and mobile sheet), enabled with `ATLAS_GITHUB=1` (off by
+  default; then no `gh` call is ever made): repository link, pull request of the current branch (state, review decision,
+  checks summary, issues it closes), the last workflow runs for the branch and open PR/issue counts. It is the only
+  network access, done by your own authenticated `gh` CLI with read-only commands (arguments validated, 8 s timeout),
+  cached 60 s per repository and branch with one background refresh at a time; a missing `gh`, a non-GitHub folder or
+  an error shows a muted line and never blocks the panel. `/api/context` gains a `github` object. Why: the PR and CI
+  of the repository an agent works in are part of its context and needed a separate browser tab.
+- Desktop sidebar rework: History grouped by project (collapsible, most recent first) or by date, agent filter
+  (only agents present), pinned section, two-line rows (title and last-message preview or project), a distinct mark per
+  agent (Gemini no longer shares Claude's), amber dot and tint for agents waiting for you, pulsing dot for running ones,
+  accent dot for activity since you last looked, "..." button and right-click menu (open, terminal, rename, pin, hide),
+  resizable width (200-480 px, double-click resets). Automated sessions (no user turns, `claude -p`/SDK runs, `codex
+  exec`) are hidden behind a "N automated sessions hidden" footer and exact duplicate titles in a project collapse
+  into one row with a count. Why: with real data every row looked alike, titles truncated early, History was flooded by
+  repeated automated runs and nothing showed the project.
+- `GET /api/sessions` items gain `project`, `user_turns` and `kind` (`interactive` or `automated`); `preview` is now a
+  single line of at most 120 characters. The response also carries `sidebar` (names, pinned, hidden) and the new
+  authenticated `POST /api/sidebar` stores them in `$XDG_CONFIG_HOME/<dir>/sidebar.json` (validated, size-capped,
+  atomic write) so they follow you across devices.
+- `ATLAS_CLI_NAME` (default `atlas-command`; the launcher sets it from its own file name): command name printed in the
+  start-up hint, which now also uses `ATLAS_APP_NAME`.
+- Deployment options (defaults unchanged): `ATLAS_TMUX_PREFIX`, `ATLAS_COOKIE`, `ATLAS_DIR_NAME`,
+  `ATLAS_UPLOADS_DIRNAME`, `ATLAS_APP_NAME`, validated at start-up. Why: a deployment that already has sessions,
+  a token and a cookie under other names must be able to keep them without patching the core.
+- `ATLAS_TLS_RELAY=1`: accept an `https://` Origin for the same Host when a loopback TLS relay that sends no
+  `X-Forwarded-Proto` fronts the server (otherwise every POST through it is refused).
+- `Atlas.current()` and `Atlas.showHome()`, and `label`, `working`, `attention` in the `agents` event, so an extension
+  can tell which view is on screen and react to a finished run.
+- Embedding hooks in the UI layer, also on `window.Atlas`: `registerBarHost` (the host receives the plain app bar
+  state and sends taps back, can reserve bottom space and unregister at any time), `setVisibility`, `setPerf`,
+  `getBarState`, plus optional host callbacks `minimize(v)` and `modal(open)`. Without a registered host nothing changes. Why: lets an embedding host shell own the bar and
+  visibility of the page it frames. Documented in the README ("Embedding"); a headless-browser check lives in
+  `tests/embed_check.mjs`.
+- Static documentation site in `site/` (English and Spanish): home with screenshots, install, configuration,
+  security, extensions and FAQ. Screenshots are generated from synthetic data. A manual-only Pages workflow
+  (`.github/workflows/pages.yml`) is included but not enabled. Why: people evaluating the project need
+  a readable overview without cloning the repository; publication waits until the project is public.
+- Context panel (desktop) and "Details" sheet (phone): per-session transparency from `GET /api/context`
+  (`?term=` or `?session=`): agent, model, effort, folder, local git branch and changed-file count, start,
+  duration, turns, token usage and estimated context use, tool-call counts and a timeline of the last 30, files
+  read / edited / written, background work and pending approval. Transcripts are scanned incrementally and cached
+  by size and mtime; git is queried at most every 10 s per folder; the UI only polls while the panel is open and
+  the page visible. Fields an agent does not record (Gemini usage and files, Claude effort) are reported as
+  unavailable instead of guessed; the context percentage is labelled as an estimate. Why: it was hard to know what
+  an agent is doing or has done without reading the whole transcript.
+- Desktop workspace for windows >= 1024 px with a mouse: collapsible sidebar (new chat, search, live agents with
+  working/waiting/idle dot, history grouped by date, settings and shortcuts), 48 px header with agent/model badge
+  and working directory, optional right context panel (placeholder), neutral dark and light palette, centred
+  dialogs. Shortcuts: Alt+N, Ctrl/Cmd+K, Ctrl/Cmd+B, Ctrl/Cmd+., Esc. Why: the "pc" mode was the phone UI stretched
+  (stacked navigation, large titles, bottom tab bar). Narrower windows and touch devices are unchanged.
+- Initial import of the standalone core: web UI, session/transcript reader for Claude Code, Codex
+  and Gemini (agy), tmux control, uploads, token authentication, `atlas-command` and
+  `atlas-command-run` launchers, systemd user unit and tests.
+- HTTP tests (ephemeral port, temporary HOME/XDG).
+
+- Extension point: `*.js` files in `$XDG_CONFIG_HOME/atlas-command/extensions/` (or `ATLAS_EXTENSIONS_DIR`) are
+  served at `/ext/<name>` to authenticated clients only and injected into the page; `window.Atlas` offers
+  `on`/`off` for the `agents` and `visibility` events, `openTerminal` and `version`. Lets a private deployment add
+  integrations without patching the core. Documented in the README, with tests.
+
+- Desktop conversation (html.dsk only): the chat is a centred document column (820 px) with the user's turns as a
+  subtle right-aligned block and assistant turns without a bubble; markdown with heading sizes, tables and code
+  blocks with a header (language + copy); tool calls, background processes, compaction notices, denied-action
+  notices and approvals as compact cards, pending approvals highlighted in amber; a bottom-docked composer with one
+  field that grows to 40 % of the window, attach / skills and commands / model picker inside it, Enter to send and
+  Shift+Enter for a new line; desktop-style buttons, segmented controls, menus and dialogs (8 px radius, 32 px);
+  an empty new-chat state with suggestion cards. Why: after the desktop shell the conversation still looked like a
+  phone messaging app. Mobile keeps its look.
+- UI languages: English (default) and Spanish through `ui/i18n.js` (`t(key, vars)`). The language comes from
+  `localStorage["atlas.lang"]`, else from the browser language; Settings & shortcuts has an Auto / English /
+  Espanol selector (it reloads the page). `<html lang>` follows it. Why: the UI was Spanish only, which blocked
+  use by others.
+
+### Changed
+- GitHub cache TTLs (#36): the session's PR and branch runs are cached 10 s (was 60), the repository lists 30 s, item
+  details 10 s (was 30), runs 3 s. The two parts are cached and refreshed separately. A failed refresh now keeps the last
+  good data and reports `refresh_error` instead of replacing it with an error. `/api/context` `github` gained `fetched`.
+- All user-visible strings of `ui/app.js` and `ui/ui.js` moved to the dictionaries.
+- Language-neutral server labels: model, command, skill-source and built-in command descriptions, "(untitled)",
+  denial reasons, notices and list previews are sent in English (ids stay stable) and the UI translates them by
+  text. The texts the UI itself sends to the agent (blocked-action replies, attachment marker) are English; the
+  Spanish versions written by earlier releases are still recognised in existing histories.
+- Compaction hand-off: the first message of a continued session now starts with the marker line `[atlas:handoff]`,
+  which the UI detects and strips, so the rest of the text can be in any language. Text without the marker that
+  starts with the old Spanish opening is still recognised for histories written before this change.
+- The page's inline CSS and JS moved to `ui/app.css` and `ui/app.js` (served like `ui.css`/`ui.js`) so the UI can
+  be worked on in parts; no behaviour change.
+
+### Fixed
+- Stale GitHub lists in the panel (#36): the same two issues, "PR 0" and Actions that never moved. Root cause, found with a
+  fake `gh` whose answers change over time: the server cache itself was correct (an expired entry is served once, flagged
+  `refreshing`, while one background `gh` run refreshes it), but the client ignored that flag and re-asked only on its
+  next poll, and that poll existed only while the session was live at the moment the panel opened. A history session,
+  a session that ended, or the single request made right after the TTL expired therefore kept showing the pre-refresh
+  data until something else reloaded the panel; item and run details were fetched once; and every part was cached for 60 s
+  from the end of the previous fetch, so a change took up to a minute plus a poll to appear. Fix: the Work view polls
+  while visible whatever the session state (10 s / 3 s / 30 s), asks again after 1.5 s when the answer says
+  `refreshing` or `loading`, repaints only when the data changed, shows the age of the data, and the TTLs match the poll
+  intervals (see Changed). Regression tests: `tests/test_work.py` (stale value, then new value, `fetched` advances) and
+  the live step of `tests/work_check.mjs` (fixtures change while a non-live session's panel is open).
+- `ui/ui.js` referenced an undefined `$wide` while the tab bar minimised on scroll (a console error on desktop).
+
+### Security
+Defaults are now safe for a tool whose token controls the whole user account, and for a codebase
+meant to be public:
+- Binds to `127.0.0.1` by default and warns on non-loopback addresses (previously all interfaces).
+- Host header allowlist on every request (DNS-rebinding defence); extra names via `ATLAS_ALLOWED_HOSTS`.
+- Origin must be same-origin on every POST and on any request that sends one; cookie-only POSTs
+  without Origin are refused.
+- JSON POST endpoints require `Content-Type: application/json`, so cross-site simple requests cannot
+  reach them.
+- Cookie is `Secure` over HTTPS (TLS, or `X-Forwarded-Proto` when `ATLAS_TRUST_PROXY=1`).
+
+### Changed
+- The vendored UI layer is now Atlas's own: `ui/ui.css`, `ui/ui.js`, global `window.AtlasUI`, local storage
+  prefix `atlas.`. The embedding-host integration is gone from the core (parent-frame message bridge, status
+  indicator in the tab bar, host-sent performance level); the app bar is always drawn by the page. What the
+  indicator displayed is now exposed as the `agents` event for extensions.
+- Names: `ATLAS_*` env vars, `atlas-command` config/state directories, `atlas_command` cookie,
+  `atlas-*` tmux sessions, `X-Atlas-Token` header, `.atlas-command/uploads`.

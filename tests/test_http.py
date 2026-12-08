@@ -1,0 +1,215 @@
+import http.client
+import importlib.util
+import json
+import os
+import shutil
+import tempfile
+import threading
+import unittest
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+class Http(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = Path(tempfile.mkdtemp())
+        cls.keys = ("HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "ATLAS_ALLOWED_HOSTS", "ATLAS_TRUST_PROXY",
+                    "ATLAS_TMUX_SOCKET")
+        cls.old = {k: os.environ.get(k) for k in cls.keys}
+        os.environ.update({"HOME": str(cls.tmp), "XDG_CONFIG_HOME": str(cls.tmp / "c"),
+                           "XDG_STATE_HOME": str(cls.tmp / "s"), "ATLAS_TMUX_SOCKET": f"t{os.getpid()}"})
+        os.environ.pop("ATLAS_ALLOWED_HOSTS", None)
+        os.environ.pop("ATLAS_TRUST_PROXY", None)
+        spec = importlib.util.spec_from_file_location("atlas_command_http", ROOT / "atlas_command.py")
+        cls.m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.m)
+        cls.token = cls.m.get_token()
+        cls.m.Handler.token = cls.token
+        cls.m.Handler.bound_host = "127.0.0.1"
+        cls.srv = ThreadingHTTPServer(("127.0.0.1", 0), cls.m.Handler)
+        cls.port = cls.srv.server_address[1]
+        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.shutdown()
+        cls.srv.server_close()
+        for k, v in cls.old.items():
+            os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def req(self, method, path, headers=None, body=None):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        c.request(method, path, body=body, headers=headers or {})
+        r = c.getresponse()
+        data = r.read()
+        c.close()
+        return r, data
+
+    def test_default_host_is_loopback(self):
+        self.assertEqual(self.m.DEFAULT_HOST, "127.0.0.1")
+        self.assertEqual(self.m.Handler.bound_host, "127.0.0.1")
+        self.assertTrue(self.m.is_loopback("127.0.0.1"))
+        self.assertFalse(self.m.is_loopback("0.0.0.0"))
+
+    def test_401_without_token(self):
+        r, _ = self.req("GET", "/")
+        self.assertEqual(r.status, 401)
+        r, _ = self.req("GET", "/api/sessions")
+        self.assertEqual(r.status, 401)
+
+    def test_wrong_token_is_rejected(self):
+        r, _ = self.req("GET", "/api/agents", {"X-Atlas-Token": "nope"})
+        self.assertEqual(r.status, 401)
+
+    def test_token_sets_cookie_and_redirects(self):
+        r, _ = self.req("GET", f"/?token={self.token}")
+        self.assertEqual(r.status, 302)
+        cookie = r.getheader("Set-Cookie")
+        self.assertIn(f"atlas_command={self.token}", cookie)
+        self.assertIn("HttpOnly", cookie)
+        self.assertNotIn("Secure", cookie)
+        r, _ = self.req("GET", "/api/agents", {"Cookie": f"atlas_command={self.token}"})
+        self.assertEqual(r.status, 200)
+
+    def test_header_auth(self):
+        r, data = self.req("GET", "/api/agents", {"X-Atlas-Token": self.token})
+        self.assertEqual(r.status, 200)
+        self.assertIn("agents", json.loads(data))
+
+    def test_bad_host_403(self):
+        r, _ = self.req("GET", "/api/agents", {"Host": "evil.example", "X-Atlas-Token": self.token})
+        self.assertEqual(r.status, 403)
+        r, _ = self.req("GET", "/api/agents", {"Host": f"localhost:{self.port}", "X-Atlas-Token": self.token})
+        self.assertEqual(r.status, 200)
+
+    def test_bad_origin_get_and_post_403(self):
+        h = {"X-Atlas-Token": self.token, "Origin": "http://evil.example"}
+        r, _ = self.req("GET", "/api/agents", h)
+        self.assertEqual(r.status, 403)
+        h["Content-Type"] = "application/json"
+        r, _ = self.req("POST", "/api/key", h, "{}")
+        self.assertEqual(r.status, 403)
+
+    def test_cookie_post_requires_origin(self):
+        h = {"Cookie": f"atlas_command={self.token}", "Content-Type": "application/json"}
+        r, _ = self.req("POST", "/api/key", h, "{}")
+        self.assertEqual(r.status, 403)
+        h["Origin"] = f"http://127.0.0.1:{self.port}"
+        r, _ = self.req("POST", "/api/key", h, "{}")
+        self.assertNotEqual(r.status, 403)
+
+    def test_wrong_content_type_4xx(self):
+        h = {"X-Atlas-Token": self.token, "Content-Type": "text/plain"}
+        r, _ = self.req("POST", "/api/key", h, "{}")
+        self.assertEqual(r.status, 415)
+
+    def test_sidebar_endpoint(self):
+        body = json.dumps({"pinned": ["claude:abc"], "names": {"claude:abc": "Mine"}})
+        r, _ = self.req("POST", "/api/sidebar", {"Content-Type": "application/json"}, body)
+        self.assertIn(r.status, (401, 403))
+        h = {"X-Atlas-Token": self.token, "Content-Type": "application/json"}
+        r, data = self.req("POST", "/api/sidebar", h, body)
+        self.assertEqual(r.status, 200)
+        self.assertEqual(json.loads(data)["names"], {"claude:abc": "Mine"})
+        r, data = self.req("GET", "/api/sessions", {"X-Atlas-Token": self.token})
+        self.assertEqual(json.loads(data)["sidebar"]["pinned"], ["claude:abc"])
+        r, _ = self.req("POST", "/api/sidebar", h, json.dumps({"pinned": ["bad id"]}))
+        self.assertEqual(r.status, 400)
+
+    def test_post_unauthenticated_401(self):
+        r, _ = self.req("POST", "/api/key", {"Content-Type": "application/json"}, "{}")
+        self.assertIn(r.status, (401, 403))
+
+    def test_extra_allowed_hosts(self):
+        os.environ["ATLAS_ALLOWED_HOSTS"] = "atlas.example, other.example"
+        try:
+            r, _ = self.req("GET", "/api/agents", {"Host": "atlas.example:8443", "X-Atlas-Token": self.token})
+            self.assertEqual(r.status, 200)
+        finally:
+            os.environ.pop("ATLAS_ALLOWED_HOSTS")
+
+    def test_secure_cookie_only_with_trusted_proxy(self):
+        h = {"X-Forwarded-Proto": "https"}
+        r, _ = self.req("GET", f"/?token={self.token}", h)
+        self.assertNotIn("Secure", r.getheader("Set-Cookie"))
+        os.environ["ATLAS_TRUST_PROXY"] = "1"
+        try:
+            r, _ = self.req("GET", f"/?token={self.token}", h)
+            self.assertIn("Secure", r.getheader("Set-Cookie"))
+        finally:
+            os.environ.pop("ATLAS_TRUST_PROXY")
+
+    def ext_dir(self):
+        d = Path(tempfile.mkdtemp(dir=self.tmp))
+        self.addCleanup(shutil.rmtree, d, True)
+        os.environ["ATLAS_EXTENSIONS_DIR"] = str(d)
+        self.addCleanup(os.environ.pop, "ATLAS_EXTENSIONS_DIR", None)
+        return d
+
+    def test_extension_discovery(self):
+        d = self.ext_dir()
+        outside = Path(tempfile.mkdtemp(dir=self.tmp))
+        (outside / "secret.js").write_text("secret")
+        (d / "b.js").write_text("// b")
+        (d / "a.js").write_text("// a")
+        (d / "notes.txt").write_text("x")
+        (d / "bad name.js").write_text("x")
+        (d / ".hidden.js").write_text("x")
+        (d / "sub.js").mkdir()
+        (d / "escape.js").symlink_to(outside / "secret.js")
+        (d / "inside.js").symlink_to(d / "a.js")
+        self.assertEqual(self.m.list_extensions(), ["a.js", "b.js", "inside.js"])
+        self.assertIsNone(self.m.read_extension("escape.js"))
+        self.assertIsNone(self.m.read_extension("../x.js"))
+
+    def test_no_extensions_dir(self):
+        os.environ["ATLAS_EXTENSIONS_DIR"] = str(self.tmp / "missing")
+        self.addCleanup(os.environ.pop, "ATLAS_EXTENSIONS_DIR", None)
+        self.assertEqual(self.m.list_extensions(), [])
+
+    def test_ext_requires_auth_and_serves_js(self):
+        d = self.ext_dir()
+        (d / "x.js").write_text("window.x=1")
+        r, _ = self.req("GET", "/ext/x.js")
+        self.assertEqual(r.status, 401)
+        h = {"X-Atlas-Token": self.token}
+        r, body = self.req("GET", "/ext/x.js", h)
+        self.assertEqual(r.status, 200)
+        self.assertEqual(body, b"window.x=1")
+        self.assertTrue(r.getheader("Content-Type").startswith("text/javascript"))
+        self.assertEqual(r.getheader("Cache-Control"), "no-store")
+        r, _ = self.req("GET", "/ext/nope.js", h)
+        self.assertEqual(r.status, 404)
+        r, _ = self.req("GET", "/ext/x.js", {**h, "Host": "evil.example"})
+        self.assertEqual(r.status, 403)
+
+    def test_page_injection(self):
+        d = self.ext_dir()
+        h = {"X-Atlas-Token": self.token}
+        r, plain = self.req("GET", "/", h)
+        self.assertEqual(plain, (ROOT / "index.html").read_bytes())
+        (d / "b.js").write_text("1")
+        (d / "a.js").write_text("2")
+        r, page = self.req("GET", "/", h)
+        tags = b'<script src="/ext/a.js" defer></script>\n<script src="/ext/b.js" defer></script>\n'
+        self.assertEqual(page, plain.replace(b"</body>", tags + b"</body>"))
+        self.assertLess(page.index(b"/ui/ui.js"), page.index(b"/ext/a.js"))
+        self.assertLess(page.index(b"/ui/i18n.js"), page.index(b"/ui/app.js"))
+
+    def test_ui_assets(self):
+        for name, ctype in (("ui.css", "text/css"), ("ui.js", "text/javascript"),
+                            ("app.css", "text/css"), ("app.js", "text/javascript"),
+                            ("work.css", "text/css"), ("work.js", "text/javascript"),
+                            ("i18n.js", "text/javascript")):
+            r, body = self.req("GET", "/ui/" + name)
+            self.assertEqual(r.status, 200, name)
+            self.assertTrue(r.getheader("Content-Type").startswith(ctype), name)
+            self.assertEqual(body, (ROOT / "ui" / name).read_bytes())
+
+
+if __name__ == "__main__":
+    unittest.main()

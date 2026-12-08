@@ -1,0 +1,16 @@
+[Unit]
+Description=Atlas Command (web workspace for Claude Code, Codex and Gemini CLI)
+After=network-online.target
+
+[Service]
+# Adjust ExecStart if you cloned the repository somewhere else.
+# Default bind is 127.0.0.1; see README.md before exposing it (ATLAS_HOST, ATLAS_ALLOWED_HOSTS).
+ExecStart=/usr/bin/python3 %h/atlas-command/atlas_command.py serve
+Restart=on-failure
+# The agents' tmux sessions live in this cgroup: stopping/restarting only closes the web server.
+KillMode=process
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin
+Environment=SHELL=/bin/bash
+
+[Install]
+WantedBy=default.target

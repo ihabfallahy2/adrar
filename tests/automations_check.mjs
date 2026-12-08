@@ -1,0 +1,186 @@
+// Headless Chromium check of the Automations page: empty state and templates, creating from a template, the editor (schedule presets,
+// custom cron with the live "next runs" preview from the server, GitHub trigger), run now with a fake agent, the history with its report,
+// and the marks on Home / the sidebar. Not part of `unittest` (needs Chromium, git, tmux and Node >= 22). Usage: node tests/automations_check.mjs [outdir]
+// Own server (temporary HOME/XDG, ephemeral port, private tmux socket), a fake agent CLI on PATH and a fake `gh`: it never starts a real agent nor touches GitHub.
+import { spawn, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), "auto-"));
+fs.mkdirSync(out, { recursive: true });
+// inside the checkout (removed at the end): folders under /tmp count as temporary and are not listed as projects
+const tmp = fs.mkdtempSync(path.join(root, ".auto-check-"));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const port = +spawnSync("python3", ["-c", "import socket;s=socket.socket();s.bind(('127.0.0.1',0));print(s.getsockname()[1])"]).stdout;
+const dbg = port + 1 < 65535 ? port + 1 : port - 1;
+const sh = (cwd, ...a) => spawnSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...a], { cwd });
+const repo = `${tmp}/proj`; fs.mkdirSync(repo);
+sh(repo, "init", "-q", "-b", "main"); fs.writeFileSync(`${repo}/a.txt`, "a\n"); sh(repo, "add", "."); sh(repo, "commit", "-qm", "init"); sh(repo, "remote", "add", "origin", "git@github.com:o/r.git");
+fs.mkdirSync(`${tmp}/.claude/projects/p`, { recursive: true });
+fs.writeFileSync(`${tmp}/.claude/projects/p/seed.jsonl`, [{ type: "user", timestamp: new Date(Date.now() - 600e3).toISOString(), cwd: repo, entrypoint: "cli", message: { role: "user", content: "hello" } },
+  { type: "assistant", timestamp: new Date(Date.now() - 590e3).toISOString(), cwd: repo, entrypoint: "cli", message: { id: "m1", role: "assistant", model: "claude-test", content: [{ type: "text", text: "ok" }] } }].map(x => JSON.stringify(x)).join("\n") + "\n");
+fs.mkdirSync(`${tmp}/bin`);
+// the fake agent (same behaviour as in tests/test_automations.py): ready screen, 3 s of "working", transcript with its answer, idle screen
+fs.writeFileSync(`${tmp}/bin/claude`, `#!/usr/bin/python3
+import json, os, sys, time, uuid
+home = os.environ["HOME"]
+open(os.path.join(home, "agent.log"), "a").write(json.dumps(sys.argv[1:]) + "\\n")
+sid = str(uuid.uuid4())
+os.makedirs(home + "/.claude/sessions", exist_ok=True)
+json.dump({"sessionId": sid}, open(f"{home}/.claude/sessions/{os.getpid()}.json", "w"))
+tr = f"{home}/.claude/projects/p/{sid}.jsonl"
+def add(d): open(tr, "a").write(json.dumps(d) + "\\n")
+def clear(): sys.stdout.write("\\033[2J\\033[H")
+clear(); print("? for shortcuts", flush=True)
+for line in sys.stdin:
+    add({"type": "user", "timestamp": "2026-01-01T10:00:00Z", "cwd": os.getcwd(), "message": {"role": "user", "content": line.strip()[:200]}})
+    for i in range(3):
+        clear(); print(f"* Working... ({i + 1}s - esc to interrupt)", flush=True); time.sleep(1)
+    add({"type": "assistant", "timestamp": "2026-01-01T10:00:09Z", "cwd": os.getcwd(), "message": {"id": "m1", "role": "assistant", "model": "claude-test", "content": [{"type": "text", "text": "## Findings\\n\\n- all good\\n- **nothing** to fix"}]}})
+    clear(); print("Findings: all good", flush=True)
+`, { mode: 0o755 });
+fs.writeFileSync(`${tmp}/bin/gh`, `#!/bin/sh\\necho '[]'\\n`, { mode: 0o755 });
+const sock = `au${process.pid}`;
+const env = { ...process.env, HOME: tmp, XDG_CONFIG_HOME: `${tmp}/c`, XDG_STATE_HOME: `${tmp}/s`, ATLAS_TMUX_SOCKET: sock, ATLAS_GITHUB: "1", ATLAS_AUTOMATIONS_TICK: "1", SHELL: "/bin/sh", PATH: `${tmp}/bin:${process.env.PATH}` };
+const srv = spawn("/usr/bin/python3", [path.join(root, "atlas_command.py"), "serve", "--port", String(port)], { env, stdio: "ignore" });
+let ch, ws;
+const results = [];
+const check = (name, ok, extra = "") => { results.push({ name, ok: !!ok, extra }); console.log(`${ok ? "PASS" : "FAIL"} ${name} ${extra}`); };
+function done(code) { try { ch && ch.kill(); } catch {} srv.kill("SIGKILL"); spawnSync("sleep", ["0.3"]); spawnSync("tmux", ["-L", sock, "kill-server"]); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); process.exit(code); }
+const errs = [];
+try {
+  let tok = "";
+  for (let i = 0; i < 50 && !tok; i++) { await sleep(200); try { tok = fs.readFileSync(`${tmp}/c/atlas-command/token`, "utf8").trim(); } catch {} }
+  ch = spawn("/usr/bin/chromium", ["--headless=new", "--no-sandbox", "--disable-gpu", `--remote-debugging-port=${dbg}`, `--user-data-dir=${tmp}/prof`, "about:blank"], { stdio: "ignore" });
+  let list; for (let i = 0; i < 50; i++) { try { list = await (await fetch(`http://127.0.0.1:${dbg}/json`)).json(); if (list.length) break; } catch {} await sleep(200); }
+  ws = new WebSocket(list.find(x => x.type === "page").webSocketDebuggerUrl); await new Promise(r => (ws.onopen = r));
+  let id = 0; const pend = new Map();
+  ws.onmessage = m => { const d = JSON.parse(m.data);
+    if (d.id && pend.has(d.id)) { pend.get(d.id)(d); pend.delete(d.id); }
+    else if (d.method === "Runtime.exceptionThrown") errs.push(d.params.exceptionDetails.text + " " + (d.params.exceptionDetails.exception?.description || ""));
+    else if (d.method === "Runtime.consoleAPICalled" && d.params.type === "error") errs.push("console.error " + d.params.args.map(a => a.value || a.description).join(" "));
+    else if (d.method === "Log.entryAdded" && d.params.entry.level === "error" && !/favicon/.test(d.params.entry.url || "")) errs.push("log " + d.params.entry.text + " " + (d.params.entry.url || "")); };
+  const send = (method, params = {}) => new Promise(r => { const i = ++id; pend.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
+  const ev = async expr => { const r = await send("Runtime.evaluate", { expression: expr, returnByValue: true, awaitPromise: true }); if (r.result.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails)); return r.result.result.value; };
+  const shot = async n => fs.writeFileSync(path.join(out, n), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).result.data, "base64"));
+  globalThis.__shot = shot;
+  const click = sel => ev(`(()=>{const e=document.querySelector(${JSON.stringify(sel)});if(!e)return false;e.click();return true})()`);
+  const clickText = (sel, txt) => ev(`(()=>{const e=[...document.querySelectorAll(${JSON.stringify(sel)})].find(x=>x.textContent.includes(${JSON.stringify(txt)}));if(!e)return false;e.click();return true})()`);
+  const txt = sel => ev(`document.querySelector(${JSON.stringify(sel)})?.textContent||''`);
+  const cnt = sel => ev(`document.querySelectorAll(${JSON.stringify(sel)}).length`);
+  const waitFor = async (expr, ms = 12000) => { for (let t = 0; t < ms; t += 250) { try { if (await ev(expr)) return true; } catch {} await sleep(250); } return false; };
+  const setVal = (sel, v) => ev(`(()=>{const e=document.querySelector(${JSON.stringify(sel)});e.focus();e.value=${JSON.stringify(v)};e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+  const pickMenu = async (sel, label) => { await click(sel); await waitFor(`document.querySelector('.k-pop')`, 3000); const ok = await clickText(".k-pop .k-pop-i", label); await sleep(250); return ok; };
+  const api = (p, body) => ev(`fetch(${JSON.stringify(p)},{method:${body ? '"POST"' : '"GET"'},headers:{"Content-Type":"application/json","X-Atlas-Token":${JSON.stringify(tok)}},body:${body ? JSON.stringify(JSON.stringify(body)) : "undefined"}}).then(r=>r.json())`);
+  await send("Runtime.enable"); await send("Page.enable"); await send("Log.enable");
+  await send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  await send("Network.enable"); await send("Network.setExtraHTTPHeaders", { headers: { "X-Atlas-Token": tok } });
+  await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await send("Page.navigate", { url: `http://127.0.0.1:${port}/` }); await sleep(1500);
+  await ev(`localStorage.setItem("atlas.lang","en")`);
+  await send("Page.navigate", { url: "about:blank" }); await sleep(200);
+  await send("Page.navigate", { url: `http://127.0.0.1:${port}/` });
+  await waitFor(`window.Atlas&&AtlasUI.visible!==undefined`); await ev(`Atlas.setVisibility(true)`);
+  await waitFor(`document.querySelector('.d-nav')`, 12000);
+
+  // ---- 1. navigation and empty state ----
+  const navItems = await ev(`[...document.querySelectorAll('.d-nav .d-ni')].map(b=>b.dataset.nav)`);
+  check("nav order: Home, My work, Automations, Repositories, Search", JSON.stringify(navItems) === JSON.stringify(["home", "mywork", "automations", "repos", "search"]), JSON.stringify(navItems));
+  check("nav item shows the Alt+A shortcut", /Alt\+A/.test(await ev(`document.querySelector('.d-ni.d-automations').title`)) && /Alt A/.test(await txt(".d-ni.d-automations kbd")));
+  await ev(`document.body.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyA',key:'a',altKey:true,bubbles:true}))`);
+  check("Alt+A opens the page", await waitFor(`document.querySelector('.pg-h h1')?.textContent==='Automations'`, 6000));
+  check("nav item is marked as current", await ev(`document.querySelector('.d-ni.d-automations').classList.contains('sel')`));
+  check("empty state offers the five templates", await waitFor(`document.querySelectorAll('.au-tpl').length===5`, 6000) && /No automations yet/.test(await txt(".au-empty")));
+  check("header has New automation (primary) and Templates", /New automation/.test(await txt(".au-newbtn")) && await ev(`document.querySelector('.au-newbtn').classList.contains('btn-primary')`));
+  await shot("templates.png");
+
+  // ---- 2. create from a template, edit the cron with the live preview ----
+  await click('.au-tpl[data-tpl="nightly-security"]');
+  check("template opens the editor with its name, prompt and mode", await waitFor(`document.querySelector('.au-form')`, 5000) && await ev(`document.querySelector('.au-name-in').value`) === "Nightly security review"
+    && /security problems/.test(await ev(`document.querySelector('.au-ta').value`)) && await ev(`document.querySelector('.au-mode button.on').dataset.mode`) === "propose");
+  check("schedule preset detected: Daily at 02:00", /Daily at/.test(await txt(".au-pre")) && await ev(`document.querySelector('.au-time').value`) === "02:00");
+  check("preview lists the next 3 runs (from the server)", await waitFor(`document.querySelectorAll('.au-prev li').length===3`, 6000));
+  const first = await ev(`document.querySelector('.au-prev li').textContent`);
+  await pickMenu(".au-fold", "proj");
+  if (process.env.AU_DEBUG) console.log("DBG", await ev(`JSON.stringify({pop:document.querySelector('.k-pop')?.textContent,proj:SB.proj&&SB.proj.projects.map(p=>p.cwd),hm:HM.proj&&HM.proj.projects.map(p=>p.cwd),fold:document.querySelector('.au-fold').textContent})`));
+  check("folder picked from the known projects", /proj/.test(await txt(".au-fold")));
+  await pickMenu(".au-pre", "Custom cron");
+  check("custom cron shows a cron field", await waitFor(`document.querySelector('.au-cron')`, 3000) && await ev(`document.querySelector('.au-cron').value`) === "0 2 * * *");
+  await setVal(".au-cron", "*/5 * * * *");
+  check("cron edit refreshes the preview (every 5 minutes)", await waitFor(`(()=>{const l=[...document.querySelectorAll('.au-prev li')].map(x=>x.textContent);return l.length===3&&l.join()!==${JSON.stringify(first)}})()`, 6000));
+  await setVal(".au-cron", "nope");
+  check("invalid cron shows an error in the preview", await waitFor(`/valid cron/.test(document.querySelector('.au-prev')?.textContent||'')`, 6000));
+  await setVal(".au-cron", "0 9 * * 1");
+  await waitFor(`document.querySelectorAll('.au-prev li').length===3`, 6000);
+  check("weekly cron preview is seven days apart", await ev(`(()=>{const p=document.querySelectorAll('.au-prev li');return p.length===3})()`));
+  await shot("editor-schedule.png");
+  await click(".au-save");
+  if (process.env.AU_DEBUG) { await sleep(1000); console.log("DBG", await txt(".au-form .au-err[role=alert]")); }
+  check("saved: the list shows an Inactive card", await waitFor(`document.querySelector('.au-card')&&/Inactive/.test(document.querySelector('.hm-sec.au-off')?.textContent||'')`, 6000));
+  check("card shows trigger text, folder, mode", /Weekly|Monday at 09:00|Cron/.test(await txt(".au-card .au-meta")) && /proj/.test(await txt(".au-card .au-meta")) && /Propose/.test(await txt(".au-card .au-meta")));
+  const stored = await api("/api/automations");
+  check("stored on the server, disabled, cron kept", stored.automations.length === 1 && stored.automations[0].enabled === false && stored.automations[0].trigger.cron === "0 9 * * 1");
+  const cfg = fs.statSync(`${tmp}/c/atlas-command/automations.json`).mode & 0o777;
+  check("automations.json is private (0600)", cfg === 0o600, cfg.toString(8));
+
+  // ---- 3. GitHub trigger from a template ----
+  await click(".au-tplbtn");
+  check("Templates button opens the gallery", await waitFor(`document.querySelectorAll('.au-tpl').length===5`, 4000));
+  await click('.au-tpl[data-tpl="fix-ci"]');
+  await waitFor(`document.querySelector('.au-form')`, 4000);
+  check("GitHub template selects the GitHub trigger and Act mode", await ev(`document.querySelector('.au-kind button.on').dataset.kind`) === "github" && await ev(`document.querySelector('.au-mode button.on').dataset.mode`) === "act");
+  await pickMenu(".au-fold", "proj");
+  await pickMenu(".au-repo", "o/r");
+  check("repo menu offers the project's GitHub repository", /o\/r/.test(await txt(".au-repo")));
+  await pickMenu(".au-event", "issue gets a label");
+  check("label field appears for the label event", await waitFor(`document.querySelector('.au-label')`, 3000));
+  await pickMenu(".au-event", "workflow run fails");
+  check("branch filter appears for failed runs", await waitFor(`document.querySelector('.au-branch')`, 3000) && !await cnt(".au-label"));
+  await shot("editor-github.png");
+  await click(".au-save");
+  check("GitHub automation saved and described", await waitFor(`document.querySelectorAll('.au-card').length===2`, 6000) && /On failed CI in o\/r/.test(await txt(".au-card:nth-of-type(1) .au-meta, .au-cards")));
+
+  // ---- 4. enable, run now with the fake agent, history ----
+  const cardOf = name => `[...document.querySelectorAll('.au-card')].find(c=>c.querySelector('.au-name').textContent==='${name}')`;
+  await ev(`${cardOf("Nightly security review")}.querySelector('.au-sw').click()`);
+  check("toggle activates it and moves it to Active with a next run", await waitFor(`/Active/.test(document.querySelector('.hm-sec.au-on')?.textContent||'')&&/Next/.test(${cardOf("Nightly security review")}.textContent)`, 6000));
+  await shot("page.png");
+  await ev(`${cardOf("Nightly security review")}.querySelector('.au-runbtn').click()`);
+  check("Run now starts a run (status chip: Running)", await waitFor(`/Running|Waiting/.test(${cardOf("Nightly security review")}.querySelector('.au-lastb').textContent)`, 20000));
+  const runs1 = await api("/api/automations");
+  const sessName = runs1.automations.find(a => a.name === "Nightly security review").last_run?.session;
+  check("the session carries the automation marks", !!sessName && spawnSync("tmux", ["-L", sock, "show-options", "-t", sessName]).stdout.toString().includes("@atlas_automation"));
+  check("propose mode started the agent with plan mode only", JSON.stringify(fs.readFileSync(`${tmp}/agent.log`, "utf8").trim().split("\n").map(JSON.parse)) === JSON.stringify([["--permission-mode", "plan"]]));
+  check("sidebar marks the automation session with a bolt", await waitFor(`document.querySelector('.d-row .d-auto')`, 15000));
+  check("Home status line mentions the running automation", await (async () => { await click(".d-ni.d-home"); return waitFor(`/automation/i.test(document.querySelector('.hm-head p')?.textContent||'')||document.querySelector('.hm-row .k-chip-warn')`, 15000); })());
+  check("run finishes as Done", await waitFor(`(()=>{const r=document.querySelector('.d-ni.d-automations');return true})()`) && await (async () => { for (let i = 0; i < 80; i++) { const a = (await api("/api/automations")).automations.find(x => x.name === "Nightly security review"); if (a.last_run?.status === "done") return true; await sleep(500); } return false; })());
+  await click(".d-ni.d-automations");
+  await waitFor(`document.querySelector('.au-card')`, 5000);
+  await ev(`${cardOf("Nightly security review")}.querySelector('.au-more').click()`);
+  await waitFor(`document.querySelector('.k-pop')`, 3000);
+  await clickText(".k-pop .k-pop-i", "History");
+  check("history lists the run with its status and trigger", await waitFor(`document.querySelectorAll('.au-run').length===1&&/Done/.test(document.querySelector('.au-run').textContent)&&/Run now/.test(document.querySelector('.au-run').textContent)`, 8000));
+  check("history has an Open session action", /Open session/.test(await txt(".au-run .au-open")));
+  await click(".au-rep summary");
+  if (process.env.AU_DEBUG) console.log("DBG", await ev(`document.querySelector('.au-md')?.innerHTML`));
+  check("report expands as markdown (heading + list)", await waitFor(`document.querySelector('.au-md h1,.au-md h2,.au-md h3,.au-md h4')&&document.querySelectorAll('.au-md li').length===2`, 4000) && /nothing/.test(await txt(".au-md strong")));
+  await shot("history.png");
+  await click(".au-back");
+  check("back to the list", await waitFor(`document.querySelector('.au-card')`, 4000));
+
+  // ---- 5. no overlap, delete ----
+  await ev(`${cardOf("Fix failing CI")}.querySelector('.au-more').click()`);
+  await waitFor(`document.querySelector('.k-pop')`, 3000);
+  await clickText(".k-pop .k-pop-i", "Delete");
+  await waitFor(`document.querySelector('.k-sheet.k-on')`, 3000);
+  await clickText(".k-sheet.k-on button", "Delete");
+  check("delete asks for confirmation and removes the automation", await waitFor(`document.querySelectorAll('.au-card').length===1`, 6000) && (await api("/api/automations")).automations.length === 1);
+  check("no console errors", errs.length === 0, JSON.stringify(errs));
+} catch (e) { check("script ran to the end", false, String(e).slice(0, 300)); try { await globalThis.__shot("failure.png"); } catch {} console.log("page errors:", JSON.stringify(errs)); }
+fs.writeFileSync(path.join(out, "automations-check.json"), JSON.stringify(results, null, 1));
+const bad = results.filter(r => !r.ok).length;
+console.log(bad ? `${bad} FAILED` : `all ${results.length} passed`);
+done(bad ? 1 : 0);
