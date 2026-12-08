@@ -2,8 +2,26 @@
 
 ## 0.1.0 (unreleased)
 
+### Changed
+- The session panel's Terminal tab is now a separate shell in the session's folder (created on first open, reused afterwards, linked to the session) instead of attaching to the agent's own terminal, which the header button already offers. It is not repeated as a Shell tab; "+" still adds more (#43).
+
 ### Added
 - Work view shows the repository's state when the session's branch has no linked issue or PR (#44): the folder's changes, a few open PRs and open issues (newest first) and the latest runs on the current branch; rows open in the item detail. Branches with an issue or PR are unchanged.
+- Automations, phase 2 (#41): remote runners. Why: automations should also run on an always-on server while the default
+  stays this computer. A runner is another Atlas Command instance (URL + its token) stored in `runners.json` (0600, at most
+  10); the token is only sent to it in `X-Atlas-Token` (the header the server already accepts), never returned, logged or
+  followed through redirects, and TLS is always verified (`ATLAS_RUNNER_CA` for a private CA). URLs must be https, or http
+  only for loopback, RFC 1918, tailnet, `*.ts.net` and `*.local`. Automations gain a `runner` (default local): the list merges
+  local and remote ones (remote lists cached 15 s, errors per runner, 8 s / 2 MB limits) and create, edit, toggle, run,
+  history and preview are proxied to the runner, which owns the scheduler, sessions and history. New endpoints: `GET /api/info`,
+  `/api/runners*`. UI: Settings > Runners (add, test, remove), runner chip, filter and offline banner on the Automations
+  page, a runner menu in the editor. Guide: "Run automations on a server" (README, site en/es).
+- Navigation follow-ups (#42). Sessions in the same folder with the same title collapse into one "×N" row in the session
+  tree (click to expand into nested one-line rows; the icon is the most urgent state: waiting, working, open PR, branch;
+  pinned sessions are never grouped; expansion is remembered in localStorage). Closing a chat with Esc (or any other way)
+  is recorded in the back/forward history. PR and issue search results on a repository page open their detail in the
+  right-hand panel (opened if closed), reusing the Work tab detail view; "Open on GitHub" stays as a small icon action.
+  Why: gaps left after the navigation rework.
 - Automations, phase 1 (#39). A new **Automations** page (left navigation, Alt+A, between My work and Repositories) runs
   agents by themselves on this machine. An automation has a name, folder, agent (model / effort), prompt, trigger, mode and
   limits, and is **off by default**. Triggers: a 5-field cron schedule in local time (`cron_parse` / `cron_next`, DST-safe

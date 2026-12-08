@@ -468,6 +468,9 @@ html.dsk kbd{font:11px var(--k-font);color:var(--d-mut);border:1px solid var(--d
 .d-row.sel{background:var(--d-sel)}
 .d-row.d-l1,.d-fold.d-l1{padding-left:26px}
 .d-row.d-l2{padding-left:44px}
+.d-row.d-l3{padding-left:62px}
+.d-grp .d-cnt{flex:none;font-size:11.5px;color:var(--d-mut);padding:0 6px;border-radius:99px;background:var(--d-hover)}
+.d-grp:hover .d-tm{display:inline}
 .d-tt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;line-height:20px}
 .d-fold .d-tt{color:var(--d-tx)}
 .d-tm{flex:none;font-size:12px;color:var(--d-mut)}

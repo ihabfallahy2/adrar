@@ -67,3 +67,15 @@
 @media (prefers-reduced-motion:reduce){.au-sw,.au-sw i,.au-tpl{transition:none}}
 /* automation marks in the sidebar and on Home */
 .d-auto{flex:none;display:grid;place-items:center;width:14px;height:14px;color:var(--d-amber)}.d-auto svg{width:13px;height:13px}
+.au-filter{align-self:flex-start}
+.rn-sec{margin-top:8px}.rn-sub{margin:4px 4px 8px;color:var(--k-label2);font-size:13px}
+.rn-row{display:flex;align-items:center;gap:8px;padding:6px 4px}
+.rn-i{display:flex;flex-direction:column;min-width:0;flex:1}.rn-i b{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rn-u{color:var(--k-label2);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rn-none{margin:4px;color:var(--k-label2);font-size:13px}
+.rn-addb{margin:4px}
+.rn-form{display:flex;flex-direction:column;gap:12px;padding:4px 4px 16px}
+.rn-f{display:flex;flex-direction:column;gap:4px}.rn-f .au-in{width:100%;height:36px}
+.rn-res{display:flex;flex-direction:column;gap:2px;font-size:13px;color:var(--k-label2);min-height:18px}
+.rn-res.ok b{color:var(--d-green,var(--k-label))}.rn-res.bad{color:var(--d-red,#d33)}
+.rn-f .au-fc{width:100%;display:block}
