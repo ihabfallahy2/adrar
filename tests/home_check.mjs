@@ -89,7 +89,7 @@ try {
   const load = async (lang, dark) => {
     await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: dark ? "dark" : "light" }] });
     await send("Page.navigate", { url: `http://127.0.0.1:${port}/` }); await sleep(800);
-    await ev(`localStorage.setItem("atlas.lang",${j(lang)});localStorage.removeItem("atlas.sbAuto");localStorage.removeItem("atlas.sbTmp")`);
+    await ev(`localStorage.setItem("atlas.lang",${j(lang)});localStorage.removeItem("atlas.sbAuto");localStorage.removeItem("atlas.sbTmpOn");localStorage.removeItem("atlas.sbCol")`);
     await send("Page.navigate", { url: "about:blank" }); await sleep(200);
     await send("Page.navigate", { url: `http://127.0.0.1:${port}/` });
     await waitFor(`window.Atlas&&AtlasUI.visible!==undefined`); await ev(`Atlas.setVisibility(true)`);
@@ -107,13 +107,12 @@ try {
   check("branch and changes on cards", /main/.test(await ev(`document.querySelector('.hm-proj').textContent`)) && /3 changes/.test(await ev(`document.querySelector('.hm-proj').textContent`)));
   await waitFor(`document.querySelectorAll('.hm-bdg').length>=2`, 20000);
   check("PR/CI badges", await ev(`document.querySelectorAll('.hm-bdg').length`) === 2 && await ev(`!!document.querySelector('.hm-bdg.bad')`) && await ev(`!!document.querySelector('.hm-bdg.ok')`));
-  let wk = [];
-  for (let i = 0; i < 3; i++) { await ev(`document.querySelectorAll('.hm-wseg button')[${i}].click()`); await sleep(200); wk.push(await ev(`document.querySelectorAll('.hm-it').length`)); }
-  check("My work has three segments with their lists", await ev(`document.querySelectorAll('.hm-wseg button').length`) === 3 && wk.join() === "2,1,1", wk.join());
-  check("My work rows show owner/name and number", /o\/alpha/.test(await ev(`document.querySelector('.hm-it').textContent`)) && /#7/.test(await ev(`document.querySelector('.hm-it').textContent`)));
+  check("Home no longer has My work", await ev(`document.querySelectorAll('.hm-wseg,.hm-mywork,.hm-it').length`) === 0);
   check("recent sessions exclude temporary", await ev(`document.querySelectorAll('.hm-r').length`) === 8 && !/throwaway/i.test(await ev(`document.querySelector('.hm-rec').textContent`)));
-  await ev(`[...document.querySelectorAll('.hm-it')].find(e=>/Bug in sidebar/.test(e.textContent)).querySelector('button').click()`); await sleep(300);
-  check("Work on this prefills text and local folder", await ev(`document.querySelector('.hm-ta').value`) === "Work on o/alpha#7: Bug in sidebar" && /alpha$/.test(await ev(`document.querySelector('.hm-fold').value`)), await ev(`document.querySelector('.hm-fold').value`));
+  await ev(`pgOpen("mywork")`); await waitFor(`document.querySelectorAll('.hm-it').length>0`);
+  await ev(`document.querySelectorAll('.pg-seg button')[2].click()`); await sleep(200);
+  await ev(`[...document.querySelectorAll('.hm-it')].find(e=>/Bug in sidebar/.test(e.textContent)).querySelector('button').click()`); await sleep(500);
+  check("Work on this (from My work) returns Home with text and local folder", await ev(`!topOf(tab)`) && await ev(`document.querySelector('.hm-ta').value`) === "Work on o/alpha#7: Bug in sidebar" && /alpha$/.test(await ev(`document.querySelector('.hm-fold').value`)), await ev(`document.querySelector('.hm-fold').value`));
   await ev(`document.querySelectorAll('.hm-proj')[1].querySelector('.hm-acts button').click()`); await sleep(300);
   check("New chat here sets the folder", /beta$/.test(await ev(`document.querySelector('.hm-fold').value`)));
   await ev(`document.querySelector('.hm-fold').click()`); await sleep(200);
@@ -136,16 +135,12 @@ try {
   check("opening a session hides Home", await ev(`!!topOf(tab)`));
   await ev(`document.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyH',altKey:true,bubbles:true}))`); await sleep(900);
   check("Alt+H returns to Home", await ev(`!topOf(tab)`));
-  // sidebar temporary group
-  await ev(`store.set("sbAuto",false);dskKey="";dskPaint()`); await sleep(300);
-  check("temporary sessions hidden by default with a note", await ev(`!document.querySelector('.d-tmp')`) && /temporary session/.test(await ev(`document.querySelector('.d-notes')?.textContent||''`)), await ev(`document.querySelector('.d-notes')?.textContent`));
-  await ev(`store.set("sbAuto",true);dskKey="";dskPaint()`); await sleep(300);
-  check("one collapsed Temporary group when shown", await ev(`document.querySelectorAll('.d-tmp').length`) === 1 && await ev(`document.querySelector('.d-tmp').getAttribute('aria-expanded')`) === "false");
-  await ev(`document.querySelector('.d-tmp').scrollIntoView({block:'end'})`); await shot("sidebar-temporary-collapsed.png");
-  await ev(`document.querySelector('.d-tmp').click()`); await sleep(300);
-  check("expanding lists the temporary sessions", await ev(`document.querySelectorAll('.d-tmp ~ .d-row').length`) === 2);
-
-  await ev(`document.querySelector('.d-tmp').scrollIntoView({block:'center'})`); await shot("sidebar-temporary.png");
+  // sidebar: temporary sessions live under Quick chats and are hidden by default
+  await ev(`store.set("sbTmpOn",false);dskKey="";dskPaint()`); await sleep(300);
+  check("temporary sessions hidden by default", !/throwaway/i.test(await ev(`document.querySelector('#d-list').textContent`)));
+  await ev(`store.set("sbTmpOn",true);dskKey="";dskPaint()`); await sleep(300);
+  check("shown under Quick chats", await ev(`document.querySelector('.d-fold[data-f="~quick"]')?.textContent`) === "Quick chats" && await ev(`document.querySelectorAll('.d-row').length`) > 0 && /throwaway/i.test(await ev(`document.querySelector('#d-list').textContent`)));
+  await ev(`store.set("sbTmpOn",false);dskKey="";dskPaint()`);
   // light, Spanish
   await load("es", false);
   check("Spanish greeting", /^Buen/.test(await ev(`document.querySelector('.hm-head h1').textContent`)) && await ev(`document.querySelector('.hm-ta').placeholder`) === "¿En qué trabajamos?");
@@ -162,7 +157,7 @@ try {
   srv.kill(); await sleep(500); start(false); errs = [];
   for (let i = 0; i < 50; i++) { try { if ((await fetch(`http://127.0.0.1:${port}/api/agents`, { headers: { "X-Atlas-Token": tok } })).ok) break; } catch {} await sleep(200); }
   await load("en", true);
-  check("no GitHub: no My work, no badges", await ev(`document.querySelectorAll('.hm-wseg').length`) === 0 && await ev(`document.querySelectorAll('.hm-bdg').length`) === 0 && await ev(`document.querySelectorAll('.hm-proj').length`) === 4);
+  check("no GitHub: no badges", await ev(`document.querySelectorAll('.hm-bdg').length`) === 0 && await ev(`document.querySelectorAll('.hm-proj').length`) === 4);
   await shot("home-nogithub.png");
   check("no page errors", errs.length === 0, JSON.stringify(errs));
 } catch (e) { check("script ran to the end", false, String(e).slice(0, 300) + " errors: " + JSON.stringify(errs)); }

@@ -108,7 +108,8 @@ esac
         self.assertEqual(d["pr"]["closes"][0]["number"], 3)
         self.assertEqual(d["runs"][0]["name"], "ci")
         self.assertEqual((d["open_prs"], d["open_issues"]), (2, 1))
-        self.assertIn("pr view feat/x -R o/r --json", self.calls()[0])
+        # the gh reads run concurrently, so check the call was made rather than its position
+        self.assertTrue(any(c.startswith("pr view feat/x -R o/r --json") for c in self.calls()), self.calls())
 
     def test_extended_details_and_lists(self):
         self.m.github_info(str(self.work))
