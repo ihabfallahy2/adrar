@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Flow: live branch tree with one lane per task (#89)
+- The Flow at the top of the Work panel is now a branch tree instead of a flat track. The trunk is develop, drawn under a main line, with a release node (tag icon) between them. Each task in flight has a lane that forks down, carries its commits and its pull request, checks and merge nodes, then rises back into the trunk. Every node has an icon.
+- The lines are alive: dashes move along the active segment, a dot travels toward the current node, the node pulses, running checks spin, and a node pops when its state changes. `prefers-reduced-motion` stops all of it.
+- The tasks in flight are the session's branch (first, highlighted), the repository's other worktrees, open pull requests, and pull requests merged into develop but not yet in main. Up to six are drawn and the rest are counted. A list under the tree says how each other task is doing.
+- `flow` in `GET /api/gh/work` gains `lanes`, `more`, `trunk`, `pending` and `release`. The other tasks' pull requests come from one cached `gh pr list` per repository (30 s). On main/master the Flow now appears when some task is in flight.
+- Why: the flat track did not show what was happening at each moment, or how several tasks in flight related to each other.
+
 ## 0.3.1 - 2026-12-08
 
 ### Flow: merge commits are not counted as pending (#84)
