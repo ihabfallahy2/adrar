@@ -617,7 +617,8 @@ function XTerm(name,host,banner){
   function drop(){es?.close();es=null;id=null;banner(true);
     timer=setTimeout(connect,Math.min(10000,500*2**tries++))}
   const ro=new ResizeObserver(()=>{clearTimeout(rsz);rsz=setTimeout(()=>{fitNow();sendSize()},80)});ro.observe(host);
-  fitNow();connect();term.focus();
+  fitNow();connect();
+  {const a=document.activeElement;if(!a||a===document.body||host.contains(a))term.focus()}   // a late mount must not steal focus from a field or dialog
   return{term,reconnect(){tries=0;connect()},focus:()=>term.focus(),
     destroy(){dead=true;clearTimeout(timer);clearTimeout(rsz);clearTimeout(flushT);ro.disconnect();es?.close();term.dispose()}}}
 
