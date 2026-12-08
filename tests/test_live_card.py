@@ -131,3 +131,31 @@ class MenuIsNotInput(unittest.TestCase):
         self.assertTrue(st["attention"])
         self.assertEqual(st["live"]["mode"], "menu")
         self.assertEqual([o["n"] for o in st["live"]["options"]], ["1", "2"])
+
+    def test_unnumbered_menu_is_not_an_input_box(self):
+        """The folder trust prompt: options without numbers, the selected one starting with the prompt glyph."""
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("ac_menu2", Path(__file__).resolve().parent.parent / "atlas_command.py")
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        screen = ("\u2500" * 60 + "\n Accessing workspace:\n /work/project\n"
+                  " Quick safety check: Is this a project you created or one you trust? (Like your own code, a well-known open source\n"
+                  " project, or work from your team). If not, take a moment to review what's in this folder first.\n"
+                  " Claude Code'll be able to read, edit, and execute files here.\n Security guide\n"
+                  " \u276f No, exit\n   Yes, I trust this folder\n Enter to confirm \u00b7 Esc to cancel\n")
+        self.assertIsNone(m.find_input_box(screen.splitlines()))
+        st = m.parse_screen(screen)
+        self.assertTrue(st["attention"])
+        self.assertEqual(st["live"]["mode"], "menu")
+        opts = st["prompt"]["options"]
+        self.assertEqual([o["label"] for o in opts], ["No, exit", "Yes, I trust this folder"])
+        self.assertEqual([o["move"] for o in opts], [0, 1])
+
+    def test_prompt_with_footer_is_still_an_input_box(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("ac_menu3", Path(__file__).resolve().parent.parent / "atlas_command.py")
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        sep = "\u2500" * 60
+        screen = sep + "\n\u276f \n" + sep + "\n  \u23f5\u23f5 auto mode on (shift+tab to cycle)\n"
+        self.assertIsNotNone(m.find_input_box(screen.splitlines()))

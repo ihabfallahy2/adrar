@@ -2701,11 +2701,17 @@ MENU_OPTION_LINE = re.compile(r"^[❯›>]\s*\d+[.)]\s")   # "❯ 1. Yes": a sel
 NEXT_OPTION_LINE = re.compile(r"^\s*2[.)]\s")
 
 
+MENU_FOOTER = re.compile(r"Enter to (?:confirm|select)|Esc to cancel|to navigate", re.I)   # under a menu, never under a prompt
+
+
 def is_input_line(text, following=()):
-    """A prompt line, unless it is the selected first option of a menu (an option "2." follows it)."""
+    """A prompt line, unless it is the selected option of a menu: the first of a numbered menu (an option "2." follows
+    it) or any option of a menu without numbers (a menu footer such as "Enter to confirm · Esc to cancel" follows it)."""
     if not INPUT_LINE.match(text):
         return False
-    return not (MENU_OPTION_LINE.match(text) and any(NEXT_OPTION_LINE.match(f) for f in following[:2]))
+    if MENU_OPTION_LINE.match(text) and any(NEXT_OPTION_LINE.match(f) for f in following[:2]):
+        return False
+    return not any(MENU_FOOTER.search(f) for f in following[:8])
 
 
 def find_input_box(raw):
@@ -2720,7 +2726,7 @@ def find_input_box(raw):
             return top, bot, inner
     nonempty = [i for i, ln in enumerate(raw) if clean(ln)]   # no separators (Codex): prompt line near the bottom
     for k, i in reversed(list(enumerate(nonempty))[-4:]):
-        if is_input_line(clean(raw[i]), [clean(raw[j]) for j in nonempty[k + 1:k + 3]]):
+        if is_input_line(clean(raw[i]), [clean(raw[j]) for j in nonempty[k + 1:k + 9]]):
             return i, i, [clean(raw[i])]
     return None
 

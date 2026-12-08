@@ -2,6 +2,9 @@
 
 ## 0.1.0 (unreleased)
 
+### Menus without numbers are no longer taken for the input box (#60)
+- A selected option followed by a menu footer ("Enter to confirm · Esc to cancel") is a menu option, not a prompt. Why: the folder trust prompt looked like an idle input box, so its option card flickered or vanished (clicks were lost) and a message sent from the composer pressed Enter on "No, exit", which closed the agent.
+
 ### Instructions for coding agents (#58)
 - `AGENTS.md` describes the workflow (issue, branch from `develop`, worktree, gated merge, release), implementation rules and required checks. Why: agent sessions can start in this repository with the rules written down.
 
