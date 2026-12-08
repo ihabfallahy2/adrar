@@ -1578,7 +1578,9 @@ function dskToggleCtx(){const v=dskTog("ctx","ctx-on");dskEls.tgC.setAttribute("
 let ctxCur=null,ctxKey="";
 function ctxSync(){
   const c=dsk&&dskEls?topOf(tab):null,rp=c&&c.kind==="page"&&c.page==="repo"&&RP&&RP.root===c.repo?RP:null;
-  const want=dsk&&dskEls&&store.get("ctx",false)&&K.visible!==false&&c&&(c.kind==="term"||c.kind==="sess"||rp);
+  const subj=c&&(c.kind==="term"||c.kind==="sess"||rp);
+  if(dsk&&dskEls)dskFlag("ctx-idle",!subj);   // Home and the other pages have no panel: it belongs to a chat
+  const want=dsk&&dskEls&&store.get("ctx",false)&&K.visible!==false&&subj;
   const key=want?(rp?"r:"+rp.root+":"+rp.kind+rp.n:c.kind==="term"?"t:"+c.name:"s:"+c.id):"";
   if(key===ctxKey)return;
   ctxCur&&ctxCur.stop();ctxCur=null;ctxKey=key;

@@ -2,6 +2,9 @@
 
 ## 0.1.0 (unreleased)
 
+### No right-hand panel on Home (#67)
+- The details panel and its toggle only exist inside a chat, a terminal or a repository item; Home and the other pages use the full width. Why: it only showed "Open a chat or a session to see its details".
+
 ### Browser checks retry removing their temp directory (#64)
 - The checks remove their temporary directory with retries. Why: Chromium could still be writing its profile, the removal failed with ENOTEMPTY after all assertions passed and the cleanup stopped half way.
 

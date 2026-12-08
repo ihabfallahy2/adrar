@@ -382,6 +382,8 @@ html.dsk .sessv.k-scheme-dark{--bub-in:var(--d-surf)}
 html.dsk body{display:grid;grid-template-columns:var(--sw,var(--sbw,260px)) minmax(0,1fr) var(--cw,0px);grid-template-rows:100%;font:14px/1.45 var(--k-font);letter-spacing:0;background:var(--d-bg);color:var(--d-tx);transition:grid-template-columns .15s ease}
 html.dsk.side-off{--sw:0px}
 html.dsk.ctx-on{--cw:var(--wbw,420px)}
+html.dsk.ctx-idle{--cw:0px}
+html.dsk.ctx-idle #dsk-ctx,html.dsk.ctx-idle .d-fab-ctx{display:none}
 html.dsk .tabv{position:relative;grid-column:2;grid-row:1;left:auto;right:auto;top:auto;bottom:auto;min-width:0;overflow:hidden}
 html.dsk .tabv>.rootv,html.dsk .k-tabbar{display:none}
 html.dsk .tabv>.k-pv{left:0;transition:opacity .15s ease}
