@@ -299,8 +299,9 @@ esac
         git(a, "checkout", "-q", "develop"), git(a, "merge", "-q", "--no-ff", "-m", "back2", "main")
         d = self.m.flow_here(str(a), "develop", None)
         self.assertEqual((d["ahead"], d["stages"][-1]["state"]), (0, "done"))
-        # nothing to show on main, a detached HEAD or outside git
-        self.assertIsNone(self.m.flow_here(str(a), "main", None))
+        # on main the tree still shows the tasks in flight (the worktree); nothing on a detached HEAD or outside git
+        m = self.m.flow_here(str(a), "main", None)
+        self.assertEqual(([l["branch"] for l in m["lanes"]], m["stages"]), (["fix/2-b"], []))
         self.assertIsNone(self.m.flow_here(str(a), "HEAD (detached)", None))
         plain = self.work / "plain"
         plain.mkdir()
@@ -310,6 +311,40 @@ esac
         a = self.repo("beta")
         git(a, "checkout", "-q", "-b", "feature/4-x")
         self.assertEqual([x["id"] for x in self.m.flow_here(str(a), "feature/4-x", None)["stages"]], ["branch", "pr", "checks", "main"])
+        git(a, "checkout", "-q", "main")
+        self.assertIsNone(self.m.flow_here(str(a), "main", None))   # no task in flight: nothing to draw
+
+    def test_flow_lanes(self):
+        a = self.repo("gamma")
+        git(a, "branch", "develop")
+        wt = self.work / "gamma-wt-5"
+        git(a, "worktree", "add", "-q", "-b", "fix/5-w", str(wt), "develop")
+        (wt / "w.txt").write_text("x"), git(wt, "add", "."), git(wt, "commit", "-q", "-m", "w1")
+        git(a, "checkout", "-q", "-b", "feature/6-done", "develop")
+        (a / "d.txt").write_text("x"), git(a, "add", "."), git(a, "commit", "-q", "-m", "d1")
+        git(a, "checkout", "-q", "develop"), git(a, "merge", "-q", "--no-ff", "-m", "m6", "feature/6-done")
+        oid = subprocess.run(["git", "rev-parse", "HEAD"], cwd=a, capture_output=True, text=True).stdout.strip()
+        git(a, "checkout", "-q", "-b", "feature/7-mine", "develop")
+        ck = {"passed": 1, "failed": 0, "pending": 1}
+        prs = [{"number": 9, "title": "W", "url": "u9", "state": "OPEN", "head": "fix/5-w", "base": "develop", "checks": ck, "merge": None},
+               {"number": 8, "title": "Done", "url": "u8", "state": "MERGED", "head": "feature/6-done", "base": "develop", "checks": ck, "merge": oid},
+               {"number": 7, "title": "Old", "url": "u7", "state": "MERGED", "head": "feature/1-old", "base": "develop", "checks": ck,
+                "merge": "f" * 40},                     # unknown locally: left out
+               {"number": 6, "title": "Other", "url": "u6", "state": "OPEN", "head": "feature/2-remote", "base": "develop", "checks": ck, "merge": None},
+               {"number": 5, "title": "Release", "url": "u5", "state": "OPEN", "head": "develop", "base": "main", "checks": ck, "merge": None}]
+        f = self.m.flow_here(str(a), "feature/7-mine", None, prs)
+        lanes = [(l["branch"], l["mine"], l["local"], l["ahead"], (l["pr"] or {}).get("number")) for l in f["lanes"]]
+        self.assertEqual(lanes, [("feature/7-mine", True, True, 0, None), ("fix/5-w", False, True, 1, 9),
+                                 ("feature/6-done", False, True, 0, 8), ("feature/2-remote", False, False, None, 6)])
+        self.assertEqual([x["state"] for x in f["lanes"][2]["stages"]], ["done", "done", "done", "done", "wait"])
+        self.assertEqual((f["trunk"], f["pending"], f["release"]["number"], f["more"]), ("develop", 1, 5, 0))
+        # released: the merged lane leaves the tree; the cap counts the rest
+        git(a, "checkout", "-q", "main"), git(a, "merge", "-q", "--ff-only", "develop"), git(a, "checkout", "-q", "feature/7-mine")
+        f = self.m.flow_here(str(a), "feature/7-mine", None, prs)
+        self.assertEqual(([l["branch"] for l in f["lanes"]], f["pending"]), (["feature/7-mine", "fix/5-w", "feature/2-remote"], 0))
+        many = [{**prs[3], "number": 100 + i, "head": f"feature/{100 + i}-x"} for i in range(8)]
+        f = self.m.flow_here(str(a), "feature/7-mine", None, many)
+        self.assertEqual((len(f["lanes"]), f["more"]), (self.m.FLOW_LANES, 4))
 
     def test_prmap_failure_is_empty(self):
         os.environ["ATLAS_GITHUB"] = "1"

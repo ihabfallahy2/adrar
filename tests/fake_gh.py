@@ -44,7 +44,10 @@ elif k == "run list":
 elif k == "issue list":
     out("list_issue.json")
 elif k == "pr list":
-    out("list_head.json" if "--head" in a else "list_pr.json")
+    if "statusCheckRollup" in j:   # the Flow tree's lanes (list_lanes.json, optional)
+        out("list_lanes.json") if os.path.exists(os.path.join(d, "list_lanes.json")) else sys.stdout.write("[]")
+    else:
+        out("list_head.json" if "--head" in a else "list_pr.json")
 elif k == "label list":
     out("labels.json")
 elif k == "api graphql":
