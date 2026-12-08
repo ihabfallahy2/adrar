@@ -5,7 +5,42 @@
 ### Narrow desktop windows keep the desktop shell (#50)
 - With a mouse, the desktop shell is used from 480 px wide (it was 1024 px for the shell and 700 px for the device kind, so a tiled half-screen window got the phone layout). Below 1100 px the sidebar and the session panel float over the page and a button opens the sidebar; choosing an item or pressing Esc closes it. Touch devices keep the phone layout. Why: a desktop window next to a terminal looked and behaved like a phone app.
 
-## 0.1.0 (unreleased)
+## 0.4.1 - 2026-12-08
+
+### Flow: release branches rise into main; released work is not shown as pending (#94)
+- A branch with a pull request into main/master, or named `release/…` or `hotfix/…`, is a release lane, as in gitflow. Its lane runs branch → PR → checks → main, ends in a tag node and rises into `main` at the release node, drawn with a purple dashed line. It also uses its PR into main, not the back-merge PR into develop.
+- "In main" now means that every non-merge commit of the merge is in main. Why: after the 0.4.0 release the release branch still showed "waiting for the release to main", because its back-merge PR's merge commit is not in main even though all of its content is.
+
+## 0.4.0 - 2026-12-08
+
+### Flow: live branch tree with one lane per task (#89)
+- The Flow at the top of the Work panel is now a branch tree instead of a flat track. The trunk is develop, drawn under a main line, with a release node (tag icon) between them. Each task in flight has a lane that forks down, carries its commits and its pull request, checks and merge nodes, then rises back into the trunk. Every node has an icon.
+- The lines are alive: dashes move along the active segment, a dot travels toward the current node, the node pulses, running checks spin, and a node pops when its state changes. `prefers-reduced-motion` stops all of it.
+- The tasks in flight are the session's branch (first, highlighted), the repository's other worktrees, open pull requests, and pull requests merged into develop but not yet in main. Up to six are drawn and the rest are counted. A list under the tree says how each other task is doing.
+- `flow` in `GET /api/gh/work` gains `lanes`, `more`, `trunk`, `pending` and `release`. The other tasks' pull requests come from one cached `gh pr list` per repository (30 s). On main/master the Flow now appears when some task is in flight.
+- Why: the flat track did not show what was happening at each moment, or how several tasks in flight related to each other.
+
+## 0.3.1 - 2026-12-08
+
+### Flow: merge commits are not counted as pending (#84)
+- The Flow counts only non-merge commits for "commits waiting for the release to main" and a branch's commits. Why: right after a release, the back-merge left one merge commit on develop with no new content, and a session on develop showed "1 commit waiting for the release to main".
+
+## 0.3.0 - 2026-12-08
+
+### The animated flow lives in each chat's Work panel (#79)
+- The Work tab of the session panel opens with the Flow of the session's own branch: track branch → PR → checks → develop → main, current stage animated, fill growing when the change moves on, and a status line. A session on `develop` shows develop → main with the commits not yet released. `GET /api/gh/work` carries a `flow` field (the PR data now includes its merge commit).
+- The Flow block of the left sidebar and `GET /api/flow` (0.2.0) are removed. Why: the flow was meant for each chat, to see clearly what is happening to its change and where it is; a separate list in the sidebar was a misunderstanding.
+
+## 0.2.0 - 2026-12-08
+
+### Starting a run terminal right after closing the last one no longer fails (#74)
+- `POST /api/run` tries once more when tmux answers "server exited unexpectedly". Why: closing the last tmux session shuts the tmux server down, and a run started in that moment reached the dying server and failed; this was also the intermittent failure of `test_run_command_lists_as_shell_and_kill`, which runs right after a test that closes the only session.
+- That test also waits up to 15 s (instead of 3-5 s) for the terminal to appear, end and be killed; the loops return as soon as the condition holds.
+
+### Sidebar: animated flow of the changes in progress (#71)
+- A "Flow" block at the top of the sidebar shows each local branch in progress on a track branch → PR → checks → develop → main, with the current stage animated (running, waiting, failed) and the track filling up when a change moves on. New `GET /api/flow`; the cached `gh pr list` now also reads title, checks and merge commit (`/api/prmap` is unchanged). Why: the sidebar showed a PR icon per worktree but not where each change was in the flow.
+
+## 0.1.0 - 2026-12-08
 
 ### No right-hand panel on Home (#67)
 - The details panel and its toggle only exist inside a chat, a terminal or a repository item; Home and the other pages use the full width. Why: it only showed "Open a chat or a session to see its details".

@@ -246,6 +246,128 @@ esac
         self.m.prmap_info()
         self.assertEqual(len((self.tmp / "q.log").read_text().splitlines()), n)   # cached for 60 s
 
+    def test_flow_stages(self):
+        st = lambda pr, dev=True, main=False: [(x["id"], x["state"]) for x in self.m.flow_stages(pr, dev, main)]
+        ck = lambda p=0, f=0: {"passed": 1, "pending": p, "failed": f}
+        self.assertEqual(st(None), [("branch", "run"), ("pr", "todo"), ("checks", "todo"), ("develop", "todo"), ("main", "todo")])
+        self.assertEqual(st(None, dev=False), [("branch", "run"), ("pr", "todo"), ("checks", "todo"), ("main", "todo")])
+        op = {"state": "OPEN", "base": "develop"}
+        self.assertEqual(st({**op, "checks": ck(p=1)})[2:], [("checks", "run"), ("develop", "todo"), ("main", "todo")])
+        self.assertEqual(st({**op, "checks": ck(f=1)})[2:], [("checks", "fail"), ("develop", "todo"), ("main", "todo")])
+        self.assertEqual(st({**op, "checks": ck()})[2:], [("checks", "done"), ("develop", "wait"), ("main", "todo")])
+        mg = {"state": "MERGED", "base": "develop", "checks": ck(f=1)}
+        self.assertEqual(st(mg)[2:], [("checks", "done"), ("develop", "done"), ("main", "wait")])
+        self.assertEqual(st(mg, main=True)[3:], [("develop", "done"), ("main", "done")])
+        self.assertEqual(st({**op, "base": "main", "checks": ck()})[3:], [("develop", "todo"), ("main", "wait")])   # release PR
+        self.assertEqual(st({"state": "MERGED", "base": "main"}, dev=False)[3:], [("main", "done")])
+        self.assertEqual(st({"state": "CLOSED", "base": "develop"})[:3], [("branch", "done"), ("pr", "fail"), ("checks", "todo")])
+
+    def test_flow_here(self):
+        a = self.repo("alpha")
+        git(a, "branch", "develop")
+        wt = self.work / "alpha-wt-1"
+        git(a, "worktree", "add", "-q", "-b", "fix/2-b", str(wt), "develop")
+        (wt / "f.txt").write_text("x"), git(wt, "add", "."), git(wt, "commit", "-q", "-m", "c1")
+        (wt / "dirty.txt").write_text("x")
+        f = self.m.flow_here(str(wt), "fix/2-b", None)
+        self.assertEqual((f["branch"], f["ahead"], f["dirty"], f["pr"]), ("fix/2-b", 1, 1, None))
+        self.assertEqual([(x["id"], x["state"]) for x in f["stages"]],
+                         [("branch", "run"), ("pr", "todo"), ("checks", "todo"), ("develop", "todo"), ("main", "todo")])
+        pr = {"number": 8, "state": "OPEN", "title": "Fix b", "url": "https://github.com/o/alpha/pull/8", "base": "develop",
+              "checks": {"passed": 1, "failed": 0, "pending": 1}, "body": "not passed on"}
+        f = self.m.flow_here(str(wt), "fix/2-b", pr)
+        self.assertEqual([x["state"] for x in f["stages"]], ["done", "done", "run", "todo", "todo"])
+        self.assertEqual(f["pr"], {k: pr[k] for k in ("number", "state", "title", "url", "base", "checks")})
+        # merged into develop and develop released to main: every stage done
+        git(a, "checkout", "-q", "develop"), git(a, "merge", "-q", "--no-ff", "-m", "m", "fix/2-b")
+        oid = subprocess.run(["git", "rev-parse", "HEAD"], cwd=a, capture_output=True, text=True).stdout.strip()
+        merged = {**pr, "state": "MERGED", "merge": oid}
+        self.assertEqual([x["state"] for x in self.m.flow_here(str(wt), "fix/2-b", merged)["stages"]][-2:], ["done", "wait"])
+        # a session on develop: develop -> main with the commits not yet released
+        d = self.m.flow_here(str(a), "develop", None)
+        self.assertEqual((d["ahead"], [(x["id"], x["state"]) for x in d["stages"]]), (1, [("develop", "done"), ("main", "wait")]))   # one commit; its merge commit does not count
+        git(a, "checkout", "-q", "main"), git(a, "merge", "-q", "--ff-only", "develop")
+        self.assertEqual([x["state"] for x in self.m.flow_here(str(wt), "fix/2-b", merged)["stages"]], ["done"] * 5)
+        git(a, "checkout", "-q", "develop")
+        d = self.m.flow_here(str(a), "develop", None)
+        self.assertEqual((d["ahead"], d["stages"][-1]["state"]), (0, "done"))
+        # a back-merge (a merge commit with no new content) is not pending
+        git(a, "checkout", "-q", "-b", "rel", "main"), git(a, "commit", "-q", "--allow-empty", "-m", "Release")
+        git(a, "checkout", "-q", "main"), git(a, "merge", "-q", "--ff-only", "rel")
+        git(a, "checkout", "-q", "develop"), git(a, "merge", "-q", "--no-ff", "-m", "back", "rel")
+        git(a, "checkout", "-q", "main"), git(a, "merge", "-q", "--no-ff", "-m", "noop", "develop")   # main has every commit again
+        git(a, "checkout", "-q", "develop"), git(a, "merge", "-q", "--no-ff", "-m", "back2", "main")
+        d = self.m.flow_here(str(a), "develop", None)
+        self.assertEqual((d["ahead"], d["stages"][-1]["state"]), (0, "done"))
+        # on main the tree still shows the tasks in flight (the worktree); nothing on a detached HEAD or outside git
+        m = self.m.flow_here(str(a), "main", None)
+        self.assertEqual(([l["branch"] for l in m["lanes"]], m["stages"]), (["fix/2-b"], []))
+        self.assertIsNone(self.m.flow_here(str(a), "HEAD (detached)", None))
+        plain = self.work / "plain"
+        plain.mkdir()
+        self.assertIsNone(self.m.flow_here(str(plain), "x", None))
+
+    def test_flow_here_without_develop(self):
+        a = self.repo("beta")
+        git(a, "checkout", "-q", "-b", "feature/4-x")
+        self.assertEqual([x["id"] for x in self.m.flow_here(str(a), "feature/4-x", None)["stages"]], ["branch", "pr", "checks", "main"])
+        git(a, "checkout", "-q", "main")
+        self.assertIsNone(self.m.flow_here(str(a), "main", None))   # no task in flight: nothing to draw
+
+    def test_flow_lanes(self):
+        a = self.repo("gamma")
+        git(a, "branch", "develop")
+        wt = self.work / "gamma-wt-5"
+        git(a, "worktree", "add", "-q", "-b", "fix/5-w", str(wt), "develop")
+        (wt / "w.txt").write_text("x"), git(wt, "add", "."), git(wt, "commit", "-q", "-m", "w1")
+        git(a, "checkout", "-q", "-b", "feature/6-done", "develop")
+        (a / "d.txt").write_text("x"), git(a, "add", "."), git(a, "commit", "-q", "-m", "d1")
+        git(a, "checkout", "-q", "develop"), git(a, "merge", "-q", "--no-ff", "-m", "m6", "feature/6-done")
+        oid = subprocess.run(["git", "rev-parse", "HEAD"], cwd=a, capture_output=True, text=True).stdout.strip()
+        git(a, "checkout", "-q", "-b", "feature/7-mine", "develop")
+        ck = {"passed": 1, "failed": 0, "pending": 1}
+        prs = [{"number": 9, "title": "W", "url": "u9", "state": "OPEN", "head": "fix/5-w", "base": "develop", "checks": ck, "merge": None},
+               {"number": 8, "title": "Done", "url": "u8", "state": "MERGED", "head": "feature/6-done", "base": "develop", "checks": ck, "merge": oid},
+               {"number": 7, "title": "Old", "url": "u7", "state": "MERGED", "head": "feature/1-old", "base": "develop", "checks": ck,
+                "merge": "f" * 40},                     # unknown locally: left out
+               {"number": 6, "title": "Other", "url": "u6", "state": "OPEN", "head": "feature/2-remote", "base": "develop", "checks": ck, "merge": None},
+               {"number": 5, "title": "Release", "url": "u5", "state": "OPEN", "head": "develop", "base": "main", "checks": ck, "merge": None}]
+        f = self.m.flow_here(str(a), "feature/7-mine", None, prs)
+        lanes = [(l["branch"], l["mine"], l["local"], l["ahead"], (l["pr"] or {}).get("number")) for l in f["lanes"]]
+        self.assertEqual(lanes, [("feature/7-mine", True, True, 0, None), ("fix/5-w", False, True, 1, 9),
+                                 ("feature/6-done", False, True, 0, 8), ("feature/2-remote", False, False, None, 6)])
+        self.assertEqual([x["state"] for x in f["lanes"][2]["stages"]], ["done", "done", "done", "done", "wait"])
+        self.assertEqual((f["trunk"], f["pending"], f["release"]["number"], f["more"]), ("develop", 1, 5, 0))
+        # released: the merged lane leaves the tree; the cap counts the rest
+        git(a, "checkout", "-q", "main"), git(a, "merge", "-q", "--ff-only", "develop"), git(a, "checkout", "-q", "feature/7-mine")
+        f = self.m.flow_here(str(a), "feature/7-mine", None, prs)
+        self.assertEqual(([l["branch"] for l in f["lanes"]], f["pending"]), (["feature/7-mine", "fix/5-w", "feature/2-remote"], 0))
+        many = [{**prs[3], "number": 100 + i, "head": f"feature/{100 + i}-x"} for i in range(8)]
+        f = self.m.flow_here(str(a), "feature/7-mine", None, many)
+        self.assertEqual((len(f["lanes"]), f["more"]), (self.m.FLOW_LANES, 4))
+        # gitflow release: a branch with a PR into main, then one back into develop. Released, it is not pending
+        rev = lambda: subprocess.run(["git", "rev-parse", "HEAD"], cwd=a, capture_output=True, text=True).stdout.strip()
+        git(a, "checkout", "-q", "-b", "chore/10-release-1.0", "develop"), git(a, "commit", "-q", "--allow-empty", "-m", "1.0")
+        git(a, "checkout", "-q", "main"), git(a, "merge", "-q", "--no-ff", "-m", "rel", "chore/10-release-1.0")
+        to_main = rev()
+        git(a, "checkout", "-q", "develop"), git(a, "merge", "-q", "--no-ff", "-m", "back", "chore/10-release-1.0")
+        back = rev()
+        git(a, "checkout", "-q", "feature/7-mine")
+        rel = [{**prs[0], "number": 21, "state": "MERGED", "head": "chore/10-release-1.0", "base": "develop", "merge": back},
+               {**prs[0], "number": 20, "state": "MERGED", "head": "chore/10-release-1.0", "base": "main", "merge": to_main},
+               {**prs[0], "number": 22, "state": "OPEN", "head": "chore/11-release-1.1", "base": "main"},
+               {**prs[0], "number": 23, "state": "OPEN", "head": "release/1.2", "base": "develop"}]
+        f = self.m.flow_here(str(a), "feature/7-mine", None, rel)
+        lanes = {l["branch"]: l for l in f["lanes"]}
+        self.assertNotIn("chore/10-release-1.0", lanes)
+        self.assertEqual((f["pending"], lanes["chore/11-release-1.1"]["release"], lanes["release/1.2"]["release"], lanes["fix/5-w"]["release"]),
+                         (0, True, True, False))
+        self.assertEqual([x["id"] for x in lanes["chore/11-release-1.1"]["stages"]], ["branch", "pr", "checks", "main"])
+        # its own session sees the release lane from the PR into main, not the back-merge PR
+        git(a, "checkout", "-q", "chore/10-release-1.0")
+        f = self.m.flow_here(str(a), "chore/10-release-1.0", {**rel[0], "checks": {}}, rel)
+        self.assertEqual((f["lanes"][0]["release"], f["pr"]["number"], [x["state"] for x in f["stages"]]), (True, 20, ["done"] * 4))
+
     def test_prmap_failure_is_empty(self):
         os.environ["ATLAS_GITHUB"] = "1"
         self.sess(self.repo("alpha", remote="git@github.com:o/alpha.git"), "a1")

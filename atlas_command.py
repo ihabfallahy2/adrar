@@ -1270,7 +1270,7 @@ def gh_fetch_branch(owner, repo, branch):
     try:
         d = gh_json(["pr", "view", branch, "-R", slug, "--json",
                      "number,title,state,isDraft,url,reviewDecision,statusCheckRollup,closingIssuesReferences,mergeable,"
-                     "body,author,createdAt,comments,changedFiles,additions,deletions,baseRefName,latestReviews,reviewRequests"])
+                     "body,author,createdAt,comments,changedFiles,additions,deletions,baseRefName,latestReviews,reviewRequests,mergeCommit"])
         refs = [{"number": i.get("number"), "url": i.get("url")} for i in d.get("closingIssuesReferences") or []
                 if isinstance(i.get("number"), int)]
         com = d.get("comments")
@@ -1281,7 +1281,7 @@ def gh_fetch_branch(owner, repo, branch):
               "body": clip(d.get("body") or "", 20000), "author": gh_name(d.get("author")) or None,
               "created": d.get("createdAt"), "comments": len(com) if isinstance(com, list) else (com if isinstance(com, int) else 0),
               "changed_files": d.get("changedFiles"), "additions": d.get("additions"), "deletions": d.get("deletions"),
-              "base": d.get("baseRefName"), "reviewers": gh_reviewers(d)}
+              "base": d.get("baseRefName"), "reviewers": gh_reviewers(d), "merge": gh_oid(d.get("mergeCommit"))}
     except GhError as e:
         if "no pull requests found" not in str(e).lower():
             raise
@@ -1921,6 +1921,9 @@ def gh_work(cwd, key):
     if not g.get("available") or g.get("loading"):
         return out
     repo = g["repo"]
+    o, r = repo.split("/", 1)
+    lv = _gh_part((o, r, None, "lanes"), FLOW_LANES_TTL, gh_fetch_lanes)[0]
+    out["flow"] = flow_here(cwd, g.get("branch"), g.get("pr"), (lv or {}).get("rows") if (lv or {}).get("available") else None)
     link = read_sidebar()["links"].get(key)
     if link and link["repo"].lower() == repo.lower():
         out["link"] = {"number": link["number"], "source": "manual"}
@@ -2141,6 +2144,9 @@ _prmap = {}
 _prmap_lock = threading.Lock()
 
 
+GH_OID = re.compile(r"[0-9a-f]{40}")
+
+
 def _prmap_refresh(slug):
     try:
         rows = gh_json(["pr", "list", "-R", slug, "--state", "all", "--limit", "100", "--json", "headRefName,number,state"]) or []
@@ -2184,6 +2190,185 @@ def prmap_info():
         else:
             out[slug] = val["branches"]
     return {"available": True, "loading": loading, "repos": out}
+
+
+# ---------- Flow of the session's change (Work panel): branch -> PR -> checks -> develop -> main ----------
+FLOW_DEFAULT = {"main", "master"}
+
+
+def gh_oid(mc):
+    """The oid of a PR's mergeCommit object, or None."""
+    oid = mc.get("oid") if isinstance(mc, dict) else None
+    return oid if isinstance(oid, str) and GH_OID.fullmatch(oid) else None
+
+
+def flow_ref(cwd, names):
+    """The first of the refs that exists in the repository at cwd (local refs only: nothing is fetched)."""
+    for n in names:
+        if _git_out(["rev-parse", "--verify", "--quiet", n + "^{commit}"], cwd, 2) is not None:
+            return n
+    return None
+
+
+def flow_stages(pr, has_dev, in_main):
+    """[{id, state}] with state done / run (in progress) / wait (waiting on a person) / fail / todo."""
+    st = (pr or {}).get("state")
+    ck = (pr or {}).get("checks") or {}
+    to_main = not has_dev or (pr or {}).get("base") in ("main", "master")
+    merged = st == "MERGED"
+    checks = ("done" if merged else "fail" if ck.get("failed") else "run" if ck.get("pending") else "done") if st in ("OPEN", "MERGED") else "todo"
+    out = [{"id": "branch", "state": "done" if pr else "run"},
+           {"id": "pr", "state": "fail" if st == "CLOSED" else "done" if st in ("OPEN", "MERGED") else "todo"},
+           {"id": "checks", "state": checks}]
+    ready = st == "OPEN" and checks == "done"
+    if has_dev:
+        out.append({"id": "develop", "state": "done" if merged and not to_main else "wait" if ready and not to_main else "todo"})
+    out.append({"id": "main", "state": "done" if in_main or (merged and to_main) else
+                "wait" if (merged and not to_main) or (ready and to_main) else "todo"})
+    return out
+
+
+def flow_count(cwd, rng):
+    """Non-merge commits in rng: a back-merge after a release adds no content, so it is not "pending"."""
+    c = (_git_out(["rev-list", "--count", "--no-merges", rng], cwd, 3) or "").strip()
+    return int(c) if c.isdigit() else None
+
+
+FLOW_LANES = 6        # tasks drawn in the tree; the rest are counted
+FLOW_LANES_TTL = 30   # one `gh pr list` per repository for the other tasks' pull requests
+
+
+def gh_fetch_lanes(owner, repo, _tag):
+    """The repository's latest pull requests with what the Flow tree needs (state, base, checks, merge commit)."""
+    rows = gh_json(["pr", "list", "-R", f"{owner}/{repo}", "--state", "all", "--limit", "30", "--json",
+                    "number,title,url,state,headRefName,baseRefName,statusCheckRollup,mergeCommit"]) or []
+    out = []
+    for x in rows:
+        if not isinstance(x, dict) or not isinstance(x.get("number"), int) or not valid_gh_branch(str(x.get("headRefName") or "")):
+            continue
+        st = str(x.get("state") or "").upper()
+        if st in ("OPEN", "MERGED", "CLOSED"):
+            out.append({"number": x["number"], "title": clip(str(x.get("title") or ""), 300), "url": gh_url(x.get("url")), "state": st,
+                        "head": x["headRefName"], "base": x.get("baseRefName"), "checks": gh_checks(x.get("statusCheckRollup")),
+                        "merge": gh_oid(x.get("mergeCommit"))})
+    return {"rows": out}
+
+
+def flow_worktrees(cwd):
+    """[(path, branch)] of the repository's worktrees that are on a branch."""
+    out, path = [], None
+    for line in (_git_out(["worktree", "list", "--porcelain"], cwd, 3) or "").splitlines():
+        if line.startswith("worktree "):
+            path = line[9:]
+        elif line.startswith("branch refs/heads/") and path:
+            out.append((path, line[18:]))
+    return out
+
+
+def flow_ancestor(cwd, oid, ref):
+    """True / False, or None when the commit is not known locally."""
+    rc = _git_run(["merge-base", "--is-ancestor", oid, ref], cwd, 3).returncode
+    return True if rc == 0 else False if rc == 1 else None
+
+
+FLOW_RELEASE = re.compile(r"^(release|hotfix)/")
+
+
+def flow_in(cwd, oid, ref):
+    """Whether the content of commit oid is in ref: no non-merge commit of oid is missing from ref (a back-merge adds none).
+    None when the commit is not known locally."""
+    a = flow_ancestor(cwd, oid, ref)
+    if a is not False:
+        return a
+    return flow_count(cwd, f"{ref}..{oid}") == 0
+
+
+def flow_pr(pr):
+    return {k: pr.get(k) for k in ("number", "state", "title", "url", "base", "checks")} if pr else None
+
+
+def flow_lane(cwd, branch, pr, refs, dirty=0, mine=False, local=True, release=False):
+    """One task's lane. A release lane (gitflow: develop -> main) goes straight to main: branch, PR, checks, main."""
+    dev_ref, main_ref = refs
+    pr = pr if isinstance(pr, dict) and pr.get("state") in ("OPEN", "MERGED", "CLOSED") else None
+    release = bool(release and dev_ref)
+    base = dev_ref or main_ref
+    in_main = bool(pr and pr.get("merge") and main_ref and flow_in(cwd, pr["merge"], main_ref))
+    ahead = flow_count(cwd, f"{(main_ref if release else base)}..refs/heads/{branch}") if base and local else None
+    return {"branch": branch, "mine": mine, "local": local, "ahead": ahead, "dirty": dirty, "release": release,
+            "stages": flow_stages(pr, dev_ref is not None and not release, in_main), "pr": flow_pr(pr)}
+
+
+def flow_lanes(cwd, branch, pr, refs, prs):
+    """Every task in flight: the session's branch, the local worktrees' branches, open pull requests and pull requests merged into
+    develop but not yet in main. The session's own lane comes first."""
+    dev_ref, main_ref = refs
+    skip = FLOW_DEFAULT | {"develop", "HEAD (detached)"}
+    by_head, rel = {}, set()
+    for x in prs or []:   # a release branch has a PR into main (and then one back into develop): its lane follows the one into main
+        if x.get("base") in FLOW_DEFAULT and dev_ref:
+            rel.add(x["head"])
+    for x in prs or []:
+        old = by_head.get(x["head"])
+        key = lambda y: (y["head"] not in rel or y.get("base") in FLOW_DEFAULT, y["state"] == "OPEN", y["number"])
+        if old is None or key(x) > key(old):
+            by_head[x["head"]] = x
+    is_rel = lambda b: b in rel or bool(FLOW_RELEASE.search(b))
+    lanes, seen = [], set()
+    if branch and branch not in skip:
+        own_pr = pr if isinstance(pr, dict) and not (branch in rel and pr.get("base") not in FLOW_DEFAULT) else by_head.get(branch)
+        own = flow_lane(cwd, branch, own_pr, refs, (git_info(cwd) or {}).get("dirty") or 0, mine=True, release=is_rel(branch))
+        lanes.append(own)
+        seen.add(branch)
+    for path, b in flow_worktrees(cwd):
+        if b in skip or b in seen:
+            continue
+        seen.add(b)
+        lanes.append(flow_lane(cwd, b, by_head.get(b), refs, (git_info(path) or {}).get("dirty") or 0, release=is_rel(b)))
+    for x in sorted(by_head.values(), key=lambda x: -x["number"]):
+        if x["head"] in skip or x["head"] in seen:
+            continue
+        local = _git_out(["rev-parse", "--verify", "--quiet", f"refs/heads/{x['head']}^{{commit}}"], cwd, 2) is not None
+        if x["state"] == "OPEN" or (x["state"] == "MERGED" and dev_ref and x.get("merge") and main_ref and
+                                    flow_in(cwd, x["merge"], main_ref) is False and flow_ancestor(cwd, x["merge"], dev_ref)):
+            seen.add(x["head"])
+            lanes.append(flow_lane(cwd, x["head"], x, refs, local=local, release=is_rel(x["head"])))
+    order = lambda l: (not l["mine"], all(s["state"] == "done" for s in l["stages"]), -((l["pr"] or {}).get("number") or 1e9))
+    lanes.sort(key=order)
+    return lanes
+
+
+def flow_here(cwd, branch, pr, prs=None):
+    """Where the session's change is: {branch, ahead, dirty, stages, pr: {number, state, title, url, base}, trunk, pending, release,
+    lanes, more} or None outside git, on a detached HEAD, or on main/master with no task in flight. A session on develop gets
+    develop -> main with the commits not yet in main. `lanes` are every task in flight (see flow_lanes); prs is the cached
+    pull request list of the repository (gh_fetch_lanes), or None while it loads."""
+    gi = git_info(cwd)
+    if not gi or not branch or branch == "HEAD (detached)":
+        return None
+    try:
+        dev_ref = flow_ref(cwd, ["refs/remotes/origin/develop", "refs/heads/develop"])
+        main_ref = flow_ref(cwd, ["refs/remotes/origin/main", "refs/heads/main", "refs/remotes/origin/master", "refs/heads/master"])
+        refs = (dev_ref, main_ref)
+        lanes = flow_lanes(cwd, branch, pr, refs, prs)
+        if branch in FLOW_DEFAULT and not lanes:
+            return None
+        pend = flow_count(cwd, f"{main_ref}..{dev_ref}") if dev_ref and main_ref else None
+        rel = next((x for x in prs or [] if x["state"] == "OPEN" and x["head"] == "develop" and x.get("base") in FLOW_DEFAULT), None)
+        out = {"branch": branch, "dirty": gi.get("dirty") or 0, "pr": None, "trunk": "develop" if dev_ref else "main",
+               "pending": pend, "release": flow_pr(rel), "lanes": lanes[:FLOW_LANES], "more": max(len(lanes) - FLOW_LANES, 0)}
+        if branch in FLOW_DEFAULT:
+            out.update(ahead=None, stages=[])
+        elif branch == "develop":
+            pend = flow_count(cwd, main_ref + "..HEAD") if main_ref else None
+            out.update(ahead=pend, stages=[{"id": "develop", "state": "done"}, {"id": "main", "state": "wait" if pend else "done"}])
+        else:
+            own = lanes[0]
+            out.update(ahead=flow_count(cwd, (dev_ref or main_ref) + "..HEAD") if dev_ref or main_ref else None,
+                       stages=own["stages"], pr=own["pr"])
+        return out
+    except (OSError, subprocess.SubprocessError):
+        return None
 
 
 def mywork_item(x):
@@ -3066,11 +3251,16 @@ def run_shell(cwd, command="", label="", parent=""):
     sh = os.environ.get("SHELL") or "bash"
     argv = [sh, "-lc", command] if command else [sh, "-l"]
     name = f"{PREFIX}run-{secrets.token_hex(3)}"
-    r = tmux("new-session", "-d", "-s", name, "-x", "120", "-y", "40", "-c", cwd, *argv, ";",
-             "set-option", "-w", "-t", name, "remain-on-exit", "on", ";",
-             "set-option", "-t", name, "status", "off", ";",
-             "set-option", "-t", name, "@atlas_parent", parent, ";",
-             "set-option", "-t", name, "@atlas_label", label or command)
+    for attempt in range(2):
+        r = tmux("new-session", "-d", "-s", name, "-x", "120", "-y", "40", "-c", cwd, *argv, ";",
+                 "set-option", "-w", "-t", name, "remain-on-exit", "on", ";",
+                 "set-option", "-t", name, "status", "off", ";",
+                 "set-option", "-t", name, "@atlas_parent", parent, ";",
+                 "set-option", "-t", name, "@atlas_label", label or command)
+        # the last session was just closed and the tmux server is still shutting down: a new one starts on the next try
+        if r.returncode == 0 or "server exited unexpectedly" not in r.stderr or attempt:
+            break
+        time.sleep(0.3)
     if r.returncode != 0:
         raise ValueError(r.stderr.strip() or "tmux failed")
     return name

@@ -40,6 +40,108 @@
   });
 })();
 
+/* Flujo del cambio de la sesión: pista rama -> PR -> checks -> develop -> main (campo «flow» de /api/gh/work).
+   La etapa actual se anima; cuando el cambio avanza, el relleno crece desde la etapa en la que estaba. */
+/* Flujo: árbol de ramas con un carril por tarea (la de la sesión primero). Cada carril baja del tronco, lleva sus commits y
+   los nodos PR -> checks -> fusión, y vuelve a subir; develop sube a main por el nodo de publicación. */
+const FL_PREV = new Map();
+const FL_I = {
+  branch: '<circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="7" r="2.2"/><path d="M6 7.2v9.6M18 9.2c0 5-7 3.5-11.2 8"/>',
+  pr: '<circle cx="6" cy="6" r="2.2"/><circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="18" r="2.2"/><path d="M6 8.2v7.6M18 15.8V10a3 3 0 0 0-3-3h-3M14 4.8L11.8 7 14 9.2"/>',
+  ok: '<path d="M5.5 12.5l4.2 4.2 8.8-9.4"/>', bad: '<path d="M7 7l10 10M17 7L7 17"/>',
+  spin: '<path class="fl-spin" d="M12 4a8 8 0 1 1-8 8"/>', wait: '<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/>',
+  merge: '<circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="13" r="2.2"/><path d="M6 7.2v9.6M6 7.5c0 4 5 5.5 9.8 5.5"/>',
+  tag: '<path d="M3.5 12.5V4h8.5l9 9-8.5 8.5z"/><circle cx="8" cy="8.5" r="1.4"/>',
+  get relmerge() { return this.tag; }
+};
+const FL_X = { branch: 62, pr: 156, checks: 194, merge: 232, relmerge: 232 }, FL_W = 320, FL_STEP = 36;
+function flSub(c, st, ci, done) {
+  const k = (c.pr && c.pr.checks) || {}, s = st[ci], extra = [];
+  if (c.branch === "develop") return c.ahead ? [tr("fl.x.pending", { n: c.ahead }), "wait"] : [tr("fl.x.uptodate"), "done"];
+  if (done) return [tr("fl.shipped"), "done"];
+  let t;
+  if (s.id === "branch") { t = tr("fl.x.branch"); if (c.ahead) extra.push(tr("fl.ahead", { n: c.ahead })); }
+  else if (s.id === "pr") t = tr(s.state === "fail" ? "fl.x.closed" : "fl.x.nopr");
+  else if (s.id === "checks") t = s.state === "fail" ? tr("fl.x.ckfail", { n: k.failed || 1 }) : tr("fl.x.ckrun", { n: k.pending || 1 });
+  else if (s.id === "develop") t = tr("fl.x.todev");
+  else t = tr(c.pr && c.pr.state === "MERGED" ? "fl.x.release" : "fl.x.tomain");
+  if (c.dirty) extra.push(tr("fl.dirty", { n: c.dirty }));
+  return [[t, ...extra].join(" · "), s.state];
+}
+const flCur = st => { const i = st.findIndex(s => s.state !== "done"); return i < 0 ? st.length - 1 : i; };
+const flDone = st => st.length > 0 && st.every(s => s.state === "done");
+function flNode(x, y, icon, state, cur, chg, title, r = 9) {
+  const ic = icon === "checks" ? (state === "done" ? "ok" : state === "fail" ? "bad" : state === "run" ? "spin" : "wait") : icon;
+  return `<g class="fl-n ${state}${cur ? " cur" : ""}${chg ? " chg" : ""}" data-n="${icon}" transform="translate(${x} ${y})"><title>${esc(title)}</title>` +
+    (cur && (state === "run" || state === "wait") ? `<circle class="fl-ring" r="${r}"/>` : "") +
+    `<circle class="fl-c" r="${r}"/><g class="fl-ic" transform="translate(-6 -6) scale(.5)">${FL_I[ic]}</g></g>`;
+}
+// trazo entre dos nodos: hecho (sólido), activo (guiones que avanzan y un paquete), fallido o pendiente
+function flSeg(d, state, cur) {
+  const k = state === "done" ? "done" : cur && state !== "todo" ? "act " + state : "todo";
+  const pk = cur && (state === "run" || state === "wait") ? `<circle class="fl-pk ${state}" r="2.6" style="offset-path:path('${d}')"/>` : "";
+  return `<path class="fl-s ${k}" d="${d}"/>` + pk;
+}
+function flSvg(c, prev, seen) {
+  const dev = c.trunk === "develop", lanes = c.lanes || [];
+  const mainY = 14, T = dev ? 46 : 22, H = T + 18 + lanes.length * FL_STEP, svg = [];
+  const chg = (k, st) => { seen.set(k, st); return prev.has(k) && prev.get(k) !== st; };
+  const mainCls = !dev && lanes.length && lanes.every(l => flDone(l.stages)) ? " shipped" : "";
+  svg.push(`<path class="fl-tr main${mainCls}" d="M4 ${mainY + (dev ? 0 : T - mainY)}H${FL_W - 8}"/><path class="fl-ar" d="M${FL_W - 12} ${(dev ? mainY : T) - 4}l6 4-6 4"/>`,
+    `<text class="fl-tl" x="4" y="${(dev ? mainY : T) - 5}">main</text>`);
+  if (dev) {
+    const pend = c.pending || 0, rs = c.release ? "run" : pend ? "wait" : "done";
+    svg.push(`<path class="fl-tr dev" d="M4 ${T}H${FL_W - 40}"/><text class="fl-tl" x="4" y="${T - 5}">develop</text>`,
+      flSeg(`M${FL_W - 72} ${T}C${FL_W - 54} ${T} ${FL_W - 60} ${mainY} ${FL_W - 40} ${mainY}`, rs, rs !== "done"),
+      flNode(FL_W - 40, mainY, "tag", rs, rs !== "done", chg("rel", rs),
+        tr("fl.s.release") + ": " + (pend ? tr("fl.x.pending", { n: pend }) : tr("fl.x.uptodate")) + (c.release ? " · #" + c.release.number : ""), 8));
+  }
+  lanes.forEach((l, i) => {
+    const Y = T + 34 + i * FL_STEP, fx = 12 + i * 5, st = l.stages, ci = flCur(st), all = flDone(st), id = l.branch;
+    const node = j => st[j] || { id: "main", state: "todo" }, mergeJ = Math.min(3, st.length - 1);
+    const live = j => !all && j === ci;
+    const segs = [`M${fx} ${T}C${fx + 14} ${T} ${fx + 6} ${Y} ${fx + 24} ${Y}L${FL_X.branch - 9} ${Y}`,
+      `M${FL_X.branch + 9} ${Y}H${FL_X.pr - 9}`, `M${FL_X.pr + 9} ${Y}H${FL_X.checks - 9}`, `M${FL_X.checks + 9} ${Y}H${FL_X.merge - 9}`];
+    const g = [`<g class="fl-lane${l.mine ? " mine" : ""}${all ? " shipped" : ""}${l.release ? " rel" : ""}" data-lane="${esc(id)}">`];
+    segs.forEach((d, j) => g.push(flSeg(d, node(j).state, live(j))));
+    // a release lane (gitflow) rises into main at the release node; the others back into the trunk
+    const mj = node(mergeJ), up = l.release && dev
+      ? `M${FL_X.merge + 9} ${Y}C${FL_X.merge + 34} ${Y} ${FL_W - 64} ${mainY} ${FL_W - 49} ${mainY}`
+      : `M${FL_X.merge + 9} ${Y}C${FL_X.merge + 26} ${Y} ${FL_X.merge + 20} ${T} ${FL_X.merge + 38 + i * 3} ${T}`;
+    const ups = flSeg(up, mj.state === "done" ? "done" : "todo", false);
+    g.push(l.release && dev ? ups.replace('class="fl-s ', 'class="fl-s rup ') : ups);
+    const n = l.ahead || 0;
+    for (let k = 0; k < Math.min(n, 4); k++) g.push(`<circle class="fl-cm" cx="${86 + k * 12}" cy="${Y}" r="3.2"/>`);
+    if (n > 4) g.push(`<text class="fl-more" x="${136}" y="${Y + 3}">+${n - 4}</text>`);
+    const lbl = (l.pr ? "#" + l.pr.number + " " : "") + l.branch;
+    g.push(`<text class="fl-lb" x="${FL_X.branch + 12}" y="${Y - 13}">${esc(lbl.length > 38 ? lbl.slice(0, 37) + "…" : lbl)}</text>`);
+    const ttl = j => tr("fl.s." + node(j).id) + ": " + tr("fl.v." + node(j).state);
+    [["branch", 0], ["pr", 1], ["checks", 2], [l.release && dev ? "relmerge" : "merge", mergeJ]].forEach(([icon, j]) =>
+      g.push(flNode(FL_X[icon], Y, icon, node(j).state, live(j), chg(id + "\u0000" + j, node(j).state), ttl(j))));
+    g.push("</g>");
+    svg.push(g.join(""));
+  });
+  return `<svg class="fl-svg" viewBox="0 0 ${FL_W} ${H}" width="100%" role="img" aria-hidden="true">${svg.join("")}</svg>`;
+}
+function flSection(c, key) {
+  const prev = FL_PREV.get(key) || new Map(), seen = new Map();
+  const box = el("div", { class: "fl-tree" });
+  box.innerHTML = flSvg(c, prev, seen);
+  FL_PREV.set(key, seen);
+  const st = c.stages || [];
+  const [sub, cls] = st.length ? flSub(c, st, flCur(st), flDone(st)) : [c.pending ? tr("fl.x.pending", { n: c.pending }) : tr("fl.x.uptodate"), c.pending ? "wait" : "done"];
+  const others = (c.lanes || []).filter(l => !l.mine).map(l => {
+    const [t, k] = flSub(l, l.stages, flCur(l.stages), flDone(l.stages));
+    return el("li", { class: "fl-li " + k }, el("i", {}), el("code", { title: l.branch }, (l.pr ? "#" + l.pr.number + " " : "") + l.branch), el("span", {}, t));
+  });
+  if (c.more) others.push(el("li", { class: "fl-li todo" }, el("span", {}, tr("fl.x.more", { n: c.more }))));
+  const label = [tr("fl.title"), ...(c.lanes || []).map(l => l.branch + ": " + l.stages.map(s => tr("fl.s." + s.id) + " " + tr("fl.v." + s.state)).join(", "))].join(". ");
+  return el("section", { class: "wk-sec fl-box", role: "group", "aria-label": label },
+    el("div", { class: "fl-hd" }, el("h3", { class: "wk-h" }, tr("fl.title")), el("code", { class: "fl-br", title: c.branch }, c.branch)),
+    box, el("div", { class: "fl-sub " + cls }, sub),
+    others.length ? el("ul", { class: "fl-ls", "aria-label": tr("fl.others") }, ...others) : null);
+}
+
 const WK_WORK_MS = 10000, WK_RUN_MS = 3000, WK_REL_MS = 30000, WK_QUICK_MS = 1500, WK_QUICK_MAX = 6;
 function WorkView(env) {
   const WK_ICON = {
@@ -358,6 +460,7 @@ function WorkView(env) {
     if (gate && !(wk && wk.github && wk.github.available)) return [el("section", { class: "wk-sec wk-slim" }, el("span", { class: "wk-mut" }, gate)), changesSection()];
     if (gw.has()) return [bar(), ...gw.detail()];
     const out = [bar()];
+    if (wk && wk.flow && ((wk.flow.stages || []).length || (wk.flow.lanes || []).length)) out.push(flSection(wk.flow, (wk.github && wk.github.repo || "") + "\u0000" + wk.flow.branch));
     if (!wk) { out.push(el("div", { class: "wk-sec" }, err ? el("p", { class: "wk-mut" }, err) : el("div", { class: "k-skel", style: "height:90px;border-radius:12px" })), changesSection(), relatedSection()); return out; }
     const p = g.pr || null, hasIssue = !!wk.link;
     if (!p && !hasIssue) { out.push(changesSection(), createSection(g, false, false)); if (g.available) out.push(issueSection()); }

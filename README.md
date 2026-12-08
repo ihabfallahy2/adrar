@@ -145,7 +145,30 @@ The active tab is remembered per session.
   activity as one line ("N actions, top 3 tools") plus the last 3 actions with "Show all", background work and a banner
   when an approval is pending. Read from the local transcript, no network.
 - **Work** (labelled `#<PR>` when the branch has a pull request, else `#<issue>` when an issue is linked, else "Work",
-  followed by `+a -d`): one scrolling column with the session's whole thread, live. In order: the linked *issue* (title,
+  followed by `+a -d`): one scrolling column with the session's whole thread, live. It opens with the *Flow*: a branch tree with one
+  lane per task in flight. The trunk is `develop` (or `main` in repositories without one), drawn under a `main` line with
+  an arrow. Each lane forks down from the trunk, carries one dot per commit and the nodes branch → pull request → checks →
+  merge, then rises back into the trunk. A release node (tag icon) links `develop` to `main`. A release branch, as in gitflow, ends in a tag
+  node and rises into `main` at that release node instead. A release branch is one with a pull request into `main`, or one named
+  `release/…` or `hotfix/…`; once its content is in `main`, it no longer counts as pending. The session's own lane comes
+  first and is highlighted.
+
+  The other lanes are the repository's other worktrees, its open pull requests and those merged into `develop` but not
+  yet released. Up to six lanes are drawn; the rest are counted.
+
+  Done nodes are green, and purple once the change is in `main`. The current node pulses: blue while running (the checks
+  node spins), amber while waiting on a person, red when checks failed or the PR was closed. The line leading into it
+  carries moving dashes and a travelling dot, and a node pops when its state changes. With `prefers-reduced-motion`
+  nothing moves.
+
+  A line below says what is happening to the session's change (commits, uncommitted changes, checks running or failed,
+  ready to merge, waiting for the release), followed by a short list of the other tasks. A session on `develop` shows the
+  commits not yet released. On `main` / `master` the Flow appears only when some task is in flight.
+
+  It is the `flow` field of `GET /api/gh/work`. The session's PR comes from the PR data the tab already reads. The other
+  tasks' PRs come from one cached `gh pr list` per repository (30 s). Worktrees and commit counts are read locally, and
+  "in main" is checked with `git merge-base --is-ancestor` against the known `origin/main` (no fetch, so it is as
+  fresh as your last fetch). Then: the linked *issue* (title,
   state, labels, assignees, collapsible description), the *pull request* of the branch (large title, state pill, author
   and age, description card, review / mergeability, agent actions and, with `ATLAS_GITHUB_WRITE=1`, the write actions),
   *Check Status* (the PR's checks grouped failed / pending / successful) together with the branch's *workflow runs*

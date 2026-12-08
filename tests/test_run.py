@@ -54,7 +54,7 @@ class RunTerminals(unittest.TestCase):
         c.close()
         return r.status, data
 
-    def find(self, name, timeout=5):
+    def find(self, name, timeout=15):   # generous: the loop returns as soon as the terminal shows up, tmux is slow under load
         end = time.time() + timeout
         while time.time() < end:
             t = next((x for x in self.m.list_terminals() if x["name"] == name), None)
@@ -77,8 +77,9 @@ class RunTerminals(unittest.TestCase):
         self.assertEqual(st, 200, d)
         name = d["name"]
         self.assertRegex(name, rf"^{self.m.PREFIX}run-[0-9a-f]{{6}}$")
-        end = time.time() + 5
+        end = time.time() + 15
         t = self.find(name)
+        self.assertIsNotNone(t)
         while t and not t["dead"] and time.time() < end:   # remain-on-exit keeps the pane after the command ends
             time.sleep(0.1)
             t = self.find(name)
@@ -101,7 +102,7 @@ class RunTerminals(unittest.TestCase):
         self.assertNotIn(name, [x["name"] for x in j["terminals"]])
         self.assertIn(name, [x["name"] for x in j["shells"]])
         self.assertEqual(self.post("/api/kill", {"name": name})[0], 200)
-        end = time.time() + 3
+        end = time.time() + 15
         while self.find(name, 0.1) and time.time() < end:
             time.sleep(0.1)
         self.assertIsNone(self.find(name, 0.1))
