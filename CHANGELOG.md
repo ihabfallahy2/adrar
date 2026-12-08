@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.1 - 2026-12-08
 
 ### Flow: merge commits are not counted as pending (#84)
 - The Flow counts only non-merge commits for "commits waiting for the release to main" and a branch's commits. Why: right after a release, the back-merge left one merge commit on develop with no new content, and a session on develop showed "1 commit waiting for the release to main".
