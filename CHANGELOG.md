@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### The animated flow lives in each chat's Work panel (#79)
+- The Work tab of the session panel opens with the Flow of the session's own branch: track branch → PR → checks → develop → main, current stage animated, fill growing when the change moves on, and a status line. A session on `develop` shows develop → main with the commits not yet released. `GET /api/gh/work` carries a `flow` field (the PR data now includes its merge commit).
+- The Flow block of the left sidebar and `GET /api/flow` (0.2.0) are removed. Why: the flow was meant for each chat, to see clearly what is happening to its change and where it is; a separate list in the sidebar was a misunderstanding.
+
 ## 0.2.0 - 2026-12-08
 
 ### Starting a run terminal right after closing the last one no longer fails (#74)

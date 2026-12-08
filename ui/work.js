@@ -40,6 +40,38 @@
   });
 })();
 
+/* Flujo del cambio de la sesión: pista rama -> PR -> checks -> develop -> main (campo «flow» de /api/gh/work).
+   La etapa actual se anima; cuando el cambio avanza, el relleno crece desde la etapa en la que estaba. */
+const FL_PREV = new Map();
+const flPct = (i, n) => n > 1 ? i / (n - 1) * 100 : 0;
+function flSub(c, st, ci, done) {
+  const k = (c.pr && c.pr.checks) || {}, s = st[ci], extra = [];
+  if (c.branch === "develop") return c.ahead ? [tr("fl.x.pending", { n: c.ahead }), "wait"] : [tr("fl.x.uptodate"), "done"];
+  if (done) return [tr("fl.shipped"), "done"];
+  let t;
+  if (s.id === "branch") { t = tr("fl.x.branch"); if (c.ahead) extra.push(tr("fl.ahead", { n: c.ahead })); }
+  else if (s.id === "pr") t = tr(s.state === "fail" ? "fl.x.closed" : "fl.x.nopr");
+  else if (s.id === "checks") t = s.state === "fail" ? tr("fl.x.ckfail", { n: k.failed || 1 }) : tr("fl.x.ckrun", { n: k.pending || 1 });
+  else if (s.id === "develop") t = tr("fl.x.todev");
+  else t = tr(c.pr && c.pr.state === "MERGED" ? "fl.x.release" : "fl.x.tomain");
+  if (c.dirty) extra.push(tr("fl.dirty", { n: c.dirty }));
+  return [[t, ...extra].join(" · "), s.state];
+}
+function flSection(c, key) {
+  const st = c.stages, n = st.length, cur = st.findIndex(s => s.state !== "done"), done = cur < 0, ci = done ? n - 1 : cur;
+  const prev = FL_PREV.get(key), adv = prev != null && prev < ci; FL_PREV.set(key, ci);
+  const moving = !done && ci > 0 && (st[ci].state === "run" || st[ci].state === "wait");
+  const [sub, cls] = flSub(c, st, ci, done);
+  const tk = el("div", { class: "fl-tk" + (done ? " all" : ""), "aria-hidden": "true",
+      style: `--fl-to:${flPct(ci, n)}%;--fl-from:${flPct(adv ? prev : ci, n)}%;--pk-a:${flPct(Math.max(ci - 1, 0), n)}%;--pk-b:${flPct(ci, n)}%` },
+    el("i", { class: "fl-ln" }), el("i", { class: "fl-fill" + (adv ? " adv" : "") }), moving ? el("i", { class: "fl-pk " + st[ci].state }) : null,
+    ...st.map((s, i) => el("span", { class: "fl-st " + s.state + (i === ci && !done ? " cur" : ""), style: `left:${flPct(i, n)}%` },
+      el("i", { class: "fl-dt" }), el("b", {}, tr("fl.a." + s.id)))));
+  return el("section", { class: "wk-sec fl-box", role: "group", "aria-label": tr("fl.title") + ": " + st.map(s => tr("fl.s." + s.id) + " " + tr("fl.v." + s.state)).join(", ") },
+    el("div", { class: "fl-hd" }, el("h3", { class: "wk-h" }, tr("fl.title")), el("code", { class: "fl-br", title: c.branch }, c.branch)),
+    tk, el("div", { class: "fl-sub " + cls }, sub));
+}
+
 const WK_WORK_MS = 10000, WK_RUN_MS = 3000, WK_REL_MS = 30000, WK_QUICK_MS = 1500, WK_QUICK_MAX = 6;
 function WorkView(env) {
   const WK_ICON = {
@@ -358,6 +390,7 @@ function WorkView(env) {
     if (gate && !(wk && wk.github && wk.github.available)) return [el("section", { class: "wk-sec wk-slim" }, el("span", { class: "wk-mut" }, gate)), changesSection()];
     if (gw.has()) return [bar(), ...gw.detail()];
     const out = [bar()];
+    if (wk && wk.flow && wk.flow.stages && wk.flow.stages.length) out.push(flSection(wk.flow, (wk.github && wk.github.repo || "") + "\u0000" + wk.flow.branch));
     if (!wk) { out.push(el("div", { class: "wk-sec" }, err ? el("p", { class: "wk-mut" }, err) : el("div", { class: "k-skel", style: "height:90px;border-radius:12px" })), changesSection(), relatedSection()); return out; }
     const p = g.pr || null, hasIssue = !!wk.link;
     if (!p && !hasIssue) { out.push(changesSection(), createSection(g, false, false)); if (g.available) out.push(issueSection()); }

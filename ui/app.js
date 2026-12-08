@@ -1872,48 +1872,6 @@ function sbFilterMenu(anchor){
       if(k==="a")store.set("sbAgent",v);else if(k==="g")store.set("sbGroup",v);
       else store.set({auto:"sbAuto",tmp:"sbTmpOn",hid:"sbHid"}[v],!store.get({auto:"sbAuto",tmp:"sbTmpOn",hid:"sbHid"}[v],false));
       dskKey="";dskPaint()}})}
-/* Flujo: cada cambio en curso (rama local) con su pista rama -> PR -> checks -> develop -> main (/api/flow).
-   La etapa actual se anima; al avanzar de etapa, el relleno crece desde la anterior. */
-const IC_FLOW=SVG('<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="12" r="2"/><path d="M6 7v10M8 5.5c5 0 8 2.5 8.4 4.6M8 18.5c5 0 8-2.5 8.4-4.6"/>',1.8);
-const FL_PREV=new Map();
-const flPct=(i,n)=>n>1?i/(n-1)*100:0;
-function flSub(c,st,ci,done){
-  if(done)return[tr("fl.shipped"),"done"];
-  const s=st[ci],k=(c.pr&&c.pr.checks)||{};let t,extra=[];
-  if(s.id==="branch"){t=tr("fl.x.branch");if(c.ahead)extra.push(tr("fl.ahead",{n:c.ahead}));if(c.dirty)extra.push(tr("fl.dirty",{n:c.dirty}))}
-  else if(s.id==="pr")t=tr(s.state==="fail"?"fl.x.closed":"fl.x.nopr");
-  else if(s.id==="checks")t=s.state==="fail"?tr("fl.x.ckfail",{n:k.failed||1}):tr("fl.x.ckrun",{n:k.pending||1});
-  else if(s.id==="develop")t=tr("fl.x.todev");
-  else t=tr(c.pr&&c.pr.state==="MERGED"?"fl.x.release":"fl.x.tomain");
-  return[[t,...extra].join(" · "),s.state]}
-function flRow(c){
-  const st=c.stages,n=st.length,cur=st.findIndex(s=>s.state!=="done"),done=cur<0,ci=done?n-1:cur;
-  const k=c.root+"\u0000"+c.branch,prev=FL_PREV.get(k),adv=prev!=null&&prev<ci;FL_PREV.set(k,ci);
-  const moving=!done&&ci>0&&(st[ci].state==="run"||st[ci].state==="wait");
-  const tk=el("div",{class:"fl-tk"+(done?" all":""),"aria-hidden":"true",
-      style:`--fl-to:${flPct(ci,n)}%;--fl-from:${flPct(adv?prev:ci,n)}%;--pk-a:${flPct(Math.max(ci-1,0),n)}%;--pk-b:${flPct(ci,n)}%`},
-    el("i",{class:"fl-ln"}),el("i",{class:"fl-fill"+(adv?" adv":"")}),moving?el("i",{class:"fl-pk "+st[ci].state}):null,
-    ...st.map((s,i)=>el("span",{class:"fl-st "+s.state+(i===ci&&!done?" cur":""),style:`left:${flPct(i,n)}%`},el("i",{class:"fl-dt"}),el("b",{},tr("fl.a."+s.id)))));
-  const [sub,cls]=flSub(c,st,ci,done);
-  const title=(c.pr&&c.pr.title)||c.branch;
-  const open=()=>c.session?openSess(c.session.id):pgOpen("repo",c.root);
-  const row=el("div",{class:"fl-row",role:"button",tabindex:"0","data-fl":k,title:c.branch+" · "+short(c.cwd),
-      "aria-label":(c.issue?"#"+c.issue+" ":"")+title+". "+st.map(s=>tr("fl.s."+s.id)+": "+tr("fl.v."+s.state)).join(", "),
-      onclick:open,onkeydown:e=>{if((e.key==="Enter"||e.key===" ")&&e.target===row){e.preventDefault();open()}}},
-    el("div",{class:"fl-hd"},c.issue?el("span",{class:"fl-n"},"#"+c.issue):null,el("span",{class:"fl-tt"},title),
-      c.pr?el("span",{class:"fl-pr"},"PR #"+c.pr.number):null),
-    tk,el("div",{class:"fl-sub "+cls},sub));
-  K.contextMenu(row,()=>[...(c.session?[{label:tr("fl.open"),icon:ICON.chat,onTap:()=>openSess(c.session.id)}]:[]),
-    {label:tr("fl.repo"),icon:K.icons.folder,onTap:()=>pgOpen("repo",c.root)},
-    ...(c.pr&&c.pr.url?[{label:tr("fl.openpr",{n:c.pr.number}),icon:IC_PR,onTap:()=>window.open(c.pr.url,"_blank","noopener")}]:[])],{radius:8});
-  return row}
-function flBlock(){
-  const ch=(SB.flow&&SB.flow.changes)||[];if(!ch.length)return[];
-  const closed=!!store.get("sbCol",{})["~flow"];
-  const fr=el("button",{class:"fl-head",type:"button","aria-expanded":String(!closed),title:tr("fl.hint"),
-      onclick:()=>{const c=Object.assign({},store.get("sbCol",{}));if(c["~flow"])delete c["~flow"];else c["~flow"]=1;store.set("sbCol",c);dskKey="";dskPaint()}},
-    el("span",{class:"d-ic",html:IC_FLOW}),el("span",{class:"d-tt"},tr("fl.title")),el("span",{class:"d-cnt"},String(ch.length)));
-  return closed?[fr]:[fr,el("div",{class:"fl"},...ch.map(flRow))]}
 function dskPaint(){
   if(!dsk||!dskEls||!cache)return;
   const ag0=store.get("sbAgent","all");if(ag0!=="all"&&!sbPresent().includes(ag0))store.set("sbAgent","all");
@@ -1930,7 +1888,7 @@ function dskPaint(){
   const terms=cache.terminals.filter(t=>okA(t.agent));
   const inf=sbCwd();
   const nm=s=>p.names[s.id]||srv(s.title);
-  const key=JSON.stringify([ag,mode,showAuto,showTmp,showHid,p,col,Object.keys(seen).length,[...inf],SB.pr&&SB.pr.repos,SB.flow&&SB.flow.changes,store.get("sbGrp",{}),
+  const key=JSON.stringify([ag,mode,showAuto,showTmp,showHid,p,col,Object.keys(seen).length,[...inf],SB.pr&&SB.pr.repos,store.get("sbGrp",{}),
     terms.map(t=>[t.name,trName(t),dskStatus(t),ago(t.created),t.agent,t.cwd,t.repo_root,t.automation]),
     sess.map(s=>[s.id,nm(s),s.live,s.term,ago(s.mtime),s.kind,s.cwd,s.repo_root,seen[s.id]<s.mtime])]);
   if(key===dskKey||document.querySelector(".k-cmenu,.k-pop"))return;dskKey=key;
@@ -1938,7 +1896,7 @@ function dskPaint(){
   const pinned=e=>e.k==="sess"&&p.pinned.includes(e.x.id);
   const byRecent=(a,b)=>(pinned(b)-pinned(a))||b.when-a.when;
   const quickOf=e=>(e.k==="sess"&&e.x.kind==="temporary")||!e.x.cwd||short(e.x.cwd)==="~";
-  const out=[...flBlock()];
+  const out=[];
   const infOf=e=>inf.get(e.x.cwd)||(e.x.repo_root?{branch:null,repo:null}:null);
   const rowOf=(e,lv)=>sbRow(e.k,e.x,{lv,inf:inf.get(e.x.cwd)||(e.x.repo_root?{branch:null,repo:null}:null),pin:pinned(e),dim:e.k==="sess"&&p.hidden.includes(e.x.id)});
   /* sesiones de la misma carpeta con el mismo título: una fila «×N» que se despliega */
@@ -1979,11 +1937,10 @@ function dskMark(){if(!dsk||!dskEls)return;ctxSync();const c=topOf(tab);
     r.classList.toggle("sel",on);if(on)r.setAttribute("aria-current","true");else r.removeAttribute("aria-current")});
   if(c&&c.kind==="sess"&&cache){const s=cache.sessions.find(x=>x.id===c.id),seen=sbSeen()||{};if(s&&(seen[s.id]||0)<s.mtime){seen[s.id]=s.mtime;store.set("seen",seen);dskKey="";dskPaint()}}}
 /* datos de proyectos y de PR por rama para el árbol (solo con la página a la vista) */
-const SB={proj:null,pr:null,flow:null,pt:0,rt:0,ft:0,n:{}};
+const SB={proj:null,pr:null,pt:0,rt:0,n:{}};
 async function sbFetch(){if(!dsk||!visible())return;const n=Date.now();
   if(n-SB.pt>(SB.proj&&SB.proj.loading?2500:8000)){SB.pt=n;try{SB.proj=await api("/api/projects?all=1");dskPaint()}catch{}}
-  if(SB.proj&&SB.proj.github&&n-SB.rt>(SB.pr&&SB.pr.loading?2500:30000)){SB.rt=n;try{SB.pr=await api("/api/prmap");dskPaint()}catch{}}
-  if(n-SB.ft>(SB.flow&&SB.flow.loading?2500:10000)){SB.ft=n;try{SB.flow=await api("/api/flow");dskPaint()}catch{}}}
+  if(SB.proj&&SB.proj.github&&n-SB.rt>(SB.pr&&SB.pr.loading?2500:30000)){SB.rt=n;try{SB.pr=await api("/api/prmap");dskPaint()}catch{}}}
 setInterval(sbFetch,2500);
 /* historial de navegación (atrás/adelante) entre Inicio, páginas, chats y sesiones */
 const NAV={h:[],i:-1,quiet:false};
