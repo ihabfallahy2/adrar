@@ -154,6 +154,14 @@ try {
   await clickText(".wb-tab", "Terminal"); await sleep(1200);
   check("terminal tab reuses its shell", await ev(`(cache.shells||[]).filter(x=>x.parent==='atlas-claude-wb').length`) === nPar && await ev(`Object.values(JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k=>/wbSide/.test(k)))))[0]`) === sideNm && await ev(`!!document.querySelector('.wb-term .xterm')`));
   await shot("terminal-tab.png");
+  // links button: a long sign-in address folded over several rows comes back whole and is copied on click
+  const longUrl = "https://example.test/login/device?code=" + "a1b2c3d4".repeat(30);
+  spawnSync("tmux", ["-L", sock, "send-keys", "-t", sideNm, `printf '%s\\n' 'Open ${longUrl}'`, "Enter"]); await sleep(900);
+  check("terminal shows a Links button", await ev(`!!document.querySelector('.wb-term .xt-links')`));
+  await ev(`document.querySelector('.wb-term .xt-links').click()`); await waitFor(`!!document.querySelector('.k-pop [role=option]')`, 5000);
+  check("Links lists the folded address whole", await ev(`[...document.querySelectorAll('.k-pop [role=option]')].length`) >= 1 && await ev(`fetch('/api/term/links?name='+encodeURIComponent(${j(sideNm)})).then(r=>r.json()).then(d=>d.links[0])`) === longUrl);
+  await ev(`(document.activeElement||document).dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`); await waitFor(`!document.querySelector('.k-pop')`, 3000);
+  check("Links menu closes with Esc", await ev(`!document.querySelector('.k-pop')`));
   await clickText(".wb-tab", "Overview"); await sleep(300);
   check("leaving the tab cleans up xterm", await ev(`document.querySelectorAll('.wb-term .xterm').length`) === 0);
   // avatars (GitHub data only), '+' tabs, agent actions in the read-only session view

@@ -587,6 +587,12 @@ function loadXterm(){
   document.head.append(el("link",{rel:"stylesheet",href:"/ui/vendor/xterm/xterm.css"}));
   xtLoad=script("/ui/vendor/xterm/xterm.js").then(()=>script("/ui/vendor/xterm/addon-fit.js")).catch(e=>{xtLoad=null;throw e});
   return xtLoad}
+/* Clipboard write that also works where the async clipboard is unavailable (plain http on a private address) */
+async function copyText(t){
+  try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(t);return true}}catch{}
+  const ta=document.createElement("textarea");ta.value=t;ta.setAttribute("readonly","");ta.style.cssText="position:fixed;top:-1000px;opacity:0";
+  const prev=document.activeElement;document.body.append(ta);ta.select();let ok=false;try{ok=document.execCommand("copy")}catch{}
+  ta.remove();try{prev&&prev.focus&&prev.focus({preventScroll:true})}catch{}return ok}
 function XTerm(name,host,banner){
   const cs=getComputedStyle(document.documentElement);
   const term=new Terminal({fontFamily:cs.getPropertyValue("--k-mono").trim()||"monospace",fontSize:13,scrollback:5000,cursorBlink:true,allowProposedApi:true,
@@ -599,13 +605,30 @@ function XTerm(name,host,banner){
   async function flush(){flushT=null;if(busy||!buf||!id)return;busy=true;const data=buf.slice(0,16384);buf=buf.slice(data.length);
     try{await post("/api/term/input",{id,data})}catch{}busy=false;if(buf)flush()}
   term.onData(d=>{buf+=d;if(!flushT&&!busy)flushT=setTimeout(flush,10)});
-  const paste=async()=>{try{const t=await navigator.clipboard.readText();if(t)term.paste(t)}catch{}};
+  const paste=async()=>{try{const t=await navigator.clipboard.readText();if(t)term.paste(t)}catch{toast(tr("xt.paste.no"),true)}};
+  const copySel=quiet=>{const t=term.getSelection();if(!t)return false;copyText(t).then(ok=>{if(!quiet||!ok)toast(ok?tr("xt.copied"):tr("xt.copy.no"),!ok)});return true};
   term.attachCustomKeyEventHandler(e=>{
     if(e.type==="keydown"&&e.ctrlKey&&e.shiftKey&&!e.altKey){
-      if(e.code==="KeyC"){const t=term.getSelection();if(t)navigator.clipboard?.writeText(t).catch(()=>{});return false}
+      if(e.code==="KeyC"){copySel(false);return false}
       if(e.code==="KeyV")return false}   // el navegador lanza el evento paste, que xterm ya gestiona
     return true});
-  host.addEventListener("contextmenu",e=>{e.preventDefault();paste()});
+  /* Copy on select (desktop, on by default): the selection goes to the clipboard as soon as the mouse is released.
+     Inside programs that use the mouse (tmux, editors), hold Shift while dragging to select. */
+  let selT=null;
+  term.onSelectionChange(()=>{clearTimeout(selT);if(!store.get("xtCopySel",true))return;selT=setTimeout(()=>{if(term.hasSelection())copySel(false)},180)});
+  host.addEventListener("contextmenu",e=>{e.preventDefault();if(!copySel(false))paste()});   // right click: copy the selection, or paste
+  /* Links: the web addresses on the screen and recent history, read by the server with folded lines joined,
+     so a long sign-in address comes back whole. Each one can be copied or opened. */
+  const lb=el("button",{class:"xt-links",type:"button",title:tr("xt.links.t"),"aria-label":tr("xt.links.t")},el("span",{class:"xt-li",html:K.icons.link||""}),el("span",{},tr("xt.links")));
+  lb.addEventListener("mousedown",e=>e.preventDefault());
+  lb.addEventListener("click",async()=>{let d;try{d=await api("/api/term/links?name="+encodeURIComponent(name))}catch{d={links:[]}}
+    const ls=(d&&d.links)||[];
+    if(!ls.length){toast(tr("xt.links.none"));return}
+    K.popover(lb,{label:tr("xt.links"),align:"end",minWidth:320,search:ls.length>8,
+      items:ls.map(u=>({id:u,label:u.length>70?u.slice(0,69)+"…":u,desc:tr("xt.links.d")})),
+      onPick:it=>{copyText(it.id).then(ok=>toast(ok?tr("xt.copied"):tr("xt.copy.no"),!ok))}})});
+  if(getComputedStyle(host).position==="static")host.style.position="relative";
+  host.append(lb);
   function connect(){
     clearTimeout(timer);if(dead)return;es?.close();id=null;
     fitNow();sent=[term.cols,term.rows];
