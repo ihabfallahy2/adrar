@@ -3,6 +3,15 @@
 ## 0.1.0 (unreleased)
 
 ### Added
+- Automations, phase 2 (#41): remote runners. Why: automations should also run on an always-on server while the default
+  stays this computer. A runner is another Atlas Command instance (URL + its token) stored in `runners.json` (0600, at most
+  10); the token is only sent to it in `X-Atlas-Token` (the header the server already accepts), never returned, logged or
+  followed through redirects, and TLS is always verified (`ATLAS_RUNNER_CA` for a private CA). URLs must be https, or http
+  only for loopback, RFC 1918, tailnet, `*.ts.net` and `*.local`. Automations gain a `runner` (default local): the list merges
+  local and remote ones (remote lists cached 15 s, errors per runner, 8 s / 2 MB limits) and create, edit, toggle, run,
+  history and preview are proxied to the runner, which owns the scheduler, sessions and history. New endpoints: `GET /api/info`,
+  `/api/runners*`. UI: Settings > Runners (add, test, remove), runner chip, filter and offline banner on the Automations
+  page, a runner menu in the editor. Guide: "Run automations on a server" (README, site en/es).
 - Automations, phase 1 (#39). A new **Automations** page (left navigation, Alt+A, between My work and Repositories) runs
   agents by themselves on this machine. An automation has a name, folder, agent (model / effort), prompt, trigger, mode and
   limits, and is **off by default**. Triggers: a 5-field cron schedule in local time (`cron_parse` / `cron_next`, DST-safe
