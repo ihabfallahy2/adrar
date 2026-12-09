@@ -258,6 +258,24 @@ file list or timestamps; Codex has no background tracking; Claude has no effort 
 endpoints). Transcripts are parsed incrementally and cached by file size and modification time, and `git` runs at
 most once every 10 s per folder.
 
+## Rules for agents
+
+One place for the rules every agent should follow, kept in Atlas Command and not in your repositories or in the agents'
+own config files. Open it from **Edit rules** in the Work tab, which also shows the effective delivery target
+("Stops at release"). There are two layers, merged global then project:
+
+- **Delivery policy**: `stop_at` (`pr`, `develop`, `release` or `deploy`), `deploy` (how to deploy; none means do not deploy)
+  and `notify` (what to do when finished). A project value replaces the global one field by field; an unset field inherits.
+- **Free rules** in Markdown: the global text first, then the project's, each under its own heading (20 KB each).
+
+A project is identified by its git `origin` URL (ssh and https clones and worktrees of a repository share it), or by the
+repository path when it has no remote. Everything is stored in `$XDG_CONFIG_HOME/atlas-command/rules.json` (mode 600).
+When both layers are empty nothing is injected. The rules are handed to agents Atlas Command starts (new chats, restored
+sessions and automation runs): Claude Code gets `--append-system-prompt`, Codex `-c developer_instructions=...`, and
+Gemini (agy), which has no system prompt, gets them as its first message (not on a resumed conversation). A flag you
+pass yourself for the same purpose wins. They are informative: Atlas Command does not block any action. API:
+`GET /api/rules?cwd=` or `?term=`/`?session=`, and `POST /api/rules` with `{scope, cwd, policy, rules}`.
+
 ## Terminal on desktop
 
 On the desktop layout, the terminal view of an agent is a real terminal (xterm.js) that fills the main area: type

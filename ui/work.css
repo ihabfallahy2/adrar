@@ -94,3 +94,15 @@ a.wk-tl:hover{text-decoration:underline}
 .wk-mut .wb-av{vertical-align:middle}
 .wk-rt .wk-mut{display:flex;align-items:center;gap:5px}
 .wk-rt .wk-mut .wb-av{width:14px;height:14px;font-size:8px;flex:none}
+
+/* reglas para los agentes */
+.wk-rules b{font-weight:600}
+.rl-form{padding:0 16px 24px;display:grid;gap:var(--s3)}
+.rl-layer{display:grid;gap:var(--s3)}
+.rl-f{display:grid;grid-template-columns:120px minmax(0,1fr);gap:var(--s3);align-items:start}
+.rl-l{font-size:var(--fs-13);color:var(--k-label2);padding-top:6px}
+.rl-c{display:grid;gap:6px;min-width:0}
+.rl-ta{min-height:110px;resize:vertical;width:100%}
+.rl-txt[hidden]{display:none}
+.rl-save{justify-self:end}
+@media (max-width:560px){.rl-f{grid-template-columns:1fr;gap:var(--s1)}.rl-l{padding-top:0}}
