@@ -212,7 +212,7 @@ try {
   await click(".au-newbtn");
   check("editor offers the three kinds", await waitFor(`document.querySelectorAll('.au-kindsel button').length===3`, 4000));
   await click('.au-kindsel button[data-kind="command"]');
-  check("command kind hides agent and prompt, shows the script box", await waitFor(`document.querySelector('.au-cmd')&&!document.querySelector('.au-cmd').closest('.au-f').hidden&&document.querySelector('.au-agm').closest('.au-f').hidden&&document.querySelector('.au-ta:not(.au-cmd)').closest('.au-f').hidden`, 3000)
+  check("command kind hides agent and prompt, shows the script box", await waitFor(`document.querySelector('.au-cmd')&&!document.querySelector('.au-cmd').closest('.au-f').hidden&&document.querySelector('.au-agm').closest('.au-f').hidden&&document.querySelector('.au-ta:not(.au-cmd):not(.au-ofprompt)').closest('.au-f').hidden`, 3000)
     && /ATLAS_AUTOMATION_ID/.test(await txt(".au-cmd + .au-hint")));
   await setVal(".au-name-in", "Say hello");
   await pickMenu(".au-fold", "proj");
@@ -223,6 +223,21 @@ try {
   check("stored as kind command in Act mode without agent fields", cmdAuto && cmdAuto.kind === "command" && cmdAuto.mode === "act" && !("agent" in cmdAuto) && !("prompt" in cmdAuto));
   await ev(`[...document.querySelectorAll('.au-card')].find(c=>c.querySelector('.au-name').textContent==='Say hello').querySelector('.au-runbtn').click()`);
   check("command run finishes Done with exit 0 and its output", await (async () => { for (let i = 0; i < 60; i++) { const r = (await api("/api/automations/runs?id=" + cmdAuto.id)).runs[0]; if (r && r.status === "done") return r.exit === 0 && /hello-from-command/.test(r.report); await sleep(500); } return false; })());
+
+  // ---- 7. hand a failed command's output to an agent ----
+  await click(".au-newbtn");
+  await click('.au-kindsel button[data-kind="command"]');
+  check("failure hand-off section is offered for commands, collapsed until ticked", await waitFor(`document.querySelector('.au-ofchk')&&!document.querySelector('.au-ofchk').closest('.au-f').hidden&&document.querySelector('.au-ofbox').hidden`, 3000));
+  await setVal(".au-name-in", "Fails then asks");
+  await pickMenu(".au-fold", "proj");
+  await setVal(".au-cmd", "echo broken; exit 3");
+  await click(".au-ofchk");
+  check("ticking it shows agent, mode and prompt", await waitFor(`!document.querySelector('.au-ofbox').hidden&&document.querySelector('.au-ofprompt')`, 3000));
+  await setVal(".au-ofprompt", "Explain the failure. Do not change any files.");
+  await click(".au-save");
+  check("card shows the AI-on-failure badge", await waitFor(`(()=>{const c=[...document.querySelectorAll('.au-card')].find(x=>x.querySelector('.au-name').textContent==='Fails then asks');return c&&/AI on failure/.test(c.querySelector('.au-meta').textContent)})()`, 6000));
+  const ofAuto = (await api("/api/automations")).automations.find(a => a.name === "Fails then asks");
+  check("stored with on_failure in propose mode", ofAuto && ofAuto.on_failure && ofAuto.on_failure.mode === "propose" && /Explain the failure/.test(ofAuto.on_failure.prompt));
   check("no console errors", errs.length === 0, JSON.stringify(errs));
 } catch (e) { check("script ran to the end", false, String(e).slice(0, 300)); try { await globalThis.__shot("failure.png"); } catch {} console.log("page errors:", JSON.stringify(errs)); }
 fs.writeFileSync(path.join(out, "automations-check.json"), JSON.stringify(results, null, 1));
