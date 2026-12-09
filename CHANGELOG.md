@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0 - 2026-12-09
+
+### Automations: expand a card to see its last runs (#118)
+- Clicking an automation card (or its chevron) expands it and shows its three most recent runs underneath as smaller, indented child cards: status, trigger, time and duration, a link to the session, and the error of a failed run. A link under them opens the full history page. One card is open at a time; the buttons inside the card keep their behaviour. No server change. Why: the run history was only reachable through "..." > History; a quick look at the last runs is now one click away without leaving the list.
+
 ## 0.5.0 - 2026-12-09
 
 ### Login cookie lasts 30 days and rolls (#105)
