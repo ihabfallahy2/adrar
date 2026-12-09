@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0 - 2026-12-09
 
 ### Automations without AI: commands, scripts and built-in tools (#128)
 - An automation can now be a shell command or one of four built-in tools (`git-hygiene`, `gh-review`, `deps-outdated`, `run-tests`, in the new `tools/` folder, Python standard library only) instead of an AI agent. They run in a tmux session through the login shell, get `ATLAS_*` environment variables, finish as done (exit 0) or failed (`exit code N`) and keep the last 200 lines of output in the history. Read-only tools run in Propose mode; commands and `run-tests` are Act mode, with the same confirmation and trusted-author rules as agents. New API fields `kind`, `command`, `tool`, and `kinds`/`tools` in the listing and `/api/info`; existing automations are unchanged. Why: recurring work such as running tests, a git hygiene report or a dependency check needs no model, and a script is cheaper, faster and predictable.
