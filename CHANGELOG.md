@@ -5,6 +5,11 @@
 ### Automations: expand a card to see its last runs (#118)
 - Clicking an automation card (or its chevron) expands it and shows its three most recent runs underneath as smaller, indented child cards: status, trigger, time and duration, a link to the session, and the error of a failed run. A link under them opens the full history page. One card is open at a time; the buttons inside the card keep their behaviour. No server change. Why: the run history was only reachable through "..." > History; a quick look at the last runs is now one click away without leaving the list.
 
+## 0.5.1 - 2026-12-09
+
+### Option card: send button for "Next" menus and a field for "Type something" (#117)
+- In a multi-select that is one of several questions, the confirm line reads "Next" instead of "Submit"; it was taken as the last option's description, so the card had no send button and only Cancel worked. It now shows a Next button beside Cancel. Tapping the free-text option ("Type something", "Type something else") opens a text field in the card: sending moves the cursor to that option and types the answer, pressing Enter only in single-choice menus. The menu footer "Enter to select" also marks a pending question, so the card stays when the cursor is not on option 1. Why: the option card got stuck and free-text answers had nowhere to be written.
+
 ## 0.5.0 - 2026-12-09
 
 ### Login cookie lasts 30 days and rolls (#105)
