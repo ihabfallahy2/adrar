@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 - 2026-12-09
 
 ### Login cookie lasts 30 days and rolls (#105)
 - The cookie set by `/?token=` now lasts 30 days instead of one year and is renewed whenever an authenticated browser loads the main page, so active users stay logged in and a stolen idle cookie expires. The token redirect sends `Cache-Control: no-store` and `Referrer-Policy: no-referrer`. `rotate-token` still logs out every device. Why: a long-lived cookie and a token in a URL widen the window for a leak.
