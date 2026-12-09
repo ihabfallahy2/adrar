@@ -266,6 +266,8 @@ html.kb .composer{padding-bottom:8px}
 .ask .opt.on .n.box{background:var(--k-tint);color:#fff;box-shadow:none}
 .ask pre{font:12px/1.4 var(--k-mono);letter-spacing:0;background:var(--k-fill3);border-radius:12px;padding:8px 10px;margin:0 0 8px;white-space:pre-wrap;max-height:180px;overflow:auto;color:var(--k-label)}
 .ask .row2{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.ask .othrow{display:flex;gap:6px;align-items:center;margin-top:8px}
+.ask .othrow .oth{flex:1;resize:none;padding:10px 14px;min-height:42px;max-height:140px;background:var(--k-fill3);box-shadow:inset 0 0 0 1.5px var(--k-tint)}
 /* acción bloqueada por Claude Code */
 .ask.blk .bh{display:flex;align-items:center;gap:6px;font-size:13px;line-height:18px;font-weight:600;letter-spacing:-.08px;color:var(--k-orange,#ff9f0a);text-transform:uppercase}
 .ask.blk .bh svg{width:16px;height:16px}
