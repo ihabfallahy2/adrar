@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.12.0 - 2026-12-10
 
 ### Rules rework: Markdown only, live preview and the CLIs' own rule files (#160)
 - Rules are Markdown at three levels (global, project, chat; chat > project > global, with the precedence line). The structured fields (stop at, deploy, when finished) are gone from the UI and the Work tab's Delivery line is removed. Layers in `rules.json` that still have policy values are converted on load into Markdown lines at the top of the layer's text (same wording as before) and the policy is dropped on the next save; `POST /api/rules` still accepts `policy` (deprecated) and converts it the same way. `GET /api/rules` no longer returns `overrides`, `globalOverriddenIn` or a per-layer `policy`, and adds `agyIntro` and `precedence`. Launch injection is unchanged.
