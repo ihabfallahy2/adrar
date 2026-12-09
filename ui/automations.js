@@ -46,6 +46,9 @@
     "au.tool.gh-review": "GitHub review digest", "au.tool.gh-review.d": "Open pull requests without a review or with failing checks, issues without labels. Needs ATLAS_GITHUB=1.",
     "au.tool.deps-outdated": "Outdated dependencies", "au.tool.deps-outdated.d": "npm, project virtualenv, Go and Cargo packages with a newer version.",
     "au.tool.run-tests": "Run tests", "au.tool.run-tests.d": "Detects the test command of the project (npm, pytest, unittest, cargo, go, make) and runs it.",
+    "au.of": "If it fails", "au.of.on": "If it fails, hand the output to an agent", "au.of.h": "When the command ends with an error, an agent starts with its output (up to 200 lines) as untrusted text. It does not count against the daily limit.",
+    "au.of.badge": "\u2192 AI on failure", "au.of.ph": "Explain why the tests fail and propose a fix. Do not change any files.", "au.of.prompt": "What the agent should do",
+    "au.run.followup": "Follow-up of {t}", "au.run.followto": "AI follow-up", "au.run.fuerr": "No follow-up: {e}",
     "au.tpl.nightly-tests": "Nightly tests", "au.tpl.git-hygiene": "Git hygiene report", "au.tpl.gh-review-digest": "GitHub review digest",
     "au.tpl.outdated-deps": "Weekly outdated dependencies", "au.tpl.custom-script": "Custom script",
     "au.pick.repo": "Pick a repository", "au.folder.need": "Pick a folder", "au.status.none": "–",
@@ -101,6 +104,9 @@
     "au.tool.gh-review": "Resumen de revisiones de GitHub", "au.tool.gh-review.d": "Pull requests abiertos sin revisión o con checks fallidos, incidencias sin etiquetas. Necesita ATLAS_GITHUB=1.",
     "au.tool.deps-outdated": "Dependencias desactualizadas", "au.tool.deps-outdated.d": "Paquetes de npm, del entorno virtual del proyecto, Go y Cargo con una versión más nueva.",
     "au.tool.run-tests": "Ejecutar pruebas", "au.tool.run-tests.d": "Detecta el comando de pruebas del proyecto (npm, pytest, unittest, cargo, go, make) y lo ejecuta.",
+    "au.of": "Si falla", "au.of.on": "Si falla, pasar la salida a un agente", "au.of.h": "Cuando el comando termina con error, arranca un agente con su salida (hasta 200 líneas) como texto no fiable. No cuenta para el límite diario.",
+    "au.of.badge": "\u2192 IA si falla", "au.of.ph": "Explica por qué fallan las pruebas y propón una solución. No cambies ningún archivo.", "au.of.prompt": "Qué debe hacer el agente",
+    "au.run.followup": "Seguimiento de {t}", "au.run.followto": "Seguimiento de IA", "au.run.fuerr": "Sin seguimiento: {e}",
     "au.tpl.nightly-tests": "Pruebas nocturnas", "au.tpl.git-hygiene": "Informe de limpieza de git", "au.tpl.gh-review-digest": "Resumen de revisiones de GitHub",
     "au.tpl.outdated-deps": "Dependencias desactualizadas, cada semana", "au.tpl.custom-script": "Script propio",
     "au.pick.repo": "Elige un repositorio", "au.folder.need": "Elige una carpeta", "au.status.none": "–",
@@ -152,6 +158,7 @@ function auTrigText(t) {
 function auRunTrigText(r) {
   const t = r.trigger || {};
   if (t.type === "manual") return tr("au.run.manual");
+  if (t.type === "followup") return tr("au.run.followto");
   if (t.type === "github") return (t.number ? "#" + t.number + " " : "") + (t.title || tr("au.ev." + t.event));
   return t.missed ? tr("au.run.missed") : tr("au.run.schedule");
 }
@@ -234,6 +241,7 @@ function PgAuto(body, ent) {
         K.chip(base(a.cwd), { icon: K.icons.folder, title: short(a.cwd) }), K.chip(auTrigText(a.trigger), { icon: a.trigger.type === "github" ? ICON.git : K.icons.clock }),
         auKind(a) === "agent" ? el("span", { class: "au-ag " + a.agent, title: ag.label, html: MARK[a.agent] || MARK.claude }) : K.chip(auKindBadge(a), { icon: K.icons.terminal || K.icons.play }),
         K.chip(tr(a.mode === "act" ? "au.mode.act" : "au.mode.propose"), { tone: a.mode === "act" ? "warn" : undefined, icon: a.mode === "act" ? K.icons.pencil : K.icons.eye }),
+        a.on_failure ? K.chip(tr("au.of.badge"), { title: tr("au.of.on") }) : null,
         el("button", { class: "au-lastb", type: "button", onclick: () => openLast(a) }, statusChip(a))));
     return el("div", { class: "au-item" + (open ? " open" : "") }, art, open ? kids(a) : null);
   }
@@ -249,7 +257,7 @@ function PgAuto(body, ent) {
       el("span", { class: "au-meta" }, K.chip(auTrigText(t.trigger.type === "github" ? { ...t.trigger, repo: "owner/repo" } : t.trigger), { icon: t.trigger.type === "github" ? ICON.git : K.icons.clock }),
         K.chip(tr(t.mode === "act" ? "au.mode.act" : "au.mode.propose"), { tone: t.mode === "act" ? "warn" : undefined })))));
   }
-  const fromTemplate = t => ({ _new: true, name: tr("au.tpl." + t.id), kind: t.kind, tool: t.tool, command: t.command, prompt: t.prompt, mode: t.mode, trigger: JSON.parse(JSON.stringify(t.trigger)), limits: { max_per_day: 10, missed: "skip" } });
+  const fromTemplate = t => ({ _new: true, name: tr("au.tpl." + t.id), kind: t.kind, tool: t.tool, command: t.command, prompt: t.prompt, mode: t.mode, on_failure: t.on_failure ? JSON.parse(JSON.stringify(t.on_failure)) : null, trigger: JSON.parse(JSON.stringify(t.trigger)), limits: { max_per_day: 10, missed: "skip" } });
 
   /* ---- list ---- */
   function paintList() {
@@ -287,9 +295,12 @@ function PgAuto(body, ent) {
       const plain = r.kind === "command" || r.kind === "tool";
       const rep = r.status === "done" || r.report ? el("details", { class: "au-rep" }, el("summary", {}, tr(plain ? "au.run.output" : "au.run.report")),
         r.report ? (plain ? el("pre", { class: "au-pre" }, r.report) : el("div", { class: "au-md md", html: md(r.report) })) : el("p", { class: "hm-mut" }, tr("au.run.noreport"))) : null;
-      return el("div", { class: "au-run", "data-run": r.id }, el("div", { class: "au-rt" }, auStatus(r.status), K.chip(tr(r.mode === "act" ? "au.run.mode.act" : "au.run.mode.propose"), { tone: r.mode === "act" ? "warn" : undefined, icon: r.mode === "act" ? K.icons.pencil : K.icons.eye }), el("span", { class: "au-rtrig" }, auRunTrigText(r)),
+      const link = (id, text) => el("button", { class: "au-lastb au-fu", type: "button", "data-goto": id, onclick: () => { const n = document.querySelector('.au-run[data-run="' + id + '"]'); if (n) { n.scrollIntoView({ block: "center" }); n.classList.add("au-flash"); } } }, text);
+      const par = r.parent && rs.find(x => x.id === r.parent);
+      return el("div", { class: "au-run", "data-run": r.id }, el("div", { class: "au-rt" }, auStatus(r.status),
+        r.parent ? link(r.parent, tr("au.run.followup", { t: par ? auStamp(par.started) : "" })) : null, r.followup ? link(r.followup, tr("au.run.followto")) : null, K.chip(tr(r.mode === "act" ? "au.run.mode.act" : "au.run.mode.propose"), { tone: r.mode === "act" ? "warn" : undefined, icon: r.mode === "act" ? K.icons.pencil : K.icons.eye }), el("span", { class: "au-rtrig" }, auRunTrigText(r)),
         el("span", { class: "au-rwhen" }, runWhen(r)), r.exit != null ? K.chip(tr("au.run.exit", { c: r.exit }), { tone: r.exit ? "warn" : undefined }) : null, open),
-        r.error ? el("p", { class: "au-err" }, r.error) : null, rep);
+        r.error ? el("p", { class: "au-err" }, r.error) : null, r.followup_error ? el("p", { class: "au-err" }, tr("au.run.fuerr", { e: r.followup_error })) : null, rep);
     })));
     return out;
   }
@@ -301,7 +312,7 @@ function PgAuto(body, ent) {
     const back = el("button", { class: "btn-ghost btn-sm au-back", type: "button", onclick: () => go("list") }, tr("au.back"));
     const rmenu = auRunners().length || remote ? K.menu({ className: "au-runnerm", label: tr("au.runner"), icon: remote ? K.icons.globe : K.icons.laptop, search: false, minWidth: 220, value: runner,
       items: [{ id: "local", label: tr("au.thiscomp"), icon: K.icons.laptop }, ...auRunners().map(r => ({ id: r.id, label: r.name, icon: K.icons.globe }))],
-      onChange: v => { if (v === runner) return; AU.edit = Object.assign({}, snap(), { runner: v, cwd: "", agent: "", model: "", effort: "" }); if (v !== "local") loadRdata(v); key = ""; paint(); } }) : null;
+      onChange: v => { if (v === runner) return; AU.edit = Object.assign({}, snap(), { runner: v, cwd: "", agent: "", model: "", effort: "", on_failure: null }); if (v !== "local") loadRdata(v); key = ""; paint(); } }) : null;
     const rel = !(auRunners().length || remote) ? null : isNew ? rmenu.el : K.chip(auRunnerName(runner), { icon: remote ? K.icons.globe : K.icons.laptop, title: tr("au.runner.fixed") });
     const head = pgHead(isNew ? tr("au.new") : src.name || tr("au.edit"), null, back);
     if (remote && !(rd && rd.ok)) {
@@ -313,14 +324,15 @@ function PgAuto(body, ent) {
     const meta = id => catalog.find(a => a.id === id) || agentMeta(id), rinfo = remote ? (auRunner(runner) || rd) : d0();
     const kinds = rinfo.kinds || ["agent"], tools = rinfo.tools || [];
     const f = { kind: kinds.includes(src.kind) ? src.kind : "agent", tool: src.tool || (tools[0] || {}).id || "", command: src.command || "", id: src.id, runner, name: src.name || "", cwd: src.cwd || (remote ? "" : store.get("cwd", "")), agent: src.agent || (catalog.find(x => x.installed) || {}).id || "claude", model: src.model || "", effort: src.effort || "",
-      prompt: src.prompt || "", mode: src.mode || "propose", enabled: !!src.enabled,
+      prompt: src.prompt || "", mode: src.mode || "propose", enabled: !!src.enabled, of: src.on_failure ? Object.assign({ agent: "", model: "", effort: "", mode: "propose", prompt: "" }, src.on_failure) : null,
       trigger: JSON.parse(JSON.stringify(src.trigger || { type: "schedule", cron: "0 9 * * 1-5" })), limits: Object.assign({ max_per_day: 10, missed: "skip" }, src.limits || {}) };
+    if (f.of && !catalog.some(x => x.id === f.of.agent && x.installed)) { f.of.agent = f.agent; f.of.model = ""; f.of.effort = ""; }
     if (f.trigger.type === "github" && !f.trigger.event) f.trigger.event = "pr_opened";
     let sched = auParseCron(f.trigger.cron);
     if (sched.kind === "custom") sched.cron = f.trigger.cron || "";
     if (sched.h == null) { sched.h = 9; sched.m = sched.m || 0; sched.d = sched.d == null ? 1 : sched.d; }
     const gh = f.trigger.type === "github" ? f.trigger : { type: "github", repo: "", event: "pr_opened" };
-    const snap = () => ({ kind: f.kind, tool: f.tool, command: f.command, id: f.id, name: f.name, cwd: f.cwd, agent: f.agent, model: f.model, effort: f.effort, prompt: f.prompt, mode: f.mode, enabled: f.enabled, trigger: f.trigger, limits: f.limits });
+    const snap = () => ({ kind: f.kind, tool: f.tool, command: f.command, id: f.id, name: f.name, cwd: f.cwd, agent: f.agent, model: f.model, effort: f.effort, prompt: f.prompt, mode: f.mode, enabled: f.enabled, on_failure: f.of, trigger: f.trigger, limits: f.limits });
     const field = (label, ...kids) => el("div", { class: "au-f" }, el("label", { class: "au-fl" }, label), el("div", { class: "au-fc" }, ...kids));
     const err = el("p", { class: "au-err", role: "alert", hidden: true });
     const inp = (cls, v, ph, on, attrs) => el("input", Object.assign({ class: "au-in " + cls, type: "text", value: v || "", placeholder: ph || "", autocomplete: "off", spellcheck: "false", oninput: e => on(e.target.value) }, attrs || {}));
@@ -362,7 +374,7 @@ function PgAuto(body, ent) {
     const syncKind = () => {
       kindSel.hidden = kinds.length < 2;
       kindSel.replaceChildren(...kinds.map(k => el("button", { type: "button", role: "radio", class: f.kind === k ? "on" : "", "aria-checked": String(f.kind === k), "data-kind": k,
-        onclick: () => { f.kind = k; syncKind(); syncAgent(); } }, tr("au.k." + k))));
+        onclick: () => { f.kind = k; syncKind(); syncAgent(); syncOf(); } }, tr("au.k." + k))));
       const ag = f.kind === "agent";
       for (const n of [rowAgent, rowMode, rowPrompt]) n.hidden = !ag;
       rowCmd.hidden = f.kind !== "command"; rowTool.hidden = f.kind !== "tool";
@@ -371,6 +383,33 @@ function PgAuto(body, ent) {
       rowFixed.hidden = ag; fixedNote.textContent = effMode() === "propose" ? tr("au.mode.fixed.propose") : tr("au.mode.fixed.act");
     };
     const fixedNote = el("p", { class: "au-hint" });
+
+    /* "if it fails" follow-up of commands and tools */
+    const ofChk = el("input", { type: "checkbox", class: "au-ofchk", "aria-label": tr("au.of.on"), onchange: e => {
+      f.of = e.target.checked ? (f.of || { agent: f.agent, model: "", effort: "", mode: "propose", prompt: "" }) : null; syncOf(); } });
+    const ofAgm = K.menu({ className: "au-ofag", label: tr("au.agent"), minWidth: 180, items: agents.map(a => ({ id: a.id, label: a.label, icon: MARK[a.id] || MARK.claude })), value: (f.of || {}).agent || f.agent,
+      onChange: v => { f.of.agent = v; f.of.model = ""; f.of.effort = ""; syncOf(); } });
+    const ofMdm = K.menu({ className: "au-ofmdl", label: tr("model"), icon: K.icons.sparkles, onChange: v => { f.of.model = v; } });
+    const ofEfm = K.menu({ className: "au-ofeff", label: tr("effort"), icon: K.icons.pulse, onChange: v => { f.of.effort = v; } });
+    const ofSeg = el("div", { class: "hm-seg au-ofmode", role: "radiogroup", "aria-label": tr("au.mode") }), ofNote = el("p", { class: "au-hint" });
+    const ofPrompt = el("textarea", { class: "au-ta au-ofprompt", rows: "4", maxlength: "20000", placeholder: tr("au.of.ph"), "aria-label": tr("au.of.prompt"), oninput: e => { if (f.of) f.of.prompt = e.target.value; } });
+    ofPrompt.value = (f.of || {}).prompt || "";
+    const ofBox = el("div", { class: "au-ofbox" }, el("div", { class: "au-row" }, ofAgm.el, ofMdm.el, ofEfm.el), ofSeg, ofNote, ofPrompt);
+    const syncOf = () => {
+      rowOf.hidden = f.kind === "agent" || !rinfo.followup;
+      ofChk.checked = !!f.of; ofBox.hidden = !f.of;
+      if (!f.of) return;
+      const a = meta(f.of.agent), caps = a.capabilities || [], ro = !rinfo.readonly_agents || rinfo.readonly_agents.includes(f.of.agent);
+      ofMdm.el.hidden = !(caps.includes("launch_model") && (a.models || []).length); ofEfm.el.hidden = !caps.includes("launch_effort");
+      if (!ofMdm.el.hidden) ofMdm.set(modelItems(a), f.of.model);
+      if (!ofEfm.el.hidden) ofEfm.set([{ id: "", label: tr("effort") + " \u00b7 " + tr("eff.auto"), short: tr("eff.auto") }, ...(a.efforts || []).map(id => ({ id, label: EFFN[id] || id }))], f.of.effort);
+      ofAgm.set(agents.map(x => ({ id: x.id, label: x.label, icon: MARK[x.id] || MARK.claude })), f.of.agent);
+      if (!ro && f.of.mode === "propose") f.of.mode = "act";
+      ofSeg.replaceChildren(...["propose", "act"].map(m => el("button", { type: "button", role: "radio", class: f.of.mode === m ? "on" : "", "aria-checked": String(f.of.mode === m), "data-mode": m,
+        disabled: m === "propose" && !ro ? "disabled" : null, onclick: () => { f.of.mode = m; syncOf(); } }, tr(m === "act" ? "au.mode.act" : "au.mode.propose"))));
+      ofNote.textContent = (ro ? "" : tr("au.mode.noro", { a: a.label }) + " ") + tr(f.of.mode === "act" ? "au.mode.act.t" : "au.mode.propose.t");
+    };
+    const rowOf = field(tr("au.of"), el("label", { class: "au-inl au-ofl" }, ofChk, tr("au.of.on")), el("p", { class: "au-hint" }, tr("au.of.h")), ofBox);
 
     /* trigger */
     const kindSeg = el("div", { class: "hm-seg au-kind", role: "tablist", "aria-label": tr("au.trigger") });
@@ -423,7 +462,9 @@ function PgAuto(body, ent) {
       try { const out = { id: f.id, runner: f.runner, name: f.name, cwd: f.cwd, agent: f.agent, model: f.model, effort: f.effort, prompt: f.prompt, mode: f.mode, trigger: f.trigger, limits: f.limits, enabled: f.enabled };
         if (f.kind !== "agent") { out.kind = f.kind; for (const k of ["agent", "model", "effort", "prompt", "mode"]) delete out[k]; if (f.kind === "command") out.command = f.command; else out.tool = f.tool; }
         if (!f.id) delete out.id; if (f.trigger.type === "github") { if (!f.trigger.branch) delete f.trigger.branch; }
-        if (effMode() === "act" && f.trigger.type === "github") {
+        delete out.on_failure;
+        if (f.kind !== "agent" && f.of && rinfo.followup) { out.on_failure = { agent: f.of.agent, mode: f.of.mode, prompt: f.of.prompt }; if (f.of.model) out.on_failure.model = f.of.model; if (f.of.effort) out.on_failure.effort = f.of.effort; }
+        if ((effMode() === "act" || (out.on_failure && out.on_failure.mode === "act")) && f.trigger.type === "github") {
           if (!await confirmSheet({ title: tr("au.act.q"), text: tr("au.act.t"), ok: tr("au.act.ok") })) return;
           out.confirm_act = true; }
         const a = await api("/api/automations", out); if (!remote) store.set("cwd", a.cwd); toast(tr("au.saved")); AU.edit = null; await load(); go("list");
@@ -433,12 +474,12 @@ function PgAuto(body, ent) {
       rowCmd = field(tr("au.cmd"), cmd, el("p", { class: "au-hint" }, tr("au.cmd.h"))), rowTool = field(tr("au.tool"), el("div", { class: "au-row" }, toolMenu.el, toolBadge), toolNote),
       rowFixed = field(tr("au.mode"), fixedNote);
     rowKind.hidden = kinds.length < 2;
-    syncAgent(); syncKind(); paintKind(); paintTrig();
+    syncAgent(); syncKind(); syncOf(); paintKind(); paintTrig();
     return [pgHead(isNew ? tr("au.new") : f.name || tr("au.edit"), null, back),
       el("div", { class: "au-form" },
         rel ? field(tr("au.runner"), rel) : null, rowKind, field(tr("au.name"), name), field(tr("folder"), fold.el), rowAgent, rowMode, rowTool, rowFixed, field(tr("au.trigger"), kindSeg, trigBox),
         field(tr("au.limits"), el("div", { class: "au-row" }, el("label", { class: "au-inl" }, tr("au.perday"), perday), missed.el)),
-        rowPrompt, rowCmd, err, el("div", { class: "au-foot" }, save, el("button", { class: "btn-ghost btn-sm", type: "button", onclick: () => go("list") }, tr("cancel"))))];
+        rowPrompt, rowCmd, rowOf, err, el("div", { class: "au-foot" }, save, el("button", { class: "btn-ghost btn-sm", type: "button", onclick: () => go("list") }, tr("cancel"))))];
   }
 
   function paint() {

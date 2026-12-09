@@ -407,6 +407,14 @@ An automation is: a name, a folder, an agent (with optional model and effort), a
   to one line, the URL and branch are only set when they are valid, but a script must still never run them as code
   (quote them: `"$ATLAS_EVENT_TITLE"`). API: `kind` (`agent` by default), `command` or `tool`; `GET /api/automations` and
   `GET /api/info` list `kinds` and `tools`, and a runner that does not report them only offers agents.
+- **Failure hand-off.** A command or tool automation may have `on_failure` (`{agent, model?, effort?, mode, prompt}`, validated
+  like an agent automation). When a run ends `failed` with a non-zero exit code (not after a timeout, a closed session or a
+  skip) and the automation still has `on_failure`, a separate agent run starts (`kind: agent`, `parent`, trigger
+  `{type: "followup", run}`) with the prompt, the GitHub event data if any and the command output (200 lines, 8 KB, control
+  characters removed, runs of `<` and `>` collapsed) between `COMMAND OUTPUT` markers as untrusted text. It does not count
+  against `max_per_day`, respects the global concurrency limit (otherwise the failed run gets `followup_error`), and the parent
+  run gets `followup`. An Act follow-up with a GitHub trigger needs `confirm_act`, and for a read-only tool the author is checked
+  again. `GET /api/automations` reports `followup: true` when supported.
 - **Modes.** *Propose* starts the agent read-only and asks for a report: Claude with `--permission-mode plan`, Codex with
   `--sandbox read-only --ask-for-approval on-request`, Gemini (agy) with `--mode plan`. An agent without a read-only mode
   cannot be used in Propose mode. *Act* is a normal session with the usual approvals: edits and commands still ask you, and
