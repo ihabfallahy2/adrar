@@ -391,6 +391,19 @@ class Rules(unittest.TestCase):
         self.assertEqual((self.tmp / ".claude" / "real.md").read_text(), "w\n")
         self.assertTrue(link.is_symlink())
 
+    def test_native_local_link_to_tracked_file_is_read_only(self):
+        self.native_env()
+        (self.repo / "CLAUDE.md").write_text("team\n")
+        subprocess.run(["git", "add", "CLAUDE.md"], cwd=self.repo, check=True, capture_output=True)
+        if (self.repo / "CLAUDE.local.md").exists():
+            (self.repo / "CLAUDE.local.md").unlink()
+        (self.repo / "CLAUDE.local.md").symlink_to("CLAUDE.md")                    # ignored name, tracked target
+        f = self.nfile("claude-local")
+        self.assertEqual((f["kind"], f["editable"]), ("repo", False))
+        with self.assertRaises(PermissionError):
+            self.m.native_save("claude-local", str(self.repo), "pwn\n", hashlib.sha256(b"team\n").hexdigest())
+        self.assertEqual((self.repo / "CLAUDE.md").read_text(), "team\n")
+
     def test_policy_in_api_shape_and_preview_fields(self):
         info = self.m.rules_info(str(self.repo))
         self.assertEqual(info["precedence"], self.m.RULES_PRECEDENCE)

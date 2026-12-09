@@ -22,3 +22,4 @@
 .rl-diff{margin:0;padding:8px;border-radius:8px;background:var(--k-fill,rgba(127,127,127,.12));font-size:12px;max-height:320px;overflow:auto}
 .rl-dl{display:block;white-space:pre-wrap;word-break:break-word}
 .rl-da{background:rgba(52,199,89,.2)}.rl-dr{background:rgba(255,69,58,.2)}
+.rl-nf-edit{align-self:flex-start;justify-self:start;width:auto;display:inline-flex}

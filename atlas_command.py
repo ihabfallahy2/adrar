@@ -3589,10 +3589,15 @@ def native_resolve(fid, cwd):
         if not root:
             raise ValueError("the folder is not in a git repository")
         base = Path(root)
-        kind = "local" if _git_ok(["check-ignore", "-q", "--", name], root) and not _git_ok(["ls-files", "--error-unmatch", "--", name], root) else "repo"
     path = base / name
     base_real = os.path.realpath(base)
     real = os.path.realpath(path)
+    if where != "user":
+        # local only when the name and, through a link, the file it points to are both ignored and untracked:
+        # CLAUDE.local.md -> CLAUDE.md must not make the tracked CLAUDE.md editable
+        local = lambda n: _git_ok(["check-ignore", "-q", "--", n], root) and not _git_ok(["ls-files", "--error-unmatch", "--", n], root)
+        target = os.path.basename(real)
+        kind = "local" if local(name) and (target == name or local(target)) else "repo"
     inside = real == os.path.join(base_real, name) or os.path.dirname(real) == base_real
     why = None
     if not inside:

@@ -168,7 +168,7 @@
       const kids = [head];
       if (f.exists && f.content) kids.push(el("details", { class: "rl-nfc" }, el("summary", {}, tr("rl.nf.show")), el("pre", { class: "rl-pre" }, f.content)));
       if (!f.editable && f.why) kids.push(el("p", { class: "wk-mut rl-nfn" }, tr("rl.nf.why." + f.why)));
-      if (f.editable) kids.push(el("button", { class: "k-btn k-press rl-nf-edit", type: "button", onclick: edit }, tr(f.exists ? "rl.nf.edit" : "rl.nf.create")));
+      if (f.editable) kids.push(el("button", { class: "k-btn k-gray k-press rl-nf-edit", type: "button", onclick: edit }, tr(f.exists ? "rl.nf.edit" : "rl.nf.create")));
       box.replaceChildren(...kids);
     };
     const edit = () => {
