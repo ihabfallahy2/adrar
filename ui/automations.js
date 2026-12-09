@@ -159,7 +159,7 @@ const auSwitch = (on, label, fn) => el("button", { class: "au-sw" + (on ? " on" 
 const auStatus = s => el("span", { class: "au-st au-st-" + s }, el("span", { class: "au-sti", html: (AU_STATUS_ICON[s] || (() => ""))() }), tr("au.s." + s));
 
 const AU = { list: null, tpl: null, t: 0, view: "list", edit: null, hist: null, runs: null, rt: 0, filter: "all", rdata: {}, rv: 0, open: null, prev: {} };
-const AU_PREVIEW = 3;
+const AU_PREVIEW = 3;                                  // runs shown under an expanded card; the rest are on the history page
 const auKind = a => (a && a.kind) || "agent";
 const auToolReadonly = (info, id) => ((info && info.tools) || []).some(t => t.id === id && t.readonly);
 const auKindBadge = a => auKind(a) === "command" ? tr("au.k.command") : tr("au.k.badge.tool", { n: tr("au.tool." + a.tool) });
