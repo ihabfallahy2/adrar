@@ -2806,6 +2806,10 @@ CLAUDE_PROCS = HOME / ".claude" / "sessions"
 BOX_CHARS = set("─━═│┃╭╮╰╯┌┐└┘├┤ ")
 OPTION = re.compile(r"^(?:[❯›>▶]\s*)?(\d)[.)]\s+(.+)$")
 CHECKBOX = re.compile(r"^\[(.)\]\s*")
+# Line that confirms a multi-select: "Submit", or "Next" when more questions follow in the same menu.
+CONFIRM = ("Submit", "Next")
+# The option whose answer is typed in its own line instead of chosen ("Type something", "Type something else").
+FREE_TEXT = re.compile(r"^Type something\b", re.I)
 WORKING = re.compile(r"esc to interrupt", re.I)
 SPINNER = re.compile(r"…\s*\(|^\W?\s*Working\s*\(|\(\d+m?\s*\d*s\b")
 
@@ -3023,7 +3027,7 @@ def parse_screen(screen, ansi=None):
                 m = OPTION.match(tail[i])
                 label, desc = m.group(2).strip(), []
                 for j in range(i + 1, min(end, i + 5)):
-                    if tail[j] == "Submit" or tail[j][:1] in "❯›▶" and tail[j].lstrip("❯›▶ ") == "Submit":
+                    if tail[j].lstrip("❯›▶ ") in CONFIRM:
                         submit = j
                         break
                     if cols[j] <= cols[i] or re.search(r"Enter to|Esc to|to navigate", tail[j]):
@@ -3034,6 +3038,8 @@ def parse_screen(screen, ansi=None):
                        "desc": " ".join(desc), "selected": tail[i][0] in "❯›>▶"}
                 if box:
                     opt["checked"] = box.group(1) != " "
+                if FREE_TEXT.match(opt["label"]):
+                    opt["other"] = True   # la respuesta libre: se escribe en la propia línea, no se elige
                 options.append(opt)
             # cursor y elementos navegables (opciones y «Submit») en orden de pantalla
             items = sorted(block + ([submit] if submit is not None else []))
@@ -3044,8 +3050,12 @@ def parse_screen(screen, ansi=None):
             ask = [i for i, ln in enumerate(question) if ln.endswith(("?", ":", "？"))]
             question = question[ask[-1]:] if ask else question[-2:]   # no leftovers of the previous message
             snippet = []
+            if cursor is not None:
+                for o, i in zip(options, block):
+                    if o.get("other"):
+                        o["move"] = items.index(i) - cursor   # flechas hasta esa línea, para escribir en ella
             state["prompt"] = {"question": question, "options": options, "snippet": snippet, "multi": multi,
-                               "submit": ({"move": items.index(submit) - cursor}
+                               "submit": ({"move": items.index(submit) - cursor, "label": tail[submit].lstrip("❯›▶ ")}
                                           if multi and submit is not None and cursor is not None else None)}
             state["live"].update(mode="menu", question=question,
                                  options=[{"n": o["key"], "label": o["label"]} for o in options])
@@ -3404,7 +3414,7 @@ def keep_open_saved():
 
 
 ATTENTION = re.compile(r"Do you want|Would you like|Allow (this|command)|Yes, and|Yes, proceed|\(y/n\)|"
-                       r"Enter to confirm|Press enter|❯ 1\.|› 1\.|Approve|trust this folder", re.I)
+                       r"Enter to confirm|Enter to select|Press enter|❯ 1\.|› 1\.|Approve|trust this folder", re.I)
 
 
 def needs_attention(screen):

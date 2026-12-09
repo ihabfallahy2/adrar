@@ -920,7 +920,20 @@ const srcL=x=>SRCL[x]?tr(SRCL[x]):x;
       :`I do not approve the blocked action (${b.tool||"tool"}). Continue without it or tell me what alternative you propose.`;
     try{await api("/api/send",{name,text:t});blkHide(b.id);pend.push({text:t,at:Date.now()});vibe();liveKey="";renderLive();
       if(mode==="chat"&&chat){showPending();sc.scrollTop=sc.scrollHeight}emitAgents(lastTerms);setTimeout(tick,300)}catch(e){toast(e.message,true)}}
+  // respuesta libre («Type something»): un campo en la tarjeta; al enviar, flechas hasta esa línea y se escribe en ella
+  let otherOpen=false;
+  const otherIn=el("textarea",{class:"k-field oth",rows:1,placeholder:tr("ask.typeph"),"aria-label":tr("ask.typeph"),
+    onkeydown:e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();sendOther()}else if(e.key==="Escape"){e.preventDefault();otherOpen=false;liveKey="";renderLive()}}});
+  async function sendOther(){
+    const p=state.prompt,o=p?.options?.find(x=>x.other),t=otherIn.value.trim();
+    if(!t){otherIn.focus();return}
+    if(!o||o.move==null){toast(tr("ask.typegone"),true);return}
+    try{const k=o.move<0?"Up":"Down";for(let i=0;i<Math.abs(o.move);i++)await api("/api/key",{name,key:k});
+      // en selección múltiple el texto deja la opción marcada y se confirma con «Enviar»; si no, Enter la envía
+      await api("/api/send",{name,text:t,enter:!p.multi});
+      otherIn.value="";otherOpen=false;vibe();liveKey="";setTimeout(tick,250)}catch(e){toast(e.message,true)}}
   async function choose(o){
+    if(o.other){otherOpen=true;liveKey="";renderLive();otherIn.focus();return}
     if(o.key)return key(o.key);
     try{const k=o.move<0?"Up":"Down";for(let i=0;i<Math.abs(o.move);i++)await api("/api/key",{name,key:k});await key("Enter")}catch(e){toast(e.message,true)}}
   function zoom(d){fs=Math.max(8,Math.min(20,fs+d));store.set("fs",fs);pre?.style.setProperty("--fs",fs+"px")}
@@ -963,6 +976,7 @@ const srcL=x=>SRCL[x]?tr(SRCL[x]):x;
     const out=[];
     if(dead)out.push(el("div",{class:"gone k-glass"},tr("gone")));
     else if(state.attention&&p){
+      if(!p.options?.some(o=>o.other))otherOpen=false;
       const q=p.question||[];
       const card=el("div",{class:"ask k-glass",role:"group","aria-label":tr("ask.needs",{a:agentLabel(agent)})});
       if(q.length)card.append(el("div",{class:"q k-select"},q.map(l=>/\?\s*$/.test(l)?el("b",{},l):el("div",{},l))));
@@ -973,8 +987,10 @@ const srcL=x=>SRCL[x]?tr(SRCL[x]):x;
           return el("button",{class:"opt"+(p.multi?(o.checked?" on":""):(o.selected?" first":"")),"aria-pressed":box?String(o.checked):null,onclick:()=>choose(o)},
             box?el("span",{class:"n box",html:o.checked?ICON.check:""}):el("span",{class:"n"},o.key||(i+1)),
             el("span",{class:"l"},o.label,o.desc?el("small",{},o.desc):null))})));
-        card.append(el("div",{class:"row2"},p.submit?el("button",{class:"k-btn k-sm k-press",onclick:()=>choose(p.submit)},tr("ask.submit")):null,
-          el("button",{class:"k-btn k-gray k-sm k-press",onclick:()=>key("Escape")},tr("ask.cancel"))))}
+        const oth=otherOpen&&p.options.some(o=>o.other);
+        if(oth)card.append(el("div",{class:"othrow"},otherIn,el("button",{class:"k-btn k-sm k-press",onclick:sendOther},tr("ask.typesend"))));
+        card.append(el("div",{class:"row2"},p.submit?el("button",{class:"k-btn k-sm k-press",onclick:()=>choose(p.submit)},p.submit.label==="Next"?tr("ask.next"):tr("ask.submit")):null,
+          el("button",{class:"k-btn k-gray k-sm k-press",onclick:()=>oth?(otherOpen=false,liveKey="",renderLive()):key("Escape")},oth?tr("ask.typeback"):tr("ask.cancel"))))}
       else{if(p.snippet?.length)card.append(el("pre",{class:"k-select"},p.snippet.join("\n")));
         card.append(el("div",{class:"row2"},[["Up","↑"],["Down","↓"],["Enter",tr("ask.accept")],["Escape","Esc"]].map(([kk,l])=>el("button",{class:"k-btn k-gray k-sm k-press",onclick:()=>key(kk)},l))))}
       out.push(card);

@@ -20,6 +20,7 @@ const PREV = "  Here is the plan for the next step.\n  1. Add the parser\n  2. A
 const screens = {
   idle: PREV + " ".repeat(76) + "Update available · run tool upgrade\n" + SEP + "\n❯\xa0\x1b[7mr\x1b[27m\x1b[2mun the tests and fix what fails\x1b[22m\n" + SEP + "\n" + FOOT + "\n",
   menu: PREV + "\n ╭──────────────────────────────────────────────╮\n │ Do you want to make this edit to sample.py?\n │ ❯ 1. Yes\n │   2. Yes, allow all edits during this session\n │   3. No, and tell Claude what to do differently\n ╰──────────────────────────────────────────────╯\n Esc to cancel\n",
+  multi: PREV + "\n←  ☐ Tools  ✔ Submit  →\n\nWhich tools do you want as templates?\n\n❯ 1. [✔] Tests and checks\n     Run the test suite\n  2. [ ] Git status\n     Branches not pushed\n  3. [ ] Type something else\n\n     Next\n\nEnter to select · ↑/↓ to navigate · Esc to cancel\n",
   work: PREV + "\n✻ Thinking… (12s · esc to interrupt)\n" + SEP + "\n❯\xa0\n" + SEP + "\n" + FOOT + "\n",
 };
 for (const [k, v] of Object.entries(screens)) fs.writeFileSync(`${tmp}/${k}.txt`, v);
@@ -71,6 +72,16 @@ try {
   await open("menu");
   check("menu: three options, clean question", await ev(`document.querySelectorAll('.ask .opt').length`) === 3 && /Do you want to make this edit/.test(await ev(`document.querySelector('.ask .q')?.textContent||''`)) && !/Add the parser/.test(await ev(`document.querySelector('.ask')?.textContent||''`)), await ev(`document.querySelector('.ask')?.textContent`));
   await shot("menu.png");
+
+  await open("multi");
+  check("multi-select with Next: send button next to cancel", await ev(`[...document.querySelectorAll('.ask .row2 button')].map(b=>b.textContent).join('|')`) === "Next|Cancel (Esc)", await ev(`document.querySelector('.ask .row2')?.textContent`));
+  check("multi-select: Next is not taken as a description", !/Next/.test(await ev(`document.querySelector('.ask .opts')?.textContent||''`)));
+  await ev(`[...document.querySelectorAll('.ask .opt')].pop().click()`); await sleep(300);
+  check("Type something opens a text field", await ev(`!!document.querySelector('.ask .othrow textarea')&&document.activeElement===document.querySelector('.ask .othrow textarea')`));
+  await shot("menu-type.png");
+  await ev(`(()=>{const t=document.querySelector('.ask .othrow textarea');t.value="lint only";t.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}))})()`); await sleep(1200);
+  const pane = spawnSync("tmux", ["-L", sock, "capture-pane", "-p", "-t", "atlas-claude-multi"], { env }).stdout.toString();
+  check("the answer is typed into the agent's pane", /lint only/.test(pane), pane.split("\n").slice(-3).join(" / "));
 
   await open("work");
   check("working: one line with label and elapsed", /Thinking…/.test(await ev(`document.querySelector('.lwork .lt')?.textContent||''`)) && /12s/.test(await ev(`document.querySelector('.lwork .le')?.textContent||''`)), await ev(`document.querySelector('.lwork')?.textContent`));
