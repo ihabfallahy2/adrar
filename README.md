@@ -433,6 +433,10 @@ it as a runner.
 
 - **URL rules.** `https://` is required, except `http://` for localhost, RFC 1918 addresses, tailnet addresses
   (100.64.0.0/10) and `*.ts.net` / `*.local` names. No credentials, path, query or fragment in the URL. At most 10 runners.
+  The name is resolved when you save it and again on every connection, and the connection goes to the address that was
+  checked (no second lookup). Link-local (including cloud metadata 169.254.169.254), unspecified, multicast and reserved
+  addresses are never allowed; with `http://` the name must resolve only to loopback, private, tailnet or IPv6 ULA addresses.
+  The UI warns when an `http://` runner is not on loopback, because the token then travels unencrypted.
 - **Token.** Stored in `$XDG_CONFIG_HOME/atlas-command/runners.json` (mode 0600), sent only to that runner in the
   `X-Atlas-Token` header, never returned by the API, never logged. A new URL needs the token typed again. Redirects are
   not followed. TLS is always verified; for a private CA set `ATLAS_RUNNER_CA` to the CA file.

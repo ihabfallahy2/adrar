@@ -98,6 +98,10 @@ try {
   await click(".rn-addb");
   check("add dialog opens with name, URL and a password token field", await waitFor(`document.querySelector('.rn-form')`, 3000) && await ev(`document.querySelectorAll('.rn-form input').length===3&&document.querySelector('.rn-form input[type=password]')!==null`));
   await ev(`(()=>{const i=document.querySelectorAll('.rn-form input');const set=(e,v)=>{e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}))};set(i[0],'Home server');set(i[1],'http://127.0.0.1:${portB}');set(i[2],'wrong-token')})()`);
+  check("no http warning for a loopback address", await ev(`document.querySelector('.rn-form .rn-warn').hidden===true`));
+  await ev(`(()=>{const e=document.querySelectorAll('.rn-form input')[1];e.value='http://box.example.ts.net:8790';e.dispatchEvent(new Event('input',{bubbles:true}))})()`);
+  check("a warning shows for http on a non-loopback host", await ev(`document.querySelector('.rn-form .rn-warn').hidden===false&&/unencrypted/.test(document.querySelector('.rn-form .rn-warn').textContent)`));
+  await ev(`(()=>{const e=document.querySelectorAll('.rn-form input')[1];e.value='http://127.0.0.1:${portB}';e.dispatchEvent(new Event('input',{bubbles:true}))})()`);
   await click(".rn-test");
   check("a wrong token shows an error, without the token", await waitFor(`/rejected/.test(document.querySelector('.rn-res.bad')?.textContent||'')`, 12000) && !/wrong-token/.test(await txt(".rn-res")));
   await ev(`(()=>{const e=document.querySelectorAll('.rn-form input')[2];e.value=${JSON.stringify(tokB)};e.dispatchEvent(new Event('input',{bubbles:true}))})()`);
