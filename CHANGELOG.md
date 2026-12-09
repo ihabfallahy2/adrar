@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.1 - 2026-12-09
+
+### Browser checks no longer fail at random (#121)
+- Chromium picks its own DevTools port and every check waits up to 30 s for it (`tests/lib/devtools.mjs`); they used the server's port + 1, which another process could hold. `nav_check` no longer depends on two terminals being created in the same second, `rules_check` calls the API from Node instead of from the headless page (Chromium now and then cancelled those requests), and two waits are longer. Why: a check that fails without a related change says nothing about the change under test.
+- The UI no longer tries to vibrate before any user activation: the browser blocks the call anyway and logs a warning in the console.
+
 ## 0.10.0 - 2026-12-09
 
 ### Rules in three levels: global and project in Settings, local per chat, with override warnings (#145)
