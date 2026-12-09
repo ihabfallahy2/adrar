@@ -247,6 +247,7 @@ class Http(unittest.TestCase):
         for name, ctype in (("ui.css", "text/css"), ("ui.js", "text/javascript"),
                             ("app.css", "text/css"), ("app.js", "text/javascript"),
                             ("work.css", "text/css"), ("work.js", "text/javascript"),
+                            ("rules.css", "text/css"), ("rules.js", "text/javascript"),
                             ("i18n.js", "text/javascript")):
             r, body = self.req("GET", "/ui/" + name)
             self.assertEqual(r.status, 200, name)
