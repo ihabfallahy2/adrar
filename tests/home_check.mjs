@@ -128,6 +128,15 @@ try {
   check("Enter selects the highlighted folder", await ev(`!document.querySelector('.k-pop')`) && /alpha$/.test(await ev(`document.querySelector('.hm-fold').value`)), await ev(`document.querySelector('.hm-fold').value`));
   await ev(`document.querySelector('.hm-ta').value="";document.querySelector('.hm-ta').dispatchEvent(new Event('input'))`);
   check("Send disabled when empty", await ev(`document.querySelector('.hm-go').disabled`));
+  // attachments before the session exists: tray, paste-free add, upload into the chosen folder, remove
+  await ev(`hmAddFiles([new File([new Uint8Array([137,80,78,71])],"shot.png",{type:"image/png"})])`); await sleep(150);
+  check("attach button present", await ev(`!!document.querySelector('.hm-comp .hm-att')`));
+  check("attachment shows in the Home tray and enables Send", await ev(`!document.querySelector('.hm-tray').hidden&&document.querySelectorAll('.hm-tray .att img').length===1`) && await ev(`!document.querySelector('.hm-go').disabled`));
+  await shot("home-attach.png");
+  const up = await ev(`hmUpload(HM.atts[0],${j(repos.alpha)}).then(r=>r.path)`);
+  check("attachment uploads into the folder's uploads dir", typeof up === "string" && up.startsWith(fs.realpathSync(repos.alpha) + "/.atlas-command/uploads/") && fs.existsSync(up), up);
+  await ev(`document.querySelector('.hm-tray .att .x').click()`); await sleep(150);
+  check("removing the attachment empties the tray", await ev(`document.querySelector('.hm-tray').hidden&&HM.atts.length===0`) && await ev(`document.querySelector('.hm-go').disabled`));
   check("Home item in sidebar selected", await ev(`document.querySelector('.d-home')?.classList.contains('sel')`));
   await ev(`window.scrollTo(0,0)`); await shot("home-dark.png");
   // open a session then Alt+H returns

@@ -120,6 +120,9 @@ With nothing open, the desktop main area is Home (also the "Home" item at the to
   supports it, model and effort. Enter sends, Shift+Enter adds a line. Sending launches a session with the normal
   launch API, waits until the agent is ready and types the text as its first message, then opens it. If the agent never
   becomes ready (for example it asks to trust the folder) nothing is typed and the text is put in the new chat's box;
+  the "+" button, paste or drag and drop attach files and photos: they are uploaded when you send, into the
+  `.atlas-command/uploads` folder of the chosen project (`POST /api/upload?cwd=<folder>`), and listed in the first
+  message as in a chat;
 - "Needs your attention" (agents waiting for an approval or an answer, hidden when none), "Running now";
 - "Projects": the six most recent project folders with branch, uncommitted changes, last session and, with
   `ATLAS_GITHUB=1`, a PR / CI badge; "New chat here" fills the composer, "Open last" reopens the last session;

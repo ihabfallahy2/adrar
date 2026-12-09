@@ -5406,9 +5406,16 @@ def pane_cwd(name):
     return cwd
 
 
-def upload_dir(name):
-    """Carpeta de adjuntos dentro del proyecto (el agente la lee sin pedir permiso) y fuera de git."""
-    cwd = Path(pane_cwd(name))
+def upload_dir(name=None, folder=None):
+    """Carpeta de adjuntos dentro del proyecto (el agente la lee sin pedir permiso) y fuera de git.
+    Con `folder` (Inicio, antes de que exista la sesión) se usa la carpeta donde arrancará."""
+    if folder is not None:
+        cwd = Path(os.path.expanduser(folder or "~"))
+        if not cwd.is_absolute() or not cwd.is_dir():
+            raise ValueError(f"folder does not exist: {folder}")
+        cwd = cwd.resolve()
+    else:
+        cwd = Path(pane_cwd(name))
     d = cwd / UPLOADS / time.strftime("%Y-%m-%d")
     d.mkdir(parents=True, exist_ok=True)
     for root in (cwd, *cwd.parents):
@@ -6203,14 +6210,15 @@ class Handler(BaseHTTPRequestHandler):
 
     def _upload(self, q):
         name = q.get("name", [""])[0]
-        if not valid_target(name):
+        folder = q.get("cwd", [None])[0]
+        if folder is None and not valid_target(name):
             return self._json({"error": "invalid terminal"}, 400)
         n = int(self.headers.get("Content-Length") or 0)
         if n <= 0:
             return self._json({"error": "empty file"}, 400)
         if n > MAX_UPLOAD:
             return self._json({"error": f"Maximum {MAX_UPLOAD // 1048576} MB per file"}, 413)
-        out = upload_dir(name) / safe_name(q.get("filename", [""])[0])
+        out = (upload_dir(folder=folder) if folder is not None else upload_dir(name)) / safe_name(q.get("filename", [""])[0])
         left = n
         with open(out, "wb") as fh:
             while left > 0:
