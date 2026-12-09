@@ -1,159 +1,230 @@
 "use strict";
-/* Reglas para los agentes en tres niveles: global y de proyecto (página de Ajustes, en línea) y locales de un chat («Reglas de este chat»).
+/* Reglas para los agentes, solo Markdown, en tres niveles: global y de proyecto (página de Ajustes) y de un chat («Reglas de este chat»).
    Prioridad: chat > proyecto > global. Se carga antes que app.js y usa sus globales al pintar (el, tr, api, toast, K, agentLabel…).
-   Datos: GET/POST /api/rules (scope global | project con cwd | local con term o session). Los avisos de sustitución se calculan aquí,
-   sin IA, con la misma regla que el servidor (el nivel más alto que fija un campo gana; vacío hereda). */
+   Datos: GET/POST /api/rules (scope global | project con cwd | local con term o session), GET /api/rules/files y POST /api/rules/file
+   (archivos de reglas propios de cada CLI: el cliente manda un id fijo y el hash del que editó, nunca una ruta). */
 (function () {
   const A = window.AtlasI18n;
   Object.assign(A.dict.en, {
-    "rl.sec": "Rules for agents", "rl.sec.sub": "Agents you start or resume from now on receive these rules. Atlas Command does not enforce them. A chat's own rules are set from the chat's menu.",
-    "rl.global": "Global rules", "rl.project": "Project rules", "rl.chat": "Rules for this chat", "rl.sheet": "Rules for agents",
+    "rl.sec": "Rules for agents", "rl.sec.sub": "Write rules in Markdown at three levels: global, project and chat. Chat rules override project rules, which override global rules. Agents you start or resume from now on receive them. Atlas Command does not enforce them. A chat's own rules are set from the chat's menu.",
+    "rl.global": "Global rules", "rl.project": "Project rules", "rl.menu": "Rules for this chat…", "rl.chat": "Rules for this chat", "rl.sheet": "Rules for agents",
     "rl.global.t": "Apply to every project. Project and chat rules override them.", "rl.project.t": "Apply to one project and override the global rules.",
     "rl.chat.t": "Apply to this chat only and override project and global rules.",
+    "rl.edit": "Rules", "rl.level": "Level", "rl.lv.global": "Global", "rl.lv.project": "Project",
     "rl.pick": "Project", "rl.pick.ph": "Pick a project", "rl.noprojects": "No known projects yet. Projects appear once an agent has worked in a git repository.",
     "rl.nochatid": "This chat has no conversation id yet, so its rules cannot be saved. Send a first message and try again.",
-    "rl.stop": "Stop at", "rl.deploy": "Deploy", "rl.notify": "When finished", "rl.free": "Rules (Markdown)", "rl.inherit": "Inherit", "rl.unset": "Not set",
-    "rl.nodep": "None", "rl.custom": "Custom", "rl.s.pr": "Pull request", "rl.s.develop": "Develop", "rl.s.release": "Release", "rl.s.deploy": "Deploy",
-    "rl.f.stop_at": "stop at", "rl.f.deploy": "deploy", "rl.f.notify": "when finished", "rl.lv.global": "global", "rl.lv.project": "project", "rl.lv.chat": "this chat",
-    "rl.n.over": "Overrides {l}: {f} {o} → {v}", "rl.n.by": "Overridden in {w}: {f} {v}", "rl.n.in": "project {n}", "rl.none.v": "none",
-    "rl.others": "Rules at other levels (for comparison)", "rl.save": "Save", "rl.clear": "Remove chat rules", "rl.saved": "Rules saved",
+    "rl.free": "Rules (Markdown)", "rl.save": "Save", "rl.clear": "Remove chat rules", "rl.saved": "Rules saved",
+    "rl.also.global": "This project also has global rules (shown collapsed)", "rl.also.project": "This chat also gets project rules (shown collapsed)",
+    "rl.also.global2": "This chat also gets global rules (shown collapsed)", "rl.pickfirst": "Pick a project to edit its rules.",
     "rl.sent": "Rules saved and sent to the chat", "rl.sent.busy": "Rules saved. The agent is busy, so the chat was not told; it reads them the next time it starts.",
     "rl.sent.attention": "Rules saved. The agent is waiting for an answer, so the chat was not told; it reads them the next time it starts.",
     "rl.sent.gone": "Rules saved. The chat is not running, so they apply when it is resumed.", "rl.sent.failed": "Rules saved, but the message could not be sent to the chat.",
     "rl.agy": "agy only takes rules as its first message, so a resumed agy chat does not get them.",
     "rl.sys": "{a} get them as system instructions.", "rl.msg": "{a} gets them as its first message.",
-    "rl.title": "Delivery", "rl.none": "No delivery rules", "rl.stops.pr": "Stops at the pull request", "rl.stops.develop": "Stops at develop",
-    "rl.stops.release": "Stops at release", "rl.stops.deploy": "Goes through to deploy", "rl.nodeploy": "no deploy",
-    "rl.from.local": "from this chat's rules", "rl.from.project": "from the project rules", "rl.menu": "Rules for this chat…"
+    "rl.prev": "What the agent receives", "rl.prev.t": "The text each agent gets when it starts, for the selected project (global rules only when none is selected), with your unsaved edits.",
+    "rl.prev.none": "Nothing: no rules are set.", "rl.d.system": "Delivered as system instructions", "rl.d.message": "Delivered as the first message (not on a resumed chat)",
+    "rl.nf": "Files the agents already load", "rl.nf.t": "Rule files the agent programs read on their own, in addition to the rules above. Only the repository root is listed: files in subfolders also apply to what is under them. Changes to a file apply to agents started afterwards.",
+    "rl.nf.norepo": "Pick a project to also see the files in its repository.", "rl.nf.missing": "Not found", "rl.nf.size": "{n} bytes", "rl.nf.show": "Show content",
+    "rl.nf.edit": "Edit", "rl.nf.create": "Create", "rl.nf.review": "Review changes", "rl.nf.back": "Back to editing", "rl.nf.confirm": "Confirm and save", "rl.nf.cancel": "Cancel",
+    "rl.nf.nochange": "No changes.", "rl.nf.saved": "File saved", "rl.nf.changed": "The file changed on disk since you opened it. It was reloaded: review it and try again.",
+    "rl.nf.kind.user": "Your own file", "rl.nf.kind.local": "Local file, ignored by git", "rl.nf.kind.repo": "Repository file",
+    "rl.nf.why.tracked": "Read-only here. This file belongs to the repository: change it through an issue and a pull request.",
+    "rl.nf.why.symlink": "Not editable: it is a link that points outside its folder.", "rl.nf.why.large": "Not editable: the file is too large or is not text.",
+    "rl.nf.confirmq": "Writing changes this file on disk right away. Review the differences, then confirm.", "rl.nf.edited": "Edited content", "rl.nf.cur": "Current file"
   });
   Object.assign(A.dict.es, {
-    "rl.sec": "Reglas para los agentes", "rl.sec.sub": "Los agentes que inicies o reanudes a partir de ahora reciben estas reglas. Atlas Command no las impone. Las reglas propias de un chat se fijan desde su menú.",
-    "rl.global": "Reglas globales", "rl.project": "Reglas de proyecto", "rl.chat": "Reglas de este chat", "rl.sheet": "Reglas para los agentes",
+    "rl.sec": "Reglas para los agentes", "rl.sec.sub": "Escribe reglas en Markdown en tres niveles: global, de proyecto y de chat. Las del chat sustituyen a las del proyecto, que sustituyen a las globales. Los agentes que inicies o reanudes a partir de ahora las reciben. Atlas Command no las impone. Las reglas propias de un chat se fijan desde su menú.",
+    "rl.global": "Reglas globales", "rl.project": "Reglas de proyecto", "rl.menu": "Reglas de este chat…", "rl.chat": "Reglas de este chat", "rl.sheet": "Reglas para los agentes",
     "rl.global.t": "Valen para todos los proyectos. Las del proyecto y las del chat las sustituyen.", "rl.project.t": "Valen para un proyecto y sustituyen a las globales.",
     "rl.chat.t": "Valen solo para este chat y sustituyen a las del proyecto y las globales.",
+    "rl.edit": "Reglas", "rl.level": "Nivel", "rl.lv.global": "Global", "rl.lv.project": "Proyecto",
     "rl.pick": "Proyecto", "rl.pick.ph": "Elige un proyecto", "rl.noprojects": "Aún no hay proyectos conocidos. Aparecen cuando un agente trabaja en un repositorio git.",
     "rl.nochatid": "Este chat aún no tiene id de conversación, así que no se pueden guardar sus reglas. Envía un primer mensaje e inténtalo de nuevo.",
-    "rl.stop": "Parar en", "rl.deploy": "Despliegue", "rl.notify": "Al terminar", "rl.free": "Reglas (Markdown)", "rl.inherit": "Heredar", "rl.unset": "Sin fijar",
-    "rl.nodep": "Ninguno", "rl.custom": "Personalizado", "rl.s.pr": "Pull request", "rl.s.develop": "Develop", "rl.s.release": "Release", "rl.s.deploy": "Despliegue",
-    "rl.f.stop_at": "parar en", "rl.f.deploy": "despliegue", "rl.f.notify": "al terminar", "rl.lv.global": "global", "rl.lv.project": "proyecto", "rl.lv.chat": "este chat",
-    "rl.n.over": "Sustituye a {l}: {f} {o} → {v}", "rl.n.by": "Sustituido en {w}: {f} {v}", "rl.n.in": "el proyecto {n}", "rl.none.v": "ninguno",
-    "rl.others": "Reglas de otros niveles (para comparar)", "rl.save": "Guardar", "rl.clear": "Quitar reglas del chat", "rl.saved": "Reglas guardadas",
+    "rl.free": "Reglas (Markdown)", "rl.save": "Guardar", "rl.clear": "Quitar reglas del chat", "rl.saved": "Reglas guardadas",
+    "rl.also.global": "Este proyecto también tiene reglas globales (se muestran plegadas)", "rl.also.project": "Este chat también recibe reglas del proyecto (se muestran plegadas)",
+    "rl.also.global2": "Este chat también recibe reglas globales (se muestran plegadas)", "rl.pickfirst": "Elige un proyecto para editar sus reglas.",
     "rl.sent": "Reglas guardadas y enviadas al chat", "rl.sent.busy": "Reglas guardadas. El agente está ocupado, así que no se avisó al chat; las leerá la próxima vez que arranque.",
     "rl.sent.attention": "Reglas guardadas. El agente espera una respuesta, así que no se avisó al chat; las leerá la próxima vez que arranque.",
     "rl.sent.gone": "Reglas guardadas. El chat no está en marcha, así que valdrán al reanudarlo.", "rl.sent.failed": "Reglas guardadas, pero no se pudo enviar el mensaje al chat.",
     "rl.agy": "agy solo admite reglas como primer mensaje, así que un chat de agy reanudado no las recibe.",
     "rl.sys": "{a} las reciben como instrucciones de sistema.", "rl.msg": "{a} las recibe como primer mensaje.",
-    "rl.title": "Entrega", "rl.none": "Sin reglas de entrega", "rl.stops.pr": "Se detiene en la pull request", "rl.stops.develop": "Se detiene en develop",
-    "rl.stops.release": "Se detiene en release", "rl.stops.deploy": "Llega hasta el despliegue", "rl.nodeploy": "sin despliegue",
-    "rl.from.local": "de las reglas de este chat", "rl.from.project": "de las reglas del proyecto", "rl.menu": "Reglas de este chat…"
+    "rl.prev": "Lo que recibe el agente", "rl.prev.t": "El texto que recibe cada agente al arrancar, para el proyecto elegido (solo las reglas globales si no hay ninguno), con tus cambios sin guardar.",
+    "rl.prev.none": "Nada: no hay reglas.", "rl.d.system": "Se entrega como instrucciones de sistema", "rl.d.message": "Se entrega como primer mensaje (no en un chat reanudado)",
+    "rl.nf": "Archivos que los agentes ya cargan", "rl.nf.t": "Archivos de reglas que los programas de agente leen por su cuenta, además de las reglas de arriba. Solo se listan los de la raíz del repositorio: los de subcarpetas también valen para lo que cuelga de ellas. Los cambios en un archivo valen para los agentes que arranquen después.",
+    "rl.nf.norepo": "Elige un proyecto para ver también los archivos de su repositorio.", "rl.nf.missing": "No existe", "rl.nf.size": "{n} bytes", "rl.nf.show": "Ver contenido",
+    "rl.nf.edit": "Editar", "rl.nf.create": "Crear", "rl.nf.review": "Revisar cambios", "rl.nf.back": "Volver a editar", "rl.nf.confirm": "Confirmar y guardar", "rl.nf.cancel": "Cancelar",
+    "rl.nf.nochange": "Sin cambios.", "rl.nf.saved": "Archivo guardado", "rl.nf.changed": "El archivo cambió en disco desde que lo abriste. Se ha recargado: revísalo e inténtalo de nuevo.",
+    "rl.nf.kind.user": "Archivo propio", "rl.nf.kind.local": "Archivo local, ignorado por git", "rl.nf.kind.repo": "Archivo del repositorio",
+    "rl.nf.why.tracked": "Solo lectura aquí. Este archivo es del repositorio: cámbialo con una incidencia y una pull request.",
+    "rl.nf.why.symlink": "No editable: es un enlace que apunta fuera de su carpeta.", "rl.nf.why.large": "No editable: el archivo es demasiado grande o no es texto.",
+    "rl.nf.confirmq": "Guardar cambia este archivo en disco al instante. Revisa las diferencias y confirma.", "rl.nf.edited": "Contenido editado", "rl.nf.cur": "Archivo actual"
   });
 
-  const FIELDS = ["stop_at", "deploy", "notify"];
-  const val = (f, v) => f === "stop_at" ? tr("rl.s." + v) : v === "" ? tr("rl.none.v") : v;
-  const lvName = k => tr("rl.lv." + (k === "local" ? "chat" : k));
 
-  /* Un nivel: campos estructurados + texto libre, con los avisos de sustitución frente a los otros niveles. */
-  function layerEditor(scope, layer, info, hasChat) {
-    const lim = info.limits || {}, inh = tr(scope === "global" ? "rl.unset" : "rl.inherit");
-    const others = { local: info.local, project: info.project, global: info.global };
-    const order = ["local", "project", "global"], me = scope === "chat" ? "local" : scope, mi = order.indexOf(me);
-    const notes = el("div", { class: "rl-notes", "aria-live": "polite" });
-    const tri = (label, value) => {   // sin fijar (hereda) | ninguno ('') | texto
-      const mode = el("select", { class: "au-in rl-mode", "aria-label": label }, el("option", { value: "unset" }, inh), el("option", { value: "none" }, tr("rl.nodep")), el("option", { value: "custom" }, tr("rl.custom")));
-      const txt = el("input", { class: "au-in rl-txt", type: "text", maxlength: String(lim.field || 500), "aria-label": label, value: value || "" });
-      mode.value = value == null ? "unset" : value === "" ? "none" : "custom";
-      const sync = () => { txt.hidden = mode.value !== "custom"; }; mode.addEventListener("change", () => { sync(); upd(); }); txt.addEventListener("input", upd); sync();
-      return { node: el("div", { class: "rl-f" }, el("label", { class: "rl-l" }, label), el("div", { class: "rl-c" }, mode, txt)),
-        get: () => mode.value === "unset" ? null : mode.value === "none" ? "" : txt.value.replace(/\s+/g, " ").trim() };
-    };
-    const st = el("select", { class: "au-in rl-stop", "aria-label": tr("rl.stop") }, el("option", { value: "" }, inh), ...["pr", "develop", "release", "deploy"].map(v => el("option", { value: v }, tr("rl.s." + v))));
-    st.value = layer.policy.stop_at || ""; st.addEventListener("change", () => upd());
-    const dep = tri(tr("rl.deploy"), layer.policy.deploy), nt = tri(tr("rl.notify"), layer.policy.notify);
-    const ta = el("textarea", { class: "au-ta rl-ta", rows: "6", maxlength: String(lim.rules || 20000), "aria-label": tr("rl.free") }, layer.rules || "");
-    const pol = () => ({ stop_at: st.value || null, deploy: dep.get(), notify: nt.get() });
-    function upd() {
-      const p = pol(), out = [];
-      FIELDS.forEach(f => {
-        if (p[f] == null) return;
-        order.slice(mi + 1).forEach(lv => { const o = others[lv] && others[lv].policy[f];   // este nivel sustituye a uno inferior
-          if (o != null && o !== p[f]) out.push(el("p", { class: "rl-note rl-over" }, tr("rl.n.over", { l: lvName(lv), f: tr("rl.f." + f), o: val(f, o), v: val(f, p[f]) }))); });
-        order.slice(0, mi).forEach(lv => { const o = others[lv] && others[lv].policy[f];   // uno superior lo sustituye a este
-          if (o != null && o !== p[f]) out.push(el("p", { class: "rl-note rl-by" }, tr("rl.n.by", { w: lv === "project" ? tr("rl.n.in", { n: info.projectName || "" }) : lvName(lv), f: tr("rl.f." + f), v: val(f, o) }))); });
-        if (scope === "global") ((info.globalOverriddenIn || {})[f] || []).filter(x => x.value !== p[f]).forEach(x => out.push(el("p", { class: "rl-note rl-by" }, tr("rl.n.by", { w: tr("rl.n.in", { n: x.name }), f: tr("rl.f." + f), v: val(f, x.value) }))));
-      });
-      notes.replaceChildren(...out);
+  /* The text agents receive: the same as the server's rules_render (the live preview is checked against it). */
+  const RL = { head: "Rules set in Atlas Command for this session:", titles: [["local", "Chat rules"], ["project", "Project rules"], ["global", "Global rules"]] };
+  function renderRules(rules, precedence) {
+    const free = RL.titles.map(([k, t]) => [t, (rules[k] || "").trim()]).filter(x => x[1]);
+    const parts = free.map(([t, r]) => "## " + t + "\n" + r);
+    if (free.length > 1) parts.push(precedence);
+    return parts.length ? RL.head + "\n\n" + parts.join("\n\n") : "";
+  }
+  window.rulesRender = renderRules;
+  const received = (info, agent, text) => !text ? "" : info.delivery[agent] === "message" ? info.agyIntro + "\n\n" + text : text;
+
+  /* Line diff (no library): common head and tail trimmed, then a longest-common-subsequence on the middle. */
+  function lineDiff(a, b) {
+    const x = a.split("\n"), y = b.split("\n");
+    let s = 0; while (s < x.length && s < y.length && x[s] === y[s]) s++;
+    let e = 0; while (e < x.length - s && e < y.length - s && x[x.length - 1 - e] === y[y.length - 1 - e]) e++;
+    const mx = x.slice(s, x.length - e), my = y.slice(s, y.length - e), out = x.slice(0, s).map(t => ({ k: " ", t }));
+    if (mx.length * my.length > 4e6) { mx.forEach(t => out.push({ k: "-", t })); my.forEach(t => out.push({ k: "+", t })); }
+    else {
+      const n = mx.length, m = my.length, L = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
+      for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = mx[i] === my[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+      let i = 0, j = 0;
+      while (i < n && j < m) { if (mx[i] === my[j]) { out.push({ k: " ", t: mx[i] }); i++; j++; } else if (L[i + 1][j] >= L[i][j + 1]) out.push({ k: "-", t: mx[i++] }); else out.push({ k: "+", t: my[j++] }); }
+      while (i < n) out.push({ k: "-", t: mx[i++] }); while (j < m) out.push({ k: "+", t: my[j++] });
     }
-    const cmp = order.filter(lv => lv !== me && others[lv] && others[lv].rules).map(lv =>
-      el("details", { class: "rl-cmp" }, el("summary", {}, tr("rl." + (lv === "local" ? "chat" : lv)) + (lv === "project" && info.projectName ? " · " + info.projectName : "")), el("pre", {}, others[lv].rules)));
-    upd();
-    return { node: el("div", { class: "rl-layer", "data-scope": scope },
-      el("div", { class: "rl-f" }, el("label", { class: "rl-l" }, tr("rl.stop")), el("div", { class: "rl-c" }, st)), dep.node, nt.node, notes,
-      el("div", { class: "rl-f" }, el("label", { class: "rl-l" }, tr("rl.free")), el("div", { class: "rl-c" }, ta)),
-      cmp.length ? el("div", { class: "rl-others" }, el("span", { class: "wk-mut" }, tr("rl.others")), ...cmp) : null),
-      get: () => ({ policy: pol(), rules: ta.value }) };
+    return out.concat(x.slice(x.length - e).map(t => ({ k: " ", t })));
+  }
+  window.rulesLineDiff = lineDiff;
+  const diffNode = (a, b) => {
+    const d = lineDiff(a, b), changed = d.some(l => l.k !== " ");
+    return { changed, node: el("pre", { class: "rl-diff", "aria-label": tr("rl.nf.review") }, ...d.map(l => el("span", { class: "rl-dl rl-d" + (l.k === "+" ? "a" : l.k === "-" ? "r" : "c") }, (l.k === " " ? "  " : l.k + " ") + l.t + "\n"))) };
+  };
+
+  /* One Markdown editor for a level; `others` are the plain texts of the other levels, collapsed. */
+  function layerEditor(scope, layer, info, others, onInput) {
+    const ta = el("textarea", { class: "au-ta rl-ta", rows: "10", maxlength: String((info.limits || {}).rules || 20000), "aria-label": tr("rl.free"), spellcheck: "false" }, layer.rules || "");
+    if (onInput) ta.addEventListener("input", () => onInput(ta.value));
+    const cmp = (others || []).filter(o => o.text).map(o => el("details", { class: "rl-cmp" }, el("summary", {}, tr(o.note)), el("pre", {}, o.text)));
+    return { node: el("div", { class: "rl-layer", "data-scope": scope }, el("div", { class: "rl-f" }, el("label", { class: "rl-l" }, tr("rl.free")), el("div", { class: "rl-c" }, ta)),
+      cmp.length ? el("div", { class: "rl-others" }, ...cmp) : null), ta, get: () => ({ rules: ta.value }) };
   }
   const deliveryNotes = info => {
     const by = Object.entries(info.delivery || {}), names = k => by.filter(([, v]) => v === k).map(([a]) => agentLabel(a));
     return ["system", "message"].filter(k => names(k).length).map(k => tr(k === "system" ? "rl.sys" : "rl.msg", { a: names(k).join(", ") })).concat(tr("rl.agy")).join(" ");
   };
 
-  /* Ajustes → Reglas: global y de proyecto (con selector de proyectos conocidos), en línea dentro de la página de Ajustes. */
-  function globalInline(onSaved) {
-    const host = el("div", { class: "rl-host rl-gl" });
-    const load = () => api("/api/rules").then(info => {
-      const ed = layerEditor("global", info.global, info);
-      host.replaceChildren(el("p", { class: "wk-mut" }, tr("rl.global.t") + " " + deliveryNotes(info)), ed.node,
-        el("button", { class: "k-btn k-lg k-press rl-save", type: "button", onclick: async () => {
-          try { await api("/api/rules", Object.assign({ scope: "global" }, ed.get())); toast(tr("rl.saved")); load(); onSaved && onSaved(); } catch (e) { toast(e.message, true); } } }, tr("rl.save")));
-    }).catch(e => toast(e.message, true));
-    load();
-    return host;
-  }
-  function projectInline() {
-    const host = el("div", { class: "rl-host rl-pj" }), sel = el("select", { class: "au-in rl-pick", "aria-label": tr("rl.pick") }, el("option", { value: "" }, tr("rl.pick.ph")));
+  /* ---- Settings > Rules: one page. The selection (level and project) is shared by the editor, the preview and the files. ---- */
+  const RS = { level: "global", cwd: "" };
+  const tell = new Set();           // painters of the blocks that follow the selection
+  const notify = () => tell.forEach(f => f());
+
+  function editorBlock() {
+    const host = el("div", { class: "rl-host" });
     let seq = 0;
-    const show = async cwd => {
-      const n = ++seq; host.replaceChildren(); if (!cwd) return;
+    const sw = el("div", { class: "rl-sw", role: "group", "aria-label": tr("rl.level") });
+    const sel = el("select", { class: "au-in rl-pick", "aria-label": tr("rl.pick") }, el("option", { value: "" }, tr("rl.pick.ph")));
+    const pickRow = el("div", { class: "rl-f rl-pickrow" }, el("label", { class: "rl-l" }, tr("rl.pick")), el("div", { class: "rl-c" }, sel));
+    const paintSw = () => { sw.replaceChildren(...["global", "project"].map(l => el("button", { class: "rl-lv k-btn k-press" + (RS.level === l ? " on" : " k-gray"), type: "button", "data-level": l,
+      "aria-pressed": RS.level === l ? "true" : "false", onclick: () => { RS.level = l; paintSw(); show(); notify(); } }, tr("rl.lv." + l)))); pickRow.hidden = RS.level !== "project"; };
+    const show = async () => {
+      const n = ++seq; host.replaceChildren();
+      if (RS.level === "project" && !RS.cwd) { host.append(el("p", { class: "wk-mut rl-noproj" }, tr("rl.pickfirst"))); return; }
       try {
-        const info = await api("/api/rules?cwd=" + encodeURIComponent(cwd)); if (n !== seq) return;
-        if (!info.project) { host.append(el("p", { class: "wk-mut rl-noproj" }, tr("rl.noprojects"))); return; }
-        const ed = layerEditor("project", info.project, info);
-        host.append(ed.node, el("button", { class: "k-btn k-lg k-press rl-save", type: "button", onclick: async () => {
-          try { await api("/api/rules", Object.assign({ scope: "project", cwd }, ed.get())); toast(tr("rl.saved")); show(cwd); } catch (e) { toast(e.message, true); } } }, tr("rl.save")));
+        const info = await api("/api/rules" + (RS.cwd ? "?cwd=" + encodeURIComponent(RS.cwd) : "")); if (n !== seq) return;
+        const proj = RS.level === "project";
+        if (proj && !info.project) { host.append(el("p", { class: "wk-mut rl-noproj" }, tr("rl.noprojects"))); return; }
+        const layer = proj ? info.project : info.global;
+        const others = proj ? [{ note: "rl.also.global", text: info.global.rules }] : [];
+        const ed = layerEditor(RS.level, layer, info, others, v => { RS.draft = { level: RS.level, cwd: RS.cwd, text: v }; notify(); });
+        RS.draft = { level: RS.level, cwd: RS.cwd, text: layer.rules || "" }; RS.info = info; notify();
+        host.append(el("p", { class: "wk-mut" }, tr(proj ? "rl.project.t" : "rl.global.t") + " " + deliveryNotes(info)), ed.node,
+          el("button", { class: "k-btn k-lg k-press rl-save", type: "button", onclick: async () => {
+            try { await api("/api/rules", Object.assign(proj ? { scope: "project", cwd: RS.cwd } : { scope: "global" }, ed.get())); toast(tr("rl.saved")); show(); } catch (e) { toast(e.message, true); } } }, tr("rl.save")));
       } catch (e) { toast(e.message, true); }
     };
-    sel.addEventListener("change", () => show(sel.value));
-    const node = el("div", { class: "rl-form" }, el("p", { class: "wk-mut" }, tr("rl.project.t")),
-      el("div", { class: "rl-f" }, el("label", { class: "rl-l" }, tr("rl.pick")), el("div", { class: "rl-c" }, sel)), host);
+    sel.addEventListener("change", () => { RS.cwd = sel.value; show(); notify(); });
     api("/api/projects?all=1").then(d => {
-      const ps = (d.projects || []);
-      ps.forEach(p => sel.append(el("option", { value: p.cwd }, p.name + " — " + p.cwd)));
-      if (!ps.length) host.append(el("p", { class: "wk-mut rl-noproj" }, tr("rl.noprojects")));
+      (d.projects || []).forEach(p => sel.append(el("option", { value: p.cwd }, p.name + " — " + p.cwd)));
+      sel.value = RS.cwd; if (sel.value !== RS.cwd) RS.cwd = sel.value;
+      if (!(d.projects || []).length) host.append(el("p", { class: "wk-mut rl-noproj" }, tr("rl.noprojects")));
     }).catch(e => toast(e.message, true));
-    return { node, refresh: () => sel.value && show(sel.value) };
+    paintSw(); show();
+    return el("div", { class: "rl-form" }, el("div", { class: "rl-f" }, el("label", { class: "rl-l" }, tr("rl.level")), el("div", { class: "rl-c" }, sw)), pickRow, host);
   }
-  /* The two editors for the Settings page (each one a block of its own, so the search can find them). */
+
+  function previewBlock() {
+    const host = el("div", { class: "rl-prev" });
+    const paint = () => {
+      const info = RS.info; if (!info) { host.replaceChildren(); return; }
+      const rules = { global: info.global.rules, project: info.project ? info.project.rules : "", local: "" };
+      const d = RS.draft;
+      if (d && d.cwd === RS.cwd && d.level === RS.level) { if (d.level === "global") rules.global = d.text; else if (info.project) rules.project = d.text; }
+      const text = renderRules(rules, info.precedence);
+      host.replaceChildren(...Object.keys(info.delivery).map(a => el("div", { class: "rl-pa", "data-agent": a }, el("div", { class: "rl-pah" }, el("b", {}, agentLabel(a)), el("span", { class: "wk-mut" }, tr("rl.d." + info.delivery[a]))),
+        el("pre", { class: "rl-pre" }, received(info, a, text) || tr("rl.prev.none")))));
+    };
+    tell.add(paint); paint();
+    return el("div", { class: "rl-form" }, el("p", { class: "wk-mut" }, tr("rl.prev.t")), host);
+  }
+
+  function fileCard(f, cwd, reload) {
+    const box = el("div", { class: "rl-nf", "data-id": f.id, "data-editable": f.editable ? "1" : "0" });
+    const head = el("div", { class: "rl-nfh" }, el("code", {}, f.label), el("span", { class: "wk-mut" }, tr("rl.nf.kind." + f.kind) + " · " + (f.exists ? tr("rl.nf.size", { n: f.size }) : tr("rl.nf.missing"))));
+    const view = () => {
+      const kids = [head];
+      if (f.exists && f.content) kids.push(el("details", { class: "rl-nfc" }, el("summary", {}, tr("rl.nf.show")), el("pre", { class: "rl-pre" }, f.content)));
+      if (!f.editable && f.why) kids.push(el("p", { class: "wk-mut rl-nfn" }, tr("rl.nf.why." + f.why)));
+      if (f.editable) kids.push(el("button", { class: "k-btn k-press rl-nf-edit", type: "button", onclick: edit }, tr(f.exists ? "rl.nf.edit" : "rl.nf.create")));
+      box.replaceChildren(...kids);
+    };
+    const edit = () => {
+      const ta = el("textarea", { class: "au-ta rl-ta rl-nf-ta", rows: "10", spellcheck: "false", "aria-label": f.label }, f.content);
+      const review = () => {
+        const d = diffNode(f.content, ta.value);
+        const conf = el("button", { class: "k-btn k-press rl-nf-confirm", type: "button", disabled: !d.changed, onclick: async () => {
+          try { await api("/api/rules/file", { id: f.id, cwd, content: ta.value, hash: f.hash }); toast(tr("rl.nf.saved")); reload(); }
+          catch (e) { toast(e.status === 409 ? tr("rl.nf.changed") : e.message, true); if (e.status === 409) reload(); } } }, tr("rl.nf.confirm"));
+        box.replaceChildren(head, el("p", { class: "wk-mut" }, tr(d.changed ? "rl.nf.confirmq" : "rl.nf.nochange")), d.node,
+          el("div", { class: "rl-btns" }, el("button", { class: "k-btn k-gray k-press rl-nf-back", type: "button", onclick: () => { box.replaceChildren(head, ta, btns); } }, tr("rl.nf.back")), conf));
+      };
+      const btns = el("div", { class: "rl-btns" }, el("button", { class: "k-btn k-gray k-press rl-nf-cancel", type: "button", onclick: view }, tr("rl.nf.cancel")),
+        el("button", { class: "k-btn k-press rl-nf-review", type: "button", onclick: review }, tr("rl.nf.review")));
+      box.replaceChildren(head, ta, btns);
+    };
+    view();
+    return box;
+  }
+  function filesBlock() {
+    const host = el("div", { class: "rl-files" });
+    let seq = 0;
+    const paint = async () => {
+      const n = ++seq;
+      try {
+        const r = await api("/api/rules/files" + (RS.cwd ? "?cwd=" + encodeURIComponent(RS.cwd) : "")); if (n !== seq) return;
+        host.replaceChildren(...(r.repo ? [] : [el("p", { class: "wk-mut rl-norepo" }, tr("rl.nf.norepo"))]), ...r.agents.map(a => el("div", { class: "rl-na", "data-agent": a.id }, el("b", {}, a.label), ...a.files.map(f => fileCard(f, RS.cwd, paint)))));
+      } catch (e) { toast(e.message, true); }
+    };
+    let last = RS.cwd; tell.add(() => { if (RS.cwd !== last) { last = RS.cwd; paint(); } });
+    paint();
+    return el("div", { class: "rl-form" }, el("p", { class: "wk-mut" }, tr("rl.nf.t")), host);
+  }
+
+  /* The blocks for the Settings page (each one a block of its own, so the search can find them). */
   window.rulesSettingsBlocks = function () {
-    let proj = null;
-    return [{ id: "global", title: tr("rl.global"), keys: [tr("rl.stop"), tr("rl.deploy"), tr("rl.notify"), tr("rl.free")], render: () => el("div", { class: "rl-form" }, globalInline(() => proj && proj.refresh())) },
-      { id: "project", title: tr("rl.project"), keys: [tr("rl.pick"), tr("rl.stop"), tr("rl.deploy"), tr("rl.notify"), tr("rl.free")], render: () => (proj = projectInline()).node }];
+    tell.clear(); RS.info = null; RS.draft = null;
+    return [{ id: "editor", title: tr("rl.edit"), keys: [tr("rl.global"), tr("rl.project"), tr("rl.free"), tr("rl.pick")], render: editorBlock },
+      { id: "preview", title: tr("rl.prev"), keys: [tr("rl.prev")], render: previewBlock },
+      { id: "files", title: tr("rl.nf"), keys: [tr("rl.nf"), "CLAUDE.md", "AGENTS.md", "GEMINI.md", "CLAUDE.local.md"], render: filesBlock }];
   };
-  /* Kept for callers that embed the whole section: both editors, inline. */
+  /* Kept for callers that embed the whole section. */
   window.rulesSettingsSection = function () {
-    const [g, p] = window.rulesSettingsBlocks();
+    const bs = window.rulesSettingsBlocks();
     return el("div", { class: "rl-sec" }, el("div", { class: "k-sec" }, el("span", {}, tr("rl.sec"))), el("p", { class: "rl-sub" }, tr("rl.sec.sub")),
-      el("div", { class: "k-sec" }, el("span", {}, g.title)), g.render(), el("div", { class: "k-sec" }, el("span", {}, p.title)), p.render());
+      ...bs.flatMap(b => [el("div", { class: "k-sec" }, el("span", {}, b.title)), b.render()]));
   };
 
   /* Menú del chat → «Reglas de este chat»: q = { term } de un chat en marcha o { session } de una conversación. */
   window.rulesChatSheet = function (q) {
     api("/api/rules?" + new URLSearchParams(q)).then(info => {
-      const loc = info.local || { key: null, policy: { stop_at: null, deploy: null, notify: null }, rules: "" };
-      const ed = layerEditor("chat", loc, info, true);
+      const loc = info.local || { key: null, rules: "" };
+      const ed = layerEditor("chat", loc, info, [{ note: "rl.also.project", text: info.project && info.project.rules }, { note: "rl.also.global2", text: info.global.rules }]);
       const send = async clear => {
         try {
-          const body = clear ? { policy: {}, rules: "" } : ed.get();
-          const r = await api("/api/rules", Object.assign({ scope: "local" }, q, body));
+          const r = await api("/api/rules", Object.assign({ scope: "local" }, q, clear ? { rules: "" } : ed.get()));
           toast(r.sent === "" ? tr("rl.sent") : r.sent ? tr("rl.sent." + r.sent) : tr("rl.saved"), !!r.sent); s.close();
         } catch (e) { toast(e.message, true); }
       };

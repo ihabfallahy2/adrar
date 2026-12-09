@@ -3302,13 +3302,15 @@ def brief(terms):
 # ---------------------------------------------------------------- rules for agents
 
 RULES_FILE = CONF_DIR / "rules.json"
-RULES_MAX = 20000               # characters of free rules per layer
-RULES_FIELD_MAX = 500           # characters of the deploy and notify fields
+RULES_MAX = 20000               # characters of rules per layer
+RULES_FIELD_MAX = 500           # characters of the deprecated deploy and notify policy fields
 RULES_PROJECTS_MAX = 200
 RULES_LOCAL_MAX = 500           # chats with their own rules; the least recently used go first
 RULES_LOCAL_KEEP = 30 * 86400   # chat rules of a conversation not saved or launched for 30 days are pruned
-RULES_FIELDS = ("stop_at", "deploy", "notify")
 RULES_PRECEDENCE = "If rules conflict, chat rules override project rules, which override global rules."
+RULES_AGY_INTRO = "Follow these rules for this session. Acknowledge them in one short line and wait for my task."
+# Deprecated structured policy (before #160): read from old rules.json files and from POST /api/rules, and converted into
+# Markdown lines at the top of the layer's text.
 STOP_AT = ("pr", "develop", "release", "deploy")
 STOP_AT_TEXT = {
     "pr": "stop once the pull request is open; do not merge it.",
@@ -3319,17 +3321,32 @@ STOP_AT_TEXT = {
 _rules_lock = threading.Lock()
 
 
+def rules_policy_lines(pol):
+    lines = []
+    if pol.get("stop_at"):
+        lines.append("Delivery: follow issue -> branch -> pull request -> develop -> main -> release; "
+                     + STOP_AT_TEXT[pol["stop_at"]])
+    if pol.get("deploy"):
+        lines.append(f"Deploy: {pol['deploy']}")
+    elif pol.get("deploy") == "" and pol.get("stop_at") != "deploy":
+        lines.append("Deploy: do not deploy.")
+    if pol.get("notify"):
+        lines.append(f"When finished: {pol['notify']}")
+    return lines
+
+
 def rules_clean(policy, rules):
-    """Validate one layer. Policy fields: None = unset (inherit), a string = a value ('' = explicitly none)."""
+    """Validate one layer: {"rules": Markdown}. A deprecated `policy` (stop_at, deploy, notify) is converted into Markdown
+    lines placed before the text."""
     if policy is None:
         policy = {}
     if not isinstance(policy, dict) or not isinstance(rules, str):
         raise ValueError("invalid rules")
-    out = {}
+    pol = {}
     stop = policy.get("stop_at")
     if stop not in (None, "") + STOP_AT:
         raise ValueError("invalid stop_at")
-    out["stop_at"] = stop or None
+    pol["stop_at"] = stop or None
     for k in ("deploy", "notify"):
         v = policy.get(k)
         if v is not None and not isinstance(v, str):
@@ -3338,11 +3355,12 @@ def rules_clean(policy, rules):
             v = re.sub(r"\s+", " ", v).strip()
             if len(v) > RULES_FIELD_MAX:
                 raise ValueError(f"{k} is too long")
-        out[k] = v
+        pol[k] = v
     rules = rules.replace("\r\n", "\n").replace("\0", "").strip()
-    if len(rules) > RULES_MAX:
+    text = "\n".join(rules_policy_lines(pol) + ([rules] if rules else []))
+    if len(text) > RULES_MAX:
         raise ValueError(f"rules are too long (max {RULES_MAX} characters)")
-    return {"policy": out, "rules": rules}
+    return {"rules": text}
 
 
 def rules_session_ok(key):
@@ -3353,7 +3371,14 @@ def rules_layer(d):
     try:
         c = rules_clean(d.get("policy"), d.get("rules", ""))
     except (ValueError, AttributeError):
-        c = {"policy": {"stop_at": None, "deploy": None, "notify": None}, "rules": ""}
+        c = {"rules": ""}
+        if isinstance(d.get("rules"), str):      # too long once the old policy became text: keep what fits, never lose the layer
+            try:
+                pol = d.get("policy") if isinstance(d.get("policy"), dict) else {}
+                c = {"rules": "\n".join(rules_policy_lines({k: v for k, v in pol.items() if isinstance(v, str) or v is None})
+                                        + [d["rules"].replace("\0", "").strip()])[:RULES_MAX]}
+            except (KeyError, TypeError):
+                pass
     return c
 
 
@@ -3401,52 +3426,16 @@ def project_key(cwd):
 
 
 def rules_merge(g, p, l=None):
-    """Effective policy and rules over three levels, local (chat) > project > global: each policy field comes from the
-    highest level that sets it (None inherits); free rules stay apart, one per level."""
-    levels = [x for x in (l, p, g) if x]
-    pol = {k: next((x["policy"].get(k) for x in levels if x["policy"].get(k) is not None), None) for k in RULES_FIELDS}
-    return {"policy": pol, "rules": {"global": g["rules"], "project": p["rules"] if p else "", "local": l["rules"] if l else ""}}
-
-
-def rules_overrides(g, p, l=None):
-    """Every field one level sets differently from a lower one: [{field, by, over, value, other}], local over project over global."""
-    names, out = (("local", l), ("project", p), ("global", g)), []
-    for f in RULES_FIELDS:
-        for i, (hn, h) in enumerate(names):
-            hv = h["policy"].get(f) if h else None
-            if hv is None:
-                continue
-            for ln, low in names[i + 1:]:
-                lv = low["policy"].get(f) if low else None
-                if lv is not None and lv != hv:
-                    out.append({"field": f, "by": hn, "over": ln, "value": hv, "other": lv})
-    return out
-
-
-def rules_policy_lines(pol):
-    lines = []
-    if pol.get("stop_at"):
-        lines.append("Delivery: follow issue -> branch -> pull request -> develop -> main -> release; "
-                     + STOP_AT_TEXT[pol["stop_at"]])
-    if pol.get("deploy"):
-        lines.append(f"Deploy: {pol['deploy']}")
-    elif pol.get("deploy") == "" and pol.get("stop_at") != "deploy":
-        lines.append("Deploy: do not deploy.")
-    if pol.get("notify"):
-        lines.append(f"When finished: {pol['notify']}")
-    return lines
+    """The rules of the three levels, local (chat) > project > global, one text per level."""
+    return {"rules": {"global": g["rules"], "project": p["rules"] if p else "", "local": l["rules"] if l else ""}}
 
 
 def rules_render(eff):
-    """The text handed to agents; '' when nothing is configured. Free rules come in priority order, with the precedence line
+    """The text handed to agents; '' when nothing is configured. Rules come in priority order, with the precedence line
     when more than one level has some."""
-    lines = rules_policy_lines(eff["policy"])
-    parts = []
-    if lines:
-        parts.append("## Delivery policy\n" + "\n".join(lines))
     free = [(t, eff["rules"].get(k, "")) for k, t in (("local", "Chat rules"), ("project", "Project rules"), ("global", "Global rules"))]
     free = [(t, r) for t, r in free if r]
-    parts += [f"## {t}\n{r}" for t, r in free]
+    parts = [f"## {t}\n{r}" for t, r in free]
     if len(free) > 1:
         parts.append(RULES_PRECEDENCE)
     return ("Rules set in Atlas Command for this session:\n\n" + "\n\n".join(parts)) if parts else ""
@@ -3456,9 +3445,7 @@ def rules_chat_message(layer):
     """The message sent into a live chat when its own rules change."""
     if not layer:
         return "Rules for this chat removed (Atlas Command): follow the project and global rules from here on."
-    lines = rules_policy_lines(layer["policy"])
-    body = "\n".join(lines + ([layer["rules"]] if layer["rules"] else []))
-    return ("Rules for this chat updated (Atlas Command): they apply to this chat only. " + RULES_PRECEDENCE + "\n" + body).strip()
+    return ("Rules for this chat updated (Atlas Command): they apply to this chat only. " + RULES_PRECEDENCE + "\n" + layer["rules"]).strip()
 
 
 def rules_project_name(cwd):
@@ -3469,7 +3456,7 @@ def rules_project_name(cwd):
 
 
 def rules_info(cwd=None, session=None, chat=False):
-    """The three layers, the effective result and the overrides. `chat` asks for the local layer of a chat, whose
+    """The three layers and the effective result. `chat` asks for the local layer of a chat, whose
     conversation id is `session` (None while the agent has not started one)."""
     data = rules_load()
     key = project_key(os.path.expanduser(cwd)) if cwd else None
@@ -3477,22 +3464,18 @@ def rules_info(cwd=None, session=None, chat=False):
     loc = data["locals"].get(session) if session else None
     eff = rules_merge(data["global"], proj, loc)
     text = rules_render(eff)
-    over = {f: [{"key": k, "name": k.rsplit("/", 1)[-1], "value": v["policy"][f]}
-                for k, v in data["projects"].items() if v["policy"].get(f) is not None and data["global"]["policy"].get(f) is not None
-                and v["policy"][f] != data["global"]["policy"][f]] for f in RULES_FIELDS}
     return {"global": data["global"], "project": {"key": key, **(proj or rules_layer({}))} if key else None,
             "local": {"key": session, **(loc or rules_layer({}))} if chat else None,
             "effective": eff, "text": text,
-            "overrides": rules_overrides(data["global"], proj, loc),
             "projectName": rules_project_name(os.path.expanduser(cwd)) if key else "",
-            "globalOverriddenIn": over,
             "delivery": {a.id: a.rules_delivery for a in AGENTS.values() if "inject_rules" in a.capabilities},
-            "limits": {"rules": RULES_MAX, "field": RULES_FIELD_MAX}}
+            "agyIntro": RULES_AGY_INTRO, "precedence": RULES_PRECEDENCE,
+            "limits": {"rules": RULES_MAX}}
 
 
 def rules_save(scope, cwd, policy, rules, session=None, chat=False):
     layer = rules_clean(policy, rules)
-    empty = not layer["rules"] and not any(v is not None for v in layer["policy"].values())
+    empty = not layer["rules"]
     with _rules_lock:
         data = rules_load()
         if scope == "global":
@@ -3549,6 +3532,173 @@ def rules_tell(t, text):
     except Exception:
         return "failed"
     return ""
+
+
+# ---- the rule files the agent CLIs already load (#160): listed per agent, edited only when they are the user's own
+NATIVE_MAX = 64 * 1024           # bytes: larger files are shown cut and are not editable
+# id -> (agent, where, file name). The client sends only the id: it never names a path.
+NATIVE_FILES = {
+    "claude-user": ("claude", "user", "CLAUDE.md"), "claude-repo": ("claude", "repo", "CLAUDE.md"),
+    "claude-local": ("claude", "repo", "CLAUDE.local.md"),
+    "codex-user": ("codex", "user", "AGENTS.md"), "codex-repo": ("codex", "repo", "AGENTS.md"),
+    "codex-override": ("codex", "repo", "AGENTS.override.md"),
+    # agy reads GEMINI.md and AGENTS.md from ~/.gemini and, walking up from the working directory, in the repository
+    # (its own bundled documentation and release notes; there is no flag or help text for it)
+    "gemini-user": ("gemini", "user", "GEMINI.md"), "gemini-user-agents": ("gemini", "user", "AGENTS.md"),
+    "gemini-repo": ("gemini", "repo", "GEMINI.md"), "gemini-repo-agents": ("gemini", "repo", "AGENTS.md"),
+}
+_native_lock = threading.Lock()
+
+
+def native_user_dir(agent):
+    if agent == "codex":
+        return Path(os.environ.get("CODEX_HOME") or HOME / ".codex")
+    return HOME / (".claude" if agent == "claude" else ".gemini")
+
+
+def native_repo_root(cwd):
+    """Top of the working tree that contains cwd (a worktree is its own root, as the CLIs see it); None outside git."""
+    if not isinstance(cwd, str) or not cwd:
+        return None
+    cwd = os.path.expanduser(cwd)
+    if not os.path.isdir(cwd):
+        return None
+    out = (_git_out(["rev-parse", "--show-toplevel"], cwd, 3) or "").strip()
+    return os.path.realpath(out) if out else None
+
+
+def _git_ok(args, cwd):
+    try:
+        return subprocess.run(["git", *args], cwd=cwd, capture_output=True, timeout=5).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def native_resolve(fid, cwd):
+    """Where file `fid` lives and what may be done with it: {id, agent, where, name, base, path, real, kind, editable, why}.
+    kind: user (the user's own file), local (in the repo and ignored by git), repo (tracked or not ignored: read-only)."""
+    spec = NATIVE_FILES.get(fid) if isinstance(fid, str) else None
+    if not spec:
+        raise ValueError("unknown file")
+    agent, where, name = spec
+    if where == "user":
+        base = native_user_dir(agent)
+        kind, root = "user", None
+    else:
+        root = native_repo_root(cwd)
+        if not root:
+            raise ValueError("the folder is not in a git repository")
+        base = Path(root)
+        kind = "local" if _git_ok(["check-ignore", "-q", "--", name], root) and not _git_ok(["ls-files", "--error-unmatch", "--", name], root) else "repo"
+    path = base / name
+    base_real = os.path.realpath(base)
+    real = os.path.realpath(path)
+    inside = real == os.path.join(base_real, name) or os.path.dirname(real) == base_real
+    why = None
+    if not inside:
+        why = "symlink"                    # a link that leaves the folder it should live in
+    elif kind == "repo":
+        why = "tracked"
+    return {"id": fid, "agent": agent, "where": where, "name": name, "base": base, "path": path, "real": real, "kind": kind,
+            "editable": why is None, "why": why}
+
+
+def native_label(f):
+    """A display name, not a path to use: ~/.claude/CLAUDE.md for the user's files, the bare name for the repository's."""
+    if f["where"] != "user":
+        return f["name"]
+    p = str(f["path"])
+    return ("~/" + os.path.relpath(p, HOME)) if p.startswith(str(HOME) + os.sep) else f["base"].name + "/" + f["name"]
+
+
+def native_info(f):
+    """The file as the client sees it (never an absolute path): existence, size, content, hash and whether it can be edited."""
+    out = {"id": f["id"], "agent": f["agent"], "name": f["name"], "kind": f["kind"],
+           "label": native_label(f),
+           "exists": False, "size": 0, "content": "", "hash": "", "truncated": False, "editable": f["editable"], "why": f["why"]}
+    try:
+        data = Path(f["real"]).read_bytes() if os.path.isfile(f["real"]) else None
+    except OSError:
+        data = None
+    if data is not None and f["why"] != "symlink":
+        out["exists"], out["size"] = True, len(data)
+        out["hash"] = hashlib.sha256(data).hexdigest()
+        out["truncated"] = len(data) > NATIVE_MAX
+        out["content"] = data[:NATIVE_MAX].decode("utf-8", "replace")
+        if out["truncated"] or b"\0" in data:
+            out["editable"], out["why"] = False, out["why"] or "large"
+    elif data is not None:
+        out["exists"], out["size"] = True, len(data)
+    return out
+
+
+def native_files(cwd):
+    """The native rule files that apply to the project at cwd, per agent. Only the repository root is listed: files in
+    subfolders also apply to what is under them."""
+    root = native_repo_root(cwd)
+    files, agents = [], []
+    for aid in ("claude", "codex", "gemini"):
+        ad = AGENTS.get(aid)
+        items = []
+        for fid, (agent, where, _name) in NATIVE_FILES.items():
+            if agent != aid or (where == "repo" and not root):
+                continue
+            items.append(native_info(native_resolve(fid, cwd)))
+        agents.append({"id": aid, "label": ad.label if ad else aid, "files": items})
+        files += items
+    return {"agents": agents, "repo": bool(root), "limit": NATIVE_MAX}
+
+
+def native_save(fid, cwd, content, old_hash):
+    """Write one editable native file. Raises ValueError (400), PermissionError (403: read-only) or NativeConflict (409)."""
+    if not isinstance(content, str) or not isinstance(old_hash, str):
+        raise ValueError("invalid request")
+    data = content.replace("\r\n", "\n").encode("utf-8")
+    if len(data) > NATIVE_MAX:
+        raise ValueError(f"the file is too long (max {NATIVE_MAX // 1024} KB)")
+    if b"\0" in data:
+        raise ValueError("invalid content")
+    f = native_resolve(fid, cwd)
+    if not f["editable"]:
+        raise PermissionError("this file is read-only here" + (": change it through an issue and a pull request" if f["why"] == "tracked" else ""))
+    with _native_lock:
+        real = f["real"]
+        try:
+            cur = Path(real).read_bytes() if os.path.exists(real) else None
+        except OSError as exc:
+            raise ValueError(f"cannot read the file: {exc.strerror}") from exc
+        if cur is not None and not os.path.isfile(real):
+            raise ValueError("not a regular file")
+        if (hashlib.sha256(cur).hexdigest() if cur is not None else "") != old_hash:
+            raise NativeConflict(native_info(f))
+        if cur is not None:
+            mode = os.stat(real).st_mode & 0o7777
+        else:
+            mode = 0o644
+            if f["where"] == "user":
+                Path(f["base"]).mkdir(parents=True, exist_ok=True)
+        tmp = os.path.join(os.path.dirname(real), f".{f['name']}.{secrets.token_hex(3)}.tmp")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        try:
+            with os.fdopen(fd, "wb") as fh:
+                fh.write(data)
+                fh.flush()
+                os.fchmod(fh.fileno(), mode)
+                os.fsync(fh.fileno())
+            os.replace(tmp, real)
+        except BaseException:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise
+    return native_info(native_resolve(fid, cwd))
+
+
+class NativeConflict(Exception):
+    def __init__(self, current):
+        super().__init__("the file changed since it was loaded")
+        self.current = current
 
 
 RULES_RUN_DIR = STATE_DIR / "rules"
@@ -3616,7 +3766,7 @@ def rules_launch_args(adapter, cwd, extra, session=None):
     flags = {"-i", "--prompt-interactive", "-p", "--print", "--prompt", "-c", "--continue", "-r", "--resume", "--conversation"}
     if any(a in flags or a.split("=", 1)[0] in flags for a in extra):
         return []
-    return ["-i", rules_file("Follow these rules for this session. Acknowledge them in one short line and wait for my task.\n\n" + text)]
+    return ["-i", rules_file(RULES_AGY_INTRO + "\n\n" + text)]
 
 
 def launch(agent, cwd, args, model=None, effort=None, session=None):
@@ -5987,6 +6137,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"agents": agent_catalog()})
             elif u.path == "/api/settings":
                 self._json(settings_info(self.bound_host, self.server.server_address[1]))
+            elif u.path == "/api/rules/files":
+                self._json(native_files(q.get("cwd", [""])[0]))
             elif u.path == "/api/rules":
                 cwd = q.get("cwd", [""])[0]
                 self._wk_term = self._wk_session = None
@@ -6395,6 +6547,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self._term_write(u, b)
             if u.path == "/api/sidebar":
                 return self._json(save_sidebar(b))
+            if u.path == "/api/rules/file":
+                try:
+                    return self._json(native_save(b.get("id"), b.get("cwd"), b.get("content"), b.get("hash", "")))
+                except NativeConflict as exc:
+                    return self._json({"error": str(exc), "current": exc.current}, 409)
+                except PermissionError as exc:
+                    return self._json({"error": str(exc)}, 403)
+                except (ValueError, OSError) as exc:
+                    return self._json({"error": str(exc)}, 400)
             if u.path == "/api/rules":
                 cwd = b.get("cwd")
                 self._wk_term = self._wk_session = None
@@ -6407,8 +6568,7 @@ class Handler(BaseHTTPRequestHandler):
                     info = rules_save(b.get("scope"), cwd, b.get("policy"), b.get("rules", ""), getattr(self, "_wk_session", None))
                     if b.get("scope") == "local" and getattr(self, "_wk_term", None):
                         loc = info["local"]
-                        empty = not loc["rules"] and not any(v is not None for v in loc["policy"].values())
-                        info["sent"] = rules_tell(self._wk_term, rules_chat_message(None if empty else loc))
+                        info["sent"] = rules_tell(self._wk_term, rules_chat_message(loc if loc["rules"] else None))
                     return self._json(info)
                 except ValueError as exc:
                     return self._json({"error": str(exc)}, 400)
