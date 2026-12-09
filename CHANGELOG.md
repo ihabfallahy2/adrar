@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Global and per-project rules for agents (#135)
+- New delivery policy (`stop_at`, `deploy`, `notify`) and free Markdown rules, global and per project, edited from the Work tab ("Edit rules", with the effective target shown there) and stored in `rules.json` in the config directory (mode 600, atomic writes; nothing is written into repositories). Projects are keyed by the normalized git origin URL (falling back to the repository path), so clones and worktrees share them. Atlas Command hands the merged rules to the agents it launches (new chats, restored sessions, automation runs) through a new `inject_rules` adapter capability: `--append-system-prompt` for Claude, `-c developer_instructions=` for Codex (checked with `codex debug prompt-input`: it reaches the model as developer instructions), and a first message for agy, which has no system prompt. Nothing is injected when no rules are set, a user's own flag for the same purpose is kept, and the bypass refusals are unchanged. The text is read at launch from a 0600 file under the state directory, since tmux refuses commands over about 16 KB. New `GET`/`POST /api/rules`; the agent catalog gains `rulesDelivery`. Why: rules lived separately in each agent's config and a per-project preference such as "stop at release" had nowhere to go that is not the repository.
+
 ## 0.7.0 - 2026-12-09
 
 ### Automations without AI: commands, scripts and built-in tools (#128)

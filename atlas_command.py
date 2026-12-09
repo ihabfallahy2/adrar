@@ -10,6 +10,7 @@ import argparse
 import calendar
 import datetime
 import glob
+import hashlib
 import hmac
 import html
 import ipaddress
@@ -83,7 +84,7 @@ class AgentAdapter:
     """Todo lo que Atlas Command necesita conocer de un agente vive en este registro."""
 
     def __init__(self, agent_id, label, command, patterns, parser, *, models=(), efforts=(),
-                 capabilities=(), unsupported=(), commands=(), skill_sigil="/", skill_dirs=()):
+                 capabilities=(), unsupported=(), commands=(), skill_sigil="/", skill_dirs=(), rules_delivery=None):
         self.id = agent_id
         self.label = label
         self.command = command
@@ -96,6 +97,7 @@ class AgentAdapter:
         self.commands = tuple(commands)
         self.skill_sigil = skill_sigil
         self.skill_dirs = tuple(skill_dirs)
+        self.rules_delivery = rules_delivery    # how launch hands the rules over: "system" prompt or first "message"
 
     def installed(self):
         return shutil.which(self.command) is not None
@@ -112,6 +114,7 @@ class AgentAdapter:
                 "efforts": list(self.efforts), "capabilities": sorted(self.capabilities),
                 "unsupported": sorted(self.unsupported),
                 "commands": list(self.commands), "skillSigil": self.skill_sigil,
+                **({"rulesDelivery": self.rules_delivery} if self.rules_delivery else {}),
                 **({"launchMode": AGY_SAFE_MODE,
                     "launchModeNote": AGY_SAFE_MODE_NOTE} if self.id == "gemini" else {})}
 
@@ -698,12 +701,12 @@ def register_agents():
                     {"id": "fable", "label": "Fable", "desc": "The most capable, for the hardest and longest work"},
                     {"id": "haiku", "label": "Haiku", "desc": "The fastest, for short answers"}),
             efforts=EFFORTS,
-            capabilities=("history", "resume", "launch_model", "launch_effort", "session_model", "approvals"),
-            commands=CLAUDE_COMMANDS),
+            capabilities=("history", "resume", "launch_model", "launch_effort", "session_model", "approvals", "inject_rules"),
+            commands=CLAUDE_COMMANDS, rules_delivery="system"),
         "codex": AgentAdapter(
             "codex", "Codex", "codex", (CODEX_DIR / "**" / "*.jsonl"), parse_codex,
-            capabilities=("history", "resume", "approvals"), commands=CODEX_COMMANDS,
-            skill_sigil="$"),
+            capabilities=("history", "resume", "approvals", "inject_rules"), commands=CODEX_COMMANDS,
+            skill_sigil="$", rules_delivery="system"),
         "gemini": AgentAdapter(
             "gemini", "Gemini", "agy", (AGY_DIR / "conversations" / "*.db"), parse_agy,
             models=({"id": "", "label": "Default", "desc": "The one agy uses if you do not choose"},
@@ -712,8 +715,8 @@ def register_agents():
                     {"id": "gemini-4-hydrogen-medium", "label": "Gemini 4 Hydrogen (Medium)", "desc": "Medium reasoning"},
                     {"id": "gemini-4-hydrogen-low", "label": "Gemini 4 Hydrogen (Low)", "desc": "Low reasoning"}),
             efforts=EFFORTS,
-            capabilities=("history", "resume", "launch_model", "launch_effort"),
-            unsupported=("approvals", "cost", "session_model"),
+            capabilities=("history", "resume", "launch_model", "launch_effort", "inject_rules"),
+            unsupported=("approvals", "cost", "session_model"), rules_delivery="message",
             skill_dirs=(AGY_DIR / "skills", HOME / ".gemini" / "skills")),
     })
 
@@ -3296,6 +3299,212 @@ def brief(terms):
             for t in terms if not t.get("run")]
 
 
+# ---------------------------------------------------------------- rules for agents
+
+RULES_FILE = CONF_DIR / "rules.json"
+RULES_MAX = 20000               # characters of free rules per layer
+RULES_FIELD_MAX = 500           # characters of the deploy and notify fields
+RULES_PROJECTS_MAX = 200
+STOP_AT = ("pr", "develop", "release", "deploy")
+STOP_AT_TEXT = {
+    "pr": "stop once the pull request is open; do not merge it.",
+    "develop": "stop once the change is merged into develop; do not cut a release.",
+    "release": "stop once the release is published (develop promoted to main and tagged); do not deploy.",
+    "deploy": "carry the change through to deploy.",
+}
+_rules_lock = threading.Lock()
+
+
+def rules_clean(policy, rules):
+    """Validate one layer. Policy fields: None = unset (inherit), a string = a value ('' = explicitly none)."""
+    if policy is None:
+        policy = {}
+    if not isinstance(policy, dict) or not isinstance(rules, str):
+        raise ValueError("invalid rules")
+    out = {}
+    stop = policy.get("stop_at")
+    if stop not in (None, "") + STOP_AT:
+        raise ValueError("invalid stop_at")
+    out["stop_at"] = stop or None
+    for k in ("deploy", "notify"):
+        v = policy.get(k)
+        if v is not None and not isinstance(v, str):
+            raise ValueError(f"invalid {k}")
+        if isinstance(v, str):
+            v = re.sub(r"\s+", " ", v).strip()
+            if len(v) > RULES_FIELD_MAX:
+                raise ValueError(f"{k} is too long")
+        out[k] = v
+    rules = rules.replace("\r\n", "\n").replace("\0", "").strip()
+    if len(rules) > RULES_MAX:
+        raise ValueError(f"rules are too long (max {RULES_MAX} characters)")
+    return {"policy": out, "rules": rules}
+
+
+def rules_layer(d):
+    try:
+        c = rules_clean(d.get("policy"), d.get("rules", ""))
+    except (ValueError, AttributeError):
+        c = {"policy": {"stop_at": None, "deploy": None, "notify": None}, "rules": ""}
+    return c
+
+
+def rules_load():
+    try:
+        d = json.loads(RULES_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        d = {}
+    d = d if isinstance(d, dict) else {}
+    projects = d.get("projects") if isinstance(d.get("projects"), dict) else {}
+    return {"global": rules_layer(d.get("global") if isinstance(d.get("global"), dict) else {}),
+            "projects": {k: rules_layer(v) for k, v in projects.items() if isinstance(k, str) and isinstance(v, dict)}}
+
+
+def normalize_remote(url):
+    """host/path of a git remote, the same for ssh and https clones: no credentials, port, scheme, .git or trailing slash."""
+    url = (url or "").strip()
+    if not url:
+        return None
+    m = re.fullmatch(r"(?:[\w.-]+@)?([\w.-]+):(?!//)(.+)", url)    # scp-like: git@host:owner/repo.git
+    if m and "://" not in url:
+        host, path = m.group(1), m.group(2)
+    else:
+        m = re.fullmatch(r"[A-Za-z][\w+.-]*://(?:[^@/]*@)?([^/:]+)(?::\d+)?/(.+)", url)
+        if not m:
+            return None
+        host, path = m.group(1), m.group(2)
+    path = re.sub(r"(\.git)?/*$", "", path.strip("/").split("?")[0])
+    return f"{host.lower()}/{path}" if path else None
+
+
+def project_key(cwd):
+    """Key of the project containing cwd: 'git:<normalized origin>', else 'path:<main working tree>'; None outside a repository.
+    Worktrees of one repository share the key."""
+    if not cwd or not os.path.isdir(cwd):
+        return None
+    root = git_main_root(cwd)
+    if not root:
+        return None
+    norm = normalize_remote((_git_out(["config", "--get", "remote.origin.url"], cwd, 2) or "").strip())
+    return f"git:{norm}" if norm else "path:" + os.path.realpath(root)
+
+
+def rules_merge(g, p):
+    """Effective policy and rules: the project's value replaces the global one field by field (None inherits)."""
+    pol = {k: (p["policy"].get(k) if p and p["policy"].get(k) is not None else g["policy"].get(k))
+           for k in ("stop_at", "deploy", "notify")}
+    return {"policy": pol, "rules": {"global": g["rules"], "project": p["rules"] if p else ""}}
+
+
+def rules_render(eff):
+    """The text handed to agents; '' when nothing is configured."""
+    pol, lines = eff["policy"], []
+    if pol.get("stop_at"):
+        lines.append("Delivery: follow issue -> branch -> pull request -> develop -> main -> release; "
+                     + STOP_AT_TEXT[pol["stop_at"]])
+    if pol.get("deploy"):
+        lines.append(f"Deploy: {pol['deploy']}")
+    elif pol.get("deploy") == "" and pol.get("stop_at") != "deploy":
+        lines.append("Deploy: do not deploy.")
+    if pol.get("notify"):
+        lines.append(f"When finished: {pol['notify']}")
+    parts = []
+    if lines:
+        parts.append("## Delivery policy\n" + "\n".join(lines))
+    if eff["rules"]["global"]:
+        parts.append("## Global rules\n" + eff["rules"]["global"])
+    if eff["rules"]["project"]:
+        parts.append("## Project rules\n" + eff["rules"]["project"])
+    return ("Rules set in Atlas Command for this session:\n\n" + "\n\n".join(parts)) if parts else ""
+
+
+def rules_info(cwd=None):
+    data = rules_load()
+    key = project_key(os.path.expanduser(cwd)) if cwd else None
+    proj = data["projects"].get(key) if key else None
+    eff = rules_merge(data["global"], proj)
+    text = rules_render(eff)
+    return {"global": data["global"], "project": {"key": key, **(proj or rules_layer({}))} if key else None,
+            "effective": eff, "text": text,
+            "delivery": {a.id: a.rules_delivery for a in AGENTS.values() if "inject_rules" in a.capabilities},
+            "limits": {"rules": RULES_MAX, "field": RULES_FIELD_MAX}}
+
+
+def rules_save(scope, cwd, policy, rules):
+    layer = rules_clean(policy, rules)
+    with _rules_lock:
+        data = rules_load()
+        if scope == "global":
+            data["global"] = layer
+        elif scope == "project":
+            key = project_key(os.path.expanduser(cwd)) if isinstance(cwd, str) and cwd else None
+            if not key:
+                raise ValueError("the folder is not in a git repository")
+            empty = not layer["rules"] and not any(v is not None for v in layer["policy"].values())
+            if empty:
+                data["projects"].pop(key, None)
+            elif key in data["projects"] or len(data["projects"]) < RULES_PROJECTS_MAX:
+                data["projects"][key] = layer
+            else:
+                raise ValueError("too many projects with rules")
+        else:
+            raise ValueError("invalid scope")
+        _auto_write(RULES_FILE, json.dumps({"version": 1, **data}, ensure_ascii=False, indent=1))
+    return rules_info(cwd)
+
+
+RULES_RUN_DIR = STATE_DIR / "rules"
+RULES_RUN_KEEP = 30 * 86400
+
+
+class ShellFile(str):
+    """A launch argument the login shell reads from this file ("$(cat -- file)"). Rules can be longer than a tmux
+    command may be (about 16 KB), so their text never travels in the command itself."""
+
+
+def rules_file(text):
+    """The text in a 0600 file named by its hash under STATE_DIR/rules; files unused for 30 days are removed."""
+    path = RULES_RUN_DIR / (hashlib.sha256(text.encode("utf-8")).hexdigest()[:24] + ".txt")
+    if not path.exists():
+        _auto_write(path, text)
+        for old in RULES_RUN_DIR.glob("*.txt"):
+            try:
+                if time.time() - old.stat().st_mtime > RULES_RUN_KEEP:
+                    old.unlink()
+            except OSError:
+                pass
+    else:
+        os.utime(path)
+    return ShellFile(path)
+
+
+def shell_arg(a):
+    return f'"$(cat -- {shlex.quote(a)})"' if isinstance(a, ShellFile) else shlex.quote(a)
+
+
+def rules_launch_args(adapter, cwd, extra):
+    """Arguments that hand the effective rules to a new agent; [] when there are none, the agent has no way to take
+    them, or the user's own arguments already set the same thing (theirs win, nothing is duplicated)."""
+    if "inject_rules" not in adapter.capabilities:
+        return []
+    text = rules_info(cwd)["text"]
+    if not text:
+        return []
+    if adapter.id == "claude":
+        if any(a == "--append-system-prompt" or a.startswith("--append-system-prompt=") for a in extra):
+            return []
+        return ["--append-system-prompt", rules_file(text)]
+    if adapter.id == "codex":
+        if any(a.startswith("developer_instructions=") for a in extra):
+            return []
+        return ["-c", rules_file("developer_instructions=" + json.dumps(text, ensure_ascii=False))]
+    # agy has no system prompt: an initial message, and never on a resumed conversation (it would spend a turn)
+    flags = {"-i", "--prompt-interactive", "-p", "--print", "--prompt", "-c", "--continue", "-r", "--resume", "--conversation"}
+    if any(a in flags or a.split("=", 1)[0] in flags for a in extra):
+        return []
+    return ["-i", rules_file("Follow these rules for this session. Acknowledge them in one short line and wait for my task.\n\n" + text)]
+
+
 def launch(agent, cwd, args, model=None, effort=None):
     adapter = AGENTS.get(agent)
     if not adapter:
@@ -3330,7 +3539,8 @@ def launch(agent, cwd, args, model=None, effort=None):
         raise ValueError(f"folder does not exist: {cwd}")
     base = re.sub(r"[^A-Za-z0-9_-]", "-", Path(cwd).name or "home")[:20]
     name = f"{PREFIX}{agent}-{base}-{secrets.token_hex(2)}"
-    cmd = " ".join([shlex.quote(adapter.command)] + [shlex.quote(a) for a in opts + extra])
+    opts += rules_launch_args(adapter, cwd, extra)
+    cmd = " ".join([shlex.quote(adapter.command)] + [shell_arg(a) for a in opts + extra])
     # Una shell de login para que mise/PATH estén disponibles; al salir el agente queda la shell.
     r = tmux("new-session", "-d", "-s", name, "-x", "120", "-y", "40", "-c", cwd,
              os.environ.get("SHELL", "bash"), "-lc", f"{cmd}; exec {os.environ.get('SHELL', 'bash')} -l")
@@ -5637,6 +5847,13 @@ class Handler(BaseHTTPRequestHandler):
                 self._gh(lambda cwd: gh_get(u.path, q, cwd), q)
             elif u.path == "/api/agents":
                 self._json({"agents": agent_catalog()})
+            elif u.path == "/api/rules":
+                cwd = q.get("cwd", [""])[0]
+                if "term" in q or "session" in q:
+                    cwd, _, err = self._work_dir(q)
+                    if err:
+                        return self._json(*err)
+                self._json(rules_info(cwd))
             elif u.path == "/api/projects":
                 self._json(projects_all_cached() if q.get("all") == ["1"] else projects_cached())
             elif u.path == "/api/prmap":
@@ -6033,6 +6250,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self._term_write(u, b)
             if u.path == "/api/sidebar":
                 return self._json(save_sidebar(b))
+            if u.path == "/api/rules":
+                cwd = b.get("cwd")
+                if "term" in b or "session" in b:
+                    bq = {k: [b[k]] for k in ("term", "session") if isinstance(b.get(k), str)}
+                    cwd, _, err = self._work_dir(bq)
+                    if err:
+                        return self._json(*err)
+                try:
+                    return self._json(rules_save(b.get("scope"), cwd, b.get("policy"), b.get("rules", "")))
+                except ValueError as exc:
+                    return self._json({"error": str(exc)}, 400)
             if u.path == "/api/continue":
                 return self._json(continue_new(b.get("id", "")))
             if u.path == "/api/run":
