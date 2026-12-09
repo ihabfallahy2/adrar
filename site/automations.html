@@ -36,7 +36,7 @@
 <li>A run that exceeds <code>ATLAS_AUTOMATIONS_TIMEOUT</code> (default 2 hours) is marked timed out; its session is left open.</li>
 </ul>
 <h2>Runs and history</h2>
-<p>A run is an ordinary tmux session of the agent in the chosen folder, marked with the tmux options <code>@atlas_automation</code> and <code>@atlas_run</code>; the sidebar shows a small bolt on it. Statuses: running, waiting (the agent asks for something), done, failed, skipped, timeout. The report is the last assistant message of the session. Each automation has a history (trigger, times, link to the session, report) under "..." &gt; History.</p>
+<p>A run is an ordinary tmux session of the agent in the chosen folder, marked with the tmux options <code>@atlas_automation</code> and <code>@atlas_run</code>; the sidebar shows a small bolt on it. Statuses: running, waiting (the agent asks for something), done, failed, skipped, timeout. The report is the last assistant message of the session. Each automation has a history (trigger, times, link to the session, report) under "..." &gt; History. Clicking an automation's card expands it and shows its last three runs underneath, with a link to the full history.</p>
 <h2>Where things are stored</h2>
 <p>Definitions: <code>$XDG_CONFIG_HOME/atlas-command/automations.json</code> (private, validated, at most 100, prompts up to 20 KB). Runs: <code>$XDG_STATE_HOME/atlas-command/automation-runs.jsonl</code> (the last 2000). Scheduler memory: <code>automation-state.json</code> next to it.</p>
 <h2>Variables</h2>

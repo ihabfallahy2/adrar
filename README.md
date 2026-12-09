@@ -404,7 +404,8 @@ An automation is: a name, a folder, an agent (with optional model and effort), a
   options `@atlas_automation` and `@atlas_run`; the sidebar shows a small bolt on it. Status: running, waiting (the agent
   asks for something), done (the agent went idle after working, or the session ended), failed, skipped, timeout. The
   report is the last assistant message of the session's transcript. History per automation (trigger, times, session link,
-  report) is on the page ("..." > History). In Propose mode a menu shown after the work (the agent offering its plan) counts
+  report) is on the page ("..." > History). Clicking an automation's card expands it and shows its last three runs
+  underneath, with a link to the full history. In Propose mode a menu shown after the work (the agent offering its plan) counts
   as done.
 - **Storage.** Definitions: `$XDG_CONFIG_HOME/atlas-command/automations.json` (written atomically, mode 0600, validated,
   at most 100, prompts up to 20 KB). Runs: `$XDG_STATE_HOME/atlas-command/automation-runs.jsonl` (last 2000, rotated);
