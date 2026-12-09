@@ -1,4 +1,4 @@
-import importlib.util, json, os, re, shlex, shutil, stat, subprocess, sys, tempfile, unittest
+import importlib.util, json, os, re, shlex, shutil, stat, subprocess, sys, tempfile, time, unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -61,7 +61,7 @@ class Rules(unittest.TestCase):
         p = m.rules_clean({"stop_at": "develop", "notify": ""}, "P")
         e = m.rules_merge(g, p)
         self.assertEqual(e["policy"], {"stop_at": "develop", "deploy": "", "notify": ""})
-        self.assertEqual(e["rules"], {"global": "G", "project": "P"})
+        self.assertEqual(e["rules"], {"global": "G", "project": "P", "local": ""})
         self.assertEqual(m.rules_merge(g, None)["policy"]["stop_at"], "release")
 
     def test_render(self):
@@ -72,7 +72,8 @@ class Rules(unittest.TestCase):
         self.assertIn("stop once the release is published", t)
         self.assertIn("do not deploy", t)
         self.assertIn("post it", t)
-        self.assertLess(t.index("## Global rules"), t.index("## Project rules"))
+        self.assertLess(t.index("## Project rules"), t.index("## Global rules"))      # priority order
+        self.assertIn(m.RULES_PRECEDENCE, t)
 
     def test_validation(self):
         m = self.m
@@ -148,6 +149,122 @@ class Rules(unittest.TestCase):
         argv = self.launch_argv("claude", "--append-system-prompt mine")
         self.assertEqual(argv.count("--append-system-prompt"), 1)
         self.assertIn("mine", argv)
+
+    SID = "11111111-2222-3333-4444-555555555555"
+
+    def test_three_level_merge_precedence_and_overrides(self):
+        m = self.m
+        g = m.rules_clean({"stop_at": "deploy", "deploy": "ship it", "notify": "g note"}, "G")
+        p = m.rules_clean({"stop_at": "release"}, "P")
+        l = m.rules_clean({"stop_at": "pr", "notify": ""}, "L")
+        e = m.rules_merge(g, p, l)
+        self.assertEqual(e["policy"], {"stop_at": "pr", "deploy": "ship it", "notify": ""})
+        self.assertEqual(m.rules_merge(g, p, None)["policy"]["stop_at"], "release")
+        self.assertEqual(m.rules_merge(g, None, m.rules_clean({}, ""))["policy"]["stop_at"], "deploy")   # unset inherits
+        t = m.rules_render(e)
+        self.assertLess(t.index("## Chat rules"), t.index("## Project rules"))
+        self.assertLess(t.index("## Project rules"), t.index("## Global rules"))
+        self.assertIn("If rules conflict, chat rules override project rules, which override global rules.", t)
+        self.assertNotIn(m.RULES_PRECEDENCE, m.rules_render(m.rules_merge(g, None)))           # one level: nothing to resolve
+        ov = {(o["field"], o["by"], o["over"]) for o in m.rules_overrides(g, p, l)}
+        self.assertEqual(ov, {("stop_at", "local", "project"), ("stop_at", "local", "global"), ("stop_at", "project", "global"),
+                              ("notify", "local", "global")})
+        same = m.rules_clean({"stop_at": "deploy"}, "")
+        self.assertEqual(m.rules_overrides(g, same, None), [])                                  # equal values are no override
+
+    def test_local_stored_by_conversation_id(self):
+        m = self.m
+        key = "claude:" + self.SID
+        with self.assertRaises(ValueError):
+            m.rules_save("local", str(self.repo), {}, "x")                                        # no conversation id yet
+        m.rules_save("global", None, {"stop_at": "release"}, "G")
+        info = m.rules_save("local", str(self.repo), {"stop_at": "pr"}, "chat rule", session=key)
+        self.assertEqual(info["local"]["key"], key)
+        self.assertEqual(info["effective"]["policy"]["stop_at"], "pr")
+        self.assertEqual([(o["field"], o["by"], o["over"]) for o in info["overrides"]], [("stop_at", "local", "global")])
+        self.assertEqual(oct(m.RULES_FILE.stat().st_mode & 0o777), "0o600")
+        d = json.loads(m.RULES_FILE.read_text())
+        self.assertEqual(list(d["locals"]), [key])
+        self.assertEqual(d["global"]["rules"], "G")                                             # other layers untouched
+        other = m.rules_info(str(self.repo), "claude:" + "9" * 12, chat=True)
+        self.assertEqual(other["effective"]["policy"]["stop_at"], "release")                    # another conversation: no local
+        self.assertIsNone(m.rules_info(str(self.repo))["local"])
+        self.assertEqual(m.rules_info(str(self.repo), None, chat=True)["local"]["key"], None)
+        m.rules_save("local", str(self.repo), {}, "", session=key)                              # empty removes it
+        self.assertEqual(json.loads(m.RULES_FILE.read_text())["locals"], {})
+
+    def test_local_cap_and_prune(self):
+        m = self.m
+        m.RULES_LOCAL_MAX = 3
+        for i in range(4):
+            m.rules_save("local", None, {}, f"r{i}", session=f"claude:conv-{i}-xxxxxxxx")
+            d = json.loads(m.RULES_FILE.read_text())
+            d["locals"][f"claude:conv-{i}-xxxxxxxx"]["ts"] = time.time() - 1000 + i
+            m.RULES_FILE.write_text(json.dumps(d))
+        self.assertEqual(sorted(json.loads(m.RULES_FILE.read_text())["locals"]), [f"claude:conv-{i}-xxxxxxxx" for i in (1, 2, 3)])
+        d = json.loads(m.RULES_FILE.read_text())
+        d["locals"]["claude:conv-1-xxxxxxxx"]["ts"] = 1       # long unused
+        m.RULES_FILE.write_text(json.dumps(d))
+        m.rules_save("local", None, {}, "new", session="claude:conv-9-xxxxxxxx")
+        self.assertNotIn("claude:conv-1-xxxxxxxx", json.loads(m.RULES_FILE.read_text())["locals"])
+
+    def test_old_rules_json_still_loads(self):
+        m = self.m
+        m.RULES_FILE.parent.mkdir(parents=True, exist_ok=True)
+        m.RULES_FILE.write_text(json.dumps({"version": 1, "global": {"policy": {"stop_at": "pr"}, "rules": "G"}, "projects": {}}))
+        info = m.rules_info(str(self.repo), "claude:" + self.SID, chat=True)
+        self.assertEqual(info["effective"]["policy"]["stop_at"], "pr")
+        self.assertEqual(m.rules_load()["locals"], {})
+        m.rules_save("project", str(self.repo), {"deploy": "x"}, "")
+        self.assertEqual(json.loads(m.RULES_FILE.read_text())["global"]["rules"], "G")
+
+    def test_restore_and_resume_include_local(self):
+        m = self.m
+        key = "claude:" + self.SID
+        m.rules_save("global", None, {}, "G rule")
+        m.rules_save("local", str(self.repo), {}, "chat only rule", session=key)
+        argv = self.launch_argv("claude", f"--resume {self.SID}")                                # resume from the UI: derived from the args
+        text = argv[argv.index("--append-system-prompt") + 1]
+        self.assertIn("chat only rule", text)
+        self.assertIn("G rule", text)
+        self.assertNotIn("chat only rule", "\n".join(self.launch_argv("claude")))               # a new chat does not get them
+        self.assertNotIn("chat only rule", "\n".join(self.launch_argv("claude", "--resume 99999999-0000")))
+        m.rules_save("local", str(self.repo), {}, "codex chat rule", session="codex:" + self.SID)
+        argv = self.launch_argv("codex", f"resume {self.SID}")
+        self.assertIn("codex chat rule", json.loads(argv[argv.index("-c") + 1].split("=", 1)[1]))
+        # restore_open passes the conversation explicitly
+        seen = []
+        m.tmux = lambda *a, **k: (seen.append(a), subprocess.CompletedProcess(a, 0, "", ""))[1]
+        m.list_terminals = lambda: []
+        m.write_open([{"name": "x", "agent": "claude", "cwd": str(self.repo), "session": key, "ts": time.time()}])
+        self.assertEqual(len(m.restore_open()), 1)
+        cmd = [a for a in seen if a and a[0] == "new-session"][0][-1]
+        self.assertIn("--append-system-prompt", cmd)
+        text = Path(re.search(r"cat -- '?([^' )]+)", cmd).group(1)).read_text()
+        self.assertIn("chat only rule", text)
+        # agy takes rules only as a first message, skipped on resume: nothing is injected, local included
+        m.rules_save("local", str(self.repo), {}, "agy rule", session="gemini:" + self.SID)
+        self.assertNotIn("-i", self.launch_argv("gemini", f"--conversation {self.SID}"))
+
+    def test_message_into_the_chat_on_save_and_clear(self):
+        m = self.m
+        said = []
+        m.send_text = lambda name, text, enter=True: said.append((name, text))
+        t = {"name": m.PREFIX + "claude-x", "agent": "claude", "dead": False, "working": False, "attention": False}
+        m.rules_save("global", None, {}, "G")
+        info = m.rules_save("local", str(self.repo), {"stop_at": "pr"}, "be brief", session="claude:" + self.SID)
+        self.assertEqual(m.rules_tell(t, m.rules_chat_message(info["local"])), "")
+        self.assertEqual(said[0][0], t["name"])
+        for part in ("Rules for this chat updated (Atlas Command)", "be brief", "stop once the pull request is open", m.RULES_PRECEDENCE):
+            self.assertIn(part, said[0][1])
+        self.assertNotIn("\nG", said[0][1])
+        said.clear()
+        self.assertEqual(m.rules_tell(t, m.rules_chat_message(None)), "")
+        self.assertIn("removed", said[0][1])
+        said.clear()
+        for k, v, why in (("working", True, "busy"), ("attention", True, "attention"), ("dead", True, "gone")):
+            self.assertEqual(m.rules_tell({**t, k: v}, "x"), why)
+        self.assertEqual(said, [])                                                              # nothing sent to a busy agent
 
     def test_refusals_stay(self):
         self.m.rules_save("global", None, {"stop_at": "pr"}, "x")

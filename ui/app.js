@@ -884,7 +884,7 @@ const srcL=x=>SRCL[x]?tr(SRCL[x]):x;
   const navActs=()=>[{id:"mode",icon:modeIcon(),label:mode==="term"?tr("m.chat"):tr("m.term"),onTap:()=>setMode(mode==="term"?"chat":"term")},
     {id:"more",icon:"more",label:tr("more"),onTap:()=>navMenu(ent,"more",moreItems())}];
   function moreItems(){const tools=store.get("tools",true);
-    const common=[{label:tr("cx.details"),icon:ICON.lines,onTap:()=>openDetails({kind:"term",name})},{label:tr("mdl.title"),icon:ICON.spark,onTap:openModel},agent==="claude"?{label:tr("m.perm"),icon:ICON.shield,onTap:()=>key("BTab")}:null,
+    const common=[{label:tr("cx.details"),icon:ICON.lines,onTap:()=>openDetails({kind:"term",name})},{label:tr("mdl.title"),icon:ICON.spark,onTap:openModel},{label:tr("rl.menu"),icon:ICON.shield,onTap:()=>rulesChatSheet({term:name})},agent==="claude"?{label:tr("m.perm"),icon:ICON.shield,onTap:()=>key("BTab")}:null,
       {label:tr("m.copycmd"),icon:ICON.pc,onTap:()=>copyAttach(name)},"-",{label:tr("m.kill"),icon:ICON.power,destructive:true,onTap:kill}];
     return (mode==="term"&&xtHost?[]:mode==="term"?[{label:tr("m.bigger"),icon:ICON.textUp,onTap:()=>zoom(1)},{label:tr("m.smaller"),icon:ICON.textDn,onTap:()=>zoom(-1)},
       {label:fitted?tr("m.orig"):tr("m.fit"),icon:ICON.fit,onTap:()=>fit(!fitted)}]:
@@ -1064,6 +1064,7 @@ function SessView(ent,id){
   const acts=()=>(term?[{id:"ctrl",text:tr("sv.control"),prom:true,onTap:()=>openTerm({name:term,agent,title:ent._t})}]:[]).concat([{id:"more",icon:"more",label:tr("more"),onTap:()=>navMenu(ent,"more",[
     {label:store.get("tools",true)?tr("m.hidetools"):tr("m.showtools"),icon:ICON.wrench,onTap:()=>chat&&chat.setTools(!store.get("tools",true))},
     {label:tr("cx.details"),icon:ICON.lines,onTap:()=>openDetails({kind:"sess",id})},
+    {label:tr("rl.menu"),icon:ICON.shield,onTap:()=>rulesChatSheet({session:id})},
     term?{label:tr("sv.controlthis"),icon:ICON.hand,onTap:()=>openTerm({name:term,agent,title:ent._t})}:null].filter(Boolean))}]);
   navSet(ent,{actions:acts()});
   ctl.tick=guarded(async()=>{let r;
@@ -1839,7 +1840,7 @@ function langRow(){const I=window.AtlasI18n;
   return el("div",{class:"d-langrow"},el("span",{},tr("set.lang")),m.el)}
 function dskAbout(){
   const rows=[[tr("d.home"),"Alt H"],[tr("nav.mywork"),"Alt M"],[tr("nav.auto"),"Alt A"],[tr("nav.repos"),"Alt R"],[tr("newchat"),"Alt N"],[tr("search"),"Ctrl/Cmd K"],[tr("d.sidebar"),"Ctrl/Cmd B"],[tr("d.ctxpanel2"),"Ctrl/Cmd ."],[tr("d.closedlg"),"Esc"]];
-  const s=K.sheet({title:tr("set.title"),detents:["large"],content:el("div",{class:"d-about"},el("p",{},tr("set.about")),langRow(),auRunnersSection(),
+  const s=K.sheet({title:tr("set.title"),detents:["large"],content:el("div",{class:"d-about"},el("p",{},tr("set.about")),langRow(),rulesSettingsSection(),auRunnersSection(),
     el("div",{class:"k-sec"},el("span",{},tr("set.keys"))),el("dl",{},...rows.flatMap(([a,b])=>[el("dt",{},a),el("dd",{},el("kbd",{},b))])))});
   return s}
 const dskStatus=t=>wants(t)?"wait":(t.working||bgRun(t.bg)>0)?"work":"idle";

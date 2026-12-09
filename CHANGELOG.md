@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.0 - 2026-12-09
+
+### Rules in three levels: global and project in Settings, local per chat, with override warnings (#145)
+- Rules now have three levels, chat (local) > project > global. The policy fields merge per field over the three levels (unset inherits); free rules are rendered in priority order with a precedence line for the agent. Global and project rules move to **Settings → Rules for agents** (project picker from the known projects); the Work tab's "Edit rules" sheet is gone and the tab keeps the effective delivery line, saying when it comes from the chat or project rules. The new **Rules for this chat** action in the chat's more menu edits a chat's own rules, stored in `rules.json` under a separate `locals` key by agent and conversation id (not the tmux name), capped at 500 and pruned after 30 days without use; existing files load unchanged. Saving them for a live chat posts a visible message in it (or a short one on removal) unless the agent is working, waiting for an approval or gone; restores and resumes (including `--resume` from the UI) launch with all three levels (agy, which only takes a first message, is skipped on resume as before). Each editor shows exact override notices and the other levels' free rules, collapsed; `GET /api/rules` returns the `local` layer and the `overrides` list, and `POST /api/rules` accepts `scope: "local"` with `term` or `session`. New `ui/rules.js` and `ui/rules.css`. Why: rules that apply to every project do not belong in a chat's panel, and a chat needs its own level.
+
 ## 0.9.0 - 2026-12-09
 
 ### Attach files and photos from Home (#140)

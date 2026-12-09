@@ -16,7 +16,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const port = +spawnSync("python3", ["-c", "import socket;s=socket.socket();s.bind(('127.0.0.1',0));print(s.getsockname()[1])"]).stdout;
 const sh = (cwd, ...a) => spawnSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...a], { cwd });
 // three repositories (one per branch scenario), each with a transcript so it shows up as a session
-const mk = (name, branch, files) => { const r = `${tmp}/${name}`; fs.mkdirSync(r); sh(r, "init", "-q", "-b", "main");
+const repos = fs.mkdtempSync(path.join(root, ".rules-check-"));   // not under the system temp dir: temporary folders are not listed as projects
+const mk = (name, branch, files) => { const r = `${repos}/${name}`; fs.mkdirSync(r); sh(r, "init", "-q", "-b", "main");
   fs.writeFileSync(`${r}/a.txt`, "a\n"); sh(r, "add", "."); sh(r, "commit", "-qm", "init"); sh(r, "checkout", "-qb", branch); sh(r, "remote", "add", "origin", "git@github.com:o/r.git");
   fs.writeFileSync(`${r}/lib.py`, "x = 1\n"); sh(r, "add", "."); sh(r, "commit", "-qm", "Add lib"); fs.writeFileSync(`${r}/a.txt`, "a\nb\n"); fs.writeFileSync(`${r}/new.md`, "# New\n");
   fs.mkdirSync(`${tmp}/.claude/projects/p`, { recursive: true });
@@ -36,7 +37,7 @@ const srv = spawn("/usr/bin/python3", [path.join(root, "atlas_command.py"), "ser
 let ch, ws;
 const results = [];
 const check = (name, ok, extra = "") => { results.push({ name, ok: !!ok, extra }); console.log(`${ok ? "PASS" : "FAIL"} ${name} ${extra}`); };
-function done(code) { try { ch && ch.kill(); } catch {} srv.kill(); spawnSync("tmux", ["-L", sock, "kill-server"]); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); process.exit(code); }
+function done(code) { try { ch && ch.kill(); } catch {} srv.kill(); spawnSync("tmux", ["-L", sock, "kill-server"]); fs.rmSync(repos, { recursive: true, force: true }); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); process.exit(code); }
 try {
   let tok = "";
   for (let i = 0; i < 50 && !tok; i++) { await sleep(200); try { tok = fs.readFileSync(`${tmp}/c/atlas-command/token`, "utf8").trim(); } catch {} }
@@ -78,31 +79,62 @@ try {
   const rules = () => { try { return JSON.parse(fs.readFileSync(`${tmp}/c/atlas-command/rules.json`, "utf8")); } catch { return null; } };
   await openWork("claude:pr");
   check("delivery line is there with no rules", await waitFor(`document.querySelector('.wk-rules')`, 20000) && /No delivery rules/.test(await txt(".wk-rules")));
-  await click(".wk-rl-edit"); await waitFor(`document.querySelector('.k-sheet.k-on .rl-layer')`, 4000); await sleep(400);
-  check("editor shows global and project layers", await cnt(".k-sheet.k-on .rl-layer") === 2);
-  await ev(`(()=>{const g=document.querySelector('.rl-layer[data-scope=global]');const s=g.querySelector('.rl-stop');s.value='release';s.dispatchEvent(new Event('change'));
-    const m=g.querySelectorAll('.rl-mode')[0];m.value='none';m.dispatchEvent(new Event('change'));
-    const t=g.querySelector('.rl-ta');t.value='Global rule';
-    const p=document.querySelector('.rl-layer[data-scope=project]');const ps=p.querySelector('.rl-stop');ps.value='develop';
-    p.querySelector('.rl-ta').value='Project rule'})()`);
-  await shot("rules-editor.png");
-  await click(".k-sheet.k-on .rl-save");
-  check("saving updates the delivery line", await waitFor(`/Stops at develop/.test(document.querySelector('.wk-rules')?.textContent||'')`, 5000));
-  await click(".wk-rl-edit"); await waitFor(`document.querySelector('.k-sheet.k-on .rl-layer')`, 4000); await sleep(400);
-  check("project layer shows what it inherits", /inherited/.test(await txt(".k-sheet.k-on .rl-layer[data-scope=project]")));
-  await shot("rules-editor-inherit.png"); await click(".k-sheet.k-on .k-sclose"); await sleep(300);
+  check("the Work panel no longer edits rules", await cnt(".wk-rl-edit") === 0);
+  const setStop = (scope, v) => ev(`(()=>{const s=document.querySelector('.k-sheet.k-on .rl-layer[data-scope=${scope}] .rl-stop');s.value=${JSON.stringify(v)};s.dispatchEvent(new Event('change'))})()`);
+  const setTa = (scope, v) => ev(`(()=>{const t=document.querySelector('.k-sheet.k-on .rl-layer[data-scope=${scope}] .rl-ta');t.value=${JSON.stringify(v)};t.dispatchEvent(new Event('input'))})()`);
+  const closeSheet = async () => { await click(".k-sheet.k-on .k-sclose"); await sleep(300); };
+  // global rules in Settings
+  await ev(`dskAbout()`); await waitFor(`document.querySelector('.k-sheet.k-on .rl-glob')`, 4000);
+  check("Settings has the rules section", await cnt(".k-sheet.k-on .rl-sec") === 1);
+  await click(".k-sheet.k-on .rl-glob"); await waitFor(`document.querySelector('.k-sheet.k-on .rl-layer[data-scope=global]')`, 4000); await sleep(400);
+  await setStop("global", "release");
+  await ev(`(()=>{const m=document.querySelector('.k-sheet.k-on .rl-mode');m.value='none';m.dispatchEvent(new Event('change'))})()`);
+  await setTa("global", "Global rule");
+  await shot("rules-global.png");
+  await click(".k-sheet.k-on .rl-save"); await sleep(600);
+  // project rules in Settings, picked from the known projects
+  await ev(`dskAbout()`); await waitFor(`document.querySelector('.k-sheet.k-on .rl-proj')`, 4000);
+  await click(".k-sheet.k-on .rl-proj"); await waitFor(`document.querySelectorAll('.k-sheet.k-on .rl-pick option').length>1`, 6000);
+  const picked = await ev(`(()=>{const s=document.querySelector('.k-sheet.k-on .rl-pick');const o=[...s.options].find(x=>x.value.endsWith('/pr'));if(!o)return false;s.value=o.value;s.dispatchEvent(new Event('change'));return true})()`);
+  check("the project picker lists the known projects", picked, await ev(`[...document.querySelectorAll(".k-sheet.k-on .rl-pick option")].map(o=>o.value).join()`));
+  await waitFor(`document.querySelector('.k-sheet.k-on .rl-layer[data-scope=project]')`, 4000); await sleep(300);
+  await setStop("project", "develop"); await setTa("project", "Project rule");
+  check("project editor warns what it overrides", /Overrides global: stop at Release → Develop/.test(await txt(".k-sheet.k-on .rl-notes")), await txt(".k-sheet.k-on .rl-notes"));
+  check("project editor compares the global rules, collapsed", await ev(`(()=>{const d=document.querySelector('.k-sheet.k-on .rl-cmp');return !!d&&!d.open&&d.textContent.includes('Global rule')})()`));
+  await shot("rules-project.png");
+  await click(".k-sheet.k-on .rl-save"); await sleep(600);
+  await open([{ t: "sess", id: "claude:pr" }]); await waitFor(`document.querySelectorAll('.wb-tab').length>=2`); await ev(`document.querySelectorAll('.wb-tab')[1].click()`);
+  check("delivery line says it comes from the project", await waitFor(`/Stops at develop.*project rules/.test(document.querySelector('.wk-rules')?.textContent||'')`, 8000), await txt(".wk-rules"));
+  await ev(`dskAbout()`); await waitFor(`document.querySelector('.k-sheet.k-on .rl-glob')`, 4000); await click(".k-sheet.k-on .rl-glob");
+  await waitFor(`document.querySelector('.k-sheet.k-on .rl-layer[data-scope=global]')`, 4000); await sleep(300);
+  check("global editor warns where it is overridden", /Overridden in project r: stop at Develop/.test(await txt(".k-sheet.k-on .rl-notes")), await txt(".k-sheet.k-on .rl-notes"));
+  await closeSheet(); await closeSheet();
+  // local rules from the chat
+  await ev(`rulesChatSheet({session:'claude:pr'})`); await waitFor(`document.querySelector('.k-sheet.k-on .rl-layer[data-scope=chat]')`, 4000); await sleep(300);
+  await setStop("chat", "pr"); await setTa("chat", "Chat rule");
+  check("chat editor warns what it overrides", /Overrides project: stop at Develop → Pull request/.test(await txt(".k-sheet.k-on .rl-notes")) && /Overrides global: stop at Release → Pull request/.test(await txt(".k-sheet.k-on .rl-notes")), await txt(".k-sheet.k-on .rl-notes"));
+  check("chat editor compares project and global rules", await cnt(".k-sheet.k-on .rl-cmp") === 2);
+  await shot("rules-chat.png");
+  await click(".k-sheet.k-on .rl-save"); await sleep(600);
+  await ev(`document.querySelectorAll('.wb-tab')[0].click()`); await sleep(300); await ev(`document.querySelectorAll('.wb-tab')[1].click()`);
+  check("delivery line says it comes from the chat", await waitFor(`/Stops at the pull request.*this chat/.test(document.querySelector('.wk-rules')?.textContent||'')`, 8000), await txt(".wk-rules"));
   const f = rules();
-  check("stored in the config dir, 0600", !!f && f.global.rules === "Global rule" && Object.keys(f.projects).length === 1 && (fs.statSync(`${tmp}/c/atlas-command/rules.json`).mode & 0o777) === 0o600, JSON.stringify(f));
+  check("stored in the config dir, 0600, locals under their own key", !!f && f.global.rules === "Global rule" && Object.keys(f.projects).length === 1 && Object.keys(f.locals).join() === "claude:pr" && (fs.statSync(`${tmp}/c/atlas-command/rules.json`).mode & 0o777) === 0o600, JSON.stringify(f));
   // the API checks go straight from Node (token header): a fetch issued inside the headless page was now and then
   // cancelled by Chromium (net::ERR_ABORTED, no navigation), which failed the script without saying anything about the server
   const srvFetch = (p, o = {}) => fetch(`http://127.0.0.1:${port}${p}`, { ...o, headers: { "X-Atlas-Token": tok, ...(o.headers || {}) } });
   const r = await (await srvFetch("/api/rules?session=claude:pr")).json();
-  check("API returns the merged policy and the rendered text", r.effective.policy.stop_at === "develop" && r.effective.policy.deploy === "" && /Global rules/.test(r.text) && /Project rules/.test(r.text) && r.delivery.gemini === "message", r.text);
+  check("API returns three layers, the merged policy, the overrides and the rendered text", r.local.key === "claude:pr" && r.effective.policy.stop_at === "pr" && r.effective.policy.deploy === "" && /Chat rules/.test(r.text) && /Project rules/.test(r.text) && /Global rules/.test(r.text)
+    && r.text.includes("chat rules override project rules, which override global rules") && r.overrides.some(o => o.by === "local" && o.over === "project") && r.delivery.gemini === "message", r.text);
+  const noLocal = await (await srvFetch("/api/rules?cwd=" + encodeURIComponent(repos + "/pr"))).json();
+  check("without a chat there is no local layer", noLocal.local === null && noLocal.effective.policy.stop_at === "develop");
   check("no console errors", errs.length === 0, JSON.stringify(errs));
   const bad = (await srvFetch("/api/rules", { method: "POST", headers: { "Content-Type": "text/plain" }, body: "{}" })).status;
   check("POST needs the JSON content type", bad === 415);
   const bad2 = (await srvFetch("/api/rules", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scope: "global", policy: { stop_at: "x" }, rules: "" }) })).status;
   check("invalid policy is rejected", bad2 === 400);
+  const badLocal = (await srvFetch("/api/rules", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scope: "local", policy: {}, rules: "x" }) })).status;
+  check("local scope needs a chat", badLocal === 400);
 } catch (e) { check("script ran to the end", false, String(e).slice(0, 300)); try { await globalThis.__shot("failure.png"); } catch {} console.log("page errors:", JSON.stringify(typeof errs !== "undefined" ? errs : []));
 }
 fs.writeFileSync(path.join(out, "rules-check.json"), JSON.stringify(results, null, 1));
