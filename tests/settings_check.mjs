@@ -64,6 +64,8 @@ try {
   await click(".d-set");
   check("the gear opens the Settings page (no sheet)", await waitFor(`document.querySelector('.st-cat')`, 6000) && await cnt(".k-sheet.k-on") === 0 && await txt(".pg-h h1") === "Settings");
   check("the gear is marked as current", await ev(`document.querySelector('.d-set').classList.contains('sel')`));
+  check("no main nav item is marked while in Settings", await cnt("#dsk-side .d-ni.sel") === 0);
+  check("the gear icon has a size", await ev(`(()=>{const r=document.querySelector('.d-set svg').getBoundingClientRect();return r.width>=12&&r.height>=12})()`));
   check("categories", await cats() === "general,agents,rules,automations,github,server,shortcuts", await cats());
   await shot("settings-general.png");
   const home = async () => { await click(".d-ni.d-home"); return waitFor(`!document.querySelector('.st-cat')`, 5000); };   // the closed page leaves the DOM after its transition

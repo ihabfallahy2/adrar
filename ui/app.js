@@ -1580,7 +1580,7 @@ function dskBuild(){
     nav,
     el("div",{class:"d-sech"},el("span",{},tr("sb.sessions")),el("span",{class:"d-sha"},filt,plus)),
     list,grip,
-    el("div",{class:"d-foot"},el("button",{class:"d-set",type:"button",onclick:()=>pgOpen("settings"),title:tr("set.title")+" ("+(isMac?"⌘,":"Ctrl+,")+")"},el("span",{html:K.icons.gear,"aria-hidden":"true"}),el("span",{class:"d-nt"},tr("set.title")),el("kbd",{},isMac?"⌘,":"Ctrl ,"))));
+    el("div",{class:"d-foot"},el("button",{class:"d-set",type:"button",onclick:()=>pgOpen("settings"),title:tr("set.title")+" ("+(isMac?"⌘,":"Ctrl+,")+")"},el("span",{class:"d-nic",html:K.icons.gear,"aria-hidden":"true"}),el("span",{class:"d-nt"},tr("set.title")),el("kbd",{},isMac?"⌘,":"Ctrl ,"))));
   const ctxBody=el("div",{class:"cx-body",id:"dsk-ctx-body"},ctxMuted(tr("cx.pick")));
   const wbStrip=el("div",{class:"wb-strip",role:"tablist","aria-label":tr("d.ctx")});
   const wbExp=btn("d-ib wb-exp",tr("wb.expand"),IC_EXPAND,()=>wbFull());
@@ -1992,7 +1992,7 @@ function dskPaint(){
   if(!ents.length)out.push(el("p",{class:"d-none"},ag!=="all"?tr("d.nores"):tr("d.nothing")));
   const sc=dskEls.list.scrollTop;dskEls.list.replaceChildren(...out);dskEls.list.scrollTop=sc;dskMark()}
 function dskMark(){if(!dsk||!dskEls)return;ctxSync();const c=topOf(tab);
-  const nv=!c?"home":c.kind==="page"?(c.page==="mywork"||c.page==="automations"?c.page:"repos"):"";
+  const nv=!c?"home":c.kind==="page"?(c.page==="mywork"||c.page==="automations"?c.page:c.page==="settings"?"":"repos"):"";
   dskEls.nav.querySelectorAll(".d-ni").forEach(b=>{const on=b.dataset.nav===nv;b.classList.toggle("sel",on);if(on)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});
   const gs=document.querySelector("#dsk-side .d-set"),gon=!!c&&c.kind==="page"&&c.page==="settings";if(gs){gs.classList.toggle("sel",gon);if(gon)gs.setAttribute("aria-current","page");else gs.removeAttribute("aria-current")}
   dskEls.list.querySelectorAll(".d-row").forEach(r=>{const on=!!c&&(c.kind==="term"?r.dataset.kind==="term"&&r.dataset.d===c.name:c.kind==="sess"&&r.dataset.kind==="sess"&&r.dataset.d===c.id);
