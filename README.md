@@ -264,21 +264,34 @@ most once every 10 s per folder.
 ## Rules for agents
 
 One place for the rules every agent should follow, kept in Atlas Command and not in your repositories or in the agents'
-own config files. Open it from **Edit rules** in the Work tab, which also shows the effective delivery target
-("Stops at release"). There are two layers, merged global then project:
+own config files. There are three levels, and the higher one wins: **chat (local) > project > global**.
 
+- **Global** and **project** rules are edited in **Settings → Rules for agents** (the project editor has a picker of the
+  projects Atlas Command knows). **Rules for this chat** is in the chat's "more" menu and applies to that chat only.
 - **Delivery policy**: `stop_at` (`pr`, `develop`, `release` or `deploy`), `deploy` (how to deploy; none means do not deploy)
-  and `notify` (what to do when finished). A project value replaces the global one field by field; an unset field inherits.
-- **Free rules** in Markdown: the global text first, then the project's, each under its own heading (20 KB each).
+  and `notify` (what to do when finished). Each field comes from the highest level that sets it; an unset field inherits.
+  The Work tab shows the effective delivery target ("Stops at release") and says when it comes from the chat or project rules.
+- **Free rules** in Markdown, in priority order (chat, project, global, 20 KB each), followed by a line telling the agent
+  "If rules conflict, chat rules override project rules, which override global rules."
+- **Override notices**, without AI: each editor lists the fields it overrides at a lower level ("Overrides global: stop at
+  Release → Develop") or that a higher level overrides ("Overridden in project app: ..."), and shows the other levels'
+  free rules, collapsed, to compare.
 
 A project is identified by its git `origin` URL (ssh and https clones and worktrees of a repository share it), or by the
-repository path when it has no remote. Everything is stored in `$XDG_CONFIG_HOME/atlas-command/rules.json` (mode 600).
-When both layers are empty nothing is injected. The rules are handed to agents Atlas Command starts (new chats, restored
-sessions and automation runs): Claude Code gets `--append-system-prompt`, Codex `-c developer_instructions=...`, and
-Gemini (agy), which has no system prompt, gets them as its first message (not on a resumed conversation). A flag you
-pass yourself for the same purpose wins. The text reaches the agent through a
+repository path when it has no remote. A chat's rules are stored with the agent and its conversation id (for example
+`claude:<id>`), not the tmux name, so they follow the conversation across restores. Everything is stored in
+`$XDG_CONFIG_HOME/atlas-command/rules.json` (mode 600; chat rules under the separate `locals` key, at most 500, and those
+not saved or used at launch for 30 days are pruned). A chat with no conversation id yet (the agent has not written its first
+message) cannot have its own rules. When saving rules for a live chat Atlas Command also sends a visible message into it
+("Rules for this chat updated (Atlas Command): ...", or a short one when they are removed), unless the agent is working or
+waiting for an approval, in which case the rules are saved and the chat reads them at its next start.
+When all levels are empty nothing is injected. The rules are handed to agents Atlas Command starts (new chats, restored
+sessions, resumes from the UI and automation runs): Claude Code gets `--append-system-prompt`, Codex `-c developer_instructions=...`,
+and Gemini (agy), which has no system prompt, gets them as its first message (not on a resumed conversation, so a resumed agy chat
+does not receive any level, its own included). A flag you pass yourself for the same purpose wins. The text reaches the agent through a
 file under `$XDG_STATE_HOME/atlas-command/rules/` (mode 600) read at launch, so long rules do not hit tmux's command size limit. They are informative: Atlas Command does not block any action. API:
-`GET /api/rules?cwd=` or `?term=`/`?session=`, and `POST /api/rules` with `{scope, cwd, policy, rules}`.
+`GET /api/rules?cwd=` or `?term=`/`?session=` (the latter add the chat's `local` layer), returning the layers, the `effective` result, the rendered `text` and the
+`overrides` list, and `POST /api/rules` with `{scope, cwd, policy, rules}` where `scope` is `global`, `project` or `local` (with `term` or `session`; the reply has `sent` when a message was tried).
 
 ## Terminal on desktop
 
