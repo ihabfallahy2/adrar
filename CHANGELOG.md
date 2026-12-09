@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Attach files and photos from Home (#140)
+- The desktop Home composer gets a "+" button, paste and drag and drop for files and photos, with the same thumbnail tray as a chat. The files are uploaded when you send, into the `.atlas-command/uploads` folder of the folder chosen at that moment (large photos shrunk as in a chat), and listed in the first message. `POST /api/upload` accepts `cwd` (an existing absolute folder, `~` allowed) instead of `name`, since the session does not exist yet. Why: you could only attach after a chat was open, so starting a chat from a screenshot or a photo took two steps.
+
 ## 0.8.0 - 2026-12-09
 
 ### Global and per-project rules for agents (#135)

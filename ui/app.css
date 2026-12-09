@@ -985,6 +985,9 @@ html.dsk .wbchips:not([hidden]){display:flex;gap:6px;max-width:860px;margin:0 au
 .hm-ctl .hm-mdl{max-width:180px}
 .hm-ctl .hm-eff{max-width:140px}
 .hm-go{flex:none;margin-left:auto}
+.hm-att{flex:none}
+html.dsk .hm-tray{padding:0 0 var(--s2)}
+.hm-comp.drop{border-color:var(--k-tint);border-style:dashed}
 .hm-seg{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--d-bd);border-radius:var(--r-md);background:var(--d-bg);flex:none}
 .hm-seg button{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 var(--s2);border-radius:var(--r-sm);color:var(--d-mut);font-size:var(--fs-13);font-weight:var(--fw-med);white-space:nowrap;transition:background .12s,color .12s}
 .hm-seg button:hover{background:var(--d-hover);color:var(--d-tx)}

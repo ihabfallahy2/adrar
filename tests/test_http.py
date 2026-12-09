@@ -134,6 +134,22 @@ class Http(unittest.TestCase):
         r, _ = self.req("POST", "/api/key", h, "{}")
         self.assertEqual(r.status, 415)
 
+    def test_upload_into_folder_before_session_exists(self):
+        proj = self.tmp / "proj-up"
+        (proj / ".git" / "info").mkdir(parents=True)
+        h = {"X-Atlas-Token": self.token}
+        r, data = self.req("POST", f"/api/upload?cwd={proj}&filename=photo.png", h, b"\x89PNG")
+        self.assertEqual(r.status, 200, data)
+        out = Path(json.loads(data)["path"])
+        self.assertEqual(out.read_bytes(), b"\x89PNG")
+        self.assertEqual(out.parent.parent, proj.resolve() / ".atlas-command" / "uploads")
+        self.assertIn("/.atlas-command/", (proj / ".git" / "info" / "exclude").read_text())
+        for q in (f"cwd={proj}/missing", "cwd=relative/dir", ""):
+            r, _ = self.req("POST", f"/api/upload?{q}&filename=a.txt", h, b"x")
+            self.assertEqual(r.status, 400, q)
+        r, _ = self.req("POST", f"/api/upload?cwd={proj}&filename=a.txt", {}, b"x")
+        self.assertIn(r.status, (401, 403))
+
     def test_sidebar_endpoint(self):
         body = json.dumps({"pinned": ["claude:abc"], "names": {"claude:abc": "Mine"}})
         r, _ = self.req("POST", "/api/sidebar", {"Content-Type": "application/json"}, body)

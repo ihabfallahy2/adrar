@@ -113,6 +113,12 @@ const ATT_MARK="[Attachments sent from Atlas Command — they are on disk, open 
 const ATT_MARK_OLD="[Adjuntos enviados desde Atlas Command — están en disco, ábrelos o léelos si hace falta]";   // historiales anteriores
 const fsize=n=>n<1024?n+" B":n<1048576?(n/1024).toFixed(0)+" KB":(n/1048576).toFixed(1)+" MB";
 const fileURL=p=>"/api/file?path="+encodeURIComponent(p);
+async function shrinkImg(f){ // fotos grandes → JPEG de 2048px máx. (más rápido de subir y suficiente para el agente)
+  if(!/^image\/(jpeg|heic|heif|webp)$/.test(f.type)||f.size<1.5e6||!window.createImageBitmap)return f;
+  try{const bmp=await createImageBitmap(f,{imageOrientation:"from-image"});const k=Math.min(1,2048/Math.max(bmp.width,bmp.height));
+    const c=document.createElement("canvas");c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);
+    const b=await new Promise(r=>c.toBlob(r,"image/jpeg",.85));if(!b||b.size>=f.size)return f;
+    return new File([b],f.name.replace(/\.\w+$/,"")+".jpg",{type:"image/jpeg"})}catch{return f}}
 function attBlock(list){return "\n\n"+ATT_MARK+"\n"+list.map(a=>`- ${a.path} (${a.type}, ${fsize(a.size)})`).join("\n")}
 function splitAtts(text){let mk=ATT_MARK,i=text.lastIndexOf(mk);if(i<0){mk=ATT_MARK_OLD;i=text.lastIndexOf(mk)}if(i<0)return{text,atts:[]};
   const atts=text.slice(i+mk.length).split("\n").map(l=>l.match(/^- (\/.+) \(([^,()]+), ([^)]+)\)\s*$/)).filter(Boolean)
@@ -836,12 +842,7 @@ const srcL=x=>SRCL[x]?tr(SRCL[x]):x;
       const n=el("div",{class:"att"+(a.status==="err"?" err":""),title:a.name+(a.err?" — "+a.err:"")},kids);
       n.querySelector("svg")?.classList.add("ic");return n}));
     updSend()}
-  async function shrink(f){ // fotos grandes → JPEG de 2048px máx. (más rápido de subir y suficiente para el agente)
-    if(!/^image\/(jpeg|heic|heif|webp)$/.test(f.type)||f.size<1.5e6||!window.createImageBitmap)return f;
-    try{const bmp=await createImageBitmap(f,{imageOrientation:"from-image"});const k=Math.min(1,2048/Math.max(bmp.width,bmp.height));
-      const c=document.createElement("canvas");c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);
-      const b=await new Promise(r=>c.toBlob(r,"image/jpeg",.85));if(!b||b.size>=f.size)return f;
-      return new File([b],f.name.replace(/\.\w+$/,"")+".jpg",{type:"image/jpeg"})}catch{return f}}
+  const shrink=shrinkImg;
   function addFiles(files){
     for(const f0 of files){
       if(f0.size>100*1048576){toast(tr("att.max",{f:f0.name}),true);continue}
@@ -1653,7 +1654,7 @@ function wbOpen(id){if(!dsk||!dskEls)return;
 /* ---------- Inicio (PC, área principal sin nada abierto) ----------
    Saludo, compositor que lanza una sesión, lo que te espera, lo que corre, proyectos recientes, tu trabajo en GitHub y sesiones recientes.
    Los datos de proyectos (/api/projects) y de GitHub (/api/mywork) solo se piden con Inicio a la vista; lo demás sale de /api/sessions. */
-const HM={proj:null,pt:0,ag:null,cwd:null,model:"",effort:"",els:null,key:"",ckey:"",busy:false,timer:0};
+const HM={proj:null,pt:0,ag:null,cwd:null,model:"",effort:"",els:null,key:"",ckey:"",busy:false,timer:0,atts:[]};
 const hmShown=()=>dsk&&tab==="home"&&!topOf("home")&&visible();
 function dskEmpty(){HM.els=null;const root=el("div",{class:"hm",id:"d-empty"});hmBuild(root);return root}
 function hmGreet(){const h=new Date().getHours();return tr(h<12?"hm.morning":h<18?"hm.afternoon":"hm.evening")}
@@ -1663,7 +1664,7 @@ function hmBuild(root){
   const ta=el("textarea",{class:"hm-ta",rows:"2",placeholder:tr("hm.ph"),"aria-label":tr("hm.ph"),maxlength:"20000",
     oninput:()=>{fit();upd()},onkeydown:e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();hmSend()}}});
   const fit=()=>{ta.style.height="auto";ta.style.height=Math.min(ta.scrollHeight,240)+"px"};
-  const upd=()=>{send.disabled=HM.busy||!ta.value.trim()||!AGENT_CATALOG.some(a=>a.installed)};
+  const upd=()=>{send.disabled=HM.busy||(!ta.value.trim()&&!HM.atts.length)||!AGENT_CATALOG.some(a=>a.installed)};
   const ags=el("div",{class:"hm-seg hm-ags",role:"radiogroup","aria-label":tr("hm.agent")});
   const fm=K.menu({className:"hm-fold",label:tr("folder"),icon:K.icons.folder,minWidth:280,
     onChange:v=>{HM.cwd=v;store.set("cwd",v)},
@@ -1671,11 +1672,46 @@ function hmBuild(root){
   const mm=K.menu({className:"hm-mdl",label:tr("model"),icon:K.icons.sparkles,onChange:v=>{HM.model=v}});
   const em=K.menu({className:"hm-eff",label:tr("effort"),icon:K.icons.pulse,onChange:v=>{HM.effort=v}});
   const send=el("button",{class:"btn-icon btn-primary btn-round btn-md hm-go",type:"button","aria-label":tr("hm.send"),title:tr("hm.send"),html:ICON.send,onclick:()=>hmSend()});
-  const card=el("div",{class:"hm-comp"},ta,el("div",{class:"hm-ctl"},ags,fm.el,mm.el,em.el,send));
+  /* adjuntos: se guardan aquí y se suben al enviar, a la carpeta elegida en ese momento (la sesión aún no existe) */
+  const inFile=el("input",{type:"file",multiple:true,hidden:true,onchange:()=>{hmAddFiles([...inFile.files]);inFile.value=""}});
+  const att=el("button",{class:"btn-icon btn-ghost btn-round btn-md hm-att",type:"button","aria-label":tr("hm.attach"),title:tr("hm.attach"),html:ICON.plus,onclick:()=>inFile.click()});
+  const tray=el("div",{class:"tray hm-tray",hidden:true});
+  ta.addEventListener("paste",e=>{const f=[...(e.clipboardData?.files||[])];if(f.length){e.preventDefault();hmAddFiles(f)}});
+  const card=el("div",{class:"hm-comp"},tray,ta,el("div",{class:"hm-ctl"},att,ags,fm.el,mm.el,em.el,send),inFile);
+  card.addEventListener("dragover",e=>{if(e.dataTransfer?.types?.includes("Files")){e.preventDefault();card.classList.add("drop")}});
+  card.addEventListener("dragleave",()=>card.classList.remove("drop"));
+  card.addEventListener("drop",e=>{card.classList.remove("drop");if(e.dataTransfer?.files?.length){e.preventDefault();hmAddFiles([...e.dataTransfer.files])}});
   const head=el("div",{class:"hm-head"},el("h1",{}),el("p",{}));
   const body=el("div",{class:"hm-body"});
   root.replaceChildren(el("div",{class:"hm-in"},head,card,body));
-  HM.els={root,ta,ags,fm,mm,em,send,head,body,fit,upd}}
+  HM.els={root,ta,ags,fm,mm,em,send,head,body,fit,upd,tray};hmTray()}
+function hmAddFiles(files){
+  for(const f of files){if(f.size>100*1048576){toast(tr("att.max",{f:f.name}),true);continue}
+    HM.atts.push({file:f,name:f.name||tr("att.defname"),type:f.type||"application/octet-stream",size:f.size,status:"wait",p:0,url:/^(image|video)\//.test(f.type)?URL.createObjectURL(f):null})}
+  hmTray()}
+function hmTray(){const E=HM.els;if(!E)return;const tray=E.tray;
+  tray.hidden=!HM.atts.length;
+  tray.replaceChildren(...HM.atts.map(a=>{
+    const ext=(a.name.split(".").pop()||"").slice(0,4),kids=[];
+    if(a.type.startsWith("image/")&&a.url)kids.push(el("img",{src:a.url,alt:""}));
+    else if(a.type.startsWith("video/")&&a.url)kids.push(el("video",{src:a.url,muted:true,playsinline:true,preload:"metadata"}));
+    else kids.push(el("span",{html:a.type.startsWith("audio/")?ICON.music:ICON.file,style:"display:contents"}),el("span",{class:"ext"},ext),el("span",{class:"fn"},a.name));
+    if(a.status==="up"||a.status==="err")kids.push(el("span",{class:"prog"},a.status==="err"?tr("err"):Math.round(a.p*100)+"%"));
+    kids.push(el("button",{class:"x",type:"button","aria-label":tr("remove"),html:ICON.x,disabled:HM.busy,onclick:()=>{if(HM.busy)return;a.url&&URL.revokeObjectURL(a.url);HM.atts.splice(HM.atts.indexOf(a),1);hmTray()}}));
+    const n=el("div",{class:"att"+(a.status==="err"?" err":""),title:a.name+(a.err?" — "+a.err:"")},kids);
+    n.querySelector("svg")?.classList.add("ic");return n}));
+  E.upd()}
+/* sube un adjunto a la carpeta donde arrancará la sesión; si ya se subió a esa carpeta no lo repite */
+async function hmUpload(a,cwd){if(a.status==="ok"&&a.cwd===cwd)return a.info;
+  a.status="up";a.p=0;a.err="";hmTray();const f=await shrinkImg(a.file);
+  return new Promise((ok,ko)=>{const x=new XMLHttpRequest();
+    x.open("POST",`/api/upload?cwd=${encodeURIComponent(cwd)}&filename=${encodeURIComponent(f.name||"file")}`);
+    x.upload.onprogress=e=>{if(e.lengthComputable){a.p=e.loaded/e.total;const pr=HM.els?.tray.children[HM.atts.indexOf(a)]?.querySelector(".prog");if(pr)pr.textContent=Math.round(a.p*100)+"%"}};
+    x.onload=()=>{let j={};try{j=JSON.parse(x.responseText)}catch{}
+      if(x.status===200&&j.path){Object.assign(a,{info:j,cwd,status:"ok"});hmTray();ok(j)}
+      else{a.status="err";a.err=j.error||tr("err.http",{n:x.status});hmTray();ko(new Error(a.name+": "+a.err))}};
+    x.onerror=()=>{a.status="err";a.err=tr("err.offline");hmTray();ko(new Error(a.name+": "+a.err))};
+    x.send(f)})}
 /* model menu items: the catalog may already carry its own default entry (empty id) */
 function modelItems(a){const ms=(a.models||[]).map(m=>({id:m.id,label:srv(m.label),desc:srv(m.desc||""),short:m.id?undefined:tr("default")}));
   return ms.some(m=>!m.id)?ms:[{id:"",label:tr("default"),short:tr("default")},...ms]}
@@ -1704,17 +1740,21 @@ function hmCtl(){const E=HM.els;if(!E)return;
   if(hasM)E.mm.set(modelItems(a),HM.model);
   if(hasE)E.em.set([{id:"",label:tr("effort")+" · "+tr("eff.auto"),short:tr("eff.auto")},...(a.efforts||[]).map(id=>({id,label:EFFN[id]||id}))],HM.effort);
   E.upd()}
-async function hmSend(){const E=HM.els;if(!E||HM.busy)return;const text=E.ta.value.trim();if(!text||!HM.ag)return;
+async function hmSend(){const E=HM.els;if(!E||HM.busy)return;let text=E.ta.value.trim();if((!text&&!HM.atts.length)||!HM.ag)return;
   HM.busy=true;E.send.title=tr("hm.sending");E.upd();
-  try{const r=await api("/api/launch",{agent:HM.ag,cwd:HM.cwd,args:"",model:HM.model,effort:HM.effort,text});
+  try{if(HM.atts.length){E.send.title=tr("hm.uploading");hmTray();const cwd=HM.cwd||"~";const list=[];
+      for(const a of HM.atts)list.push(await hmUpload(a,cwd));
+      text=(text||(list.length===1?"I am sending you this file.":"I am sending you these files."))+attBlock(list);E.send.title=tr("hm.sending")}
+    const r=await api("/api/launch",{agent:HM.ag,cwd:HM.cwd,args:"",model:HM.model,effort:HM.effort,text});
     store.set("agent",HM.ag);store.set("cwd",HM.cwd);E.ta.value="";E.fit();vibe();
+    HM.atts.forEach(a=>a.url&&URL.revokeObjectURL(a.url));HM.atts.length=0;
     if(tab!=="home")showTab("home");
     openTerm({name:r.name,agent:HM.ag,title:tr("newchat")});
     if(r.sent)(pendingBy[r.name]||(pendingBy[r.name]=[])).push({text,at:Date.now()});
     else{toast(tr("hm.notsent"),true);setTimeout(()=>topOf(tab)?.prefill?.(text),400)}
     ROOT.home.tick()}
   catch(e){toast(e.message,true)}
-  finally{HM.busy=false;E.send.title=tr("hm.send");E.upd()}}
+  finally{HM.busy=false;E.send.title=tr("hm.send");hmTray()}}
 /* «Nuevo chat aquí» y «Trabajar en esto»: rellenan el compositor */
 function hmFill({cwd,text}){if(topOf(tab))popToRoot(tab);const E=HM.els;if(!E)return;
   if(cwd){HM.cwd=short(cwd);HM.ckey=""}if(text!=null){E.ta.value=text;E.fit()}hmCtl();E.upd();setTimeout(()=>{E.ta.focus();E.ta.setSelectionRange(E.ta.value.length,E.ta.value.length)},60)}
