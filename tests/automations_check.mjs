@@ -141,6 +141,8 @@ try {
   check("branch filter appears for failed runs", await waitFor(`document.querySelector('.au-branch')`, 3000) && !await cnt(".au-label"));
   await shot("editor-github.png");
   await click(".au-save");
+  check("Act + GitHub trigger asks for confirmation before saving", await waitFor(`/full permissions/i.test(document.querySelector('.k-sheet.k-on')?.textContent||'')&&document.querySelectorAll('.au-card').length===0`, 4000));
+  await click(".k-sheet.k-on .cnf .k-red");
   check("GitHub automation saved and described", await waitFor(`document.querySelectorAll('.au-card').length===2`, 6000) && /On failed CI in o\/r/.test(await txt(".au-card:nth-of-type(1) .au-meta, .au-cards")));
 
   // ---- 4. enable, run now with the fake agent, history ----

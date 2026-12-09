@@ -8,6 +8,9 @@
 ### Automations: the triggering item is passed as untrusted data (#102)
 - The title and URL of the pull request, issue or run that triggers an automation are cleaned (control and bidi characters removed, 200 characters at most, only github.com item URLs) and placed between `EVENT DATA` markers with a notice not to follow them as instructions. Why: anyone who can open an issue on a public repository could inject instructions into the agent's prompt.
 
+### Act mode with a GitHub trigger needs confirmation and trusted authors (#103)
+- Saving an Act automation with a GitHub trigger needs an explicit confirmation (`confirm_act`), and such a run only starts for events whose author has write, maintain or admin access to the repository; other events are recorded as skipped. Run history shows a Propose or Act badge. Why: Act starts the agent unattended with its default permissions, so anyone able to open an issue or pull request could steer it.
+
 ## 0.4.2 - 2026-12-09
 
 ### Narrow desktop windows keep the desktop shell (#50)

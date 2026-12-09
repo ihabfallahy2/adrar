@@ -3709,6 +3709,8 @@ def auto_validate(b, old=None):
     mode = b.get("mode", "propose")
     if mode not in ("propose", "act"):
         raise ValueError("invalid mode")
+    if mode == "act" and isinstance(b.get("trigger"), dict) and b["trigger"].get("type") == "github" and b.get("confirm_act") is not True:
+        raise ValueError("act mode with a GitHub trigger runs the agent with full permissions on events from others; confirm to save")
     auto_check_agent_mode(agent, mode)
     t = b.get("trigger")
     if not isinstance(t, dict):
@@ -3866,28 +3868,60 @@ def auto_event_text(ev):
             "<<<EVENT DATA (untrusted)\n" + "\n".join(lines) + "\nEVENT DATA>>>\n")
 
 
+def auto_login_of(row):
+    a = row.get("author")
+    return a.get("login", "") if isinstance(a, dict) and isinstance(a.get("login"), str) else ""
+
+
+AUTO_TRUST_TTL = 600
+AUTO_TRUST_PERMS = ("admin", "maintain", "write")
+_auto_trust = {}
+
+
+def auto_author_trusted(repo, ev):
+    """True when the event's author has write, maintain or admin access to the repo (read-only through gh).
+    A missing login or any error counts as untrusted. Results are cached for 10 minutes."""
+    login = ev.get("author") or ""
+    try:
+        if not login and ev.get("event") == "run_failed" and isinstance(ev.get("id"), int):
+            d = gh_json(["api", f"repos/{repo}/actions/runs/{ev['id']}"])
+            login = ((d or {}).get("triggering_actor") or (d or {}).get("actor") or {}).get("login") or ""
+        if not isinstance(login, str) or not GH_LOGIN.fullmatch(login):
+            return False
+        key, now = (repo, login.lower()), time.time()
+        hit = _auto_trust.get(key)
+        if hit and now - hit[0] < AUTO_TRUST_TTL:
+            return hit[1]
+        d = gh_json(["api", f"repos/{repo}/collaborators/{login}/permission"])
+        ok = isinstance(d, dict) and d.get("permission") in AUTO_TRUST_PERMS
+    except (GhError, AttributeError, TypeError):
+        return False
+    _auto_trust[key] = (now, ok)
+    return ok
+
+
 def auto_fetch_events(repo, event, label=None):
     """New-event candidates for (repo, event), read-only through gh: [{id, number, title, url, branch}] (raises GhError)."""
     if event == "pr_opened":
-        rows = gh_json(["pr", "list", "-R", repo, "--state", "open", "--limit", "30", "--json", "number,title,url,headRefName"])
+        rows = gh_json(["pr", "list", "-R", repo, "--state", "open", "--limit", "30", "--json", "number,title,url,headRefName,author"])
         return [{"id": r["number"], "number": r["number"], "title": r.get("title", ""), "url": r.get("url", ""),
-                 "branch": r.get("headRefName", "")} for r in rows or []]
+                 "branch": r.get("headRefName", ""), "author": auto_login_of(r)} for r in rows or []]
     if event == "run_failed":
         rows = gh_json(["run", "list", "-R", repo, "--status", "failure", "--limit", "20",
                         "--json", "databaseId,displayTitle,name,url,headBranch"])
         return [{"id": r["databaseId"], "number": r["databaseId"], "title": r.get("displayTitle") or r.get("name", ""),
                  "url": r.get("url", ""), "branch": r.get("headBranch", "")} for r in rows or []]
     if event in ("issue_opened", "issue_labeled"):
-        args = ["issue", "list", "-R", repo, "--state", "open", "--limit", "30", "--json", "number,title,url"]
+        args = ["issue", "list", "-R", repo, "--state", "open", "--limit", "30", "--json", "number,title,url,author"]
         if event == "issue_labeled":
             args += ["--label", label or ""]
-        return [{"id": r["number"], "number": r["number"], "title": r.get("title", ""), "url": r.get("url", ""), "branch": ""}
+        return [{"id": r["number"], "number": r["number"], "title": r.get("title", ""), "url": r.get("url", ""), "branch": "", "author": auto_login_of(r)}
                 for r in gh_json(args) or []]
     if event == "review_requested":
         rows = gh_json(["search", "prs", "--review-requested=@me", "--state=open", "--repo", repo, "--limit", "30",
-                        "--json", "number,title,url"])
-        return [{"id": r["number"], "number": r["number"], "title": r.get("title", ""), "url": r.get("url", ""), "branch": ""}
-                for r in rows or []]
+                        "--json", "number,title,url,author"])
+        return [{"id": r["number"], "number": r["number"], "title": r.get("title", ""), "url": r.get("url", ""), "branch": "",
+                 "author": auto_login_of(r)} for r in rows or []]
     return []
 
 
@@ -3953,6 +3987,7 @@ class AutoEngine:
     def __init__(self):
         self.clock = time.time
         self.fetch = auto_fetch_events
+        self.trusted = auto_author_trusted
         self.start = auto_start_session
         self.probe = auto_probe
         self.report = auto_report
@@ -4008,7 +4043,7 @@ class AutoEngine:
     def _active(self):
         return [r for r in self.runs() if r.get("status") in AUTO_ACTIVE]
 
-    def fire(self, a, trig, now, manual=False):
+    def fire(self, a, trig, now, manual=False, deny=""):
         """Start a run. Returns the run record, or "busy" when the global concurrency limit is reached (nothing recorded)."""
         with self.lock:
             runs = self.runs()
@@ -4016,8 +4051,10 @@ class AutoEngine:
                    "trigger": {k: v for k, v in trig.items() if k != "event_info"}, "status": "running",
                    "started": now, "ended": None, "session": None, "sid": None, "report": "", "error": "",
                    "worked": False, "idle": 0, "sent": None, "mode": a["mode"]}
-            reason = ""
-            if any(r["automation"] == a["id"] and r["status"] in AUTO_ACTIVE for r in runs):
+            reason = deny
+            if reason:
+                pass
+            elif any(r["automation"] == a["id"] and r["status"] in AUTO_ACTIVE for r in runs):
                 reason = "previous run still running"
             elif not manual and sum(1 for r in runs if r["automation"] == a["id"] and r["status"] != "skipped"
                                     and r["started"] >= auto_day_start(now)) >= a["limits"]["max_per_day"]:
@@ -4180,8 +4217,11 @@ class AutoEngine:
             seen.extend(i["id"] for i in new[:-1])
             new = new[-1:]
         for ev in new:
+            deny = ""
+            if a["mode"] == "act" and not self.trusted(t["repo"], {**ev, "event": t["event"]}):
+                deny = "author is not a collaborator with write access"
             r = self.fire(a, {"type": "github", "event": t["event"], "event_info": {**ev, "event": t["event"]},
-                              "number": ev.get("number"), "title": ev.get("title", ""), "url": ev.get("url", "")}, now)
+                              "number": ev.get("number"), "title": ev.get("title", ""), "url": ev.get("url", "")}, now, deny=deny)
             if r == "busy":
                 break                        # not recorded as seen: it fires when a slot frees up
             seen.append(ev["id"])

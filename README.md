@@ -393,6 +393,9 @@ An automation is: a name, a folder, an agent (with optional model and effort), a
   `--sandbox read-only --ask-for-approval on-request`, Gemini (agy) with `--mode plan`. An agent without a read-only mode
   cannot be used in Propose mode. *Act* is a normal session with the usual approvals: edits and commands still ask you, and
   waiting approvals show up in "Needs your attention" with an **Automation** chip. Dangerous bypass flags are never used.
+  Saving an Act automation with a GitHub trigger asks for confirmation (`confirm_act` in the API), and its runs only start for
+  events whose author has write, maintain or admin access to the repository (checked read-only through `gh`); other events
+  are recorded as skipped. Run history shows a Propose or Act badge.
 - **Limits.** At most `ATLAS_AUTOMATIONS_MAX` runs at once; an automation never overlaps itself (the extra run is recorded
   as *skipped*); a per-automation daily cap (default 10); and a missed-run policy for when the server was off: *skip* it or
   *run once* at start-up (for GitHub triggers, "once" runs one catch-up for the newest event). A run that exceeds
