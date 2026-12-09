@@ -36,7 +36,7 @@
 <li>Una ejecución que supera <code>ATLAS_AUTOMATIONS_TIMEOUT</code> (por defecto 2 horas) se marca como agotada; su sesión se deja abierta.</li>
 </ul>
 <h2>Ejecuciones e historial</h2>
-<p>Una ejecución es una sesión tmux normal del agente en la carpeta elegida, marcada con las opciones de tmux <code>@atlas_automation</code> y <code>@atlas_run</code>; la barra lateral muestra un pequeño rayo en ella. Estados: en marcha, esperando (el agente pide algo), hecha, fallida, omitida, agotada. El informe es el último mensaje del asistente en la sesión. Cada automatización tiene un historial (disparador, horas, enlace a la sesión, informe) en «...» &gt; Historial.</p>
+<p>Una ejecución es una sesión tmux normal del agente en la carpeta elegida, marcada con las opciones de tmux <code>@atlas_automation</code> y <code>@atlas_run</code>; la barra lateral muestra un pequeño rayo en ella. Estados: en marcha, esperando (el agente pide algo), hecha, fallida, omitida, agotada. El informe es el último mensaje del asistente en la sesión. Cada automatización tiene un historial (disparador, horas, enlace a la sesión, informe) en «...» &gt; Historial. Al pulsar la tarjeta de una automatización se despliegan debajo sus tres últimas ejecuciones, con un enlace al historial completo.</p>
 <h2>Dónde se guarda</h2>
 <p>Definiciones: <code>$XDG_CONFIG_HOME/atlas-command/automations.json</code> (privado, validado, como máximo 100, instrucciones de hasta 20 KB). Ejecuciones: <code>$XDG_STATE_HOME/atlas-command/automation-runs.jsonl</code> (las últimas 2000). Memoria del planificador: <code>automation-state.json</code> en el mismo directorio.</p>
 <h2>Variables</h2>

@@ -80,3 +80,20 @@
 .rn-res.ok b{color:var(--d-green,var(--k-label))}.rn-res.bad{color:var(--d-red,#d33)}
 .rn-f .au-fc{width:100%;display:block}
 .rn-warn{color:var(--d-orange,#b36b00);font-size:12px;margin:0}.rn-warn[hidden]{display:none}
+/* expanded card: its last runs as smaller child cards, indented under it */
+.au-item{display:flex;flex-direction:column}
+.au-card{cursor:pointer}
+.au-exp{flex:none;display:grid;place-items:center;width:22px;height:22px;margin-left:-6px;color:var(--d-mut)}
+.au-exp svg{width:7px;height:12px;transition:transform .15s}
+.au-exp[aria-expanded="true"] svg{transform:rotate(90deg)}
+.au-card.open{border-color:color-mix(in srgb,var(--k-tint) 35%,var(--d-bd))}
+.au-kids{position:relative;display:flex;flex-direction:column;gap:var(--s2);margin:var(--s2) 0 0 var(--s5,20px);padding-left:var(--s3);border-left:2px solid var(--d-bd)}
+.au-kid{display:flex;flex-direction:column;gap:4px;padding:var(--s2) var(--s3);border:1px solid var(--d-bd);border-radius:var(--r-md);background:var(--d-surf);font-size:var(--fs-12)}
+.au-kid .au-rt{font-size:var(--fs-12);gap:var(--s2)}
+.au-kid-none{margin:0;color:var(--d-mut)}
+.au-kid-skel{padding:0;border:0;background:none}
+.au-kid-err{font-size:var(--fs-12);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.au-kid-all{all:unset;align-self:flex-start;cursor:pointer;color:var(--k-tint);font-size:var(--fs-12);padding:2px 4px;border-radius:var(--r-sm)}
+.au-kid-all:hover{background:var(--d-hover)}
+.au-kid-all:focus-visible{outline:2px solid var(--k-tint)}
+@media (prefers-reduced-motion:reduce){.au-exp svg{transition:none}}

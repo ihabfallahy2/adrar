@@ -173,6 +173,33 @@ try {
   await click(".au-back");
   check("back to the list", await waitFor(`document.querySelector('.au-card')`, 4000));
 
+  // ---- 4b. expanding a card shows its last runs (at most 3) as child cards ----
+  const nightly = cardOf("Nightly security review"), fixci = cardOf("Fix failing CI");
+  await ev(`${nightly}.querySelector('.au-prompt').click()`);
+  check("clicking a card expands it (aria-expanded) with its run as a child card", await waitFor(`${nightly}.querySelector('.au-exp').getAttribute('aria-expanded')==='true'&&document.querySelectorAll('.au-kids .au-kid[data-run]').length===1&&/Done/.test(document.querySelector('.au-kid').textContent)&&/Run now/.test(document.querySelector('.au-kid').textContent)`, 6000));
+  check("the child cards sit right under their card", await ev(`${nightly}.parentElement.querySelector('.au-kids')!==null&&${nightly}.nextElementSibling.classList.contains('au-kids')`));
+  check("a child run offers Open session", /Open session/.test(await txt(".au-kid .au-open")));
+  // four older finished runs written straight into the state file: the preview keeps the 3 newest and links to the history
+  const nid = (await api("/api/automations")).automations.find(a => a.name === "Nightly security review").id, t0 = Math.floor(Date.now() / 1000) - 86400 * 3;
+  fs.appendFileSync(`${tmp}/s/atlas-command/automation-runs.jsonl`, [1, 2, 3, 4].map(i => JSON.stringify({ id: `old${i}`, automation: nid, status: i === 4 ? "failed" : "done", mode: "propose", trigger: { type: "schedule" }, started: t0 + i * 60, ended: t0 + i * 60 + 30, error: i === 4 ? "boom" : "" })).join("\n") + "\n");
+  check("at most 3 child runs, newest first, with a link to all of them", await waitFor(`document.querySelectorAll('.au-kid[data-run]').length===3&&/See all 5 runs/.test(document.querySelector('.au-kid-all')?.textContent||'')`, 9000)
+    && JSON.stringify(await ev(`[...document.querySelectorAll('.au-kid[data-run]')].map(k=>k.dataset.run).slice(1)`)) === JSON.stringify(["old4", "old3"]));
+  check("a failed child run shows its error", /boom/.test(await txt('.au-kid[data-run="old4"] .au-err')));
+  await shot("expanded.png");
+  await ev(`${nightly}.querySelector('.au-sw').click()`);
+  check("buttons inside the card do not collapse it", await waitFor(`/Inactive/.test(document.querySelector('.hm-sec.au-off')?.textContent||'')&&!document.querySelector('.hm-sec.au-on')`, 6000) && await ev(`${nightly}.querySelector('.au-exp').getAttribute('aria-expanded')==='true'`));
+  await ev(`${fixci}.querySelector('.au-exp').click()`);
+  check("opening another card closes the first (it has no runs yet)", await waitFor(`${fixci}.querySelector('.au-exp').getAttribute('aria-expanded')==='true'&&${nightly}.querySelector('.au-exp').getAttribute('aria-expanded')==='false'&&/No runs yet/.test(document.querySelector('.au-kids')?.textContent||'')&&!document.querySelector('.au-kid-all')`, 6000));
+  await ev(`${fixci}.querySelector('.au-exp').click()`);
+  check("clicking it again collapses it", await waitFor(`!document.querySelector('.au-kids')`, 3000));
+  await ev(`${nightly}.querySelector('.au-name').click()`);
+  await waitFor(`document.querySelector('.au-kid-all')`, 6000);
+  await click(".au-kid-all");
+  check("the link opens the full history page", await waitFor(`document.querySelectorAll('.au-run').length===5`, 6000));
+  await click(".au-back");
+  await waitFor(`document.querySelector('.au-card')`, 4000);
+  await ev(`${nightly}.querySelector('.au-exp').click()`);
+
   // ---- 5. no overlap, delete ----
   await ev(`${cardOf("Fix failing CI")}.querySelector('.au-more').click()`);
   await waitFor(`document.querySelector('.k-pop')`, 3000);

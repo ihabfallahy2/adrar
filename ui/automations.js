@@ -34,7 +34,7 @@
     "au.tx.issue_labeled": "On issue labelled {l} in {r}", "au.tx.review_requested": "On review requested in {r}", "au.tx.branch": " ({b})",
     "au.s.running": "Running", "au.s.waiting": "Waiting for you", "au.s.done": "Done", "au.s.failed": "Failed", "au.s.skipped": "Skipped", "au.s.timeout": "Timed out",
     "au.run.manual": "Run now", "au.run.missed": "Missed run", "au.run.schedule": "Schedule", "au.run.none": "No runs yet. Use Run now to try it.",
-    "au.run.open": "Open session", "au.run.report": "Report", "au.run.noreport": "No report was captured.", "au.run.dur": "{d}",
+    "au.run.open": "Open session", "au.runs.show": "Show recent runs", "au.runs.recent": "Recent runs of {n}", "au.runs.all": "See full history", "au.runs.more": "See all {n} runs in the history", "au.run.report": "Report", "au.run.noreport": "No report was captured.", "au.run.dur": "{d}",
     "au.chip": "Automation", "au.tomorrow": "Tomorrow", "hm.autorun": ["{n} automation running", "{n} automations running"], "au.tpl.pr-digest": "PR triage digest",
     "au.tpl.nightly-security": "Nightly security review", "au.tpl.fix-ci": "Fix failing CI", "au.tpl.issue-triage": "Issue triage", "au.tpl.weekly-deps": "Weekly dependency check",
     "au.pick.repo": "Pick a repository", "au.folder.need": "Pick a folder", "au.status.none": "–",
@@ -78,7 +78,7 @@
     "au.tx.issue_labeled": "Con la etiqueta {l} en {r}", "au.tx.review_requested": "Con una revisión pedida en {r}", "au.tx.branch": " ({b})",
     "au.s.running": "En marcha", "au.s.waiting": "Te espera", "au.s.done": "Hecha", "au.s.failed": "Fallida", "au.s.skipped": "Omitida", "au.s.timeout": "Tiempo agotado",
     "au.run.manual": "Ejecutar ahora", "au.run.missed": "Ejecución perdida", "au.run.schedule": "Horario", "au.run.none": "Aún no hay ejecuciones. Prueba con Ejecutar ahora.",
-    "au.run.open": "Abrir sesión", "au.run.report": "Informe", "au.run.noreport": "No se capturó ningún informe.", "au.run.dur": "{d}",
+    "au.run.open": "Abrir sesión", "au.runs.show": "Ver las últimas ejecuciones", "au.runs.recent": "Últimas ejecuciones de {n}", "au.runs.all": "Ver el historial completo", "au.runs.more": "Ver las {n} ejecuciones en el historial", "au.run.report": "Informe", "au.run.noreport": "No se capturó ningún informe.", "au.run.dur": "{d}",
     "au.chip": "Automatización", "au.tomorrow": "Mañana", "hm.autorun": ["{n} automatización en marcha", "{n} automatizaciones en marcha"], "au.tpl.pr-digest": "Resumen de PR",
     "au.tpl.nightly-security": "Revisión de seguridad nocturna", "au.tpl.fix-ci": "Arreglar el CI roto", "au.tpl.issue-triage": "Triaje de incidencias", "au.tpl.weekly-deps": "Revisión semanal de dependencias",
     "au.pick.repo": "Elige un repositorio", "au.folder.need": "Elige una carpeta", "au.status.none": "–",
@@ -136,11 +136,14 @@ function auRunTrigText(r) {
 const auSwitch = (on, label, fn) => el("button", { class: "au-sw" + (on ? " on" : ""), type: "button", role: "switch", "aria-checked": String(!!on), "aria-label": label, title: label, onclick: e => { e.stopPropagation(); fn(!on); } }, el("i"));
 const auStatus = s => el("span", { class: "au-st au-st-" + s }, el("span", { class: "au-sti", html: (AU_STATUS_ICON[s] || (() => ""))() }), tr("au.s." + s));
 
-const AU = { list: null, tpl: null, t: 0, view: "list", edit: null, hist: null, runs: null, rt: 0, filter: "all", rdata: {}, rv: 0 };
+const AU = { list: null, tpl: null, t: 0, view: "list", edit: null, hist: null, runs: null, rt: 0, filter: "all", rdata: {}, rv: 0, open: null, prev: {} };
+const AU_PREVIEW = 3;                                  // runs shown under an expanded card; the rest are on the history page
 const auRunners = () => (AU.list && AU.list.runners) || [];
 const auRunner = id => auRunners().find(r => r.id === id);
 const auRunnerName = id => !id || id === "local" ? tr("au.thiscomp") : (auRunner(id) || {}).name || id;
 const auRq = a => a && a.runner && a.runner !== "local" ? { runner: a.runner } : {};
+const auRunsUrl = a => "/api/automations/runs?id=" + encodeURIComponent(a.id) + (a.runner && a.runner !== "local" ? "&runner=" + encodeURIComponent(a.runner) : "");
+const AU_CHEV = '<svg viewBox="0 0 9 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m1.6 1.8 6 6.2-6 6.2"/></svg>';
 function PgAuto(body, ent) {
   let key = "", dead = false, flight = false;
   const d0 = () => AU.list || {};
@@ -149,7 +152,11 @@ function PgAuto(body, ent) {
     AU.rv++; key = ""; paint(); };
   const load = async () => { if (flight) return; flight = true; try { AU.list = await api("/api/automations"); } catch (e) { AU.err = e.message; } flight = false; };
   const loadTpl = async () => { if (!AU.tpl) try { AU.tpl = (await api("/api/automations/templates")).templates; } catch { AU.tpl = []; } };
-  const loadRuns = async () => { if (!AU.hist) return; try { AU.runs = (await api("/api/automations/runs?id=" + encodeURIComponent(AU.hist.id) + (AU.hist.runner && AU.hist.runner !== "local" ? "&runner=" + encodeURIComponent(AU.hist.runner) : ""))).runs; } catch (e) { AU.runs = AU.runs || []; } };
+  const loadRuns = async () => { if (!AU.hist) return; try { AU.runs = (await api(auRunsUrl(AU.hist))).runs; } catch (e) { AU.runs = AU.runs || []; } };
+  const openAuto = () => AU.open && ((AU.list && AU.list.automations) || []).find(a => a.id === AU.open);
+  const loadPrev = async () => { const a = openAuto(); if (!a) return;
+    try { const rs = (await api(auRunsUrl(a))).runs || []; AU.prev[a.id] = { runs: rs.slice(0, AU_PREVIEW), n: rs.length }; } catch (e) { AU.prev[a.id] = AU.prev[a.id] || { runs: [], n: 0, error: e.message }; } };
+  const expand = a => { AU.open = AU.open === a.id ? null : a.id; key = ""; paint(); if (AU.open) loadPrev().then(() => { key = ""; paint(); }); };
   const go = (view, extra) => { Object.assign(AU, { view }, extra || {}); key = ""; paint(); if (view === "history") loadRuns().then(() => { key = ""; paint(); }); };
   const refresh = async () => { await load(); key = ""; paint(); };
   const guard = fn => async (...a) => { try { return await fn(...a); } catch (e) { toast(e.message, true); } };
@@ -163,6 +170,25 @@ function PgAuto(body, ent) {
   };
   const openRemote = a => { const r = auRunner(a.runner); if (r) window.open(r.url + "/", "_blank", "noopener"); };
   const openLast = a => { if (a.runner && a.runner !== "local") return go("history", { hist: a, runs: null }); const s = a.last_run && a.last_run.session; const t = s && (cache && cache.terminals || []).find(x => x.name === s); if (t) openTerm(t); else go("history", { hist: a, runs: null }); };
+  const runOpen = (a, r) => {
+    if (a.runner && a.runner !== "local") return el("button", { class: "btn-ghost btn-sm au-open", type: "button", onclick: () => openRemote(a) }, tr("au.runner.open", { n: auRunnerName(a.runner) }));
+    const live = r.session && (cache && cache.terminals || []).find(x => x.name === r.session);
+    return live ? el("button", { class: "btn-ghost btn-sm au-open", type: "button", onclick: () => openTerm(live) }, tr("au.run.open")) :
+      r.sid ? el("button", { class: "btn-ghost btn-sm au-open", type: "button", onclick: () => hmOpenSession({ id: r.sid }) }, tr("au.run.open")) : null;
+  };
+  const runWhen = r => auStamp(r.started) + (r.ended ? " · " + tr("au.run.dur", { d: auDur(r.started, r.ended) }) : "");
+  /* the last runs of an expanded card, as smaller child cards under it */
+  function kids(a) {
+    const p = AU.prev[a.id], hist = () => go("history", { hist: a, runs: null });
+    const box = el("div", { class: "au-kids", id: "au-kids-" + a.id, role: "region", "aria-label": tr("au.runs.recent", { n: a.name }) });
+    if (!p) return box.appendChild(el("div", { class: "au-kid au-kid-skel" }, pgSkel())), box;
+    if (!p.runs.length) box.append(el("p", { class: "au-kid au-kid-none" }, p.error || tr("au.run.none")));
+    for (const r of p.runs) box.append(el("div", { class: "au-kid", "data-run": r.id },
+      el("div", { class: "au-rt" }, auStatus(r.status), el("span", { class: "au-rtrig" }, auRunTrigText(r)), el("span", { class: "au-rwhen" }, runWhen(r)), runOpen(a, r)),
+      r.error ? el("p", { class: "au-err au-kid-err", title: r.error }, r.error) : null));
+    if (p.runs.length) box.append(el("button", { class: "au-kid-all", type: "button", onclick: hist }, p.n > p.runs.length ? tr("au.runs.more", { n: p.n }) : tr("au.runs.all")));
+    return box;
+  }
   function card(a) {
     const run = el("button", { class: "btn-ghost btn-sm au-runbtn", type: "button", disabled: a.running ? "disabled" : null, title: tr("au.runnow"), onclick: e => { e.stopPropagation(); runNow(a); } },
       el("span", { class: "au-ri", html: K.icons.play, "aria-hidden": "true" }), tr("au.runnow"));
@@ -171,15 +197,19 @@ function PgAuto(body, ent) {
         { id: "edit", label: tr("au.edit"), icon: K.icons.pencil }, { id: "history", label: tr("au.history"), icon: K.icons.clock },
         { id: "delete", label: tr("au.delete"), icon: K.icons.trash }],
         onPick: it => { if (it.id === "edit") go("edit", { edit: a }); else if (it.id === "history") go("history", { hist: a, runs: null }); else del(a); } }); } });
-    const ag = agentMeta(a.agent);
-    return el("article", { class: "au-card" + (a.enabled ? "" : " off"), "data-auto": a.id },
-      el("div", { class: "au-top" }, el("h3", { class: "au-name", title: a.name }, a.name), el("span", { class: "au-acts" }, run, auSwitch(a.enabled, tr("au.toggle"), v => toggle(a, v)), more)),
+    const ag = agentMeta(a.agent), open = AU.open === a.id;
+    const chev = el("button", { class: "btn-icon btn-sm au-exp", type: "button", "aria-expanded": String(open), "aria-controls": "au-kids-" + a.id, "aria-label": tr("au.runs.show"), title: tr("au.runs.show"), html: AU_CHEV,
+      onclick: e => { e.stopPropagation(); expand(a); } });
+    const art = el("article", { class: "au-card" + (a.enabled ? "" : " off") + (open ? " open" : ""), "data-auto": a.id,
+      onclick: e => { if (!e.target.closest("button, a, input, summary") && !String(getSelection() || "")) expand(a); } },
+      el("div", { class: "au-top" }, chev, el("h3", { class: "au-name", title: a.name }, a.name), el("span", { class: "au-acts" }, run, auSwitch(a.enabled, tr("au.toggle"), v => toggle(a, v)), more)),
       el("p", { class: "au-prompt" }, a.prompt),
       el("div", { class: "au-meta" }, auRunners().length ? K.chip(auRunnerName(a.runner), { icon: a.runner && a.runner !== "local" ? K.icons.globe : K.icons.laptop, title: tr("au.runner") }) : null,
         K.chip(base(a.cwd), { icon: K.icons.folder, title: short(a.cwd) }), K.chip(auTrigText(a.trigger), { icon: a.trigger.type === "github" ? ICON.git : K.icons.clock }),
         el("span", { class: "au-ag " + a.agent, title: ag.label, html: MARK[a.agent] || MARK.claude }),
         K.chip(tr(a.mode === "act" ? "au.mode.act" : "au.mode.propose"), { tone: a.mode === "act" ? "warn" : undefined, icon: a.mode === "act" ? K.icons.pencil : K.icons.eye }),
         el("button", { class: "au-lastb", type: "button", onclick: () => openLast(a) }, statusChip(a))));
+    return el("div", { class: "au-item" + (open ? " open" : "") }, art, open ? kids(a) : null);
   }
   const runNow = guard(async a => { const r = await api("/api/automations/run", { id: a.id, ...auRq(a) }); toast(r.status === "skipped" ? r.error : tr("au.started"), r.status === "skipped"); await refresh(); });
   const toggle = guard(async (a, v) => { await api("/api/automations/toggle", { id: a.id, enabled: v, ...auRq(a) }); toast(tr(v ? "au.on" : "au.off")); await refresh(); });
@@ -227,14 +257,11 @@ function PgAuto(body, ent) {
     if (!rs) out.push(pgSkel());
     else if (!rs.length) out.push(el("p", { class: "hm-mut" }, tr("au.run.none")));
     else out.push(el("div", { class: "au-runs" }, ...rs.map(r => {
-      const live = r.session && (cache && cache.terminals || []).find(x => x.name === r.session);
-      const remote = AU.hist.runner && AU.hist.runner !== "local";
-      const open = remote ? el("button", { class: "btn-ghost btn-sm au-open", type: "button", onclick: () => openRemote(AU.hist) }, tr("au.runner.open", { n: auRunnerName(AU.hist.runner) })) : live ? el("button", { class: "btn-ghost btn-sm au-open", type: "button", onclick: () => openTerm(live) }, tr("au.run.open")) :
-        r.sid ? el("button", { class: "btn-ghost btn-sm au-open", type: "button", onclick: () => hmOpenSession({ id: r.sid }) }, tr("au.run.open")) : null;
+      const open = runOpen(AU.hist, r);
       const rep = r.status === "done" || r.report ? el("details", { class: "au-rep" }, el("summary", {}, tr("au.run.report")),
         r.report ? el("div", { class: "au-md md", html: md(r.report) }) : el("p", { class: "hm-mut" }, tr("au.run.noreport"))) : null;
       return el("div", { class: "au-run", "data-run": r.id }, el("div", { class: "au-rt" }, auStatus(r.status), K.chip(tr(r.mode === "act" ? "au.run.mode.act" : "au.run.mode.propose"), { tone: r.mode === "act" ? "warn" : undefined, icon: r.mode === "act" ? K.icons.pencil : K.icons.eye }), el("span", { class: "au-rtrig" }, auRunTrigText(r)),
-        el("span", { class: "au-rwhen" }, auStamp(r.started) + (r.ended ? " · " + tr("au.run.dur", { d: auDur(r.started, r.ended) }) : "")), open),
+        el("span", { class: "au-rwhen" }, runWhen(r)), open),
         r.error ? el("p", { class: "au-err" }, r.error) : null, rep);
     })));
     return out;
@@ -364,7 +391,7 @@ function PgAuto(body, ent) {
 
   function paint() {
     if (dead) return;
-    const k = JSON.stringify([AU.view, AU.view === "list" || AU.view === "templates" ? [AU.list, AU.tpl] : AU.view === "history" ? [AU.hist && AU.hist.id, AU.runs, (cache && cache.terminals || []).map(t => t.name)] : AU.edit && [AU.edit.id || "n", AU.edit.runner, AU.rv]]);
+    const k = JSON.stringify([AU.view, AU.view === "list" || AU.view === "templates" ? [AU.list, AU.tpl, AU.open, AU.open && AU.prev[AU.open], AU.open && (cache && cache.terminals || []).map(t => t.name)] : AU.view === "history" ? [AU.hist && AU.hist.id, AU.runs, (cache && cache.terminals || []).map(t => t.name)] : AU.edit && [AU.edit.id || "n", AU.edit.runner, AU.rv]]);
     if (k === key) return; key = k;
     if (AU.view === "edit") { body.replaceChildren(...paintEdit()); return; }
     body.replaceChildren(...(AU.view === "history" ? paintHistory() : AU.view === "templates" ? paintTemplates() : paintList()));
@@ -373,7 +400,7 @@ function PgAuto(body, ent) {
   load().then(() => { key = ""; paint(); });
   paint();
   return { tick: async () => { if (document.hidden) return; const n = Date.now();
-    if (AU.view !== "edit" && n - AU.t > 4000) { AU.t = n; await load(); if (AU.view === "history") await loadRuns(); }
+    if (AU.view !== "edit" && n - AU.t > 4000) { AU.t = n; await load(); if (AU.view === "history") await loadRuns(); if (AU.view === "list") await loadPrev(); }
     if (AU.view === "history" && !AU.runs) await loadRuns();
     paint(); }, destroy() { dead = true; } };
 }
