@@ -6,6 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { devtoolsPages } from "./lib/devtools.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), "wb-"));
@@ -13,7 +14,6 @@ fs.mkdirSync(out, { recursive: true });
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "atlas-rl-"));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const port = +spawnSync("python3", ["-c", "import socket;s=socket.socket();s.bind(('127.0.0.1',0));print(s.getsockname()[1])"]).stdout;
-const dbg = port + 1 < 65535 ? port + 1 : port - 1;
 const sh = (cwd, ...a) => spawnSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...a], { cwd });
 // three repositories (one per branch scenario), each with a transcript so it shows up as a session
 const repos = fs.mkdtempSync(path.join(root, ".rules-check-"));   // not under the system temp dir: temporary folders are not listed as projects
@@ -41,8 +41,8 @@ function done(code) { try { ch && ch.kill(); } catch {} srv.kill(); spawnSync("t
 try {
   let tok = "";
   for (let i = 0; i < 50 && !tok; i++) { await sleep(200); try { tok = fs.readFileSync(`${tmp}/c/atlas-command/token`, "utf8").trim(); } catch {} }
-  ch = spawn("/usr/bin/chromium", ["--headless=new", "--no-sandbox", "--disable-gpu", `--remote-debugging-port=${dbg}`, `--user-data-dir=${tmp}/prof`, "about:blank"], { stdio: "ignore" });
-  let list; for (let i = 0; i < 50; i++) { try { list = await (await fetch(`http://127.0.0.1:${dbg}/json`)).json(); if (list.length) break; } catch {} await sleep(200); }
+  ch = spawn("/usr/bin/chromium", ["--headless=new", "--no-sandbox", "--disable-gpu", `--remote-debugging-port=0`, `--user-data-dir=${tmp}/prof`, "about:blank"], { stdio: "ignore" });
+  const list = await devtoolsPages(`${tmp}/prof`);
   ws = new WebSocket(list.find(x => x.type === "page").webSocketDebuggerUrl); await new Promise(r => (ws.onopen = r));
   let id = 0; const pend = new Map(); var errs = [];
   ws.onmessage = m => { const d = JSON.parse(m.data);
@@ -120,17 +120,20 @@ try {
   check("delivery line says it comes from the chat", await waitFor(`/Stops at the pull request.*this chat/.test(document.querySelector('.wk-rules')?.textContent||'')`, 8000), await txt(".wk-rules"));
   const f = rules();
   check("stored in the config dir, 0600, locals under their own key", !!f && f.global.rules === "Global rule" && Object.keys(f.projects).length === 1 && Object.keys(f.locals).join() === "claude:pr" && (fs.statSync(`${tmp}/c/atlas-command/rules.json`).mode & 0o777) === 0o600, JSON.stringify(f));
-  const r = await ev(`fetch('/api/rules?session=claude:pr').then(r=>r.json())`);
+  // the API checks go straight from Node (token header): a fetch issued inside the headless page was now and then
+  // cancelled by Chromium (net::ERR_ABORTED, no navigation), which failed the script without saying anything about the server
+  const srvFetch = (p, o = {}) => fetch(`http://127.0.0.1:${port}${p}`, { ...o, headers: { "X-Atlas-Token": tok, ...(o.headers || {}) } });
+  const r = await (await srvFetch("/api/rules?session=claude:pr")).json();
   check("API returns three layers, the merged policy, the overrides and the rendered text", r.local.key === "claude:pr" && r.effective.policy.stop_at === "pr" && r.effective.policy.deploy === "" && /Chat rules/.test(r.text) && /Project rules/.test(r.text) && /Global rules/.test(r.text)
     && r.text.includes("chat rules override project rules, which override global rules") && r.overrides.some(o => o.by === "local" && o.over === "project") && r.delivery.gemini === "message", r.text);
-  const noLocal = await ev(`fetch('/api/rules?cwd='+encodeURIComponent(${JSON.stringify(repos + "/pr")})).then(r=>r.json())`);
+  const noLocal = await (await srvFetch("/api/rules?cwd=" + encodeURIComponent(repos + "/pr"))).json();
   check("without a chat there is no local layer", noLocal.local === null && noLocal.effective.policy.stop_at === "develop");
   check("no console errors", errs.length === 0, JSON.stringify(errs));
-  const bad = await ev(`fetch('/api/rules',{method:'POST',headers:{'Content-Type':'text/plain'},body:'{}'}).then(r=>r.status)`);
+  const bad = (await srvFetch("/api/rules", { method: "POST", headers: { "Content-Type": "text/plain" }, body: "{}" })).status;
   check("POST needs the JSON content type", bad === 415);
-  const bad2 = await ev(`fetch('/api/rules',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({scope:'global',policy:{stop_at:'x'},rules:''})}).then(r=>r.status)`);
+  const bad2 = (await srvFetch("/api/rules", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scope: "global", policy: { stop_at: "x" }, rules: "" }) })).status;
   check("invalid policy is rejected", bad2 === 400);
-  const badLocal = await ev(`fetch('/api/rules',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({scope:'local',policy:{},rules:'x'})}).then(r=>r.status)`);
+  const badLocal = (await srvFetch("/api/rules", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scope: "local", policy: {}, rules: "x" }) })).status;
   check("local scope needs a chat", badLocal === 400);
 } catch (e) { check("script ran to the end", false, String(e).slice(0, 300)); try { await globalThis.__shot("failure.png"); } catch {} console.log("page errors:", JSON.stringify(typeof errs !== "undefined" ? errs : []));
 }
