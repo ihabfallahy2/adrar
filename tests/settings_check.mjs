@@ -1,0 +1,174 @@
+// Headless Chromium check of the Settings page: gear and Ctrl/Cmd+, open it, categories, search, inline rules editors, runners, read-only GitHub and
+// server sections (no secrets), the floating shortcuts window (?, Ctrl/Cmd+/, Esc, focus), the Ctrl+K entries and Atlas.registerSettingsSection.
+// Not part of `unittest` (needs Chromium and Node >= 22). Usage: node tests/settings_check.mjs [outdir]
+// Own server (temporary HOME/XDG, ephemeral port, private tmux socket): it never touches a running installation.
+import { spawn, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { devtoolsPages } from "./lib/devtools.mjs";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), "settings-"));
+fs.mkdirSync(out, { recursive: true });
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "atlas-st-"));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const port = +spawnSync("python3", ["-c", "import socket;s=socket.socket();s.bind(('127.0.0.1',0));print(s.getsockname()[1])"]).stdout;
+const sock = `st${process.pid}`;
+const env = { ...process.env, HOME: tmp, XDG_CONFIG_HOME: `${tmp}/c`, XDG_STATE_HOME: `${tmp}/s`, ATLAS_TMUX_SOCKET: sock, ATLAS_GITHUB: "1", ATLAS_ALLOWED_HOSTS: "runner.example.ts.net" };
+delete env.ATLAS_GITHUB_WRITE; delete env.ATLAS_TRUST_PROXY;
+const srv = spawn("/usr/bin/python3", [path.join(root, "atlas_command.py"), "serve", "--port", String(port)], { env, stdio: "ignore" });
+let ch, ws;
+const results = [];
+const check = (name, ok, extra = "") => { results.push({ name, ok: !!ok, extra }); console.log(`${ok ? "PASS" : "FAIL"} ${name} ${extra}`); };
+function done(code) { try { ch && ch.kill(); } catch {} srv.kill("SIGKILL"); spawnSync("sleep", ["0.3"]); spawnSync("tmux", ["-L", sock, "kill-server"]); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); process.exit(code); }
+const errs = [];
+try {
+  let tok = "";
+  for (let i = 0; i < 50 && !tok; i++) { await sleep(200); try { tok = fs.readFileSync(`${tmp}/c/atlas-command/token`, "utf8").trim(); } catch {} }
+  ch = spawn("/usr/bin/chromium", ["--headless=new", "--no-sandbox", "--disable-gpu", `--remote-debugging-port=0`, `--user-data-dir=${tmp}/prof`, "about:blank"], { stdio: "ignore" });
+  const list = await devtoolsPages(`${tmp}/prof`);
+  ws = new WebSocket(list.find(x => x.type === "page").webSocketDebuggerUrl); await new Promise(r => (ws.onopen = r));
+  let id = 0; const pend = new Map();
+  ws.onmessage = m => { const d = JSON.parse(m.data);
+    if (d.id && pend.has(d.id)) { pend.get(d.id)(d); pend.delete(d.id); }
+    else if (d.method === "Runtime.exceptionThrown") errs.push(d.params.exceptionDetails.text + " " + (d.params.exceptionDetails.exception?.description || ""));
+    else if (d.method === "Runtime.consoleAPICalled" && d.params.type === "error") errs.push("console.error " + d.params.args.map(a => a.value || a.description).join(" "));
+    else if (d.method === "Log.entryAdded" && d.params.entry.level === "error" && !/favicon/.test(d.params.entry.url || "")) errs.push("log " + d.params.entry.text + " " + (d.params.entry.url || "")); };
+  const send = (method, params = {}) => new Promise(r => { const i = ++id; pend.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
+  const ev = async expr => { const r = await send("Runtime.evaluate", { expression: expr, returnByValue: true, awaitPromise: true }); if (r.result.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails)); return r.result.result.value; };
+  const shot = async n => fs.writeFileSync(path.join(out, n), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).result.data, "base64"));
+  globalThis.__shot = shot;
+  const click = sel => ev(`(()=>{const e=document.querySelector(${JSON.stringify(sel)});if(!e)return false;e.click();return true})()`);
+  const txt = sel => ev(`document.querySelector(${JSON.stringify(sel)})?.textContent||''`);
+  const cnt = sel => ev(`document.querySelectorAll(${JSON.stringify(sel)}).length`);
+  const waitFor = async (expr, ms = 12000) => { for (let t = 0; t < ms; t += 250) { try { if (await ev(expr)) return true; } catch {} await sleep(250); } return false; };
+  const key = (k, o = {}, target = "document") => ev(`${target}.dispatchEvent(new KeyboardEvent("keydown",${JSON.stringify({ bubbles: true, cancelable: true, ...o, key: k })}))`);
+  const setInput = (sel, v) => ev(`(()=>{const e=document.querySelector(${JSON.stringify(sel)});e.value=${JSON.stringify(v)};e.dispatchEvent(new Event('input',{bubbles:true}))})()`);
+  const cats = () => ev(`[...document.querySelectorAll('.st-cat')].map(b=>b.dataset.cat).join()`);
+  await send("Runtime.enable"); await send("Page.enable"); await send("Log.enable");
+  await send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  await send("Network.enable"); await send("Network.setExtraHTTPHeaders", { headers: { "X-Atlas-Token": tok } });
+  await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await send("Page.navigate", { url: `http://127.0.0.1:${port}/` }); await sleep(1500);
+  await ev(`localStorage.setItem("atlas.lang","en")`);
+  await send("Page.navigate", { url: "about:blank" }); await sleep(200);
+  await send("Page.navigate", { url: `http://127.0.0.1:${port}/` });
+  await waitFor(`window.Atlas&&AtlasUI.visible!==undefined`); await ev(`Atlas.setVisibility(true)`);
+  await waitFor(`document.querySelector('.d-nav')`, 12000);
+
+  // ---- open: gear, Ctrl+, ----
+  check("the old Settings & shortcuts sheet is gone", await ev(`typeof dskAbout==="undefined"`));
+  check("the gear sits at the bottom of the sidebar", await ev(`!!document.querySelector('#dsk-side .d-foot .d-set svg')&&/Settings/.test(document.querySelector('.d-set').textContent)`));
+  await click(".d-set");
+  check("the gear opens the Settings page (no sheet)", await waitFor(`document.querySelector('.st-cat')`, 6000) && await cnt(".k-sheet.k-on") === 0 && await txt(".pg-h h1") === "Settings");
+  check("the gear is marked as current", await ev(`document.querySelector('.d-set').classList.contains('sel')`));
+  check("categories", await cats() === "general,agents,rules,automations,github,server,shortcuts", await cats());
+  await shot("settings-general.png");
+  const home = async () => { await click(".d-ni.d-home"); return waitFor(`!document.querySelector('.st-cat')`, 5000); };   // the closed page leaves the DOM after its transition
+  check("home is shown again", await home());
+  await key(",", { code: "Comma", ctrlKey: true });
+  check("Ctrl+, opens Settings", await waitFor(`document.querySelector('.st-cat')`, 4000));
+  await home();
+  await key(",", { code: "Comma", metaKey: true });
+  check("Cmd+, opens Settings", await waitFor(`document.querySelector('.st-cat')`, 4000));
+
+  // ---- General, Agents ----
+  check("General has the language row, the version and the about text", await ev(`!!document.querySelector('.st-sec[data-cat=general] .d-langrow')`) && await waitFor(`/^\\d+\\.\\d+/.test(document.querySelector('.st-version .st-rv')?.textContent||'')`, 4000) && /tmux/.test(await txt(".st-sec[data-cat=general]")));
+  await click(".st-cat[data-cat=agents]");
+  check("Agents lists the CLIs with command and installed state", await waitFor(`document.querySelectorAll('.st-sec[data-cat=agents] [data-block=installed] .st-ag').length>=3`, 6000) && /claude/.test(await txt("[data-block=installed] .st-ag[data-agent=claude] code")) && /Not installed|Installed/.test(await txt("[data-block=installed] .st-ag[data-agent=claude]")));
+  check("Agents shows how rules are delivered", await ev(`[...document.querySelectorAll('[data-block=delivery] .st-ag')].some(r=>/System instructions|First message/.test(r.textContent))`));
+
+  // ---- Rules inline ----
+  await click(".st-cat[data-cat=rules]");
+  check("Rules has the global and project editors inline", await waitFor(`document.querySelector('.rl-gl .rl-layer[data-scope=global]')&&document.querySelector('.rl-pick')`, 6000) && await cnt(".k-sheet.k-on") === 0);
+  await ev(`(()=>{const t=document.querySelector('.rl-gl .rl-ta');t.value='Settings page rule';t.dispatchEvent(new Event('input'))})()`);
+  await click(".rl-gl .rl-save"); await sleep(800);
+  let saved = ""; try { saved = JSON.parse(fs.readFileSync(`${tmp}/c/atlas-command/rules.json`, "utf8")).global.rules; } catch {}
+  check("saving the global rules from the page stores them", saved === "Settings page rule", saved);
+
+  // ---- Runners ----
+  await click(".st-cat[data-cat=automations]");
+  check("Automations & runners has the runners section", await waitFor(`document.querySelector('.rn-sec .rn-addb')`, 4000));
+
+  // ---- GitHub: read-only ----
+  await click(".st-cat[data-cat=github]");
+  check("GitHub shows read On and write Off", await waitFor(`/On/.test(document.querySelector('.st-gh-read')?.textContent||'')`, 4000) && /Off/.test(await txt(".st-gh-write")));
+  check("GitHub is read-only and says how to change it", await ev(`!document.querySelector('.st-sec[data-cat=github] input,.st-sec[data-cat=github] button,.st-sec[data-cat=github] select')`) && /environment/.test(await txt(".st-sec[data-cat=github]")));
+
+  // ---- Server: read-only, no secrets ----
+  await click(".st-cat[data-cat=server]");
+  check("Server shows host, port and allowed hosts", await waitFor(`/127\\.0\\.0\\.1/.test(document.querySelector('.st-host')?.textContent||'')`, 4000) && await txt(".st-port .st-rv") === String(port) && /runner\.example\.ts\.net/.test(await txt(".st-hosts")));
+  check("Server shows the directories", /atlas-command/.test(await txt("[data-block=dirs]")));
+  const page = await ev(`document.documentElement.outerHTML+JSON.stringify(localStorage)`);
+  check("Server section is read-only and the token is nowhere in the page", await ev(`!document.querySelector('.st-sec[data-cat=server] input,.st-sec[data-cat=server] button')`) && !page.includes(tok));
+  await shot("settings-server.png");
+
+  // ---- search ----
+  await setInput(".st-q", "language");
+  check("search filters to the matching setting", await cats() === "general" && await cnt(".st-block") === 1 && await ev(`!!document.querySelector('.st-block .d-langrow')`), await cats());
+  await setInput(".st-q", "ATLAS_TRUST_PROXY");
+  check("search also matches option names", await cats() === "server", await cats());
+  await setInput(".st-q", "zzzz-nothing");
+  check("search with no match shows an empty state", await cnt(".st-empty") === 1 && await cnt(".st-cat") === 0);
+  await setInput(".st-q", "");
+  check("clearing the search restores the categories", await cnt(".st-cat") === 7);
+
+  // ---- shortcuts window ----
+  await click(".st-cat[data-cat=shortcuts]"); await ev(`document.querySelector('.st-keys').focus()`); await click(".st-keys");
+  check("the Shortcuts category opens the floating window", await waitFor(`document.querySelector('.kb-win')`, 3000) && await ev(`document.querySelector('.kb-win').getAttribute('role')==='dialog'&&!!document.querySelector('.kb-win').getAttribute('aria-label')`) && await cnt(".k-sheet.k-on") === 0);
+  check("the window lists the new shortcuts", /Ctrl\/Cmd ,/.test(await txt(".kb-win")) && /Ctrl\/Cmd \//.test(await txt(".kb-win")));
+  check("focus moves into the window", await ev(`document.activeElement===document.querySelector('.kb-win')`));
+  await shot("shortcuts-window.png");
+  await key("Escape", { code: "Escape" });
+  check("Esc closes the window and returns focus", await cnt(".kb-win") === 0 && await ev(`document.activeElement&&document.activeElement.classList.contains('st-keys')`) && await cnt(".st-cat") === 7);
+  await ev(`document.activeElement&&document.activeElement.blur()`);
+  await key("?", { code: "Slash", shiftKey: true });
+  check("? opens the window", await waitFor(`document.querySelector('.kb-win')`, 3000));
+  await key("Escape", { code: "Escape" });
+  await key("/", { code: "Slash", ctrlKey: true });
+  check("Ctrl+/ opens the window", await waitFor(`document.querySelector('.kb-win')`, 3000));
+  await key("/", { code: "Slash", metaKey: true });
+  check("Cmd+/ toggles it closed", await cnt(".kb-win") === 0);
+  await ev(`document.querySelector('.st-q').focus()`);
+  await key("?", { code: "Slash", shiftKey: true }, "document.querySelector('.st-q')");
+  check("? typed in a text field does not open the window", await cnt(".kb-win") === 0);
+  await ev(`document.querySelector('.st-q').blur()`);
+
+  // ---- Ctrl+K ----
+  await key("k", { code: "KeyK", ctrlKey: true });
+  await waitFor(`document.querySelector('.sp-row')`, 4000);
+  const rows = await ev(`[...document.querySelectorAll('.sp-row .sp-t')].map(e=>e.textContent)`);
+  check("Ctrl+K lists Settings and Keyboard shortcuts", rows.includes("Settings") && rows.includes("Keyboard shortcuts") && rows.includes("Home"), rows.join());
+  await ev(`[...document.querySelectorAll('.sp-row')].find(r=>/Keyboard shortcuts/.test(r.textContent)).click()`);
+  check("the palette entry opens the shortcuts window", await waitFor(`document.querySelector('.kb-win')`, 3000));
+  await key("Escape", { code: "Escape" });
+  await home();
+  await key("k", { code: "KeyK", ctrlKey: true }); await waitFor(`document.querySelector('.sp-row')`, 4000);
+  await ev(`[...document.querySelectorAll('.sp-row')].find(r=>/^Settings/.test(r.textContent)).click()`);
+  check("the palette entry opens Settings", await waitFor(`document.querySelector('.st-cat')`, 4000));
+
+  // ---- extension API ----
+  const bad = await ev(`[Atlas.registerSettingsSection(), Atlas.registerSettingsSection({id:"x"}), Atlas.registerSettingsSection({id:"rules",title:"T",render(){}}), Atlas.registerSettingsSection({id:"bad id",title:"T",render(){}}), Atlas.registerSettingsSection({id:"nt",render(){}})]`);
+  check("invalid sections are rejected without throwing", bad.every(x => x === null) && await cnt(".st-cat") === 7, JSON.stringify(bad));
+  await ev(`window.__h=Atlas.registerSettingsSection({id:"acme",title:"Acme tools",render(c){c.textContent="hello from acme"}})`);
+  check("a registered section appears as a category", await cats() === "general,agents,rules,automations,github,server,shortcuts,acme");
+  await click(".st-cat[data-cat=acme]");
+  check("its render() fills the content area", await txt(".st-ext[data-ext=acme]") === "hello from acme");
+  await setInput(".st-q", "acme");
+  check("search finds it by title", await cats() === "acme");
+  await setInput(".st-q", "");
+  await ev(`window.__h.unregister()`);
+  check("unregister removes it", await cnt(".st-cat") === 7 && await ev(`document.querySelector('.st-cat.on')?.dataset.cat==="general"`));
+
+  // ---- narrow layout: the category list becomes a selector ----
+  await send("Emulation.setDeviceMetricsOverride", { width: 820, height: 900, deviceScaleFactor: 1, mobile: false }); await sleep(500);
+  check("on narrow windows a selector replaces the category list", await ev(`getComputedStyle(document.querySelector('.st-sel')).display!=="none"&&getComputedStyle(document.querySelector('.st-cats')).display==="none"`));
+  await shot("settings-narrow.png");
+  check("no console errors", errs.length === 0, JSON.stringify(errs));
+} catch (e) { check("script ran to the end", false, String(e).slice(0, 300)); try { await globalThis.__shot("failure.png"); } catch {} console.log("page errors:", JSON.stringify(errs)); }
+fs.writeFileSync(path.join(out, "settings-check.json"), JSON.stringify(results, null, 1));
+const bad = results.filter(r => !r.ok).length;
+console.log(bad ? `${bad} FAILED` : `all ${results.length} passed`);
+done(bad ? 1 : 0);

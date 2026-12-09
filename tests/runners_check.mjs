@@ -93,7 +93,7 @@ try {
   await waitFor(`document.querySelector('.d-nav')`, 12000);
 
   // ---- 1. Settings -> Runners ----
-  await click(".d-set");
+  await click(".d-set"); await waitFor(`document.querySelector('.st-cat[data-cat=automations]')`, 6000); await click(".st-cat[data-cat=automations]");
   check("settings has a Runners section with the empty state", await waitFor(`document.querySelector('.rn-sec')`, 4000) && await waitFor(`/No runners yet/.test(document.querySelector('.rn-list')?.textContent||'')`, 4000));
   await click(".rn-addb");
   check("add dialog opens with name, URL and a password token field", await waitFor(`document.querySelector('.rn-form')`, 3000) && await ev(`document.querySelectorAll('.rn-form input').length===3&&document.querySelector('.rn-form input[type=password]')!==null`));
@@ -112,7 +112,7 @@ try {
   check("saved runner appears in the list", await waitFor(`document.querySelector('.rn-row')&&/Home server/.test(document.querySelector('.rn-row').textContent)`, 5000));
   check("the token is not in the page nor in GET /api/runners", !(await ev(`document.documentElement.outerHTML`)).includes(tokB) && !JSON.stringify(await api("/api/runners")).includes(tokB));
   await shot("settings-runners.png");
-  await ev(`document.querySelector('.k-sclose').click()`); await sleep(500);
+  await sleep(300);
 
   // ---- 2. a remote automation from the editor ----
   await ev(`document.body.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyA',key:'a',altKey:true,bubbles:true}))`);

@@ -49,6 +49,36 @@ class Http(unittest.TestCase):
         c.close()
         return r, data
 
+    def test_settings_endpoint(self):
+        r, _ = self.req("GET", "/api/settings")
+        self.assertEqual(r.status, 401)
+        r, _ = self.req("GET", "/api/settings", {"X-Atlas-Token": "nope"})
+        self.assertEqual(r.status, 401)
+        r, body = self.req("GET", "/api/settings", {"X-Atlas-Token": self.token})
+        self.assertEqual(r.status, 200)
+        d = json.loads(body)
+        self.assertEqual(d["server"]["host"], "127.0.0.1")
+        self.assertEqual(d["server"]["port"], self.port)
+        self.assertTrue(d["server"]["loopback"])
+        self.assertIn("localhost", d["server"]["allowedHosts"])
+        self.assertFalse(d["server"]["trustProxy"])
+        self.assertEqual(d["github"], {"enabled": False, "write": False})
+        self.assertEqual(d["dirs"]["config"], str(self.m.CONF_DIR))
+        self.assertTrue(d["version"])
+        text = body.decode()
+        self.assertNotIn(self.token, text)
+        self.assertNotIn(self.m.COOKIE, text)
+        self.assertNotIn("token", set(k.lower() for k in self._keys(d)))
+
+    def _keys(self, o):
+        if isinstance(o, dict):
+            for k, v in o.items():
+                yield k
+                yield from self._keys(v)
+        elif isinstance(o, list):
+            for v in o:
+                yield from self._keys(v)
+
     def test_default_host_is_loopback(self):
         self.assertEqual(self.m.DEFAULT_HOST, "127.0.0.1")
         self.assertEqual(self.m.Handler.bound_host, "127.0.0.1")
