@@ -259,7 +259,7 @@ function WorkView(env) {
   /* el panel enseña la vista (y la página está visible): sondear; si no, parar */
   function sync(on) {
     on = !!on && !document.hidden;
-    if (on && !active) { active = true; loadRules(); start(); } else if (!on && active) { active = false; halt(); }
+    if (on && !active) { active = true; start(); } else if (!on && active) { active = false; halt(); }
   }
   const updText = () => {
     const t = (G().fetched ? G().fetched * 1000 : 0) || lastOk;
@@ -282,21 +282,6 @@ function WorkView(env) {
       el("button", { type: "button", class: "wk-refresh", title: tr("wk.refresh"), "aria-label": tr("wk.refresh"), html: WK_ICON.refresh, onclick: refreshNow }));
   }
 
-
-  /* ---- reglas para los agentes (GET/POST /api/rules): la entrega efectiva y su editor ---- */
-  let rl = null;
-  const rlQs = () => new URLSearchParams(sess()).toString();
-  async function loadRules() { try { rl = await api("/api/rules?" + rlQs()); repaint(); } catch (e) { /* the rest of the panel does not depend on it */ } }
-  const rlStops = p => p.stop_at ? tr("rl.stops." + p.stop_at) : tr("rl.none");
-  function rulesSection() {
-    if (!rl) return null;
-    const p = rl.effective.policy;
-    // where the effective stop point comes from, when it is not the global level
-    const pol = k => rl[k] && rl[k].policy.stop_at != null;
-    const from = pol("local") ? "rl.from.local" : pol("project") ? "rl.from.project" : null;
-    return el("section", { class: "wk-sec wk-slim wk-rules" }, el("b", {}, tr("rl.title")), el("span", { class: "wk-mut wk-rl-t" }, rlStops(p) + (p.deploy === "" && p.stop_at !== "deploy" ? " · " + tr("rl.nodeploy") : "")
-      + (from ? " · " + tr(from) : "")));
-  }
 
   /* a. incidencia */
   function linkMenu(btn) {
@@ -473,11 +458,10 @@ function WorkView(env) {
 
   function render() {
     const g = G(), gate = wbGate(env.g());
-    if (gate && !(wk && wk.github && wk.github.available)) return [rulesSection(), el("section", { class: "wk-sec wk-slim" }, el("span", { class: "wk-mut" }, gate)), changesSection()].filter(Boolean);
+    if (gate && !(wk && wk.github && wk.github.available)) return [el("section", { class: "wk-sec wk-slim" }, el("span", { class: "wk-mut" }, gate)), changesSection()].filter(Boolean);
     if (gw.has()) return [bar(), ...gw.detail()];
     const out = [bar()];
     if (wk && wk.flow && ((wk.flow.stages || []).length || (wk.flow.lanes || []).length)) out.push(flSection(wk.flow, (wk.github && wk.github.repo || "") + "\u0000" + wk.flow.branch));
-    const rs = rulesSection(); if (rs) out.push(rs);
     if (!wk) { out.push(el("div", { class: "wk-sec" }, err ? el("p", { class: "wk-mut" }, err) : el("div", { class: "k-skel", style: "height:90px;border-radius:12px" })), changesSection(), relatedSection()); return out; }
     const p = g.pr || null, hasIssue = !!wk.link;
     if (!p && !hasIssue) { out.push(changesSection(), createSection(g, false, false)); if (g.available) out.push(issueSection()); }

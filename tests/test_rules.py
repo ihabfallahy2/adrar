@@ -1,4 +1,4 @@
-import importlib.util, json, os, re, shlex, shutil, stat, subprocess, sys, tempfile, time, unittest
+import hashlib, importlib.util, json, os, re, shlex, shutil, stat, subprocess, sys, tempfile, time, unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -6,6 +6,10 @@ ROOT = Path(__file__).resolve().parent.parent
 
 def sh(*a, cwd=None):
     subprocess.run(a, cwd=cwd, check=True, capture_output=True)
+
+
+def sh_out(*a, cwd=None):
+    return subprocess.run(a, cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
 
 
 class Rules(unittest.TestCase):
@@ -55,14 +59,12 @@ class Rules(unittest.TestCase):
         self.assertEqual(m.project_key(str(wt)), "path:" + os.path.realpath(self.repo))
         self.assertIsNone(m.project_key(str(self.tmp / "bin")))
 
-    def test_merge_field_by_field(self):
+    def test_merge_levels(self):
         m = self.m
-        g = m.rules_clean({"stop_at": "release", "deploy": "", "notify": "announce"}, "G")
-        p = m.rules_clean({"stop_at": "develop", "notify": ""}, "P")
-        e = m.rules_merge(g, p)
-        self.assertEqual(e["policy"], {"stop_at": "develop", "deploy": "", "notify": ""})
-        self.assertEqual(e["rules"], {"global": "G", "project": "P", "local": ""})
-        self.assertEqual(m.rules_merge(g, None)["policy"]["stop_at"], "release")
+        g, p = m.rules_clean({}, "G"), m.rules_clean({}, "P")
+        self.assertEqual(m.rules_merge(g, p)["rules"], {"global": "G", "project": "P", "local": ""})
+        self.assertEqual(m.rules_merge(g, None)["rules"]["project"], "")
+        self.assertNotIn("policy", m.rules_merge(g, p))
 
     def test_render(self):
         m = self.m
@@ -81,15 +83,17 @@ class Rules(unittest.TestCase):
                            ({"notify": "x" * (m.RULES_FIELD_MAX + 1)}, "")):
             with self.assertRaises(ValueError):
                 m.rules_clean(pol, rules)
-        self.assertEqual(m.rules_clean({"stop_at": ""}, "")["policy"]["stop_at"], None)
+        self.assertEqual(m.rules_clean({"stop_at": ""}, ""), {"rules": ""})
 
     def test_save_load_permissions_and_inheritance(self):
         m = self.m
         m.rules_save("global", None, {"stop_at": "release"}, "G rule")
         info = m.rules_save("project", str(self.repo), {"deploy": "run make ship"}, "P rule")
         self.assertEqual(oct(m.RULES_FILE.stat().st_mode & 0o777), "0o600")
-        self.assertEqual(info["effective"]["policy"]["stop_at"], "release")
-        self.assertEqual(info["effective"]["policy"]["deploy"], "run make ship")
+        self.assertIn("stop once the release is published", info["global"]["rules"])      # deprecated policy became Markdown
+        self.assertIn("Deploy: run make ship", info["effective"]["rules"]["project"])
+        self.assertNotIn("policy", info["global"])
+        self.assertNotIn("policy", json.loads(m.RULES_FILE.read_text())["global"])
         self.assertEqual(info["project"]["key"], "git:example.com/octo-dev/app")
         self.assertEqual(info["delivery"], {"claude": "system", "codex": "system", "gemini": "message"})
         self.assertEqual(list(self.repo.iterdir()), [self.repo / ".git"])
@@ -152,42 +156,49 @@ class Rules(unittest.TestCase):
 
     SID = "11111111-2222-3333-4444-555555555555"
 
-    def test_three_level_merge_precedence_and_overrides(self):
+    def test_three_level_precedence(self):
         m = self.m
-        g = m.rules_clean({"stop_at": "deploy", "deploy": "ship it", "notify": "g note"}, "G")
-        p = m.rules_clean({"stop_at": "release"}, "P")
-        l = m.rules_clean({"stop_at": "pr", "notify": ""}, "L")
-        e = m.rules_merge(g, p, l)
-        self.assertEqual(e["policy"], {"stop_at": "pr", "deploy": "ship it", "notify": ""})
-        self.assertEqual(m.rules_merge(g, p, None)["policy"]["stop_at"], "release")
-        self.assertEqual(m.rules_merge(g, None, m.rules_clean({}, ""))["policy"]["stop_at"], "deploy")   # unset inherits
-        t = m.rules_render(e)
+        g, p, l = m.rules_clean({}, "G"), m.rules_clean({}, "P"), m.rules_clean({}, "L")
+        t = m.rules_render(m.rules_merge(g, p, l))
         self.assertLess(t.index("## Chat rules"), t.index("## Project rules"))
         self.assertLess(t.index("## Project rules"), t.index("## Global rules"))
         self.assertIn("If rules conflict, chat rules override project rules, which override global rules.", t)
         self.assertNotIn(m.RULES_PRECEDENCE, m.rules_render(m.rules_merge(g, None)))           # one level: nothing to resolve
-        ov = {(o["field"], o["by"], o["over"]) for o in m.rules_overrides(g, p, l)}
-        self.assertEqual(ov, {("stop_at", "local", "project"), ("stop_at", "local", "global"), ("stop_at", "project", "global"),
-                              ("notify", "local", "global")})
-        same = m.rules_clean({"stop_at": "deploy"}, "")
-        self.assertEqual(m.rules_overrides(g, same, None), [])                                  # equal values are no override
+        self.assertEqual(m.rules_render(m.rules_merge(m.rules_clean({}, ""), None, m.rules_clean({}, ""))), "")
+
+    def test_policy_migration_on_load_and_save(self):
+        m = self.m
+        m.RULES_FILE.parent.mkdir(parents=True, exist_ok=True)
+        m.RULES_FILE.write_text(json.dumps({"version": 1, "global": {"policy": {"stop_at": "pr", "deploy": "", "notify": "say hi"}, "rules": "G"},
+                                            "projects": {"git:example.com/octo-dev/app": {"policy": {"deploy": "make ship"}, "rules": ""}}}))
+        d = m.rules_load()
+        lines = m.rules_policy_lines({"stop_at": "pr", "deploy": "", "notify": "say hi"})
+        self.assertEqual(d["global"], {"rules": "\n".join(lines + ["G"])})
+        self.assertTrue(d["global"]["rules"].startswith("Delivery: follow issue"))
+        self.assertEqual(d["projects"]["git:example.com/octo-dev/app"], {"rules": "Deploy: make ship"})
+        info = m.rules_save("global", None, None, d["global"]["rules"])        # the next save drops the policy for good
+        self.assertEqual(json.loads(m.RULES_FILE.read_text())["global"], {"rules": d["global"]["rules"]})
+        self.assertEqual(json.loads(m.RULES_FILE.read_text())["projects"]["git:example.com/octo-dev/app"], {"rules": "Deploy: make ship"})
+        self.assertEqual(info["global"]["rules"], d["global"]["rules"])
+        # a migrated layer too long for the cap is cut, not lost
+        m.RULES_FILE.write_text(json.dumps({"global": {"policy": {"stop_at": "pr"}, "rules": "x" * m.RULES_MAX}}))
+        self.assertEqual(len(m.rules_load()["global"]["rules"]), m.RULES_MAX)
 
     def test_local_stored_by_conversation_id(self):
         m = self.m
         key = "claude:" + self.SID
         with self.assertRaises(ValueError):
             m.rules_save("local", str(self.repo), {}, "x")                                        # no conversation id yet
-        m.rules_save("global", None, {"stop_at": "release"}, "G")
-        info = m.rules_save("local", str(self.repo), {"stop_at": "pr"}, "chat rule", session=key)
+        m.rules_save("global", None, {}, "G")
+        info = m.rules_save("local", str(self.repo), {}, "chat rule", session=key)
         self.assertEqual(info["local"]["key"], key)
-        self.assertEqual(info["effective"]["policy"]["stop_at"], "pr")
-        self.assertEqual([(o["field"], o["by"], o["over"]) for o in info["overrides"]], [("stop_at", "local", "global")])
+        self.assertEqual(info["effective"]["rules"]["local"], "chat rule")
         self.assertEqual(oct(m.RULES_FILE.stat().st_mode & 0o777), "0o600")
         d = json.loads(m.RULES_FILE.read_text())
         self.assertEqual(list(d["locals"]), [key])
         self.assertEqual(d["global"]["rules"], "G")                                             # other layers untouched
         other = m.rules_info(str(self.repo), "claude:" + "9" * 12, chat=True)
-        self.assertEqual(other["effective"]["policy"]["stop_at"], "release")                    # another conversation: no local
+        self.assertEqual(other["effective"]["rules"]["local"], "")                              # another conversation: no local
         self.assertIsNone(m.rules_info(str(self.repo))["local"])
         self.assertEqual(m.rules_info(str(self.repo), None, chat=True)["local"]["key"], None)
         m.rules_save("local", str(self.repo), {}, "", session=key)                              # empty removes it
@@ -213,10 +224,10 @@ class Rules(unittest.TestCase):
         m.RULES_FILE.parent.mkdir(parents=True, exist_ok=True)
         m.RULES_FILE.write_text(json.dumps({"version": 1, "global": {"policy": {"stop_at": "pr"}, "rules": "G"}, "projects": {}}))
         info = m.rules_info(str(self.repo), "claude:" + self.SID, chat=True)
-        self.assertEqual(info["effective"]["policy"]["stop_at"], "pr")
+        self.assertIn("stop once the pull request is open", info["effective"]["rules"]["global"])
         self.assertEqual(m.rules_load()["locals"], {})
         m.rules_save("project", str(self.repo), {"deploy": "x"}, "")
-        self.assertEqual(json.loads(m.RULES_FILE.read_text())["global"]["rules"], "G")
+        self.assertTrue(json.loads(m.RULES_FILE.read_text())["global"]["rules"].endswith("G"))
 
     def test_restore_and_resume_include_local(self):
         m = self.m
@@ -252,7 +263,7 @@ class Rules(unittest.TestCase):
         m.send_text = lambda name, text, enter=True: said.append((name, text))
         t = {"name": m.PREFIX + "claude-x", "agent": "claude", "dead": False, "working": False, "attention": False}
         m.rules_save("global", None, {}, "G")
-        info = m.rules_save("local", str(self.repo), {"stop_at": "pr"}, "be brief", session="claude:" + self.SID)
+        info = m.rules_save("local", str(self.repo), {"stop_at": "pr"}, "be brief", session="claude:" + self.SID)     # deprecated policy still accepted
         self.assertEqual(m.rules_tell(t, m.rules_chat_message(info["local"])), "")
         self.assertEqual(said[0][0], t["name"])
         for part in ("Rules for this chat updated (Atlas Command)", "be brief", "stop once the pull request is open", m.RULES_PRECEDENCE):
@@ -272,6 +283,132 @@ class Rules(unittest.TestCase):
             self.m.launch("claude", str(self.repo), "--dangerously-skip-permissions")
         with self.assertRaises(ValueError):
             self.m.launch("gemini", str(self.repo), "--mode auto")
+
+    # ---- the CLIs' own rule files (#160)
+    def native_env(self):
+        self.codex = self.tmp / "codex-home"
+        os.environ["CODEX_HOME"] = str(self.codex)
+        self.addCleanup(os.environ.pop, "CODEX_HOME", None)
+        (self.tmp / ".claude").mkdir(exist_ok=True)
+        (self.tmp / ".claude" / "CLAUDE.md").write_text("user claude\n")
+        (self.repo / "AGENTS.md").write_text("repo agents\n")
+        (self.repo / "CLAUDE.md").write_text("repo claude\n")
+        sh("git", "add", "AGENTS.md", "CLAUDE.md", cwd=self.repo)
+        (self.repo / ".gitignore").write_text("CLAUDE.local.md\n")
+
+    def nfile(self, fid):
+        return next(f for a in self.m.native_files(str(self.repo))["agents"] for f in a["files"] if f["id"] == fid)
+
+    def test_native_listing_per_agent(self):
+        self.native_env()
+        r = self.m.native_files(str(self.repo))
+        self.assertEqual([a["id"] for a in r["agents"]], ["claude", "codex", "gemini"])
+        ids = {a["id"]: [f["id"] for f in a["files"]] for a in r["agents"]}
+        self.assertEqual(ids["claude"], ["claude-user", "claude-repo", "claude-local"])
+        self.assertEqual(ids["codex"], ["codex-user", "codex-repo", "codex-override"])
+        self.assertEqual(ids["gemini"], ["gemini-user", "gemini-user-agents", "gemini-repo", "gemini-repo-agents"])
+        u = self.nfile("claude-user")
+        self.assertTrue(u["exists"] and u["editable"])
+        self.assertEqual((u["content"], u["size"], u["label"]), ("user claude\n", 12, "~/.claude/CLAUDE.md"))
+        self.assertEqual(u["hash"], hashlib.sha256(b"user claude\n").hexdigest())
+        self.assertFalse(self.nfile("codex-user")["exists"])                       # CODEX_HOME is respected, file missing
+        self.assertTrue(self.nfile("codex-user")["editable"])                      # and can be created
+        self.assertEqual(self.nfile("codex-repo")["content"], "repo agents\n")
+        self.assertNotIn(str(self.tmp), json.dumps(r))                             # no absolute path reaches the client
+        self.assertFalse(self.m.native_files(str(self.tmp / "bin"))["repo"])
+
+    def test_native_editable_vs_readonly(self):
+        self.native_env()
+        for fid in ("claude-repo", "codex-repo", "gemini-repo-agents", "codex-override"):
+            f = self.nfile(fid)
+            self.assertFalse(f["editable"], fid)
+            self.assertEqual((f["kind"], f["why"]), ("repo", "tracked"))
+        loc = self.nfile("claude-local")
+        self.assertEqual((loc["kind"], loc["editable"]), ("local", True))          # ignored by git: the user's own
+        (self.repo / ".gitignore").write_text("")                                  # not ignored: treated as a repo file
+        self.assertEqual((self.nfile("claude-local")["kind"], self.nfile("claude-local")["editable"]), ("repo", False))
+        (self.repo / ".gitignore").write_text("CLAUDE.local.md\n")
+        (self.repo / "CLAUDE.local.md").write_text("x")
+        sh("git", "add", "-f", "CLAUDE.local.md", cwd=self.repo)                   # ignored but tracked anyway: a repo file
+        self.assertFalse(self.nfile("claude-local")["editable"])
+        with self.assertRaises(PermissionError):
+            self.m.native_save("claude-repo", str(self.repo), "x", hashlib.sha256(b"repo claude\n").hexdigest())
+        self.assertEqual((self.repo / "CLAUDE.md").read_text(), "repo claude\n")
+
+    def test_native_save_rules(self):
+        self.native_env()
+        m, cwd = self.m, str(self.repo)
+        with self.assertRaises(ValueError):
+            m.native_save("../../etc/passwd", cwd, "x", "")                        # not in the allowlist
+        with self.assertRaises(ValueError):
+            m.native_save("claude-user/../x", cwd, "x", "")
+        with self.assertRaises(ValueError):
+            m.native_save("claude-user", cwd, "x" * (m.NATIVE_MAX + 1), hashlib.sha256(b"user claude\n").hexdigest())
+        path = self.tmp / ".claude" / "CLAUDE.md"
+        path.chmod(0o640)
+        h = hashlib.sha256(b"user claude\n").hexdigest()
+        with self.assertRaises(m.NativeConflict) as c:                              # stale hash
+            m.native_save("claude-user", cwd, "new\n", "0" * 64)
+        self.assertEqual(c.exception.current["hash"], h)
+        self.assertEqual(path.read_text(), "user claude\n")
+        r = m.native_save("claude-user", cwd, "new\n", h)
+        self.assertEqual((path.read_text(), r["content"]), ("new\n", "new\n"))
+        self.assertEqual(oct(path.stat().st_mode & 0o777), "0o640")               # mode preserved
+        self.assertEqual([f.name for f in path.parent.iterdir()], ["CLAUDE.md"])  # no temp file left
+        with self.assertRaises(m.NativeConflict):                                   # creating needs an empty hash and the file absent
+            m.native_save("claude-user", cwd, "z", "")
+        r = m.native_save("codex-user", cwd, "codex rules\n", "")                 # create (the directory too)
+        self.assertEqual((self.codex / "AGENTS.md").read_text(), "codex rules\n")
+        self.assertEqual(oct((self.codex / "AGENTS.md").stat().st_mode & 0o777), "0o644")
+        with self.assertRaises(m.NativeConflict):
+            m.native_save("codex-user", cwd, "again", "")
+        m.native_save("claude-local", cwd, "mine\n", "")                           # ignored repo file: created
+        self.assertEqual((self.repo / "CLAUDE.local.md").read_text(), "mine\n")
+        self.assertEqual(sh_out("git", "status", "--porcelain", "--", "CLAUDE.local.md", cwd=self.repo), "")
+
+    def test_native_symlink_escape_refused(self):
+        self.native_env()
+        outside = self.tmp / "outside.md"
+        outside.write_text("secret\n")
+        (self.tmp / ".claude" / "CLAUDE.md").unlink()
+        (self.tmp / ".claude" / "CLAUDE.md").symlink_to(outside)
+        f = self.nfile("claude-user")
+        self.assertEqual((f["editable"], f["why"], f["content"]), (False, "symlink", ""))   # not even read
+        with self.assertRaises(PermissionError):
+            self.m.native_save("claude-user", str(self.repo), "pwn", hashlib.sha256(b"secret\n").hexdigest())
+        self.assertEqual(outside.read_text(), "secret\n")
+        (self.repo / "CLAUDE.local.md").symlink_to(outside)                        # same for an ignored repo file
+        self.assertEqual(self.nfile("claude-local")["why"], "symlink")
+        with self.assertRaises(PermissionError):
+            self.m.native_save("claude-local", str(self.repo), "pwn", hashlib.sha256(b"secret\n").hexdigest())
+        self.assertEqual(outside.read_text(), "secret\n")
+        link = self.tmp / ".claude" / "CLAUDE.md"                                  # a link to another file in the same folder is fine
+        link.unlink()
+        (self.tmp / ".claude" / "real.md").write_text("r\n")
+        link.symlink_to("real.md")
+        self.assertTrue(self.nfile("claude-user")["editable"])
+        self.m.native_save("claude-user", str(self.repo), "w\n", hashlib.sha256(b"r\n").hexdigest())
+        self.assertEqual((self.tmp / ".claude" / "real.md").read_text(), "w\n")
+        self.assertTrue(link.is_symlink())
+
+    def test_native_local_link_to_tracked_file_is_read_only(self):
+        self.native_env()
+        (self.repo / "CLAUDE.md").write_text("team\n")
+        subprocess.run(["git", "add", "CLAUDE.md"], cwd=self.repo, check=True, capture_output=True)
+        if (self.repo / "CLAUDE.local.md").exists():
+            (self.repo / "CLAUDE.local.md").unlink()
+        (self.repo / "CLAUDE.local.md").symlink_to("CLAUDE.md")                    # ignored name, tracked target
+        f = self.nfile("claude-local")
+        self.assertEqual((f["kind"], f["editable"]), ("repo", False))
+        with self.assertRaises(PermissionError):
+            self.m.native_save("claude-local", str(self.repo), "pwn\n", hashlib.sha256(b"team\n").hexdigest())
+        self.assertEqual((self.repo / "CLAUDE.md").read_text(), "team\n")
+
+    def test_policy_in_api_shape_and_preview_fields(self):
+        info = self.m.rules_info(str(self.repo))
+        self.assertEqual(info["precedence"], self.m.RULES_PRECEDENCE)
+        self.assertIn("Acknowledge", info["agyIntro"])
+        self.assertNotIn("overrides", info)
 
 
 if __name__ == "__main__":

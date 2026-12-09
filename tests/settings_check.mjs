@@ -1,4 +1,4 @@
-// Headless Chromium check of the Settings page: gear and Ctrl/Cmd+, open it, categories, search, inline rules editors, runners, read-only GitHub and
+// Headless Chromium check of the Settings page: gear and Ctrl/Cmd+, open it, categories, search, the Rules page, runners, read-only GitHub and
 // server sections (no secrets), the floating shortcuts window (?, Ctrl/Cmd+/, Esc, focus), the Ctrl+K entries and Atlas.registerSettingsSection.
 // Not part of `unittest` (needs Chromium and Node >= 22). Usage: node tests/settings_check.mjs [outdir]
 // Own server (temporary HOME/XDG, ephemeral port, private tmux socket): it never touches a running installation.
@@ -84,9 +84,10 @@ try {
 
   // ---- Rules inline ----
   await click(".st-cat[data-cat=rules]");
-  check("Rules has the global and project editors inline", await waitFor(`document.querySelector('.rl-gl .rl-layer[data-scope=global]')&&document.querySelector('.rl-pick')`, 6000) && await cnt(".k-sheet.k-on") === 0);
-  await ev(`(()=>{const t=document.querySelector('.rl-gl .rl-ta');t.value='Settings page rule';t.dispatchEvent(new Event('input'))})()`);
-  await click(".rl-gl .rl-save"); await sleep(800);
+  check("Rules has the level switcher, editor, preview and files inline", await waitFor(`document.querySelector('.rl-layer[data-scope=global]')&&document.querySelector('.rl-pick')&&document.querySelectorAll('.rl-pa').length===3&&document.querySelector('.rl-files .rl-nf')`, 6000) && await cnt(".k-sheet.k-on") === 0 && await cnt(".rl-stop,.rl-mode") === 0);
+  await ev(`(()=>{const t=document.querySelector('.rl-layer .rl-ta');t.value='Settings page rule';t.dispatchEvent(new Event('input'))})()`);
+  check("the preview updates while typing", await waitFor(`document.querySelector('.rl-pa[data-agent=claude] .rl-pre').textContent.includes('Settings page rule')`, 3000));
+  await click(".rl-host .rl-save"); await sleep(800);
   let saved = ""; try { saved = JSON.parse(fs.readFileSync(`${tmp}/c/atlas-command/rules.json`, "utf8")).global.rules; } catch {}
   check("saving the global rules from the page stores them", saved === "Settings page rule", saved);
 

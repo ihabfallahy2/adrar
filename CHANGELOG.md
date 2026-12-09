@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.0 - 2026-12-10
+
+### Rules rework: Markdown only, live preview and the CLIs' own rule files (#160)
+- Rules are Markdown at three levels (global, project, chat; chat > project > global, with the precedence line). The structured fields (stop at, deploy, when finished) are gone from the UI and the Work tab's Delivery line is removed. Layers in `rules.json` that still have policy values are converted on load into Markdown lines at the top of the layer's text (same wording as before) and the policy is dropped on the next save; `POST /api/rules` still accepts `policy` (deprecated) and converts it the same way. `GET /api/rules` no longer returns `overrides`, `globalOverriddenIn` or a per-layer `policy`, and adds `agyIntro` and `precedence`. Launch injection is unchanged.
+- **Settings → Rules** is one page: level switcher with project picker, a Markdown editor, a live "What the agent receives" preview per agent with its delivery method (rendered in the browser with the server's format and checked against it), and plain collapsed notes of the other levels.
+- **Files the agents already load**: per agent, the native rule files of the selected project with existence, size and content (Claude: `~/.claude/CLAUDE.md`, `CLAUDE.md`, `CLAUDE.local.md`; Codex: `$CODEX_HOME/AGENTS.md`, `AGENTS.md`, `AGENTS.override.md`; agy: `~/.gemini/GEMINI.md`, `~/.gemini/AGENTS.md`, `GEMINI.md`, `AGENTS.md`, from agy's own bundled documentation). User-level files and repo files git ignores are editable with a line diff and an explicit confirmation; tracked repo files are read-only. New `GET /api/rules/files` and `POST /api/rules/file`: fixed file ids (no paths), realpath containment and symlink refusal, 409 on a stale sha256, 64 KB cap, atomic write keeping the mode (0644 for new files), same token, Origin and JSON checks. Why: the structured fields had no equivalent in other tools, and the CLIs' own rule files were invisible from Atlas.
+
 ## 0.11.0 - 2026-12-09
 
 ### Settings as its own page, shortcuts in a floating window (#155)
