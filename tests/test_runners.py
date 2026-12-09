@@ -244,7 +244,7 @@ class Runners(Pair):
     def test_info_and_test_endpoint(self):
         st, i = self.call("GET", "/api/info")
         self.assertEqual(st, 200)
-        self.assertEqual(set(i), {"name", "version", "agents", "readonly_agents", "github", "engine"})
+        self.assertEqual(set(i), {"name", "version", "agents", "readonly_agents", "github", "engine", "kinds", "followup", "tools"})
         self.assertIn("claude", i["agents"])
         r = self.add()
         st, t = self.call("POST", "/api/runners/test", {"id": r["id"]})

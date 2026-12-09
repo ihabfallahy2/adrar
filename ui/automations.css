@@ -97,3 +97,10 @@
 .au-kid-all:hover{background:var(--d-hover)}
 .au-kid-all:focus-visible{outline:2px solid var(--k-tint)}
 @media (prefers-reduced-motion:reduce){.au-exp svg{transition:none}}
+
+.au-f[hidden]{display:none}
+.au-cmd{font-family:var(--mono,ui-monospace,monospace);font-size:var(--fs-12)}
+.au-cmdline{font-family:var(--mono,ui-monospace,monospace);white-space:pre-wrap}
+.au-pre{margin:6px 0 0;padding:8px 10px;max-height:360px;overflow:auto;white-space:pre-wrap;word-break:break-word;font-family:var(--mono,ui-monospace,monospace);font-size:var(--fs-12);background:var(--d-bg2,rgba(127,127,127,.1));border-radius:8px}
+.au-toolb{font-size:var(--fs-12);padding:2px 8px;border-radius:99px;background:rgba(127,127,127,.15);color:var(--d-mut)}.au-toolb.code{color:var(--d-warn,#b45309)}
+.au-ofbox{display:flex;flex-direction:column;gap:var(--s2);margin-top:var(--s2)}.au-ofl{cursor:pointer}.au-flash{outline:2px solid var(--d-acc,currentColor);outline-offset:2px}
