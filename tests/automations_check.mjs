@@ -93,7 +93,7 @@ try {
   await ev(`document.body.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyA',key:'a',altKey:true,bubbles:true}))`);
   check("Alt+A opens the page", await waitFor(`document.querySelector('.pg-h h1')?.textContent==='Automations'`, 6000));
   check("nav item is marked as current", await ev(`document.querySelector('.d-ni.d-automations').classList.contains('sel')`));
-  check("empty state offers the five templates", await waitFor(`document.querySelectorAll('.au-tpl').length===5`, 6000) && /No automations yet/.test(await txt(".au-empty")));
+  check("empty state offers the ten templates", await waitFor(`document.querySelectorAll('.au-tpl').length===10`, 6000) && /No automations yet/.test(await txt(".au-empty")));
   check("header has New automation (primary) and Templates", /New automation/.test(await txt(".au-newbtn")) && await ev(`document.querySelector('.au-newbtn').classList.contains('btn-primary')`));
   await shot("templates.png");
 
@@ -128,7 +128,7 @@ try {
 
   // ---- 3. GitHub trigger from a template ----
   await click(".au-tplbtn");
-  check("Templates button opens the gallery", await waitFor(`document.querySelectorAll('.au-tpl').length===5`, 4000));
+  check("Templates button opens the gallery", await waitFor(`document.querySelectorAll('.au-tpl').length===10`, 4000));
   await click('.au-tpl[data-tpl="fix-ci"]');
   await waitFor(`document.querySelector('.au-form')`, 4000);
   check("GitHub template selects the GitHub trigger and Act mode", await ev(`document.querySelector('.au-kind button.on').dataset.kind`) === "github" && await ev(`document.querySelector('.au-mode button.on').dataset.mode`) === "act");
@@ -207,6 +207,22 @@ try {
   await waitFor(`document.querySelector('.k-sheet.k-on')`, 3000);
   await clickText(".k-sheet.k-on button", "Delete");
   check("delete asks for confirmation and removes the automation", await waitFor(`document.querySelectorAll('.au-card').length===1`, 6000) && (await api("/api/automations")).automations.length === 1);
+
+  // ---- 6. a command automation (no AI) through the editor: kind selector, script, badge, run ----
+  await click(".au-newbtn");
+  check("editor offers the three kinds", await waitFor(`document.querySelectorAll('.au-kindsel button').length===3`, 4000));
+  await click('.au-kindsel button[data-kind="command"]');
+  check("command kind hides agent and prompt, shows the script box", await waitFor(`document.querySelector('.au-cmd')&&!document.querySelector('.au-cmd').closest('.au-f').hidden&&document.querySelector('.au-agm').closest('.au-f').hidden&&document.querySelector('.au-ta:not(.au-cmd)').closest('.au-f').hidden`, 3000)
+    && /ATLAS_AUTOMATION_ID/.test(await txt(".au-cmd + .au-hint")));
+  await setVal(".au-name-in", "Say hello");
+  await pickMenu(".au-fold", "proj");
+  await setVal(".au-cmd", "echo hello-from-command; exit 0");
+  await click(".au-save");
+  check("command automation saved with a Command badge instead of the agent mark", await waitFor(`(()=>{const c=[...document.querySelectorAll('.au-card')].find(x=>x.querySelector('.au-name').textContent==='Say hello');return c&&/Command/.test(c.querySelector('.au-meta').textContent)&&!c.querySelector('.au-ag')&&/hello-from-command/.test(c.querySelector('.au-prompt').textContent)})()`, 6000));
+  const cmdAuto = (await api("/api/automations")).automations.find(a => a.name === "Say hello");
+  check("stored as kind command in Act mode without agent fields", cmdAuto && cmdAuto.kind === "command" && cmdAuto.mode === "act" && !("agent" in cmdAuto) && !("prompt" in cmdAuto));
+  await ev(`[...document.querySelectorAll('.au-card')].find(c=>c.querySelector('.au-name').textContent==='Say hello').querySelector('.au-runbtn').click()`);
+  check("command run finishes Done with exit 0 and its output", await (async () => { for (let i = 0; i < 60; i++) { const r = (await api("/api/automations/runs?id=" + cmdAuto.id)).runs[0]; if (r && r.status === "done") return r.exit === 0 && /hello-from-command/.test(r.report); await sleep(500); } return false; })());
   check("no console errors", errs.length === 0, JSON.stringify(errs));
 } catch (e) { check("script ran to the end", false, String(e).slice(0, 300)); try { await globalThis.__shot("failure.png"); } catch {} console.log("page errors:", JSON.stringify(errs)); }
 fs.writeFileSync(path.join(out, "automations-check.json"), JSON.stringify(results, null, 1));

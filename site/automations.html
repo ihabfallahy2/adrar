@@ -27,6 +27,15 @@
 <tr><td>Act</td><td>A normal session with approvals on. Edits and commands still ask you, and waiting approvals appear in "Needs your attention" with an Automation chip. Saving Act with a GitHub trigger asks for confirmation, and only events from authors with write access to the repository start a run; others are skipped.</td></tr>
 </tbody></table></div>
 <p>Dangerous bypass flags are never added.</p>
+<h2>Commands and built-in tools (no AI)</h2>
+<p>An automation can also be a <strong>command</strong> or a <strong>built-in tool</strong>; choose the type first in the editor. Nothing here starts an agent.</p>
+<ul>
+<li><strong>Command.</strong> A script of up to 4096 bytes (several lines are fine), run in the folder by your login shell, so it has your <code>PATH</code>. Always Act mode.</li>
+<li><strong>Built-in tools</strong> (the <code>tools/</code> folder, Python standard library only, no arguments): <code>git-hygiene</code> (uncommitted changes, unpushed and already merged branches, missing worktrees), <code>gh-review</code> (pull requests without a review or with failing checks, issues without labels; read-only <code>gh</code>, needs <code>ATLAS_GITHUB=1</code>), <code>deps-outdated</code> (npm, a project virtualenv, Go, Cargo) and <code>run-tests</code> (npm, pytest, unittest, cargo, go or make). The first three only read (Propose); <code>run-tests</code> runs project code (Act).</li>
+<li><strong>Exit codes.</strong> 0 nothing to report or success (run done), 1 findings or failed tests, 2 could not run. Any non-zero exit marks the run failed with <code>exit code N</code>. The history shows the exit code and the last 200 lines of output.</li>
+<li><strong>Environment.</strong> <code>ATLAS_AUTOMATION_ID</code>, <code>ATLAS_RUN_ID</code>, <code>ATLAS_TRIGGER</code> (manual, schedule or github), <code>ATLAS_GITHUB_ENABLED</code> and, for GitHub events, <code>ATLAS_REPO</code>, <code>ATLAS_EVENT</code>, <code>ATLAS_EVENT_NUMBER</code>, <code>ATLAS_EVENT_TITLE</code>, <code>ATLAS_EVENT_URL</code>, <code>ATLAS_EVENT_BRANCH</code>. Event data is written by other people: quote it and never run it as code.</li>
+<li><strong>Safety.</strong> Commands and <code>run-tests</code> run with your permissions and without asking. With a GitHub trigger they need a confirmation to save, and only authors with write access start a run.</li>
+</ul>
 <h2>Limits</h2>
 <ul>
 <li>At most <code>ATLAS_AUTOMATIONS_MAX</code> runs at once (default 2).</li>

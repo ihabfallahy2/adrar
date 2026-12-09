@@ -3261,13 +3261,20 @@ def run_shell(cwd, command="", label="", parent=""):
         raise ValueError("invalid parent")
     sh = os.environ.get("SHELL") or "bash"
     argv = [sh, "-lc", command] if command else [sh, "-l"]
+    return run_session(cwd, argv, label or command, parent)
+
+
+def run_session(cwd, argv, label, parent="", env=None):
+    """The tmux session behind run_shell: remain-on-exit on, no status line, @atlas_parent and @atlas_label.
+    env is a dict of environment variables for the program (tmux new-session -e)."""
     name = f"{PREFIX}run-{secrets.token_hex(3)}"
+    envargs = [x for k, v in (env or {}).items() for x in ("-e", f"{k}={v}")]
     for attempt in range(2):
-        r = tmux("new-session", "-d", "-s", name, "-x", "120", "-y", "40", "-c", cwd, *argv, ";",
+        r = tmux("new-session", "-d", "-s", name, "-x", "120", "-y", "40", "-c", cwd, *envargs, *argv, ";",
                  "set-option", "-w", "-t", name, "remain-on-exit", "on", ";",
                  "set-option", "-t", name, "status", "off", ";",
                  "set-option", "-t", name, "@atlas_parent", parent, ";",
-                 "set-option", "-t", name, "@atlas_label", label or command)
+                 "set-option", "-t", name, "@atlas_label", label)
         # the last session was just closed and the tmux server is still shutting down: a new one starts on the next try
         if r.returncode == 0 or "server exited unexpectedly" not in r.stderr or attempt:
             break
@@ -3528,6 +3535,13 @@ AUTO_READONLY = {"claude": ["--permission-mode", "plan"],
                  "codex": ["--sandbox", "read-only", "--ask-for-approval", "on-request"],
                  "gemini": ["--mode", "plan"]}
 AUTO_ACTIVE = ("running", "waiting")
+AUTO_KINDS = ("agent", "command", "tool")
+AUTO_COMMAND_MAX = 4096
+# Built-in tools: tools/<script>. A readonly tool only reads (it runs in propose mode); the others run project code (act mode).
+AUTO_TOOLS = {"git-hygiene": {"readonly": True, "script": "git_hygiene.py"},
+              "gh-review": {"readonly": True, "script": "gh_review.py"},
+              "deps-outdated": {"readonly": True, "script": "deps_outdated.py"},
+              "run-tests": {"readonly": False, "script": "run_tests.py"}}
 AUTO_TEMPLATES = [
     {"id": "pr-digest", "name": "PR triage digest", "mode": "propose", "trigger": {"type": "github", "event": "pr_opened"},
      "prompt": "A new pull request was opened. Review it and write a short triage digest: what it changes, the risk, "
@@ -3547,6 +3561,16 @@ AUTO_TEMPLATES = [
      "trigger": {"type": "schedule", "cron": "0 9 * * 1"},
      "prompt": "Check the project's dependencies for outdated or vulnerable versions. List what should be updated, "
                "the risk of each update and a suggested order. Do not change any files."},
+    {"id": "nightly-tests", "name": "Nightly tests", "kind": "tool", "tool": "run-tests", "mode": "act",
+     "trigger": {"type": "schedule", "cron": "0 3 * * *"}},
+    {"id": "git-hygiene", "name": "Git hygiene report", "kind": "tool", "tool": "git-hygiene", "mode": "propose",
+     "trigger": {"type": "schedule", "cron": "0 9 * * 1-5"}},
+    {"id": "gh-review-digest", "name": "GitHub review digest", "kind": "tool", "tool": "gh-review", "mode": "propose",
+     "trigger": {"type": "schedule", "cron": "0 9 * * 1-5"}},
+    {"id": "outdated-deps", "name": "Weekly outdated dependencies", "kind": "tool", "tool": "deps-outdated", "mode": "propose",
+     "trigger": {"type": "schedule", "cron": "0 9 * * 1"}},
+    {"id": "custom-script", "name": "Custom script", "kind": "command", "mode": "act",
+     "trigger": {"type": "schedule", "cron": "0 * * * *"}, "command": 'echo "Hello from $ATLAS_AUTOMATION_ID"'},
 ]
 
 _CRON_RANGES = ((0, 59), (0, 23), (1, 31), (1, 12), (0, 7))
@@ -3700,28 +3724,52 @@ def auto_validate(b, old=None):
     cwd = os.path.expanduser(cwd.strip())
     if not os.path.isdir(cwd):
         raise ValueError(f"folder does not exist: {cwd}")
-    agent = b.get("agent")
-    adapter = AGENTS.get(agent) if isinstance(agent, str) else None
-    if not adapter:
-        raise ValueError("invalid agent")
-    if not adapter.installed():
-        raise ValueError(f"{adapter.label} is not installed ({adapter.command})")
-    model, effort = b.get("model") or "", b.get("effort") or ""
-    if model and ("launch_model" not in adapter.capabilities or model not in {m["id"] for m in adapter.models}):
-        raise ValueError("invalid model")
-    if effort and ("launch_effort" not in adapter.capabilities or effort not in adapter.efforts):
-        raise ValueError("invalid effort")
-    prompt = b.get("prompt")
-    if not isinstance(prompt, str) or not prompt.strip() or "\0" in prompt:
-        raise ValueError("prompt is required")
-    if len(prompt.encode("utf-8", "replace")) > AUTO_PROMPT_MAX:
-        raise ValueError("prompt too large (20 KB at most)")
-    mode = b.get("mode", "propose")
-    if mode not in ("propose", "act"):
-        raise ValueError("invalid mode")
+    kind = b.get("kind", "agent")
+    if kind not in AUTO_KINDS:
+        raise ValueError("invalid kind")
+    extra = {}
+    if kind == "agent":
+        agent = b.get("agent")
+        adapter = AGENTS.get(agent) if isinstance(agent, str) else None
+        if not adapter:
+            raise ValueError("invalid agent")
+        if not adapter.installed():
+            raise ValueError(f"{adapter.label} is not installed ({adapter.command})")
+        model, effort = b.get("model") or "", b.get("effort") or ""
+        if model and ("launch_model" not in adapter.capabilities or model not in {m["id"] for m in adapter.models}):
+            raise ValueError("invalid model")
+        if effort and ("launch_effort" not in adapter.capabilities or effort not in adapter.efforts):
+            raise ValueError("invalid effort")
+        prompt = b.get("prompt")
+        if not isinstance(prompt, str) or not prompt.strip() or "\0" in prompt:
+            raise ValueError("prompt is required")
+        if len(prompt.encode("utf-8", "replace")) > AUTO_PROMPT_MAX:
+            raise ValueError("prompt too large (20 KB at most)")
+        mode = b.get("mode", "propose")
+        if mode not in ("propose", "act"):
+            raise ValueError("invalid mode")
+        auto_check_agent_mode(agent, mode)
+        extra = {"agent": agent, "prompt": prompt}
+        if model:
+            extra["model"] = model
+        if effort:
+            extra["effort"] = effort
+    elif kind == "command":
+        command = b.get("command")
+        if not isinstance(command, str) or not command.strip() or "\0" in command:
+            raise ValueError("command is required")
+        if len(command.encode("utf-8", "replace")) > AUTO_COMMAND_MAX:
+            raise ValueError("command too large (4096 bytes at most)")
+        mode = "act"        # a shell has no read-only mode
+        extra = {"kind": "command", "command": command.strip()}
+    else:
+        tool = b.get("tool")
+        if not isinstance(tool, str) or tool not in AUTO_TOOLS:
+            raise ValueError("invalid tool")
+        mode = "propose" if AUTO_TOOLS[tool]["readonly"] else "act"
+        extra = {"kind": "tool", "tool": tool}
     if mode == "act" and isinstance(b.get("trigger"), dict) and b["trigger"].get("type") == "github" and b.get("confirm_act") is not True:
-        raise ValueError("act mode with a GitHub trigger runs the agent with full permissions on events from others; confirm to save")
-    auto_check_agent_mode(agent, mode)
+        raise ValueError("act mode with a GitHub trigger runs it with full permissions on events from others; confirm to save")
     t = b.get("trigger")
     if not isinstance(t, dict):
         raise ValueError("invalid trigger")
@@ -3763,13 +3811,9 @@ def auto_validate(b, old=None):
         raise ValueError("invalid missed policy")
     now = int(time.time())
     out = {"id": (old or {}).get("id") or secrets.token_hex(4), "name": name.strip(), "enabled": bool(b.get("enabled", (old or {}).get("enabled", False))),
-           "cwd": cwd, "agent": agent, "prompt": prompt, "mode": mode, "trigger": trig,
+           "cwd": cwd, "mode": mode, "trigger": trig,
            "limits": {"max_per_day": per_day, "missed": missed},
-           "created": (old or {}).get("created") or now, "updated": now}
-    if model:
-        out["model"] = model
-    if effort:
-        out["effort"] = effort
+           "created": (old or {}).get("created") or now, "updated": now, **extra}
     return out
 
 
@@ -3983,6 +4027,73 @@ def auto_start_session(a, run, text, saved=None):
     return send_first(name, a["agent"], text)
 
 
+def auto_command_argv(a):
+    """argv for a command or tool run: the login shell runs the script, so it provides the user's PATH. Only server-side
+    constants (this interpreter, the tools folder) and the saved command reach the shell; a tool id is looked up, never joined."""
+    sh = os.environ.get("SHELL") or "bash"
+    if a.get("kind") == "tool":
+        script = Path(__file__).resolve().parent / "tools" / AUTO_TOOLS[a["tool"]]["script"]
+        return [sh, "-lc", f"exec {shlex.quote(sys.executable)} {shlex.quote(str(script))}"]
+    return [sh, "-lc", a["command"]]
+
+
+def auto_command_env(a, run, trig, github):
+    """Environment of a command or tool run. Event data comes from GitHub and is untrusted: only an integer number,
+    a sanitized one-line title, a github.com address and a valid branch name get through, and no value has control characters."""
+    env = {"ATLAS_AUTOMATION_ID": a["id"], "ATLAS_RUN_ID": run["id"], "ATLAS_TRIGGER": str(trig.get("type", "manual")),
+           "ATLAS_GITHUB_ENABLED": "1" if github else "0"}
+    ev = trig.get("event_info")
+    if ev:
+        env["ATLAS_REPO"] = str((a.get("trigger") or {}).get("repo", ""))
+        env["ATLAS_EVENT"] = str(ev.get("id", ""))
+        if isinstance(ev.get("number"), int) and not isinstance(ev.get("number"), bool):
+            env["ATLAS_EVENT_NUMBER"] = str(ev["number"])
+        env["ATLAS_EVENT_TITLE"] = auto_event_title(ev.get("title"))
+        if isinstance(ev.get("url"), str) and AUTO_EVENT_URL.fullmatch(ev["url"]):
+            env["ATLAS_EVENT_URL"] = ev["url"]
+        if isinstance(ev.get("branch"), str) and valid_gh_branch(ev["branch"]):
+            env["ATLAS_EVENT_BRANCH"] = ev["branch"]
+    return {k: AUTO_EVENT_CTRL.sub(" ", v) for k, v in env.items()}
+
+
+def auto_start_command(a, run, env, saved=None):
+    """Start a command or tool run in a plain tmux session (the same kind run_shell makes). Returns True."""
+    name = run_session(a["cwd"], auto_command_argv(a), a["name"], "", env)
+    run["session"] = name
+    tmux("set-option", "-t", name, "@atlas_automation", a["id"])
+    tmux("set-option", "-t", name, "@atlas_run", run["id"])
+    if saved:
+        saved()
+    return True
+
+
+def auto_trim_report(text):
+    """The end of a command's output: no trailing blank lines, at most 200 lines and 8 KB."""
+    lines = str(text or "").rstrip().split("\n")[-200:]
+    out = "\n".join(l.rstrip() for l in lines).strip("\n")
+    raw = out.encode("utf-8", "replace")
+    return raw[-8192:].decode("utf-8", "ignore") if len(raw) > 8192 else out
+
+
+def auto_probe_command(name):
+    """{alive, dead, exit, output} for a command run's session; the output is read only once the command has ended."""
+    if not valid_target(name) or tmux("has-session", "-t", name).returncode != 0:
+        return {"alive": False}
+    p = tmux("display-message", "-p", "-t", name, "#{pane_dead}\t#{pane_dead_status}")
+    dead, status = (p.stdout.rstrip("\n").split("\t") + ["", ""])[:2]
+    if dead != "1":
+        return {"alive": True, "dead": False}
+    try:
+        out = capture(name, 2000, ansi=False)
+    except ValueError:
+        out = ""
+    return {"alive": True, "dead": True, "exit": int(status) if status.lstrip("-").isdigit() else None, "output": out}
+
+
+def auto_kinds_info():
+    return {"kinds": list(AUTO_KINDS), "tools": [{"id": k, "readonly": v["readonly"]} for k, v in AUTO_TOOLS.items()]}
+
+
 def auto_int_env(name, default, lo, hi):
     try:
         return max(lo, min(hi, int(os.environ.get(name, default))))
@@ -3999,6 +4110,8 @@ class AutoEngine:
         self.fetch = auto_fetch_events
         self.trusted = auto_author_trusted
         self.start = auto_start_session
+        self.start_command = auto_start_command
+        self.probe_command = auto_probe_command
         self.probe = auto_probe
         self.report = auto_report
         self.github = github_enabled
@@ -4061,6 +4174,9 @@ class AutoEngine:
                    "trigger": {k: v for k, v in trig.items() if k != "event_info"}, "status": "running",
                    "started": now, "ended": None, "session": None, "sid": None, "report": "", "error": "",
                    "worked": False, "idle": 0, "sent": None, "mode": a["mode"]}
+            kind = a.get("kind", "agent")
+            if kind != "agent":
+                run.update(kind=kind, sent=True, exit=None)
             reason = deny
             if reason:
                 pass
@@ -4076,7 +4192,7 @@ class AutoEngine:
                 self._put(run)
                 return run
             self._put(run)
-        text = a["prompt"] + auto_event_text(trig.get("event_info"))
+        text = "" if kind != "agent" else a["prompt"] + auto_event_text(trig.get("event_info"))
 
         def saved(**changes):
             with self.lock:
@@ -4086,7 +4202,10 @@ class AutoEngine:
 
         def go():
             try:
-                sent = self.start(a, run, text, saved)
+                if kind != "agent":
+                    sent = self.start_command(a, run, auto_command_env(a, run, trig, self.github()), saved)
+                else:
+                    sent = self.start(a, run, text, saved)
                 run["sent"] = bool(sent)
                 if sent:
                     saved()
@@ -4117,6 +4236,9 @@ class AutoEngine:
                 if now - run["started"] > 300:    # launch never recorded a session
                     run.update(status="failed", ended=now, error=run.get("error") or "no session")
                     self._put(run)
+                continue
+            if run.get("kind", "agent") != "agent":
+                self._refresh_command(run, now)
                 continue
             p = self.probe(run["session"]) or {}
             before = json.dumps(run, sort_keys=True)
@@ -4156,6 +4278,23 @@ class AutoEngine:
                 run.update(status="timeout", ended=now, error="timed out; the session is left open")
             if json.dumps(run, sort_keys=True) != before:
                 self._put(run)
+
+    def _refresh_command(self, run, now):
+        p = self.probe_command(run["session"]) or {}
+        before = json.dumps(run, sort_keys=True)
+        if not p.get("alive"):
+            run.update(status="failed", ended=now, error="the session was closed before the command finished")
+        elif p.get("dead"):
+            code = p.get("exit")
+            run.update(ended=now, exit=code, report=auto_trim_report(p.get("output")))
+            if code == 0:
+                run["status"] = "done"
+            else:
+                run.update(status="failed", error=f"exit code {code}" if code is not None else "the command was terminated")
+        elif now - run["started"] > self.timeout:
+            run.update(status="timeout", ended=now, error="timed out; the session is left open")
+        if json.dumps(run, sort_keys=True) != before:
+            self._put(run)
 
     def _finish(self, run, now):
         run.update(status="done", ended=now)
@@ -4285,10 +4424,10 @@ class AutoEngine:
             if a.get("enabled") and a["trigger"]["type"] == "schedule":
                 nxt = (st.get(a["id"]) or {}).get("next") or cron_next(a["trigger"]["cron"], now)
             out.append({**a, "next_run": nxt, "last_run": last and {k: last.get(k) for k in
-                        ("id", "status", "started", "ended", "session", "error", "trigger")},
+                        ("id", "status", "started", "ended", "session", "error", "trigger", "exit")},
                         "running": any(r["status"] in AUTO_ACTIVE for r in mine)})
         return {"automations": out, "github": bool(self.github()), "engine": auto_enabled(),
-                "readonly_agents": sorted(AUTO_READONLY), "max": AUTO_MAX}
+                "readonly_agents": sorted(AUTO_READONLY), "max": AUTO_MAX, **auto_kinds_info()}
 
 
 # ---------------------------------------------------------------- remote runners
@@ -4533,6 +4672,16 @@ def runner_call(r, method, path, body=None):
     return out
 
 
+def runner_kinds(d):
+    """kinds and tools a runner reports; an older runner reports none (the key is then absent)."""
+    out = {}
+    if isinstance(d.get("kinds"), list):
+        out["kinds"] = [k for k in d["kinds"] if k in AUTO_KINDS]
+        out["tools"] = [{"id": t["id"], "readonly": bool(t.get("readonly"))} for t in d.get("tools", [])
+                        if isinstance(t, dict) and isinstance(t.get("id"), str)][:20] if isinstance(d.get("tools"), list) else []
+    return out
+
+
 def runner_info(r):
     """What a runner offers: version, installed agents, read-only capable agents, GitHub and scheduler state."""
     info = runner_call(r, "GET", "/api/info")
@@ -4540,7 +4689,7 @@ def runner_info(r):
         raise RunnerError("the runner is too old: update Atlas Command on it")
     return {"version": info["version"][:40], "agents": [a for a in info.get("agents", []) if isinstance(a, str)][:20],
             "readonly_agents": [a for a in info.get("readonly_agents", []) if isinstance(a, str)][:20],
-            "github": bool(info.get("github")), "engine": bool(info.get("engine"))}
+            "github": bool(info.get("github")), "engine": bool(info.get("engine")), **runner_kinds(info)}
 
 
 def runners_set(b):
@@ -4604,7 +4753,8 @@ def _runner_fetch(r):
     try:
         d = runner_call(r, "GET", "/api/automations")
         data = {"automations": [a for a in d.get("automations", []) if isinstance(a, dict)][:AUTO_MAX], "engine": bool(d.get("engine")),
-                "github": bool(d.get("github")), "readonly_agents": [a for a in d.get("readonly_agents", []) if isinstance(a, str)]}
+                "github": bool(d.get("github")), "readonly_agents": [a for a in d.get("readonly_agents", []) if isinstance(a, str)],
+                **runner_kinds(d)}
         err = None
     except RunnerError as e:
         data, err = None, str(e)
@@ -4640,7 +4790,8 @@ def runners_listing():
         d = c["data"]
         meta.append({"id": r["id"], "name": r["name"], "url": r["url"], "status": "ok" if d is not None and not c["error"] else "offline",
                      "error": c["error"], "engine": bool(d and d["engine"]), "github": bool(d and d["github"]),
-                     "readonly_agents": d["readonly_agents"] if d else []})
+                     "readonly_agents": d["readonly_agents"] if d else [],
+                     **({k: d[k] for k in ("kinds", "tools") if k in d} if d else {})})
         for a in (d["automations"] if d else []):
             autos.append({**a, "runner": r["id"]})
     return meta, autos
@@ -4681,7 +4832,8 @@ def runner_info_local():
     except OSError:
         version = "unknown"
     return {"name": APP_NAME, "version": version, "agents": [a.id for a in AGENTS.values() if a.installed()],
-            "readonly_agents": sorted(AUTO_READONLY), "github": bool(AUTO.github()), "engine": auto_enabled()}
+            "readonly_agents": sorted(AUTO_READONLY), "github": bool(AUTO.github()), "engine": auto_enabled(),
+            **auto_kinds_info()}
 
 
 def auto_enabled():

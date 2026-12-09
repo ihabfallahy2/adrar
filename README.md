@@ -389,6 +389,24 @@ An automation is: a name, a folder, an agent (with optional model and effort), a
   `gh run list --status failure`, `gh issue list`, `gh search prs --review-requested=@me`); this needs `ATLAS_GITHUB=1`
   and the repository must be the folder's repository or a project you work in. The first poll only remembers what already
   exists, so old items never fire; each new event starts one run, and its number, title and link are appended to the prompt.
+- **Kinds without AI.** An automation is an *AI agent* (above), a *Command* or a *Built-in tool*; the editor has a kind
+  selector first. A **command** is a script (up to 4096 bytes, several lines allowed) run in the folder by your login shell
+  (`$SHELL -lc`), so it gets your `PATH`. A **tool** is one of four scripts in the `tools/` folder, Python standard library
+  only: `git-hygiene` (uncommitted changes, unpushed and already merged branches, missing worktrees), `gh-review` (open pull
+  requests without a review or with failing checks, issues without labels; read-only `gh`, needs `ATLAS_GITHUB=1`),
+  `deps-outdated` (npm, a project `.venv`/`venv`, Go, Cargo) and `run-tests` (detects `npm test`, pytest, unittest, `cargo
+  test`, `go test ./...` or `make test`). Tools take no arguments. The first three only read (Propose mode); `run-tests` and
+  every command run project code or arbitrary scripts (Act mode, with your permissions): saving one with a GitHub trigger
+  asks for confirmation and only events from authors with write access start a run, as for agents. Exit codes: 0 nothing to
+  report or success, 1 findings or failed tests, 2 could not run (not a repository, `gh` missing, no tests detected);
+  a run is *done* on exit 0 and *failed* (`exit code N`) otherwise. The run is a tmux session like a shell started from the
+  app (the session stays open at the end), the history shows the exit code and the last 200 lines (8 KB) of the output.
+  Environment of a command or tool: `ATLAS_AUTOMATION_ID`, `ATLAS_RUN_ID`, `ATLAS_TRIGGER` (`manual`, `schedule` or
+  `github`), `ATLAS_GITHUB_ENABLED` (`1`/`0`) and, for GitHub events, `ATLAS_REPO`, `ATLAS_EVENT`, `ATLAS_EVENT_NUMBER`,
+  `ATLAS_EVENT_TITLE`, `ATLAS_EVENT_URL`, `ATLAS_EVENT_BRANCH`. Event data is written by other people: titles are cleaned
+  to one line, the URL and branch are only set when they are valid, but a script must still never run them as code
+  (quote them: `"$ATLAS_EVENT_TITLE"`). API: `kind` (`agent` by default), `command` or `tool`; `GET /api/automations` and
+  `GET /api/info` list `kinds` and `tools`, and a runner that does not report them only offers agents.
 - **Modes.** *Propose* starts the agent read-only and asks for a report: Claude with `--permission-mode plan`, Codex with
   `--sandbox read-only --ask-for-approval on-request`, Gemini (agy) with `--mode plan`. An agent without a read-only mode
   cannot be used in Propose mode. *Act* is a normal session with the usual approvals: edits and commands still ask you, and

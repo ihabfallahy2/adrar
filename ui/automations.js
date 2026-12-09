@@ -37,6 +37,17 @@
     "au.run.open": "Open session", "au.runs.show": "Show recent runs", "au.runs.recent": "Recent runs of {n}", "au.runs.all": "See full history", "au.runs.more": "See all {n} runs in the history", "au.run.report": "Report", "au.run.noreport": "No report was captured.", "au.run.dur": "{d}",
     "au.chip": "Automation", "au.tomorrow": "Tomorrow", "hm.autorun": ["{n} automation running", "{n} automations running"], "au.tpl.pr-digest": "PR triage digest",
     "au.tpl.nightly-security": "Nightly security review", "au.tpl.fix-ci": "Fix failing CI", "au.tpl.issue-triage": "Issue triage", "au.tpl.weekly-deps": "Weekly dependency check",
+    "au.kind": "Type", "au.k.agent": "AI agent", "au.k.command": "Command", "au.k.tool": "Built-in tool", "au.k.badge.tool": "Tool: {n}",
+    "au.cmd": "Script", "au.cmd.ph": "make test && ./deploy-check.sh", "au.cmd.h": "Runs in the folder with your login shell (several lines are fine). Available variables: ATLAS_AUTOMATION_ID, ATLAS_RUN_ID, ATLAS_TRIGGER (manual, schedule or github), ATLAS_GITHUB_ENABLED and, for GitHub events, ATLAS_REPO, ATLAS_EVENT, ATLAS_EVENT_NUMBER, ATLAS_EVENT_TITLE, ATLAS_EVENT_URL, ATLAS_EVENT_BRANCH. Event data is written by other people: never run it as code.",
+    "au.tool": "Tool", "au.tool.ro": "Read-only", "au.tool.code": "Runs project code", "au.cmd.need": "Write a command to run.",
+    "au.mode.fixed.propose": "Read-only tools run in Propose mode: they only read your project and print a report.",
+    "au.mode.fixed.act": "This runs in Act mode, with your permissions, without asking.", "au.run.exit": "Exit code {c}", "au.run.output": "Output",
+    "au.tool.git-hygiene": "Git hygiene", "au.tool.git-hygiene.d": "Uncommitted changes, unpushed and already merged branches, missing worktrees.",
+    "au.tool.gh-review": "GitHub review digest", "au.tool.gh-review.d": "Open pull requests without a review or with failing checks, issues without labels. Needs ATLAS_GITHUB=1.",
+    "au.tool.deps-outdated": "Outdated dependencies", "au.tool.deps-outdated.d": "npm, project virtualenv, Go and Cargo packages with a newer version.",
+    "au.tool.run-tests": "Run tests", "au.tool.run-tests.d": "Detects the test command of the project (npm, pytest, unittest, cargo, go, make) and runs it.",
+    "au.tpl.nightly-tests": "Nightly tests", "au.tpl.git-hygiene": "Git hygiene report", "au.tpl.gh-review-digest": "GitHub review digest",
+    "au.tpl.outdated-deps": "Weekly outdated dependencies", "au.tpl.custom-script": "Custom script",
     "au.pick.repo": "Pick a repository", "au.folder.need": "Pick a folder", "au.status.none": "–",
     "au.thiscomp": "This computer", "au.runner": "Runs on", "au.runner.all": "All", "au.runner.off": "{n} is offline: {e}",
     "au.runner.noro": "This runner has no read-only agents.", "au.runner.load": "Could not load folders and agents from {n}: {e}", "au.runner.open": "Open on {n}",
@@ -81,6 +92,17 @@
     "au.run.open": "Abrir sesión", "au.runs.show": "Ver las últimas ejecuciones", "au.runs.recent": "Últimas ejecuciones de {n}", "au.runs.all": "Ver el historial completo", "au.runs.more": "Ver las {n} ejecuciones en el historial", "au.run.report": "Informe", "au.run.noreport": "No se capturó ningún informe.", "au.run.dur": "{d}",
     "au.chip": "Automatización", "au.tomorrow": "Mañana", "hm.autorun": ["{n} automatización en marcha", "{n} automatizaciones en marcha"], "au.tpl.pr-digest": "Resumen de PR",
     "au.tpl.nightly-security": "Revisión de seguridad nocturna", "au.tpl.fix-ci": "Arreglar el CI roto", "au.tpl.issue-triage": "Triaje de incidencias", "au.tpl.weekly-deps": "Revisión semanal de dependencias",
+    "au.kind": "Tipo", "au.k.agent": "Agente de IA", "au.k.command": "Comando", "au.k.tool": "Herramienta incluida", "au.k.badge.tool": "Herramienta: {n}",
+    "au.cmd": "Script", "au.cmd.ph": "make test && ./comprobar.sh", "au.cmd.h": "Se ejecuta en la carpeta con tu shell de inicio de sesión (se admiten varias líneas). Variables disponibles: ATLAS_AUTOMATION_ID, ATLAS_RUN_ID, ATLAS_TRIGGER (manual, schedule o github), ATLAS_GITHUB_ENABLED y, en eventos de GitHub, ATLAS_REPO, ATLAS_EVENT, ATLAS_EVENT_NUMBER, ATLAS_EVENT_TITLE, ATLAS_EVENT_URL, ATLAS_EVENT_BRANCH. Los datos del evento los escriben otras personas: nunca los ejecutes como código.",
+    "au.tool": "Herramienta", "au.tool.ro": "Solo lectura", "au.tool.code": "Ejecuta código del proyecto", "au.cmd.need": "Escribe un comando para ejecutar.",
+    "au.mode.fixed.propose": "Las herramientas de solo lectura se ejecutan en modo Proponer: solo leen tu proyecto e imprimen un informe.",
+    "au.mode.fixed.act": "Se ejecuta en modo Actuar, con tus permisos, sin preguntar.", "au.run.exit": "Código de salida {c}", "au.run.output": "Salida",
+    "au.tool.git-hygiene": "Limpieza de git", "au.tool.git-hygiene.d": "Cambios sin confirmar, ramas sin subir o ya fusionadas, worktrees que faltan.",
+    "au.tool.gh-review": "Resumen de revisiones de GitHub", "au.tool.gh-review.d": "Pull requests abiertos sin revisión o con checks fallidos, incidencias sin etiquetas. Necesita ATLAS_GITHUB=1.",
+    "au.tool.deps-outdated": "Dependencias desactualizadas", "au.tool.deps-outdated.d": "Paquetes de npm, del entorno virtual del proyecto, Go y Cargo con una versión más nueva.",
+    "au.tool.run-tests": "Ejecutar pruebas", "au.tool.run-tests.d": "Detecta el comando de pruebas del proyecto (npm, pytest, unittest, cargo, go, make) y lo ejecuta.",
+    "au.tpl.nightly-tests": "Pruebas nocturnas", "au.tpl.git-hygiene": "Informe de limpieza de git", "au.tpl.gh-review-digest": "Resumen de revisiones de GitHub",
+    "au.tpl.outdated-deps": "Dependencias desactualizadas, cada semana", "au.tpl.custom-script": "Script propio",
     "au.pick.repo": "Elige un repositorio", "au.folder.need": "Elige una carpeta", "au.status.none": "–",
     "au.thiscomp": "Este equipo", "au.runner": "Se ejecuta en", "au.runner.all": "Todos", "au.runner.off": "{n} está sin conexión: {e}",
     "au.runner.noro": "Este ejecutor no tiene agentes de solo lectura.", "au.runner.load": "No se pudieron cargar carpetas y agentes de {n}: {e}", "au.runner.open": "Abrir en {n}",
@@ -138,6 +160,10 @@ const auStatus = s => el("span", { class: "au-st au-st-" + s }, el("span", { cla
 
 const AU = { list: null, tpl: null, t: 0, view: "list", edit: null, hist: null, runs: null, rt: 0, filter: "all", rdata: {}, rv: 0, open: null, prev: {} };
 const AU_PREVIEW = 3;                                  // runs shown under an expanded card; the rest are on the history page
+const auKind = a => (a && a.kind) || "agent";
+const auToolReadonly = (info, id) => ((info && info.tools) || []).some(t => t.id === id && t.readonly);
+const auKindBadge = a => auKind(a) === "command" ? tr("au.k.command") : tr("au.k.badge.tool", { n: tr("au.tool." + a.tool) });
+const auSummary = a => auKind(a) === "command" ? a.command : auKind(a) === "tool" ? tr("au.tool." + a.tool + ".d") : a.prompt;                                  // runs shown under an expanded card; the rest are on the history page
 const auRunners = () => (AU.list && AU.list.runners) || [];
 const auRunner = id => auRunners().find(r => r.id === id);
 const auRunnerName = id => !id || id === "local" ? tr("au.thiscomp") : (auRunner(id) || {}).name || id;
@@ -197,16 +223,16 @@ function PgAuto(body, ent) {
         { id: "edit", label: tr("au.edit"), icon: K.icons.pencil }, { id: "history", label: tr("au.history"), icon: K.icons.clock },
         { id: "delete", label: tr("au.delete"), icon: K.icons.trash }],
         onPick: it => { if (it.id === "edit") go("edit", { edit: a }); else if (it.id === "history") go("history", { hist: a, runs: null }); else del(a); } }); } });
-    const ag = agentMeta(a.agent), open = AU.open === a.id;
+    const ag = agentMeta(a.agent || "claude"), open = AU.open === a.id;
     const chev = el("button", { class: "btn-icon btn-sm au-exp", type: "button", "aria-expanded": String(open), "aria-controls": "au-kids-" + a.id, "aria-label": tr("au.runs.show"), title: tr("au.runs.show"), html: AU_CHEV,
       onclick: e => { e.stopPropagation(); expand(a); } });
     const art = el("article", { class: "au-card" + (a.enabled ? "" : " off") + (open ? " open" : ""), "data-auto": a.id,
       onclick: e => { if (!e.target.closest("button, a, input, summary") && !String(getSelection() || "")) expand(a); } },
       el("div", { class: "au-top" }, chev, el("h3", { class: "au-name", title: a.name }, a.name), el("span", { class: "au-acts" }, run, auSwitch(a.enabled, tr("au.toggle"), v => toggle(a, v)), more)),
-      el("p", { class: "au-prompt" }, a.prompt),
+      el("p", { class: "au-prompt" + (auKind(a) === "command" ? " au-cmdline" : "") }, auSummary(a)),
       el("div", { class: "au-meta" }, auRunners().length ? K.chip(auRunnerName(a.runner), { icon: a.runner && a.runner !== "local" ? K.icons.globe : K.icons.laptop, title: tr("au.runner") }) : null,
         K.chip(base(a.cwd), { icon: K.icons.folder, title: short(a.cwd) }), K.chip(auTrigText(a.trigger), { icon: a.trigger.type === "github" ? ICON.git : K.icons.clock }),
-        el("span", { class: "au-ag " + a.agent, title: ag.label, html: MARK[a.agent] || MARK.claude }),
+        auKind(a) === "agent" ? el("span", { class: "au-ag " + a.agent, title: ag.label, html: MARK[a.agent] || MARK.claude }) : K.chip(auKindBadge(a), { icon: K.icons.terminal || K.icons.play }),
         K.chip(tr(a.mode === "act" ? "au.mode.act" : "au.mode.propose"), { tone: a.mode === "act" ? "warn" : undefined, icon: a.mode === "act" ? K.icons.pencil : K.icons.eye }),
         el("button", { class: "au-lastb", type: "button", onclick: () => openLast(a) }, statusChip(a))));
     return el("div", { class: "au-item" + (open ? " open" : "") }, art, open ? kids(a) : null);
@@ -219,11 +245,11 @@ function PgAuto(body, ent) {
   /* ---- templates ---- */
   function gallery() {
     return el("div", { class: "au-tpls" }, ...(AU.tpl || []).map(t => el("button", { class: "au-tpl", type: "button", "data-tpl": t.id, onclick: () => go("edit", { edit: fromTemplate(t) }) },
-      el("b", {}, tr("au.tpl." + t.id)), el("span", { class: "au-tp" }, t.prompt),
+      el("b", {}, tr("au.tpl." + t.id)), el("span", { class: "au-tp" }, auSummary(t)),
       el("span", { class: "au-meta" }, K.chip(auTrigText(t.trigger.type === "github" ? { ...t.trigger, repo: "owner/repo" } : t.trigger), { icon: t.trigger.type === "github" ? ICON.git : K.icons.clock }),
         K.chip(tr(t.mode === "act" ? "au.mode.act" : "au.mode.propose"), { tone: t.mode === "act" ? "warn" : undefined })))));
   }
-  const fromTemplate = t => ({ _new: true, name: tr("au.tpl." + t.id), prompt: t.prompt, mode: t.mode, trigger: JSON.parse(JSON.stringify(t.trigger)), limits: { max_per_day: 10, missed: "skip" } });
+  const fromTemplate = t => ({ _new: true, name: tr("au.tpl." + t.id), kind: t.kind, tool: t.tool, command: t.command, prompt: t.prompt, mode: t.mode, trigger: JSON.parse(JSON.stringify(t.trigger)), limits: { max_per_day: 10, missed: "skip" } });
 
   /* ---- list ---- */
   function paintList() {
@@ -258,10 +284,11 @@ function PgAuto(body, ent) {
     else if (!rs.length) out.push(el("p", { class: "hm-mut" }, tr("au.run.none")));
     else out.push(el("div", { class: "au-runs" }, ...rs.map(r => {
       const open = runOpen(AU.hist, r);
-      const rep = r.status === "done" || r.report ? el("details", { class: "au-rep" }, el("summary", {}, tr("au.run.report")),
-        r.report ? el("div", { class: "au-md md", html: md(r.report) }) : el("p", { class: "hm-mut" }, tr("au.run.noreport"))) : null;
+      const plain = r.kind === "command" || r.kind === "tool";
+      const rep = r.status === "done" || r.report ? el("details", { class: "au-rep" }, el("summary", {}, tr(plain ? "au.run.output" : "au.run.report")),
+        r.report ? (plain ? el("pre", { class: "au-pre" }, r.report) : el("div", { class: "au-md md", html: md(r.report) })) : el("p", { class: "hm-mut" }, tr("au.run.noreport"))) : null;
       return el("div", { class: "au-run", "data-run": r.id }, el("div", { class: "au-rt" }, auStatus(r.status), K.chip(tr(r.mode === "act" ? "au.run.mode.act" : "au.run.mode.propose"), { tone: r.mode === "act" ? "warn" : undefined, icon: r.mode === "act" ? K.icons.pencil : K.icons.eye }), el("span", { class: "au-rtrig" }, auRunTrigText(r)),
-        el("span", { class: "au-rwhen" }, runWhen(r)), open),
+        el("span", { class: "au-rwhen" }, runWhen(r)), r.exit != null ? K.chip(tr("au.run.exit", { c: r.exit }), { tone: r.exit ? "warn" : undefined }) : null, open),
         r.error ? el("p", { class: "au-err" }, r.error) : null, rep);
     })));
     return out;
@@ -284,7 +311,8 @@ function PgAuto(body, ent) {
     }
     const catalog = remote ? rd.agents : AGENT_CATALOG, projects = () => remote ? rd.projects : ((SB.proj && SB.proj.projects) || (HM.proj && HM.proj.projects) || []);
     const meta = id => catalog.find(a => a.id === id) || agentMeta(id), rinfo = remote ? (auRunner(runner) || rd) : d0();
-    const f = { id: src.id, runner, name: src.name || "", cwd: src.cwd || (remote ? "" : store.get("cwd", "")), agent: src.agent || (catalog.find(x => x.installed) || {}).id || "claude", model: src.model || "", effort: src.effort || "",
+    const kinds = rinfo.kinds || ["agent"], tools = rinfo.tools || [];
+    const f = { kind: kinds.includes(src.kind) ? src.kind : "agent", tool: src.tool || (tools[0] || {}).id || "", command: src.command || "", id: src.id, runner, name: src.name || "", cwd: src.cwd || (remote ? "" : store.get("cwd", "")), agent: src.agent || (catalog.find(x => x.installed) || {}).id || "claude", model: src.model || "", effort: src.effort || "",
       prompt: src.prompt || "", mode: src.mode || "propose", enabled: !!src.enabled,
       trigger: JSON.parse(JSON.stringify(src.trigger || { type: "schedule", cron: "0 9 * * 1-5" })), limits: Object.assign({ max_per_day: 10, missed: "skip" }, src.limits || {}) };
     if (f.trigger.type === "github" && !f.trigger.event) f.trigger.event = "pr_opened";
@@ -292,7 +320,7 @@ function PgAuto(body, ent) {
     if (sched.kind === "custom") sched.cron = f.trigger.cron || "";
     if (sched.h == null) { sched.h = 9; sched.m = sched.m || 0; sched.d = sched.d == null ? 1 : sched.d; }
     const gh = f.trigger.type === "github" ? f.trigger : { type: "github", repo: "", event: "pr_opened" };
-    const snap = () => ({ id: f.id, name: f.name, cwd: f.cwd, agent: f.agent, model: f.model, effort: f.effort, prompt: f.prompt, mode: f.mode, enabled: f.enabled, trigger: f.trigger, limits: f.limits });
+    const snap = () => ({ kind: f.kind, tool: f.tool, command: f.command, id: f.id, name: f.name, cwd: f.cwd, agent: f.agent, model: f.model, effort: f.effort, prompt: f.prompt, mode: f.mode, enabled: f.enabled, trigger: f.trigger, limits: f.limits });
     const field = (label, ...kids) => el("div", { class: "au-f" }, el("label", { class: "au-fl" }, label), el("div", { class: "au-fc" }, ...kids));
     const err = el("p", { class: "au-err", role: "alert", hidden: true });
     const inp = (cls, v, ph, on, attrs) => el("input", Object.assign({ class: "au-in " + cls, type: "text", value: v || "", placeholder: ph || "", autocomplete: "off", spellcheck: "false", oninput: e => on(e.target.value) }, attrs || {}));
@@ -311,6 +339,12 @@ function PgAuto(body, ent) {
       onChange: v => { f.agent = v; f.model = ""; f.effort = ""; syncAgent(); } });
     const mdm = K.menu({ className: "au-mdl", label: tr("model"), icon: K.icons.sparkles, onChange: v => { f.model = v; } });
     const efm = K.menu({ className: "au-eff", label: tr("effort"), icon: K.icons.pulse, onChange: v => { f.effort = v; } });
+    const kindSel = el("div", { class: "hm-seg au-kindsel", role: "radiogroup", "aria-label": tr("au.kind") });
+    const cmd = el("textarea", { class: "au-ta au-cmd", rows: "6", maxlength: "4096", spellcheck: "false", placeholder: tr("au.cmd.ph"), "aria-label": tr("au.cmd"), oninput: e => { f.command = e.target.value; } });
+    cmd.value = f.command;
+    const toolMenu = K.menu({ className: "au-toolm", label: tr("au.tool"), search: false, minWidth: 280, value: f.tool,
+      items: tools.map(t => ({ id: t.id, label: tr("au.tool." + t.id), desc: tr("au.tool." + t.id + ".d") })), onChange: v => { f.tool = v; syncKind(); } });
+    const toolNote = el("p", { class: "au-hint" }), toolBadge = el("span", { class: "au-toolb" });
     const modeNote = el("p", { class: "au-hint" });
     const modeSeg = el("div", { class: "hm-seg au-mode", role: "radiogroup", "aria-label": tr("au.mode") });
     const syncAgent = () => {
@@ -324,6 +358,19 @@ function PgAuto(body, ent) {
       modeNote.textContent = (ro ? "" : tr("au.mode.noro", { a: a.label }) + " ") + tr(f.mode === "act" ? "au.mode.act.t" : "au.mode.propose.t");
     };
     const d = () => rinfo;
+    const effMode = () => f.kind === "agent" ? f.mode : f.kind === "command" ? "act" : auToolReadonly(rinfo, f.tool) ? "propose" : "act";
+    const syncKind = () => {
+      kindSel.hidden = kinds.length < 2;
+      kindSel.replaceChildren(...kinds.map(k => el("button", { type: "button", role: "radio", class: f.kind === k ? "on" : "", "aria-checked": String(f.kind === k), "data-kind": k,
+        onclick: () => { f.kind = k; syncKind(); syncAgent(); } }, tr("au.k." + k))));
+      const ag = f.kind === "agent";
+      for (const n of [rowAgent, rowMode, rowPrompt]) n.hidden = !ag;
+      rowCmd.hidden = f.kind !== "command"; rowTool.hidden = f.kind !== "tool";
+      if (f.kind === "tool") { const ro = auToolReadonly(rinfo, f.tool);
+        toolBadge.textContent = tr(ro ? "au.tool.ro" : "au.tool.code"); toolBadge.className = "au-toolb " + (ro ? "ro" : "code"); toolNote.textContent = tr("au.tool." + f.tool + ".d"); }
+      rowFixed.hidden = ag; fixedNote.textContent = effMode() === "propose" ? tr("au.mode.fixed.propose") : tr("au.mode.fixed.act");
+    };
+    const fixedNote = el("p", { class: "au-hint" });
 
     /* trigger */
     const kindSeg = el("div", { class: "hm-seg au-kind", role: "tablist", "aria-label": tr("au.trigger") });
@@ -374,19 +421,24 @@ function PgAuto(body, ent) {
     const save = el("button", { class: "btn-primary btn-sm au-save", type: "button", onclick: guard(async () => {
       err.hidden = true; save.disabled = true; save.textContent = tr("au.saving");
       try { const out = { id: f.id, runner: f.runner, name: f.name, cwd: f.cwd, agent: f.agent, model: f.model, effort: f.effort, prompt: f.prompt, mode: f.mode, trigger: f.trigger, limits: f.limits, enabled: f.enabled };
+        if (f.kind !== "agent") { out.kind = f.kind; for (const k of ["agent", "model", "effort", "prompt", "mode"]) delete out[k]; if (f.kind === "command") out.command = f.command; else out.tool = f.tool; }
         if (!f.id) delete out.id; if (f.trigger.type === "github") { if (!f.trigger.branch) delete f.trigger.branch; }
-        if (f.mode === "act" && f.trigger.type === "github") {
+        if (effMode() === "act" && f.trigger.type === "github") {
           if (!await confirmSheet({ title: tr("au.act.q"), text: tr("au.act.t"), ok: tr("au.act.ok") })) return;
           out.confirm_act = true; }
         const a = await api("/api/automations", out); if (!remote) store.set("cwd", a.cwd); toast(tr("au.saved")); AU.edit = null; await load(); go("list");
       } catch (e) { err.textContent = e.message; err.hidden = false; } finally { save.disabled = false; save.textContent = tr("au.save"); } }) }, tr("au.save"));
-    syncAgent(); paintKind(); paintTrig();
+    const rowKind = field(tr("au.kind"), kindSel), rowAgent = field(tr("au.agent"), el("div", { class: "au-row" }, agm.el, mdm.el, efm.el)),
+      rowMode = field(tr("au.mode"), modeSeg, modeNote), rowPrompt = field(tr("au.prompt"), prompt),
+      rowCmd = field(tr("au.cmd"), cmd, el("p", { class: "au-hint" }, tr("au.cmd.h"))), rowTool = field(tr("au.tool"), el("div", { class: "au-row" }, toolMenu.el, toolBadge), toolNote),
+      rowFixed = field(tr("au.mode"), fixedNote);
+    rowKind.hidden = kinds.length < 2;
+    syncAgent(); syncKind(); paintKind(); paintTrig();
     return [pgHead(isNew ? tr("au.new") : f.name || tr("au.edit"), null, back),
       el("div", { class: "au-form" },
-        rel ? field(tr("au.runner"), rel) : null, field(tr("au.name"), name), field(tr("folder"), fold.el), field(tr("au.agent"), el("div", { class: "au-row" }, agm.el, mdm.el, efm.el)),
-        field(tr("au.mode"), modeSeg, modeNote), field(tr("au.trigger"), kindSeg, trigBox),
+        rel ? field(tr("au.runner"), rel) : null, rowKind, field(tr("au.name"), name), field(tr("folder"), fold.el), rowAgent, rowMode, rowTool, rowFixed, field(tr("au.trigger"), kindSeg, trigBox),
         field(tr("au.limits"), el("div", { class: "au-row" }, el("label", { class: "au-inl" }, tr("au.perday"), perday), missed.el)),
-        field(tr("au.prompt"), prompt), err, el("div", { class: "au-foot" }, save, el("button", { class: "btn-ghost btn-sm", type: "button", onclick: () => go("list") }, tr("cancel"))))];
+        rowPrompt, rowCmd, err, el("div", { class: "au-foot" }, save, el("button", { class: "btn-ghost btn-sm", type: "button", onclick: () => go("list") }, tr("cancel"))))];
   }
 
   function paint() {
