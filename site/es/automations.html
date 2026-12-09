@@ -62,7 +62,7 @@
 <ol>
 <li><strong>En el servidor.</strong> Instala <code>python3</code>, <code>tmux</code>, <code>git</code> y los agentes que quieras, inicia sesión en cada uno con la cuenta que ejecuta Atlas Command y haz <code>gh auth login</code> para los disparadores de GitHub (<code>ATLAS_GITHUB=1</code>). Ejecútalo como unidad de usuario de systemd (<code>atlas-command.service</code>) y activa el «linger»: <code>loginctl enable-linger $USER</code>.</li>
 <li><strong>Escucha en privado.</strong> Pon en <code>ATLAS_HOST</code> una dirección privada o de tailnet y el nombre que usan los clientes en <code>ATLAS_ALLOWED_HOSTS</code>, o déjalo en loopback detrás de un proxy inverso con TLS y <code>ATLAS_TRUST_PROXY=1</code>. <code>atlas-command url</code> en el servidor muestra el token de acceso.</li>
-<li><strong>Conéctalo.</strong> Ajustes y atajos, Ejecutores, Añadir un ejecutor: nombre, URL y token; después Probar conexión para ver su versión y sus agentes. Las automatizaciones muestran dónde se ejecutan, se pueden filtrar por ejecutor y el editor tiene un menú «Se ejecuta en» (las carpetas y los agentes vienen del ejecutor).</li>
+<li><strong>Conéctalo.</strong> Ajustes, Automatizaciones y ejecutores, Añadir un ejecutor: nombre, URL y token; después Probar conexión para ver su versión y sus agentes. Las automatizaciones muestran dónde se ejecutan, se pueden filtrar por ejecutor y el editor tiene un menú «Se ejecuta en» (las carpetas y los agentes vienen del ejecutor).</li>
 </ol>
 <h3>Notas de seguridad</h3>
 <ul>

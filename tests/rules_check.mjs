@@ -80,36 +80,35 @@ try {
   await openWork("claude:pr");
   check("delivery line is there with no rules", await waitFor(`document.querySelector('.wk-rules')`, 20000) && /No delivery rules/.test(await txt(".wk-rules")));
   check("the Work panel no longer edits rules", await cnt(".wk-rl-edit") === 0);
-  const setStop = (scope, v) => ev(`(()=>{const s=document.querySelector('.k-sheet.k-on .rl-layer[data-scope=${scope}] .rl-stop');s.value=${JSON.stringify(v)};s.dispatchEvent(new Event('change'))})()`);
-  const setTa = (scope, v) => ev(`(()=>{const t=document.querySelector('.k-sheet.k-on .rl-layer[data-scope=${scope}] .rl-ta');t.value=${JSON.stringify(v)};t.dispatchEvent(new Event('input'))})()`);
+  const setStop = (scope, v) => ev(`(()=>{const s=document.querySelector('.rl-layer[data-scope=${scope}] .rl-stop');s.value=${JSON.stringify(v)};s.dispatchEvent(new Event('change'))})()`);
+  const setTa = (scope, v) => ev(`(()=>{const t=document.querySelector('.rl-layer[data-scope=${scope}] .rl-ta');t.value=${JSON.stringify(v)};t.dispatchEvent(new Event('input'))})()`);
   const closeSheet = async () => { await click(".k-sheet.k-on .k-sclose"); await sleep(300); };
-  // global rules in Settings
-  await ev(`dskAbout()`); await waitFor(`document.querySelector('.k-sheet.k-on .rl-glob')`, 4000);
-  check("Settings has the rules section", await cnt(".k-sheet.k-on .rl-sec") === 1);
-  await click(".k-sheet.k-on .rl-glob"); await waitFor(`document.querySelector('.k-sheet.k-on .rl-layer[data-scope=global]')`, 4000); await sleep(400);
+  const openRules = async () => { await ev(`pgOpen("settings")`); await waitFor(`document.querySelector('.st-cat[data-cat=rules]')`, 6000); await click(".st-cat[data-cat=rules]"); };
+  // global rules in the Settings page, inline (no nested sheet)
+  await openRules(); await waitFor(`document.querySelector('.rl-gl .rl-layer[data-scope=global]')`, 6000);
+  check("Settings > Rules has both editors inline", await cnt(".st-sec[data-cat=rules] .rl-gl") === 1 && await cnt(".st-sec[data-cat=rules] .rl-pick") === 1 && await cnt(".k-sheet.k-on") === 0);
+  await sleep(300);
   await setStop("global", "release");
-  await ev(`(()=>{const m=document.querySelector('.k-sheet.k-on .rl-mode');m.value='none';m.dispatchEvent(new Event('change'))})()`);
+  await ev(`(()=>{const m=document.querySelector('.rl-gl .rl-mode');m.value='none';m.dispatchEvent(new Event('change'))})()`);
   await setTa("global", "Global rule");
   await shot("rules-global.png");
-  await click(".k-sheet.k-on .rl-save"); await sleep(600);
-  // project rules in Settings, picked from the known projects
-  await ev(`dskAbout()`); await waitFor(`document.querySelector('.k-sheet.k-on .rl-proj')`, 4000);
-  await click(".k-sheet.k-on .rl-proj"); await waitFor(`document.querySelectorAll('.k-sheet.k-on .rl-pick option').length>1`, 6000);
-  const picked = await ev(`(()=>{const s=document.querySelector('.k-sheet.k-on .rl-pick');const o=[...s.options].find(x=>x.value.endsWith('/pr'));if(!o)return false;s.value=o.value;s.dispatchEvent(new Event('change'));return true})()`);
-  check("the project picker lists the known projects", picked, await ev(`[...document.querySelectorAll(".k-sheet.k-on .rl-pick option")].map(o=>o.value).join()`));
-  await waitFor(`document.querySelector('.k-sheet.k-on .rl-layer[data-scope=project]')`, 4000); await sleep(300);
+  await click(".rl-gl .rl-save"); await sleep(600);
+  // project rules in the same page, picked from the known projects
+  await waitFor(`document.querySelectorAll('.rl-pick option').length>1`, 6000);
+  const picked = await ev(`(()=>{const s=document.querySelector('.rl-pick');const o=[...s.options].find(x=>x.value.endsWith('/pr'));if(!o)return false;s.value=o.value;s.dispatchEvent(new Event('change'));return true})()`);
+  check("the project picker lists the known projects", picked, await ev(`[...document.querySelectorAll(".rl-pick option")].map(o=>o.value).join()`));
+  await waitFor(`document.querySelector('.rl-pj .rl-layer[data-scope=project]')`, 4000); await sleep(300);
   await setStop("project", "develop"); await setTa("project", "Project rule");
-  check("project editor warns what it overrides", /Overrides global: stop at Release → Develop/.test(await txt(".k-sheet.k-on .rl-notes")), await txt(".k-sheet.k-on .rl-notes"));
-  check("project editor compares the global rules, collapsed", await ev(`(()=>{const d=document.querySelector('.k-sheet.k-on .rl-cmp');return !!d&&!d.open&&d.textContent.includes('Global rule')})()`));
+  check("project editor warns what it overrides", /Overrides global: stop at Release → Develop/.test(await txt(".rl-pj .rl-notes")), await txt(".rl-pj .rl-notes"));
+  check("project editor compares the global rules, collapsed", await ev(`(()=>{const d=document.querySelector('.rl-pj .rl-cmp');return !!d&&!d.open&&d.textContent.includes('Global rule')})()`));
   await shot("rules-project.png");
-  await click(".k-sheet.k-on .rl-save"); await sleep(600);
+  await click(".rl-pj .rl-save"); await sleep(600);
   await open([{ t: "sess", id: "claude:pr" }]); await waitFor(`document.querySelectorAll('.wb-tab').length>=2`); await ev(`document.querySelectorAll('.wb-tab')[1].click()`);
   check("delivery line says it comes from the project", await waitFor(`/Stops at develop.*project rules/.test(document.querySelector('.wk-rules')?.textContent||'')`, 8000), await txt(".wk-rules"));
-  await ev(`dskAbout()`); await waitFor(`document.querySelector('.k-sheet.k-on .rl-glob')`, 4000); await click(".k-sheet.k-on .rl-glob");
-  await waitFor(`document.querySelector('.k-sheet.k-on .rl-layer[data-scope=global]')`, 4000); await sleep(300);
-  check("global editor warns where it is overridden", /Overridden in project r: stop at Develop/.test(await txt(".k-sheet.k-on .rl-notes")), await txt(".k-sheet.k-on .rl-notes"));
-  await closeSheet(); await closeSheet();
-  // local rules from the chat
+  await openRules(); await waitFor(`document.querySelector('.rl-gl .rl-layer[data-scope=global]')`, 6000); await sleep(300);
+  check("global editor warns where it is overridden", /Overridden in project r: stop at Develop/.test(await txt(".rl-gl .rl-notes")), await txt(".rl-gl .rl-notes"));
+  // local rules from the chat (the Settings page replaced the chat view: open the chat again)
+  await open([{ t: "sess", id: "claude:pr" }]); await waitFor(`document.querySelectorAll('.wb-tab').length>=2`); await ev(`document.querySelectorAll('.wb-tab')[1].click()`); await sleep(300);
   await ev(`rulesChatSheet({session:'claude:pr'})`); await waitFor(`document.querySelector('.k-sheet.k-on .rl-layer[data-scope=chat]')`, 4000); await sleep(300);
   await setStop("chat", "pr"); await setTa("chat", "Chat rule");
   check("chat editor warns what it overrides", /Overrides project: stop at Develop → Pull request/.test(await txt(".k-sheet.k-on .rl-notes")) && /Overrides global: stop at Release → Pull request/.test(await txt(".k-sheet.k-on .rl-notes")), await txt(".k-sheet.k-on .rl-notes"));

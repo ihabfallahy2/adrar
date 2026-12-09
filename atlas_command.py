@@ -5735,6 +5735,7 @@ for _name, _ctype in (("ui.css", "text/css; charset=utf-8"), ("ui.js", "text/jav
                ("work.css", "text/css; charset=utf-8"), ("work.js", "text/javascript; charset=utf-8"),
                ("automations.css", "text/css; charset=utf-8"), ("automations.js", "text/javascript; charset=utf-8"),
                ("rules.css", "text/css; charset=utf-8"), ("rules.js", "text/javascript; charset=utf-8"),
+               ("settings.css", "text/css; charset=utf-8"), ("settings.js", "text/javascript; charset=utf-8"),
                ("i18n.js", "text/javascript; charset=utf-8")):
     PUBLIC["/ui/" + _name] = (_ctype, (Path(__file__).with_name("ui") / _name).read_bytes())
 # Vendored xterm.js (MIT), loaded by the desktop terminal view only; see ui/vendor/xterm/VERSIONS.
@@ -5828,6 +5829,21 @@ def allowed_host_names(bound_host):
         if extra.strip():
             names.add(host_name(extra))
     return names
+
+
+def settings_info(bound_host, port):
+    """Read-only facts for the Settings page. Never the token, the cookie value or any other secret: only names, flags and paths."""
+    try:
+        version = (Path(__file__).with_name("VERSION")).read_text(encoding="utf-8").strip()[:40] or "unknown"
+    except OSError:
+        version = "unknown"
+    extras = sorted(n for n in (host_name(x) for x in os.environ.get("ATLAS_ALLOWED_HOSTS", "").split(",") if x.strip()) if n)
+    return {"name": APP_NAME, "version": version,
+            "github": {"enabled": github_enabled(), "write": gh_write_enabled()},
+            "server": {"host": bound_host, "port": port, "loopback": is_loopback(bound_host),
+                       "allowedHosts": sorted(allowed_host_names(bound_host)), "extraAllowedHosts": extras,
+                       "trustProxy": os.environ.get("ATLAS_TRUST_PROXY") == "1"},
+            "dirs": {"config": str(CONF_DIR), "state": str(STATE_DIR), "extensions": str(extensions_dir())}}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -5969,6 +5985,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._gh(lambda cwd: gh_get(u.path, q, cwd), q)
             elif u.path == "/api/agents":
                 self._json({"agents": agent_catalog()})
+            elif u.path == "/api/settings":
+                self._json(settings_info(self.bound_host, self.server.server_address[1]))
             elif u.path == "/api/rules":
                 cwd = q.get("cwd", [""])[0]
                 self._wk_term = self._wk_session = None
