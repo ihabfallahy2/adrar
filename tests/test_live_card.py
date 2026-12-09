@@ -111,6 +111,23 @@ class LiveCard(unittest.TestCase):
         screen = "Do you want to continue?\n  2. Yes\n  3. No\nEnter to confirm\n"
         self.assertEqual(M.parse_screen(screen)["live"]["options"], [])
 
+    def test_multi_select_with_next_and_free_text(self):
+        screen = ("←  ☐ Tools  ✔ Submit  →\n\nWhich tools do you want?\n\n❯ 1. [✔] Tests\n     Run the suite\n"
+                  "  2. [ ] Git status\n     Branches\n  3. [ ] Type something else\n\n     Next\n\n"
+                  "Enter to select · ↑/↓ to navigate · Esc to cancel\n")
+        p = M.parse_screen(screen)["prompt"]
+        self.assertTrue(p["multi"])
+        self.assertEqual(p["submit"], {"move": 3, "label": "Next"})
+        self.assertEqual(p["options"][2]["desc"], "")
+        self.assertEqual((p["options"][2].get("other"), p["options"][2].get("move")), (True, 2))
+        self.assertNotIn("other", p["options"][0])
+
+    def test_single_select_free_text_option(self):
+        screen = "Which one?\n  1. Alpha\n❯ 2. Beta\n  3. Type something.\nEnter to select · Esc to cancel\n"
+        p = M.parse_screen(screen)["prompt"]
+        self.assertIsNone(p["submit"])
+        self.assertEqual((p["options"][2].get("other"), p["options"][2].get("move")), (True, 1))
+
     def test_empty_screen(self):
         self.assertEqual(M.parse_screen("")["live"]["mode"], "input")
 
