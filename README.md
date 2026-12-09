@@ -70,7 +70,7 @@ copy it to `~/.config/systemd/user/` and `systemctl --user enable --now atlas-co
 ## Desktop layout & shortcuts
 
 On a window at least 480 px wide with a mouse, the UI becomes a desktop workspace: a left sidebar (history arrows,
-global navigation, a tree of sessions, settings), the conversation or a page filling the main
+global navigation, a tree of sessions, a gear for Settings), the conversation or a page filling the main
 area under a 48 px header, and an optional right context panel (see below). Below 1100 px (a tiled window) the sidebar and the context panel float over the page
 instead of taking columns, and a button opens the sidebar. Touch devices keep the phone layout. Sheets open as centred dialogs.
 
@@ -84,7 +84,11 @@ instead of taking columns, and a button opens the sidebar. Touch devices keep th
 | Ctrl/Cmd+K | Search sessions, projects and GitHub |
 | Ctrl/Cmd+B | Show or hide the sidebar |
 | Ctrl/Cmd+. | Show or hide the workbench panel |
+| Ctrl/Cmd+, | Settings |
+| ? (outside a text field) or Ctrl/Cmd+/ | Keyboard shortcuts (a small floating window; Esc closes it) |
 | Esc | Close the dialog or the open chat |
+
+**Settings** is a page of its own (the gear at the bottom of the sidebar, `Ctrl/Cmd+,` or Ctrl+K). A category list on the left and a search box that filters settings by name: General (language, version), Agents (installed CLIs, command, how rules reach each one), Rules (global and project editors, inline), Automations & runners, GitHub and Server & security (both read-only: `ATLAS_GITHUB`, `ATLAS_GITHUB_WRITE`, host, port, allowed hosts, trust proxy and the config, state and extensions directories; never the token or the cookie; they are environment options, changed outside the page) and Shortcuts. On narrow windows the category list becomes a selector. `GET /api/settings` returns those read-only facts (same authentication as the other endpoints). Extensions can add a category with `Atlas.registerSettingsSection` (see the extension API below).
 
 Sidebar and panel state are remembered in `localStorage` (`atlas.side`, `atlas.ctx`, and `atlas.sb*` for the agent
 filter, grouping, width, collapsed folders and the show-automated / show-temporary / show-hidden toggles).
@@ -266,7 +270,7 @@ most once every 10 s per folder.
 One place for the rules every agent should follow, kept in Atlas Command and not in your repositories or in the agents'
 own config files. There are three levels, and the higher one wins: **chat (local) > project > global**.
 
-- **Global** and **project** rules are edited in **Settings → Rules for agents** (the project editor has a picker of the
+- **Global** and **project** rules are edited in **Settings → Rules** (the project editor has a picker of the
   projects Atlas Command knows). **Rules for this chat** is in the chat's "more" menu and applies to that chat only.
 - **Delivery policy**: `stop_at` (`pr`, `develop`, `release` or `deploy`), `deploy` (how to deploy; none means do not deploy)
   and `notify` (what to do when finished). Each field comes from the highest level that sets it; an unset field inherits.
@@ -321,7 +325,7 @@ registry integrity hashes are in `ui/vendor/xterm/VERSIONS`. They are served loc
 
 The UI is available in English (default) and Spanish. The language is taken from `localStorage["atlas.lang"]`
 (`en` or `es`) when set, otherwise from the browser language (`es*` selects Spanish, anything else English).
-On the desktop layout, Settings & shortcuts has an Auto / English / Español selector that stores the choice and
+On the desktop layout, Settings → General has an Auto / English / Español selector that stores the choice and
 reloads the page; on other layouts set `atlas.lang` in the browser or rely on the browser language. Strings live in
 `ui/i18n.js` (`t(key, vars)`); to add a language, add a dictionary there and an entry to the list.
 
@@ -371,6 +375,7 @@ host uses.
 
 | API | Meaning |
 |---|---|
+| `Atlas.registerSettingsSection({ id, title, icon?, render(container) })` | Adds a category to the Settings page (desktop layout). `id` is 1–41 letters, digits, `_` or `-` and may not be one of the built-in ids (`general`, `agents`, `rules`, `automations`, `github`, `server`, `shortcuts`); `title` is a non-empty string (shown in the list and found by the search); `icon` is optional inline `<svg>` markup; `render(container)` fills the content area when the category is shown (errors are caught and logged). A section with the same id replaces the earlier one. Invalid input logs a warning and returns `null`; otherwise returns `{ unregister() }`. Optional: existing hooks are unchanged. |
 | `Atlas.registerBarHost(host)` | `host = { update(state), detach?() }`. The local tab bar is removed from the page and `update(state)` is called with the bar state on registration and after every change (batched per microtask). Works at any time, also when the extension loads after start-up. One host at a time: a new one replaces the previous, which gets `detach()`. Returns `{ tap(what, id, i), setSpace(px), unregister() }`. |
 | Optional host methods | `host.minimize(v)` when scrolling minimises (`true`) or expands (`false`) the bar; `host.modal(open)` while a sheet or menu covers the page (so the host can fade its bar). |
 | `state` | Plain data, no functions: `{ tabs: [{id, label, icon}], selected, badges: {id: text}, tint, hidden, scheme, action: {icon, label, badge} \| null, accessory: {icon, title, subtitle, iconBg, image, buttons: [{icon, text, label, x}]} \| null }`. |
@@ -489,7 +494,7 @@ it as a runner.
 2. **Bind it to a private address.** `ATLAS_HOST=<private or tailnet address>`, and list the names clients will use in
    `ATLAS_ALLOWED_HOSTS` (the host name or address used in the runner URL, for example `server.tailnet.ts.net`). Or keep it
    on loopback behind a TLS reverse proxy with `ATLAS_TRUST_PROXY=1`. `atlas-command url` on the server prints its access token.
-3. **Connect it.** Settings and shortcuts, Runners, Add a runner: a name, the server URL and the token. Use "Test connection"
+3. **Connect it.** Settings → Automations & runners, Add a runner: a name, the server URL and the token. Use "Test connection"
    to see its version and installed agents. The Automations page then shows a chip with where each automation runs, a
    filter, an offline banner per runner, and a "Runs on" menu in the editor (folders and agents come from the runner).
 

@@ -62,7 +62,7 @@
 <ol>
 <li><strong>On the server.</strong> Install <code>python3</code>, <code>tmux</code>, <code>git</code> and the agent CLIs you want, log each in as the account that runs Atlas Command, and run <code>gh auth login</code> for GitHub triggers (<code>ATLAS_GITHUB=1</code>). Run it as a systemd user unit (<code>atlas-command.service</code>) and enable lingering: <code>loginctl enable-linger $USER</code>.</li>
 <li><strong>Bind it privately.</strong> Set <code>ATLAS_HOST</code> to a private or tailnet address and put the name clients use in <code>ATLAS_ALLOWED_HOSTS</code>, or keep it on loopback behind a TLS reverse proxy with <code>ATLAS_TRUST_PROXY=1</code>. <code>atlas-command url</code> on the server prints the access token.</li>
-<li><strong>Connect it.</strong> Settings and shortcuts, Runners, Add a runner: name, URL and token, then Test connection to see its version and agents. Automations then show where they run, can be filtered by runner, and the editor has a Runs on menu (folders and agents come from the runner).</li>
+<li><strong>Connect it.</strong> Settings, Automations &amp; runners, Add a runner: name, URL and token, then Test connection to see its version and agents. Automations then show where they run, can be filtered by runner, and the editor has a Runs on menu (folders and agents come from the runner).</li>
 </ol>
 <h3>Security notes</h3>
 <ul>

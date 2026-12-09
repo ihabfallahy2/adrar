@@ -1,5 +1,5 @@
 "use strict";
-/* Reglas para los agentes en tres niveles: global y de proyecto (Ajustes) y locales de un chat («Reglas de este chat»).
+/* Reglas para los agentes en tres niveles: global y de proyecto (página de Ajustes, en línea) y locales de un chat («Reglas de este chat»).
    Prioridad: chat > proyecto > global. Se carga antes que app.js y usa sus globales al pintar (el, tr, api, toast, K, agentLabel…).
    Datos: GET/POST /api/rules (scope global | project con cwd | local con term o session). Los avisos de sustitución se calculan aquí,
    sin IA, con la misma regla que el servidor (el nivel más alto que fija un campo gana; vacío hereda). */
@@ -97,17 +97,20 @@
     return ["system", "message"].filter(k => names(k).length).map(k => tr(k === "system" ? "rl.sys" : "rl.msg", { a: names(k).join(", ") })).concat(tr("rl.agy")).join(" ");
   };
 
-  /* Ajustes → Reglas: global y de proyecto (con selector de proyectos conocidos). */
-  function globalSheet() {
-    api("/api/rules").then(info => {
-      const ed = layerEditor("global", info.global, info), s = K.sheet({ title: tr("rl.global"), detents: ["large"], content: el("div", { class: "rl-form" },
-        el("p", { class: "wk-mut" }, tr("rl.global.t") + " " + deliveryNotes(info)), ed.node,
+  /* Ajustes → Reglas: global y de proyecto (con selector de proyectos conocidos), en línea dentro de la página de Ajustes. */
+  function globalInline(onSaved) {
+    const host = el("div", { class: "rl-host rl-gl" });
+    const load = () => api("/api/rules").then(info => {
+      const ed = layerEditor("global", info.global, info);
+      host.replaceChildren(el("p", { class: "wk-mut" }, tr("rl.global.t") + " " + deliveryNotes(info)), ed.node,
         el("button", { class: "k-btn k-lg k-press rl-save", type: "button", onclick: async () => {
-          try { await api("/api/rules", Object.assign({ scope: "global" }, ed.get())); toast(tr("rl.saved")); s.close(); } catch (e) { toast(e.message, true); } } }, tr("rl.save"))) });
+          try { await api("/api/rules", Object.assign({ scope: "global" }, ed.get())); toast(tr("rl.saved")); load(); onSaved && onSaved(); } catch (e) { toast(e.message, true); } } }, tr("rl.save")));
     }).catch(e => toast(e.message, true));
+    load();
+    return host;
   }
-  function projectSheet() {
-    const host = el("div", { class: "rl-host" }), sel = el("select", { class: "au-in rl-pick", "aria-label": tr("rl.pick") }, el("option", { value: "" }, tr("rl.pick.ph")));
+  function projectInline() {
+    const host = el("div", { class: "rl-host rl-pj" }), sel = el("select", { class: "au-in rl-pick", "aria-label": tr("rl.pick") }, el("option", { value: "" }, tr("rl.pick.ph")));
     let seq = 0;
     const show = async cwd => {
       const n = ++seq; host.replaceChildren(); if (!cwd) return;
@@ -116,22 +119,30 @@
         if (!info.project) { host.append(el("p", { class: "wk-mut rl-noproj" }, tr("rl.noprojects"))); return; }
         const ed = layerEditor("project", info.project, info);
         host.append(ed.node, el("button", { class: "k-btn k-lg k-press rl-save", type: "button", onclick: async () => {
-          try { await api("/api/rules", Object.assign({ scope: "project", cwd }, ed.get())); toast(tr("rl.saved")); s.close(); } catch (e) { toast(e.message, true); } } }, tr("rl.save")));
+          try { await api("/api/rules", Object.assign({ scope: "project", cwd }, ed.get())); toast(tr("rl.saved")); show(cwd); } catch (e) { toast(e.message, true); } } }, tr("rl.save")));
       } catch (e) { toast(e.message, true); }
     };
     sel.addEventListener("change", () => show(sel.value));
-    const s = K.sheet({ title: tr("rl.project"), detents: ["large"], content: el("div", { class: "rl-form" }, el("p", { class: "wk-mut" }, tr("rl.project.t")),
-      el("div", { class: "rl-f" }, el("label", { class: "rl-l" }, tr("rl.pick")), el("div", { class: "rl-c" }, sel)), host) });
+    const node = el("div", { class: "rl-form" }, el("p", { class: "wk-mut" }, tr("rl.project.t")),
+      el("div", { class: "rl-f" }, el("label", { class: "rl-l" }, tr("rl.pick")), el("div", { class: "rl-c" }, sel)), host);
     api("/api/projects?all=1").then(d => {
       const ps = (d.projects || []);
       ps.forEach(p => sel.append(el("option", { value: p.cwd }, p.name + " — " + p.cwd)));
       if (!ps.length) host.append(el("p", { class: "wk-mut rl-noproj" }, tr("rl.noprojects")));
     }).catch(e => toast(e.message, true));
+    return { node, refresh: () => sel.value && show(sel.value) };
   }
+  /* The two editors for the Settings page (each one a block of its own, so the search can find them). */
+  window.rulesSettingsBlocks = function () {
+    let proj = null;
+    return [{ id: "global", title: tr("rl.global"), keys: [tr("rl.stop"), tr("rl.deploy"), tr("rl.notify"), tr("rl.free")], render: () => el("div", { class: "rl-form" }, globalInline(() => proj && proj.refresh())) },
+      { id: "project", title: tr("rl.project"), keys: [tr("rl.pick"), tr("rl.stop"), tr("rl.deploy"), tr("rl.notify"), tr("rl.free")], render: () => (proj = projectInline()).node }];
+  };
+  /* Kept for callers that embed the whole section: both editors, inline. */
   window.rulesSettingsSection = function () {
+    const [g, p] = window.rulesSettingsBlocks();
     return el("div", { class: "rl-sec" }, el("div", { class: "k-sec" }, el("span", {}, tr("rl.sec"))), el("p", { class: "rl-sub" }, tr("rl.sec.sub")),
-      el("div", { class: "rl-btns" }, el("button", { class: "btn-ghost btn-sm rl-glob", type: "button", onclick: globalSheet }, tr("rl.global")),
-        el("button", { class: "btn-ghost btn-sm rl-proj", type: "button", onclick: projectSheet }, tr("rl.project"))));
+      el("div", { class: "k-sec" }, el("span", {}, g.title)), g.render(), el("div", { class: "k-sec" }, el("span", {}, p.title)), p.render());
   };
 
   /* Menú del chat → «Reglas de este chat»: q = { term } de un chat en marcha o { session } de una conversación. */

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.0 - 2026-12-09
+
+### Settings as its own page, shortcuts in a floating window (#155)
+- The "Settings & shortcuts" sheet is replaced by a **Settings page** (`pgOpen("settings")`): the gear at the bottom of the sidebar, `Ctrl/Cmd+,` and Ctrl+K open it. A category list on the left (a selector on narrow windows) and a search box that filters settings by name. Categories: General (language, version, about), Agents (installed CLIs with command and installed state, and how rules reach each agent), Rules (the global and project editors, now inline instead of nested sheets; the chat's own editor is unchanged), Automations & runners, GitHub and Server & security (read-only: environment options are not switchable from the page and the token and cookie are never shown) and Shortcuts.
+- The shortcut list moves to a small floating window (`role="dialog"`, focus moves into it and returns on close): `?` outside a text field, `Ctrl/Cmd+/`, the Settings page and Ctrl+K open it; Esc closes it. New shortcuts `Ctrl/Cmd+,` and `?` are listed. Ctrl+K gains "Settings" and "Keyboard shortcuts".
+- New `GET /api/settings` (same authentication as the other GET endpoints): version, GitHub flags, host, port, allowed hosts, trust proxy and the config, state and extensions directories. No secrets.
+- New optional extension hook `Atlas.registerSettingsSection({id, title, icon?, render(container)})`; existing hooks and options are unchanged. `window.rulesSettingsSection` still returns both rule editors, inline.
+- New `ui/settings.js` and `ui/settings.css`; the Settings strings are in `ui/i18n.js` (English and Spanish). Agent versions are not shown: detecting them would mean running each CLI. Why: settings had grown past what one sheet can hold, and the shortcut list should not hide behind it.
+
 ## 0.10.1 - 2026-12-09
 
 ### Browser checks no longer fail at random (#121)
