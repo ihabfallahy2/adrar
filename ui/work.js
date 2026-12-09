@@ -21,7 +21,14 @@
     "wk.create": "Nothing on GitHub for this branch yet.", "wk.readonly": "Creating issues and pull requests from here needs ATLAS_GITHUB_WRITE=1.",
     "wk.r.success": "Passed", "wk.r.failure": "Failed", "wk.r.cancelled": "Cancelled", "wk.r.timed_out": "Timed out", "wk.r.skipped": "Skipped",
     "wk.kind.pr": "Pull request", "wk.kind.issue": "Issue", "wk.kind.run": "Run", "wk.changes": "Changes", "wk.commentsn": ["{n} comment", "{n} comments"],
-    "wk.base": "into {b}", "wk.repo": "Repository", "wk.openprs": "Open pull requests", "wk.openissues": "Open issues", "wk.branchruns": "Latest runs on {b}", "wk.none": "None"
+    "wk.base": "into {b}", "wk.repo": "Repository", "wk.openprs": "Open pull requests", "wk.openissues": "Open issues", "wk.branchruns": "Latest runs on {b}", "wk.none": "None",
+    "rl.title": "Delivery", "rl.edit": "Edit rules", "rl.none": "No delivery rules", "rl.stops.pr": "Stops at the pull request", "rl.stops.develop": "Stops at develop",
+    "rl.stops.release": "Stops at release", "rl.stops.deploy": "Goes through to deploy", "rl.nodeploy": "no deploy", "rl.sheet": "Rules for agents",
+    "rl.global": "All projects", "rl.project": "This project", "rl.noproject": "This folder is not in a git repository, so there are no project rules.",
+    "rl.stop": "Stop at", "rl.deploy": "Deploy", "rl.notify": "When finished", "rl.free": "Rules (Markdown)", "rl.inherit": "Inherit", "rl.unset": "Not set",
+    "rl.nodep": "None", "rl.custom": "Custom", "rl.s.pr": "Pull request", "rl.s.develop": "Develop", "rl.s.release": "Release", "rl.s.deploy": "Deploy",
+    "rl.inh": "inherited: {v}", "rl.save": "Save", "rl.saved": "Rules saved", "rl.hint": "Agents you start from now on receive these rules. Atlas Command does not enforce them.",
+    "rl.sys": "{a} get them as system instructions.", "rl.msg": "{a} gets them as its first message."
   });
   Object.assign(A.dict.es, {
     "wk.tab": "Trabajo", "wk.issue": "Incidencia", "wk.pr": "Pull request", "wk.link": "Vincular incidencia", "wk.change": "Cambiar", "wk.unlink": "Desvincular incidencia",
@@ -36,7 +43,14 @@
     "wk.create": "Aún no hay nada en GitHub para esta rama.", "wk.readonly": "Crear incidencias y pull requests desde aquí necesita ATLAS_GITHUB_WRITE=1.",
     "wk.r.success": "Correcta", "wk.r.failure": "Fallida", "wk.r.cancelled": "Cancelada", "wk.r.timed_out": "Tiempo agotado", "wk.r.skipped": "Omitida",
     "wk.kind.pr": "Pull request", "wk.kind.issue": "Incidencia", "wk.kind.run": "Ejecución", "wk.changes": "Cambios", "wk.commentsn": ["{n} comentario", "{n} comentarios"],
-    "wk.base": "hacia {b}", "wk.repo": "Repositorio", "wk.openprs": "Pull requests abiertos", "wk.openissues": "Incidencias abiertas", "wk.branchruns": "Últimas ejecuciones en {b}", "wk.none": "Ninguno"
+    "wk.base": "hacia {b}", "wk.repo": "Repositorio", "wk.openprs": "Pull requests abiertos", "wk.openissues": "Incidencias abiertas", "wk.branchruns": "Últimas ejecuciones en {b}", "wk.none": "Ninguno",
+    "rl.title": "Entrega", "rl.edit": "Editar reglas", "rl.none": "Sin reglas de entrega", "rl.stops.pr": "Se detiene en el pull request", "rl.stops.develop": "Se detiene en develop",
+    "rl.stops.release": "Se detiene en la release", "rl.stops.deploy": "Llega hasta el despliegue", "rl.nodeploy": "sin despliegue", "rl.sheet": "Reglas para los agentes",
+    "rl.global": "Todos los proyectos", "rl.project": "Este proyecto", "rl.noproject": "Esta carpeta no está en un repositorio git, así que no hay reglas de proyecto.",
+    "rl.stop": "Detenerse en", "rl.deploy": "Despliegue", "rl.notify": "Al terminar", "rl.free": "Reglas (Markdown)", "rl.inherit": "Heredar", "rl.unset": "Sin definir",
+    "rl.nodep": "Ninguno", "rl.custom": "Personalizado", "rl.s.pr": "Pull request", "rl.s.develop": "Develop", "rl.s.release": "Release", "rl.s.deploy": "Despliegue",
+    "rl.inh": "heredado: {v}", "rl.save": "Guardar", "rl.saved": "Reglas guardadas", "rl.hint": "Los agentes que lances a partir de ahora reciben estas reglas. Atlas Command no las impone.",
+    "rl.sys": "{a} las reciben como instrucciones del sistema.", "rl.msg": "{a} las recibe como primer mensaje."
   });
 })();
 
@@ -259,7 +273,7 @@ function WorkView(env) {
   /* el panel enseña la vista (y la página está visible): sondear; si no, parar */
   function sync(on) {
     on = !!on && !document.hidden;
-    if (on && !active) { active = true; start(); } else if (!on && active) { active = false; halt(); }
+    if (on && !active) { active = true; if (!rl) loadRules(); start(); } else if (!on && active) { active = false; halt(); }
   }
   const updText = () => {
     const t = (G().fetched ? G().fetched * 1000 : 0) || lastOk;
@@ -280,6 +294,57 @@ function WorkView(env) {
     updEl = el("span", { class: "wk-upd", role: "status" }, err ? tr("wk.refresherr", { e: err }) : updText());
     return el("div", { class: "wk-bar" }, updEl,
       el("button", { type: "button", class: "wk-refresh", title: tr("wk.refresh"), "aria-label": tr("wk.refresh"), html: WK_ICON.refresh, onclick: refreshNow }));
+  }
+
+
+  /* ---- reglas para los agentes (GET/POST /api/rules): la entrega efectiva y su editor ---- */
+  let rl = null;
+  const rlQs = () => new URLSearchParams(sess()).toString();
+  async function loadRules() { try { rl = await api("/api/rules?" + rlQs()); repaint(); } catch (e) { /* the rest of the panel does not depend on it */ } }
+  const rlStops = p => p.stop_at ? tr("rl.stops." + p.stop_at) : tr("rl.none");
+  function rlTri(label, value, inh, scope) {   // unset (inherit) | none ('') | custom text
+    const mode = el("select", { class: "au-in rl-mode", "aria-label": label },
+      el("option", { value: "unset" }, tr(scope === "project" ? "rl.inherit" : "rl.unset")), el("option", { value: "none" }, tr("rl.nodep")), el("option", { value: "custom" }, tr("rl.custom")));
+    const txt = el("input", { class: "au-in rl-txt", type: "text", maxlength: String((rl.limits || {}).field || 500), "aria-label": label, value: value || "" });
+    mode.value = value == null ? "unset" : value === "" ? "none" : "custom";
+    const sync = () => { txt.hidden = mode.value !== "custom"; }; mode.addEventListener("change", sync); sync();
+    const hint = scope === "project" && inh != null ? el("span", { class: "wk-mut rl-inh" }, tr("rl.inh", { v: inh || tr("rl.nodep") })) : null;
+    return { node: el("div", { class: "rl-f" }, el("label", { class: "rl-l" }, label), el("div", { class: "rl-c" }, mode, txt, hint)),
+      get: () => mode.value === "unset" ? null : mode.value === "none" ? "" : txt.value };
+  }
+  function rlLayer(scope, layer, inherited) {
+    const p = layer.policy, st = el("select", { class: "au-in rl-stop", "aria-label": tr("rl.stop") }, el("option", { value: "" }, tr(scope === "project" ? "rl.inherit" : "rl.unset")),
+      ...["pr", "develop", "release", "deploy"].map(v => el("option", { value: v }, tr("rl.s." + v))));
+    st.value = p.stop_at || "";
+    const dep = rlTri(tr("rl.deploy"), p.deploy, inherited && inherited.deploy, scope), nt = rlTri(tr("rl.notify"), p.notify, inherited && inherited.notify, scope);
+    const ta = el("textarea", { class: "au-ta rl-ta", rows: "6", maxlength: String((rl.limits || {}).rules || 20000), "aria-label": tr("rl.free") }, layer.rules || "");
+    const sh = scope === "project" && inherited && inherited.stop_at ? el("span", { class: "wk-mut rl-inh" }, tr("rl.inh", { v: tr("rl.s." + inherited.stop_at) })) : null;
+    return { node: el("div", { class: "rl-layer", "data-scope": scope },
+      el("div", { class: "rl-f" }, el("label", { class: "rl-l" }, tr("rl.stop")), el("div", { class: "rl-c" }, st, sh)), dep.node, nt.node,
+      el("div", { class: "rl-f" }, el("label", { class: "rl-l" }, tr("rl.free")), el("div", { class: "rl-c" }, ta))),
+      get: () => ({ policy: { stop_at: st.value || null, deploy: dep.get(), notify: nt.get() }, rules: ta.value }) };
+  }
+  function rlEdit() {
+    if (!rl) return;
+    const g = rlLayer("global", rl.global, null), pr = rl.project ? rlLayer("project", rl.project, rl.global.policy) : null;
+    const by = Object.entries(rl.delivery || {}), names = k => by.filter(([, v]) => v === k).map(([a]) => agentLabel(a));
+    const notes = ["system", "message"].filter(k => names(k).length).map(k => tr(k === "system" ? "rl.sys" : "rl.msg", { a: names(k).join(", ") }));
+    const save = el("button", { class: "k-btn k-lg k-press rl-save", type: "button", onclick: async () => {
+      try {
+        await api("/api/rules", Object.assign({ scope: "global" }, g.get()));
+        if (pr) await api("/api/rules", Object.assign({ scope: "project" }, sess(), pr.get()));
+        toast(tr("rl.saved")); s.close(); loadRules();
+      } catch (e) { toast(e.message, true); } } }, tr("rl.save"));
+    const s = K.sheet({ title: tr("rl.sheet"), detents: ["large"], content: el("div", { class: "rl-form" },
+      el("p", { class: "wk-mut" }, tr("rl.hint") + " " + notes.join(" ")),
+      el("h3", { class: "wk-h2" }, tr("rl.global")), g.node,
+      el("h3", { class: "wk-h2" }, tr("rl.project")), pr ? pr.node : el("p", { class: "wk-mut rl-noproj" }, tr("rl.noproject")), save) });
+  }
+  function rulesSection() {
+    if (!rl) return null;
+    const p = rl.effective.policy;
+    return el("section", { class: "wk-sec wk-slim wk-rules" }, el("b", {}, tr("rl.title")), el("span", { class: "wk-mut wk-rl-t" }, rlStops(p) + (p.deploy === "" && p.stop_at !== "deploy" ? " · " + tr("rl.nodeploy") : "")),
+      el("button", { type: "button", class: "k-btn k-gray k-sm wk-rl-edit", onclick: rlEdit }, tr("rl.edit")));
   }
 
   /* a. incidencia */
@@ -457,10 +522,11 @@ function WorkView(env) {
 
   function render() {
     const g = G(), gate = wbGate(env.g());
-    if (gate && !(wk && wk.github && wk.github.available)) return [el("section", { class: "wk-sec wk-slim" }, el("span", { class: "wk-mut" }, gate)), changesSection()];
+    if (gate && !(wk && wk.github && wk.github.available)) return [rulesSection(), el("section", { class: "wk-sec wk-slim" }, el("span", { class: "wk-mut" }, gate)), changesSection()].filter(Boolean);
     if (gw.has()) return [bar(), ...gw.detail()];
     const out = [bar()];
     if (wk && wk.flow && ((wk.flow.stages || []).length || (wk.flow.lanes || []).length)) out.push(flSection(wk.flow, (wk.github && wk.github.repo || "") + "\u0000" + wk.flow.branch));
+    const rs = rulesSection(); if (rs) out.push(rs);
     if (!wk) { out.push(el("div", { class: "wk-sec" }, err ? el("p", { class: "wk-mut" }, err) : el("div", { class: "k-skel", style: "height:90px;border-radius:12px" })), changesSection(), relatedSection()); return out; }
     const p = g.pr || null, hasIssue = !!wk.link;
     if (!p && !hasIssue) { out.push(changesSection(), createSection(g, false, false)); if (g.available) out.push(issueSection()); }
