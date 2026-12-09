@@ -5,6 +5,11 @@
 ### Automations without AI: commands, scripts and built-in tools (#128)
 - An automation can now be a shell command or one of four built-in tools (`git-hygiene`, `gh-review`, `deps-outdated`, `run-tests`, in the new `tools/` folder, Python standard library only) instead of an AI agent. They run in a tmux session through the login shell, get `ATLAS_*` environment variables, finish as done (exit 0) or failed (`exit code N`) and keep the last 200 lines of output in the history. Read-only tools run in Propose mode; commands and `run-tests` are Act mode, with the same confirmation and trusted-author rules as agents. New API fields `kind`, `command`, `tool`, and `kinds`/`tools` in the listing and `/api/info`; existing automations are unchanged. Why: recurring work such as running tests, a git hygiene report or a dependency check needs no model, and a script is cheaper, faster and predictable.
 
+## 0.6.0 - 2026-12-09
+
+### Automations: expand a card to see its last runs (#118)
+- Clicking an automation card (or its chevron) expands it and shows its three most recent runs underneath as smaller, indented child cards: status, trigger, time and duration, a link to the session, and the error of a failed run. A link under them opens the full history page. One card is open at a time; the buttons inside the card keep their behaviour. No server change. Why: the run history was only reachable through "..." > History; a quick look at the last runs is now one click away without leaving the list.
+
 ## 0.5.1 - 2026-12-09
 
 ### Option card: send button for "Next" menus and a field for "Type something" (#117)
