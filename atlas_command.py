@@ -3305,6 +3305,10 @@ RULES_FILE = CONF_DIR / "rules.json"
 RULES_MAX = 20000               # characters of free rules per layer
 RULES_FIELD_MAX = 500           # characters of the deploy and notify fields
 RULES_PROJECTS_MAX = 200
+RULES_LOCAL_MAX = 500           # chats with their own rules; the least recently used go first
+RULES_LOCAL_KEEP = 30 * 86400   # chat rules of a conversation not saved or launched for 30 days are pruned
+RULES_FIELDS = ("stop_at", "deploy", "notify")
+RULES_PRECEDENCE = "If rules conflict, chat rules override project rules, which override global rules."
 STOP_AT = ("pr", "develop", "release", "deploy")
 STOP_AT_TEXT = {
     "pr": "stop once the pull request is open; do not merge it.",
@@ -3341,6 +3345,10 @@ def rules_clean(policy, rules):
     return {"policy": out, "rules": rules}
 
 
+def rules_session_ok(key):
+    return bool(re.fullmatch(r"[a-z]+:[A-Za-z0-9_.-]{1,100}", key or ""))
+
+
 def rules_layer(d):
     try:
         c = rules_clean(d.get("policy"), d.get("rules", ""))
@@ -3356,8 +3364,11 @@ def rules_load():
         d = {}
     d = d if isinstance(d, dict) else {}
     projects = d.get("projects") if isinstance(d.get("projects"), dict) else {}
+    locals_ = d.get("locals") if isinstance(d.get("locals"), dict) else {}
     return {"global": rules_layer(d.get("global") if isinstance(d.get("global"), dict) else {}),
-            "projects": {k: rules_layer(v) for k, v in projects.items() if isinstance(k, str) and isinstance(v, dict)}}
+            "projects": {k: rules_layer(v) for k, v in projects.items() if isinstance(k, str) and isinstance(v, dict)},
+            "locals": {k: {**rules_layer(v), "ts": v.get("ts") if isinstance(v.get("ts"), (int, float)) else 0}
+                       for k, v in locals_.items() if isinstance(k, str) and rules_session_ok(k) and isinstance(v, dict)}}
 
 
 def normalize_remote(url):
@@ -3389,16 +3400,31 @@ def project_key(cwd):
     return f"git:{norm}" if norm else "path:" + os.path.realpath(root)
 
 
-def rules_merge(g, p):
-    """Effective policy and rules: the project's value replaces the global one field by field (None inherits)."""
-    pol = {k: (p["policy"].get(k) if p and p["policy"].get(k) is not None else g["policy"].get(k))
-           for k in ("stop_at", "deploy", "notify")}
-    return {"policy": pol, "rules": {"global": g["rules"], "project": p["rules"] if p else ""}}
+def rules_merge(g, p, l=None):
+    """Effective policy and rules over three levels, local (chat) > project > global: each policy field comes from the
+    highest level that sets it (None inherits); free rules stay apart, one per level."""
+    levels = [x for x in (l, p, g) if x]
+    pol = {k: next((x["policy"].get(k) for x in levels if x["policy"].get(k) is not None), None) for k in RULES_FIELDS}
+    return {"policy": pol, "rules": {"global": g["rules"], "project": p["rules"] if p else "", "local": l["rules"] if l else ""}}
 
 
-def rules_render(eff):
-    """The text handed to agents; '' when nothing is configured."""
-    pol, lines = eff["policy"], []
+def rules_overrides(g, p, l=None):
+    """Every field one level sets differently from a lower one: [{field, by, over, value, other}], local over project over global."""
+    names, out = (("local", l), ("project", p), ("global", g)), []
+    for f in RULES_FIELDS:
+        for i, (hn, h) in enumerate(names):
+            hv = h["policy"].get(f) if h else None
+            if hv is None:
+                continue
+            for ln, low in names[i + 1:]:
+                lv = low["policy"].get(f) if low else None
+                if lv is not None and lv != hv:
+                    out.append({"field": f, "by": hn, "over": ln, "value": hv, "other": lv})
+    return out
+
+
+def rules_policy_lines(pol):
+    lines = []
     if pol.get("stop_at"):
         lines.append("Delivery: follow issue -> branch -> pull request -> develop -> main -> release; "
                      + STOP_AT_TEXT[pol["stop_at"]])
@@ -3408,30 +3434,65 @@ def rules_render(eff):
         lines.append("Deploy: do not deploy.")
     if pol.get("notify"):
         lines.append(f"When finished: {pol['notify']}")
+    return lines
+
+
+def rules_render(eff):
+    """The text handed to agents; '' when nothing is configured. Free rules come in priority order, with the precedence line
+    when more than one level has some."""
+    lines = rules_policy_lines(eff["policy"])
     parts = []
     if lines:
         parts.append("## Delivery policy\n" + "\n".join(lines))
-    if eff["rules"]["global"]:
-        parts.append("## Global rules\n" + eff["rules"]["global"])
-    if eff["rules"]["project"]:
-        parts.append("## Project rules\n" + eff["rules"]["project"])
+    free = [(t, eff["rules"].get(k, "")) for k, t in (("local", "Chat rules"), ("project", "Project rules"), ("global", "Global rules"))]
+    free = [(t, r) for t, r in free if r]
+    parts += [f"## {t}\n{r}" for t, r in free]
+    if len(free) > 1:
+        parts.append(RULES_PRECEDENCE)
     return ("Rules set in Atlas Command for this session:\n\n" + "\n\n".join(parts)) if parts else ""
 
 
-def rules_info(cwd=None):
+def rules_chat_message(layer):
+    """The message sent into a live chat when its own rules change."""
+    if not layer:
+        return "Rules for this chat removed (Atlas Command): follow the project and global rules from here on."
+    lines = rules_policy_lines(layer["policy"])
+    body = "\n".join(lines + ([layer["rules"]] if layer["rules"] else []))
+    return ("Rules for this chat updated (Atlas Command): they apply to this chat only. " + RULES_PRECEDENCE + "\n" + body).strip()
+
+
+def rules_project_name(cwd):
+    try:
+        return project_name(git_main_root(cwd) or cwd)
+    except Exception:
+        return ""
+
+
+def rules_info(cwd=None, session=None, chat=False):
+    """The three layers, the effective result and the overrides. `chat` asks for the local layer of a chat, whose
+    conversation id is `session` (None while the agent has not started one)."""
     data = rules_load()
     key = project_key(os.path.expanduser(cwd)) if cwd else None
     proj = data["projects"].get(key) if key else None
-    eff = rules_merge(data["global"], proj)
+    loc = data["locals"].get(session) if session else None
+    eff = rules_merge(data["global"], proj, loc)
     text = rules_render(eff)
+    over = {f: [{"key": k, "name": k.rsplit("/", 1)[-1], "value": v["policy"][f]}
+                for k, v in data["projects"].items() if v["policy"].get(f) is not None and data["global"]["policy"].get(f) is not None
+                and v["policy"][f] != data["global"]["policy"][f]] for f in RULES_FIELDS}
     return {"global": data["global"], "project": {"key": key, **(proj or rules_layer({}))} if key else None,
+            "local": {"key": session, **(loc or rules_layer({}))} if chat else None,
             "effective": eff, "text": text,
+            "overrides": rules_overrides(data["global"], proj, loc),
+            "projectName": rules_project_name(os.path.expanduser(cwd)) if key else "",
+            "globalOverriddenIn": over,
             "delivery": {a.id: a.rules_delivery for a in AGENTS.values() if "inject_rules" in a.capabilities},
             "limits": {"rules": RULES_MAX, "field": RULES_FIELD_MAX}}
 
 
-def rules_save(scope, cwd, policy, rules):
+def rules_save(scope, cwd, policy, rules, session=None, chat=False):
     layer = rules_clean(policy, rules)
+    empty = not layer["rules"] and not any(v is not None for v in layer["policy"].values())
     with _rules_lock:
         data = rules_load()
         if scope == "global":
@@ -3440,17 +3501,54 @@ def rules_save(scope, cwd, policy, rules):
             key = project_key(os.path.expanduser(cwd)) if isinstance(cwd, str) and cwd else None
             if not key:
                 raise ValueError("the folder is not in a git repository")
-            empty = not layer["rules"] and not any(v is not None for v in layer["policy"].values())
             if empty:
                 data["projects"].pop(key, None)
             elif key in data["projects"] or len(data["projects"]) < RULES_PROJECTS_MAX:
                 data["projects"][key] = layer
             else:
                 raise ValueError("too many projects with rules")
+        elif scope == "local":
+            if not session or not rules_session_ok(session):
+                raise ValueError("this chat has no conversation id yet")
+            now = time.time()
+            data["locals"] = {k: v for k, v in data["locals"].items() if now - v["ts"] <= RULES_LOCAL_KEEP}
+            if empty:
+                data["locals"].pop(session, None)
+            else:
+                data["locals"][session] = {**layer, "ts": now}
+                while len(data["locals"]) > RULES_LOCAL_MAX:
+                    data["locals"].pop(min(data["locals"], key=lambda k: data["locals"][k]["ts"]))
+            chat = True
         else:
             raise ValueError("invalid scope")
         _auto_write(RULES_FILE, json.dumps({"version": 1, **data}, ensure_ascii=False, indent=1))
-    return rules_info(cwd)
+    return rules_info(cwd, session, chat)
+
+
+def rules_touch(session):
+    """A chat's rules were used at launch: renew their timestamp (at most once a day) so they are not pruned."""
+    with _rules_lock:
+        data = rules_load()
+        v = data["locals"].get(session)
+        if v and time.time() - v["ts"] > 86400:
+            v["ts"] = time.time()
+            _auto_write(RULES_FILE, json.dumps({"version": 1, **data}, ensure_ascii=False, indent=1))
+
+
+def rules_tell(t, text):
+    """Say `text` in a live chat (terminal row `t`) as a visible message. Returns "" when sent, else why not: the message
+    would be lost or taken as an answer when the agent is working, waiting for an approval or the terminal is dead."""
+    if not t or t.get("dead") or t.get("agent") not in AGENTS:
+        return "gone"
+    if t.get("attention"):
+        return "attention"
+    if t.get("working"):
+        return "busy"
+    try:
+        send_text(t["name"], text)
+    except Exception:
+        return "failed"
+    return ""
 
 
 RULES_RUN_DIR = STATE_DIR / "rules"
@@ -3482,14 +3580,30 @@ def shell_arg(a):
     return f'"$(cat -- {shlex.quote(a)})"' if isinstance(a, ShellFile) else shlex.quote(a)
 
 
-def rules_launch_args(adapter, cwd, extra):
+def resume_session(agent, extra):
+    """The conversation a launch resumes ('agent:id'), from its --resume / resume / --conversation argument; None for a new one."""
+    for i, a in enumerate(extra):
+        sid = None
+        if a.split("=", 1)[0] in ("--resume", "--conversation") and "=" in a:
+            sid = a.split("=", 1)[1]
+        elif a in ("--resume", "--conversation") or (a == "resume" and agent == "codex" and i == 0):
+            sid = extra[i + 1] if i + 1 < len(extra) else None
+        if sid and re.fullmatch(r"[A-Za-z0-9-]{8,64}", sid):
+            return f"{agent}:{sid}"
+    return None
+
+
+def rules_launch_args(adapter, cwd, extra, session=None):
     """Arguments that hand the effective rules to a new agent; [] when there are none, the agent has no way to take
     them, or the user's own arguments already set the same thing (theirs win, nothing is duplicated)."""
     if "inject_rules" not in adapter.capabilities:
         return []
-    text = rules_info(cwd)["text"]
+    session = session or resume_session(adapter.id, extra)
+    text = rules_info(cwd, session)["text"]
     if not text:
         return []
+    if session:
+        rules_touch(session)
     if adapter.id == "claude":
         if any(a == "--append-system-prompt" or a.startswith("--append-system-prompt=") for a in extra):
             return []
@@ -3505,7 +3619,7 @@ def rules_launch_args(adapter, cwd, extra):
     return ["-i", rules_file("Follow these rules for this session. Acknowledge them in one short line and wait for my task.\n\n" + text)]
 
 
-def launch(agent, cwd, args, model=None, effort=None):
+def launch(agent, cwd, args, model=None, effort=None, session=None):
     adapter = AGENTS.get(agent)
     if not adapter:
         raise ValueError("invalid agent")
@@ -3539,7 +3653,7 @@ def launch(agent, cwd, args, model=None, effort=None):
         raise ValueError(f"folder does not exist: {cwd}")
     base = re.sub(r"[^A-Za-z0-9_-]", "-", Path(cwd).name or "home")[:20]
     name = f"{PREFIX}{agent}-{base}-{secrets.token_hex(2)}"
-    opts += rules_launch_args(adapter, cwd, extra)
+    opts += rules_launch_args(adapter, cwd, extra, session)
     cmd = " ".join([shlex.quote(adapter.command)] + [shell_arg(a) for a in opts + extra])
     # Una shell de login para que mise/PATH estén disponibles; al salir el agente queda la shell.
     r = tmux("new-session", "-d", "-s", name, "-x", "120", "-y", "40", "-c", cwd,
@@ -3615,7 +3729,7 @@ def restore_open(now=None, limit=RESTORE_MAX):
         if e["session"] in live or now - e.get("ts", 0) > RESTORE_MAX_AGE or not os.path.isdir(e["cwd"]):
             continue
         try:
-            made.append(launch(e["agent"], e["cwd"], resume_args(e["agent"], e["session"])))
+            made.append(launch(e["agent"], e["cwd"], resume_args(e["agent"], e["session"]), session=e["session"]))
         except ValueError as exc:
             print(f"Could not restore {e['session']}: {exc}", flush=True)
     return made
@@ -5620,6 +5734,7 @@ for _name, _ctype in (("ui.css", "text/css; charset=utf-8"), ("ui.js", "text/jav
                ("app.css", "text/css; charset=utf-8"), ("app.js", "text/javascript; charset=utf-8"),
                ("work.css", "text/css; charset=utf-8"), ("work.js", "text/javascript; charset=utf-8"),
                ("automations.css", "text/css; charset=utf-8"), ("automations.js", "text/javascript; charset=utf-8"),
+               ("rules.css", "text/css; charset=utf-8"), ("rules.js", "text/javascript; charset=utf-8"),
                ("i18n.js", "text/javascript; charset=utf-8")):
     PUBLIC["/ui/" + _name] = (_ctype, (Path(__file__).with_name("ui") / _name).read_bytes())
 # Vendored xterm.js (MIT), loaded by the desktop terminal view only; see ui/vendor/xterm/VERSIONS.
@@ -5856,11 +5971,13 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"agents": agent_catalog()})
             elif u.path == "/api/rules":
                 cwd = q.get("cwd", [""])[0]
+                self._wk_term = self._wk_session = None
                 if "term" in q or "session" in q:
                     cwd, _, err = self._work_dir(q)
                     if err:
                         return self._json(*err)
-                self._json(rules_info(cwd))
+                chat = "term" in q or "session" in q
+                self._json(rules_info(cwd, getattr(self, "_wk_session", None), chat))
             elif u.path == "/api/projects":
                 self._json(projects_all_cached() if q.get("all") == ["1"] else projects_cached())
             elif u.path == "/api/prmap":
@@ -6075,10 +6192,12 @@ class Handler(BaseHTTPRequestHandler):
             if not t:
                 return None, None, ({"error": "The terminal does not exist"}, 404)
             sess = t["session"]
+            self._wk_term, self._wk_session = t, sess
             if not sess:
                 return t["cwd"] or None, (), None
         elif not re.fullmatch(r"[a-z]+:[A-Za-z0-9_.-]+", sess):
             return None, None, ({"error": "invalid session"}, 400)
+        self._wk_session = sess
         agent, f = find_session(sess)
         if not f:
             return None, None, ({"error": "not found"}, 404)
@@ -6260,13 +6379,19 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(save_sidebar(b))
             if u.path == "/api/rules":
                 cwd = b.get("cwd")
+                self._wk_term = self._wk_session = None
                 if "term" in b or "session" in b:
                     bq = {k: [b[k]] for k in ("term", "session") if isinstance(b.get(k), str)}
                     cwd, _, err = self._work_dir(bq)
                     if err:
                         return self._json(*err)
                 try:
-                    return self._json(rules_save(b.get("scope"), cwd, b.get("policy"), b.get("rules", "")))
+                    info = rules_save(b.get("scope"), cwd, b.get("policy"), b.get("rules", ""), getattr(self, "_wk_session", None))
+                    if b.get("scope") == "local" and getattr(self, "_wk_term", None):
+                        loc = info["local"]
+                        empty = not loc["rules"] and not any(v is not None for v in loc["policy"].values())
+                        info["sent"] = rules_tell(self._wk_term, rules_chat_message(None if empty else loc))
+                    return self._json(info)
                 except ValueError as exc:
                     return self._json({"error": str(exc)}, 400)
             if u.path == "/api/continue":
