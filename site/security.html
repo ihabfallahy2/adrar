@@ -37,7 +37,7 @@
 <li><strong>A private network such as Tailscale.</strong> Allow the name you use to reach the machine:<div class="code"><button class="copy" type="button" data-copy></button><pre><code>ATLAS_ALLOWED_HOSTS=my-computer.example-tailnet.ts.net</code></pre></div>Keep the default loopback bind and publish it with the network's own proxy feature, or bind to the private interface address if you understand the exposure.</li>
 <li><strong>A reverse proxy with TLS.</strong> Set both variables so Host checks pass and the cookie is marked <code>Secure</code>:<div class="code"><button class="copy" type="button" data-copy></button><pre><code>ATLAS_ALLOWED_HOSTS=atlas.example.org
 ATLAS_TRUST_PROXY=1</code></pre></div>The proxy must send <code>X-Forwarded-Proto: https</code> and should add its own authentication layer if it is reachable by others.</li></ol>
-<p>If you suspect the token leaked, run <code>./atlas-command rotate-token</code>, restart the service and open the new link on your devices.</p>
+<p>If you suspect the token leaked, run <code>./atlas-command rotate-token</code>, restart the service and open the new link on your devices. Rotating logs out every device. The login cookie lasts 30 days and is renewed while you use the app, so an unused copy expires.</p>
 <h2>Extensions run with full page privileges</h2>
 <p>An extension script can use the token-authenticated API and control every session. Install only files you wrote or trust. See <a href="extensions.html">Extensions</a>.</p>
 

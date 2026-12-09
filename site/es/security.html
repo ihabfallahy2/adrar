@@ -37,7 +37,7 @@
 <li><strong>Una red privada como Tailscale.</strong> Permite el nombre con el que llegas a la máquina:<div class="code"><button class="copy" type="button" data-copy></button><pre><code>ATLAS_ALLOWED_HOSTS=mi-equipo.ejemplo-tailnet.ts.net</code></pre></div>Mantén el bind a loopback y publícalo con la función de proxy de esa red, o escucha en la dirección de la interfaz privada si entiendes la exposición.</li>
 <li><strong>Un proxy inverso con TLS.</strong> Define ambas variables para que pasen las comprobaciones de Host y la cookie se marque <code>Secure</code>:<div class="code"><button class="copy" type="button" data-copy></button><pre><code>ATLAS_ALLOWED_HOSTS=atlas.example.org
 ATLAS_TRUST_PROXY=1</code></pre></div>El proxy debe enviar <code>X-Forwarded-Proto: https</code> y conviene que añada su propia autenticación si otras personas pueden llegar a él.</li></ol>
-<p>Si sospechas que el token se filtró, ejecuta <code>./atlas-command rotate-token</code>, reinicia el servicio y abre el nuevo enlace en tus dispositivos.</p>
+<p>Si sospechas que el token se filtró, ejecuta <code>./atlas-command rotate-token</code>, reinicia el servicio y abre el nuevo enlace en tus dispositivos. Rotarlo cierra la sesión en todos los dispositivos. La cookie de acceso dura 30 días y se renueva mientras usas la aplicación, así que una copia sin uso caduca.</p>
 <h2>Las extensiones corren con todos los privilegios de la página</h2>
 <p>Un script de extensión puede usar la API autenticada con el token y controlar todas las sesiones. Instala solo archivos que hayas escrito o en los que confíes. Consulta <a href="extensions.html">Extensiones</a>.</p>
 

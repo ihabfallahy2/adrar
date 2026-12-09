@@ -32,13 +32,13 @@ python3 atlas_command.py serve        # or ./atlas-command serve
 ./atlas-command url                   # prints the link with your access token
 ```
 
-Open the printed link once per browser; it stores a cookie. To start an agent from a terminal and
+Open the printed link once per browser; it stores a cookie that lasts 30 days and is renewed each time you open the page. To start an agent from a terminal and
 still drive it from the web UI, use `./atlas-command-run claude|codex|gemini`.
 
 A user service is provided in `atlas-command.service` (edit `ExecStart` to point at your clone, then
 copy it to `~/.config/systemd/user/` and `systemctl --user enable --now atlas-command`).
 
-`./atlas-command rotate-token` replaces the token.
+`./atlas-command rotate-token` replaces the token and so logs out every device.
 
 ## Configuration
 
@@ -365,7 +365,7 @@ h.setSpace(hostShell.height);
 - Requests with an `Origin` header must be same-origin; a POST authenticated only by cookie must
   carry one. Scripts can POST without `Origin` using the `X-Atlas-Token` header. JSON endpoints
   require `Content-Type: application/json`.
-- The cookie is `HttpOnly; SameSite=Strict`, plus `Secure` over HTTPS.
+- The cookie is `HttpOnly; SameSite=Strict`, plus `Secure` over HTTPS. It lasts 30 days and is renewed while you use the app.
 - Tokens are compared in constant time; `--dangerously-skip-permissions` and agy auto mode are
   refused; uploads go only to a per-project `.atlas-command/uploads` folder (name configurable) with a size cap.
 - To reach it from another device, prefer an SSH tunnel or a private network (VPN/Tailscale) and
@@ -393,6 +393,9 @@ An automation is: a name, a folder, an agent (with optional model and effort), a
   `--sandbox read-only --ask-for-approval on-request`, Gemini (agy) with `--mode plan`. An agent without a read-only mode
   cannot be used in Propose mode. *Act* is a normal session with the usual approvals: edits and commands still ask you, and
   waiting approvals show up in "Needs your attention" with an **Automation** chip. Dangerous bypass flags are never used.
+  Saving an Act automation with a GitHub trigger asks for confirmation (`confirm_act` in the API), and its runs only start for
+  events whose author has write, maintain or admin access to the repository (checked read-only through `gh`); other events
+  are recorded as skipped. Run history shows a Propose or Act badge.
 - **Limits.** At most `ATLAS_AUTOMATIONS_MAX` runs at once; an automation never overlaps itself (the extra run is recorded
   as *skipped*); a per-automation daily cap (default 10); and a missed-run policy for when the server was off: *skip* it or
   *run once* at start-up (for GitHub triggers, "once" runs one catch-up for the newest event). A run that exceeds
@@ -430,6 +433,10 @@ it as a runner.
 
 - **URL rules.** `https://` is required, except `http://` for localhost, RFC 1918 addresses, tailnet addresses
   (100.64.0.0/10) and `*.ts.net` / `*.local` names. No credentials, path, query or fragment in the URL. At most 10 runners.
+  The name is resolved when you save it and again on every connection, and the connection goes to the address that was
+  checked (no second lookup). Link-local (including cloud metadata 169.254.169.254), unspecified, multicast and reserved
+  addresses are never allowed; with `http://` the name must resolve only to loopback, private, tailnet or IPv6 ULA addresses.
+  The UI warns when an `http://` runner is not on loopback, because the token then travels unencrypted.
 - **Token.** Stored in `$XDG_CONFIG_HOME/atlas-command/runners.json` (mode 0600), sent only to that runner in the
   `X-Atlas-Token` header, never returned by the API, never logged. A new URL needs the token typed again. Redirects are
   not followed. TLS is always verified; for a private CA set `ATLAS_RUNNER_CA` to the CA file.

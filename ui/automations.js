@@ -19,6 +19,7 @@
     "au.name": "Name", "au.name.ph": "Nightly security review", "au.agent": "Agent", "au.mode": "Mode", "au.trigger": "Trigger", "au.limits": "Limits", "au.back": "Automations",
     "au.mode.propose.t": "Read-only. The agent starts in plan mode (or a read-only sandbox) and writes a report. It cannot change your files.",
     "au.mode.act.t": "A normal session with approvals on. Edits and commands still ask you; waiting approvals appear in Needs your attention.",
+    "au.act.q": "Run with full permissions?", "au.act.t": "In Act mode with a GitHub trigger the agent starts unattended, with its default permissions, on events from GitHub. Only authors with write access to the repository start a run; events from anyone else are skipped.", "au.act.ok": "Save and allow", "au.run.mode.act": "Act", "au.run.mode.propose": "Propose",
     "au.mode.noro": "{a} has no read-only mode, so it can only run in Act mode.",
     "au.t.schedule": "Schedule", "au.t.github": "GitHub", "au.every": "Repeat", "au.p.hourly": "Hourly", "au.p.daily": "Daily at", "au.p.weekdays": "Weekdays at",
     "au.p.weekly": "Weekly on", "au.p.custom": "Custom cron", "au.time": "Time", "au.minute": "Minute", "au.cron": "Cron expression", "au.cron.h": "minute hour day-of-month month day-of-week, local time zone",
@@ -46,7 +47,7 @@
     "rn.rm.q": "Remove this runner?", "rn.rm.t": "\"{n}\" is forgotten here. Its automations stay on the server and no longer show in this list.", "rn.removed": "Runner removed", "rn.saved": "Runner saved",
     "rn.ok": "Connected: version {v}", "rn.agents": "Agents: {a}", "rn.autos": "Automations: {n}", "rn.gh": "GitHub triggers: {s}", "rn.eng": "Scheduler: {s}",
     "rn.on": "on", "rn.off": "off", "rn.status.ok": "Online", "rn.status.offline": "Offline", "rn.status.unknown": "Not checked", "rn.token.keep": "Leave empty to keep the stored token",
-    "rn.edit": "Edit"
+    "rn.edit": "Edit", "rn.http": "This address uses http: the access token is sent unencrypted on the network. Prefer https."
   });
   Object.assign(A.dict.es, {
     "nav.auto": "Automatizaciones", "au.title": "Automatizaciones", "au.sub": "Agentes que arrancan solos, con un horario o cuando pasa algo en GitHub.",
@@ -62,6 +63,7 @@
     "au.name": "Nombre", "au.name.ph": "Revisión de seguridad nocturna", "au.agent": "Agente", "au.mode": "Modo", "au.trigger": "Disparador", "au.limits": "Límites", "au.back": "Automatizaciones",
     "au.mode.propose.t": "Solo lectura. El agente arranca en modo plan (o con un sandbox de solo lectura) y escribe un informe. No puede cambiar tus archivos.",
     "au.mode.act.t": "Una sesión normal con aprobaciones. Las ediciones y comandos te siguen preguntando; las aprobaciones pendientes salen en Te esperan.",
+    "au.act.q": "¿Ejecutar con todos los permisos?", "au.act.t": "En modo Actuar con un disparador de GitHub el agente arranca sin supervisión, con sus permisos por defecto, ante eventos de GitHub. Solo las personas con acceso de escritura al repositorio inician una ejecución; los eventos de cualquier otra persona se omiten.", "au.act.ok": "Guardar y permitir", "au.run.mode.act": "Actuar", "au.run.mode.propose": "Proponer",
     "au.mode.noro": "{a} no tiene modo de solo lectura, así que solo puede ejecutarse en modo Actuar.",
     "au.t.schedule": "Horario", "au.t.github": "GitHub", "au.every": "Repetir", "au.p.hourly": "Cada hora", "au.p.daily": "Cada día a las", "au.p.weekdays": "De lunes a viernes a las",
     "au.p.weekly": "Cada semana el", "au.p.custom": "Cron personalizado", "au.time": "Hora", "au.minute": "Minuto", "au.cron": "Expresión cron", "au.cron.h": "minuto hora día-del-mes mes día-de-la-semana, zona horaria local",
@@ -89,7 +91,7 @@
     "rn.rm.q": "¿Quitar este ejecutor?", "rn.rm.t": "Se olvida «{n}» aquí. Sus automatizaciones siguen en el servidor y dejan de salir en esta lista.", "rn.removed": "Ejecutor quitado", "rn.saved": "Ejecutor guardado",
     "rn.ok": "Conectado: versión {v}", "rn.agents": "Agentes: {a}", "rn.autos": "Automatizaciones: {n}", "rn.gh": "Disparadores de GitHub: {s}", "rn.eng": "Planificador: {s}",
     "rn.on": "activado", "rn.off": "apagado", "rn.status.ok": "En línea", "rn.status.offline": "Sin conexión", "rn.status.unknown": "Sin comprobar", "rn.token.keep": "Déjalo vacío para conservar el token guardado",
-    "rn.edit": "Editar"
+    "rn.edit": "Editar", "rn.http": "Esta dirección usa http: el token de acceso viaja sin cifrar por la red. Es mejor https."
   });
 })();
 
@@ -231,7 +233,7 @@ function PgAuto(body, ent) {
         r.sid ? el("button", { class: "btn-ghost btn-sm au-open", type: "button", onclick: () => hmOpenSession({ id: r.sid }) }, tr("au.run.open")) : null;
       const rep = r.status === "done" || r.report ? el("details", { class: "au-rep" }, el("summary", {}, tr("au.run.report")),
         r.report ? el("div", { class: "au-md md", html: md(r.report) }) : el("p", { class: "hm-mut" }, tr("au.run.noreport"))) : null;
-      return el("div", { class: "au-run", "data-run": r.id }, el("div", { class: "au-rt" }, auStatus(r.status), el("span", { class: "au-rtrig" }, auRunTrigText(r)),
+      return el("div", { class: "au-run", "data-run": r.id }, el("div", { class: "au-rt" }, auStatus(r.status), K.chip(tr(r.mode === "act" ? "au.run.mode.act" : "au.run.mode.propose"), { tone: r.mode === "act" ? "warn" : undefined, icon: r.mode === "act" ? K.icons.pencil : K.icons.eye }), el("span", { class: "au-rtrig" }, auRunTrigText(r)),
         el("span", { class: "au-rwhen" }, auStamp(r.started) + (r.ended ? " · " + tr("au.run.dur", { d: auDur(r.started, r.ended) }) : "")), open),
         r.error ? el("p", { class: "au-err" }, r.error) : null, rep);
     })));
@@ -346,6 +348,9 @@ function PgAuto(body, ent) {
       err.hidden = true; save.disabled = true; save.textContent = tr("au.saving");
       try { const out = { id: f.id, runner: f.runner, name: f.name, cwd: f.cwd, agent: f.agent, model: f.model, effort: f.effort, prompt: f.prompt, mode: f.mode, trigger: f.trigger, limits: f.limits, enabled: f.enabled };
         if (!f.id) delete out.id; if (f.trigger.type === "github") { if (!f.trigger.branch) delete f.trigger.branch; }
+        if (f.mode === "act" && f.trigger.type === "github") {
+          if (!await confirmSheet({ title: tr("au.act.q"), text: tr("au.act.t"), ok: tr("au.act.ok") })) return;
+          out.confirm_act = true; }
         const a = await api("/api/automations", out); if (!remote) store.set("cwd", a.cwd); toast(tr("au.saved")); AU.edit = null; await load(); go("list");
       } catch (e) { err.textContent = e.message; err.hidden = false; } finally { save.disabled = false; save.textContent = tr("au.save"); } }) }, tr("au.save"));
     syncAgent(); paintKind(); paintTrig();
@@ -381,6 +386,7 @@ function auRunnersSection() {
   const load = async () => { try { rows = (await api("/api/runners")).runners; } catch (e) { rows = rows || []; } paint(); };
   const result = (el0, r) => el0.replaceChildren(el("b", {}, tr("rn.ok", { v: r.version })), el("span", {}, tr("rn.agents", { a: r.agents.join(", ") || "–" })),
     el("span", {}, tr("rn.autos", { n: r.automations })), el("span", {}, tr("rn.gh", { s: tr(r.github ? "rn.on" : "rn.off") }) + " · " + tr("rn.eng", { s: tr(r.engine ? "rn.on" : "rn.off") })));
+  const plainHttp = u => { try { const x = new URL(u); return x.protocol === "http:" && !(x.hostname === "localhost" || x.hostname === "[::1]" || /^127\./.test(x.hostname)); } catch (e) { return false; } };
   function form(cur) {
     const out = el("div", { class: "rn-res", role: "status", "aria-live": "polite" });
     const mk = (type, ph, v, label, extra) => el("input", Object.assign({ class: "au-in", type, placeholder: ph, value: v || "", autocomplete: "off", spellcheck: "false", "aria-label": label }, extra || {}));
@@ -393,14 +399,16 @@ function auRunnersSection() {
       catch (e) { out.className = "rn-res bad"; out.textContent = e.message; } } }, tr("rn.test"));
     const save = el("button", { class: "k-btn k-lg k-press rn-save", type: "button", onclick: guard(async () => { await api("/api/runners", Object.assign(cur ? { id: cur.id } : {}, body()));
       toast(tr("rn.saved")); s.close(); AU.t = 0; await load(); }) }, tr("rn.save"));
-    const s = K.sheet({ title: tr(cur ? "rn.edit" : "rn.add"), detents: ["large"], content: el("div", { class: "rn-form" }, fld(tr("rn.name"), name), fld(tr("rn.url"), url), fld(tr("rn.token"), tok), test, out, save) });
+    const warn = el("p", { class: "rn-warn", hidden: "" }, tr("rn.http"));
+    const upd = () => { warn.hidden = !plainHttp(url.value.trim()); }; url.addEventListener("input", upd); upd();
+    const s = K.sheet({ title: tr(cur ? "rn.edit" : "rn.add"), detents: ["large"], content: el("div", { class: "rn-form" }, fld(tr("rn.name"), name), fld(tr("rn.url"), url), warn, fld(tr("rn.token"), tok), test, out, save) });
     return s;
   }
   const remove = guard(async r => { if (!await confirmSheet({ title: tr("rn.rm.q"), text: tr("rn.rm.t", { n: r.name }), ok: tr("rn.remove") })) return;
     await api("/api/runners/delete", { id: r.id }); toast(tr("rn.removed")); AU.t = 0; await load(); });
   function paint() {
     list.replaceChildren(...(rows || []).map(r => el("div", { class: "rn-row", "data-runner": r.id },
-      el("div", { class: "rn-i" }, el("b", {}, r.name), el("span", { class: "rn-u" }, r.url)), K.chip(tr("rn.status." + r.status), { tone: r.status === "offline" ? "warn" : undefined }),
+      el("div", { class: "rn-i" }, el("b", {}, r.name), el("span", { class: "rn-u" }, r.url), plainHttp(r.url) ? el("span", { class: "rn-warn" }, tr("rn.http")) : null), K.chip(tr("rn.status." + r.status), { tone: r.status === "offline" ? "warn" : undefined }),
       el("button", { class: "btn-ghost btn-sm rn-ed", type: "button", onclick: () => form(r) }, tr("rn.edit")),
       el("button", { class: "btn-ghost btn-sm rn-rm", type: "button", "aria-label": tr("rn.remove") + " " + r.name, onclick: () => remove(r) }, tr("rn.remove")))));
     if (rows && !rows.length) list.append(el("p", { class: "rn-none" }, tr("rn.none")));

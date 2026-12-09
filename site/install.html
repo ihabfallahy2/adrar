@@ -24,7 +24,7 @@
 <ol class="steps"><li><p>Clone the repository and start the server:</p><div class="code"><button class="copy" type="button" data-copy></button><pre><code>git clone &lt;repository-url&gt; atlas-command
 cd atlas-command
 python3 atlas_command.py serve</code></pre></div></li>
-<li><p>In another terminal, print the link with your access token:</p><div class="code"><button class="copy" type="button" data-copy></button><pre><code>./atlas-command url</code></pre></div><p>Open it once per browser. The browser stores a cookie, so you do not need the token in the address afterwards. The server listens on <code>127.0.0.1:8790</code> by default.</p></li>
+<li><p>In another terminal, print the link with your access token:</p><div class="code"><button class="copy" type="button" data-copy></button><pre><code>./atlas-command url</code></pre></div><p>Open it once per browser. The browser stores a cookie, so you do not need the token in the address afterwards. The cookie lasts 30 days and is renewed whenever you open the page. The server listens on <code>127.0.0.1:8790</code> by default.</p></li>
 <li><p>Pick an agent in the page to start a chat, or start one from a terminal and still drive it from the browser:</p><div class="code"><button class="copy" type="button" data-copy></button><pre><code>./atlas-command-run claude    # or codex, gemini</code></pre></div></li></ol>
 <h2>Run it as a systemd user service</h2>
 <p>The repository includes <code>atlas-command.service</code>. Edit <code>ExecStart</code> so that it points to your clone, then:</p><div class="code"><button class="copy" type="button" data-copy></button><pre><code>mkdir -p ~/.config/systemd/user

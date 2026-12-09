@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.5.0 - 2026-12-09
+
+### Login cookie lasts 30 days and rolls (#105)
+- The cookie set by `/?token=` now lasts 30 days instead of one year and is renewed whenever an authenticated browser loads the main page, so active users stay logged in and a stolen idle cookie expires. The token redirect sends `Cache-Control: no-store` and `Referrer-Policy: no-referrer`. `rotate-token` still logs out every device. Why: a long-lived cookie and a token in a URL widen the window for a leak.
+
+### Automations: the triggering item is passed as untrusted data (#102)
+- The title and URL of the pull request, issue or run that triggers an automation are cleaned (control and bidi characters removed, 200 characters at most, only github.com item URLs) and placed between `EVENT DATA` markers with a notice not to follow them as instructions. Why: anyone who can open an issue on a public repository could inject instructions into the agent's prompt.
+
+### Act mode with a GitHub trigger needs confirmation and trusted authors (#103)
+- Saving an Act automation with a GitHub trigger needs an explicit confirmation (`confirm_act`), and such a run only starts for events whose author has write, maintain or admin access to the repository; other events are recorded as skipped. Run history shows a Propose or Act badge. Why: Act starts the agent unattended with its default permissions, so anyone able to open an issue or pull request could steer it.
+
+### Runner URLs are checked by resolved address (#104)
+- A runner name is resolved when saved and again on every connection, and the request connects to the address that was checked (no DNS rebinding). Link-local (cloud metadata), unspecified, multicast and reserved addresses are never allowed; `http://` also needs loopback, private, tailnet or ULA addresses. The UI warns when a non-loopback runner uses `http://`. Why: the token could be sent to a name that resolved to an internal or public host.
+
 ## 0.4.2 - 2026-12-09
 
 ### Narrow desktop windows keep the desktop shell (#50)
