@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.11.0 - 2026-12-09
 
 ### Settings as its own page, shortcuts in a floating window (#155)
 - The "Settings & shortcuts" sheet is replaced by a **Settings page** (`pgOpen("settings")`): the gear at the bottom of the sidebar, `Ctrl/Cmd+,` and Ctrl+K open it. A category list on the left (a selector on narrow windows) and a search box that filters settings by name. Categories: General (language, version, about), Agents (installed CLIs with command and installed state, and how rules reach each agent), Rules (the global and project editors, now inline instead of nested sheets; the chat's own editor is unchanged), Automations & runners, GitHub and Server & security (read-only: environment options are not switchable from the page and the token and cookie are never shown) and Shortcuts.
