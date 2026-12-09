@@ -6,6 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { devtoolsPages } from "./lib/devtools.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), "live-"));
@@ -13,7 +14,6 @@ fs.mkdirSync(out, { recursive: true });
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "atlas-live-"));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const port = +spawnSync("python3", ["-c", "import socket;s=socket.socket();s.bind(('127.0.0.1',0));print(s.getsockname()[1])"]).stdout;
-const dbg = port + 1 < 65535 ? port + 1 : port - 1;
 const SEP = "\x1b[38;5;244m" + "─".repeat(100) + "\x1b[39m";
 const FOOT = "  \x1b[38;5;220m⏵⏵ auto mode on\x1b[38;5;246m (shift+tab to cycle) · ← 2 agents · ↓ to manage\x1b[39m\n  ● main\n  ◯ general-purpose Editing the parser… 11m 48s · ↓ 115.5k tokens\n  ◯ reviewer Reading the tests… 2m 5s · ↓ 8.1k tokens";
 const PREV = "  Here is the plan for the next step.\n  1. Add the parser\n  2. Add the tests\n✻ Worked for 5s · done 1:00 PM\n";
@@ -35,8 +35,8 @@ function done() { try { ch && ch.kill(); } catch {} srv.kill(); spawnSync("tmux"
 try {
   let tok = "";
   for (let i = 0; i < 50 && !tok; i++) { await sleep(200); try { tok = fs.readFileSync(`${tmp}/c/atlas-command/token`, "utf8").trim(); } catch {} }
-  ch = spawn("/usr/bin/chromium", ["--headless=new", "--no-sandbox", "--disable-gpu", `--remote-debugging-port=${dbg}`, `--user-data-dir=${tmp}/prof`, "about:blank"], { stdio: "ignore" });
-  let list; for (let i = 0; i < 50; i++) { try { list = await (await fetch(`http://127.0.0.1:${dbg}/json`)).json(); if (list.length) break; } catch {} await sleep(200); }
+  ch = spawn("/usr/bin/chromium", ["--headless=new", "--no-sandbox", "--disable-gpu", `--remote-debugging-port=0`, `--user-data-dir=${tmp}/prof`, "about:blank"], { stdio: "ignore" });
+  const list = await devtoolsPages(`${tmp}/prof`);
   ws = new WebSocket(list.find(x => x.type === "page").webSocketDebuggerUrl); await new Promise(r => (ws.onopen = r));
   let id = 0; const pend = new Map(); const errs = [];
   ws.onmessage = m => { const d = JSON.parse(m.data);

@@ -103,7 +103,8 @@ const guarded=fn=>{let busy=false;return async()=>{if(busy)return;busy=true;try{
 const nearBottom=n=>n.scrollTop+n.clientHeight>=n.scrollHeight-150;
 const clean=s=>(s||"").replace(/\*\*|`|^#+\s*/gm,"");
 const statusText=s=>(s||"").replace(/^[^\p{L}\p{N}]+/u,"").trim();
-const vibe=()=>navigator.vibrate?.(10);
+// sin un toque previo el navegador bloquea la vibración y lo anota en la consola: no se intenta
+const vibe=()=>{if(navigator.userActivation?.hasBeenActive!==false)navigator.vibrate?.(10)};
 /* rueda de carga para listas (skeleton) */
 function skelRows(n){return el("div",{class:"k-list"},Array.from({length:n},(_,i)=>el("div",{class:"k-row arow skrow"},el("span",{class:"k-skel k-circle",style:"width:42px;height:42px;flex:none"}),
   el("span",{class:"k-t"},el("span",{class:"k-skel k-line",style:`width:${[62,48,70][i%3]}%`}),el("span",{class:"k-skel k-line",style:`width:${[40,55,35][i%3]}%`})))))}

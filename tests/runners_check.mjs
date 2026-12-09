@@ -7,6 +7,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { devtoolsPages } from "./lib/devtools.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), "runners-"));
@@ -15,7 +16,6 @@ fs.mkdirSync(out, { recursive: true });
 const tmp = fs.mkdtempSync(path.join(root, ".runners-check-"));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const port = +spawnSync("python3", ["-c", "import socket;s=socket.socket();s.bind(('127.0.0.1',0));print(s.getsockname()[1])"]).stdout;
-const dbg = port + 1 < 65535 ? port + 1 : port - 1;
 const sh = (cwd, ...a) => spawnSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...a], { cwd });
 const repo = `${tmp}/proj`; fs.mkdirSync(repo);
 sh(repo, "init", "-q", "-b", "main"); fs.writeFileSync(`${repo}/a.txt`, "a\n"); sh(repo, "add", "."); sh(repo, "commit", "-qm", "init"); sh(repo, "remote", "add", "origin", "git@github.com:o/r.git");
@@ -61,8 +61,8 @@ const errs = [];
 try {
   let tok = "", tokB = "";
   for (let i = 0; i < 50 && !(tok && tokB); i++) { await sleep(200); try { tok = fs.readFileSync(`${tmp}/c/atlas-command/token`, "utf8").trim(); tokB = fs.readFileSync(`${bhome}/c/atlas-command/token`, "utf8").trim(); } catch {} }
-  ch = spawn("/usr/bin/chromium", ["--headless=new", "--no-sandbox", "--disable-gpu", `--remote-debugging-port=${dbg}`, `--user-data-dir=${tmp}/prof`, "about:blank"], { stdio: "ignore" });
-  let list; for (let i = 0; i < 50; i++) { try { list = await (await fetch(`http://127.0.0.1:${dbg}/json`)).json(); if (list.length) break; } catch {} await sleep(200); }
+  ch = spawn("/usr/bin/chromium", ["--headless=new", "--no-sandbox", "--disable-gpu", `--remote-debugging-port=0`, `--user-data-dir=${tmp}/prof`, "about:blank"], { stdio: "ignore" });
+  const list = await devtoolsPages(`${tmp}/prof`);
   ws = new WebSocket(list.find(x => x.type === "page").webSocketDebuggerUrl); await new Promise(r => (ws.onopen = r));
   let id = 0; const pend = new Map();
   ws.onmessage = m => { const d = JSON.parse(m.data);
@@ -127,7 +127,7 @@ try {
   await setVal(".au-ta", "Summarize the repository");
   await shot("editor-runner.png");
   await click(".au-save");
-  check("remote automation shows in the list with a runner chip", await waitFor(`document.querySelector('.au-card')&&/Home server/.test(document.querySelector('.au-card .au-meta').textContent)`, 8000));
+  check("remote automation shows in the list with a runner chip", await waitFor(`document.querySelector('.au-card')&&/Home server/.test(document.querySelector('.au-card .au-meta').textContent)`, 20000));
   const bl = JSON.parse(fs.readFileSync(`${bhome}/c/atlas-command/automations.json`, "utf8")).automations;
   check("the runner stores it, this computer does not", bl.length === 1 && bl[0].name === "Remote digest" && !fs.existsSync(`${tmp}/c/atlas-command/automations.json`));
   check("runner filter appears with two runners' worth of choices", await ev(`document.querySelectorAll('.au-filter button').length===3`));

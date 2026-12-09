@@ -7,6 +7,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { devtoolsPages } from "./lib/devtools.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), "nav-"));
@@ -63,8 +64,11 @@ for (const [cwd, user, age] of [[repos.alpha, "Add the home page", 300], [repos.
 }
 const sock = `nv${process.pid}`;
 const mkTerm = (name, cwd, body) => spawnSync("tmux", ["-L", sock, "new-session", "-d", "-s", name, "-c", cwd, "-x", "100", "-y", "30", "sh", "-c", `printf '%s\\n' ${body}; sleep 600`]);
-mkTerm("atlas-claude-wait", repos.alpha, `'Do you want to run rm -rf build?' '❯ 1. Yes' '  2. No'`);
+// alpha's terminal must be the newest so that alpha is the first folder; tmux stamps creation in whole seconds,
+// so wait for the next second instead of relying on both landing in the same one
 mkTerm("atlas-claude-work", repos.beta, `'✻ Refactoring the parser… (12s · esc to interrupt)'`);
+{ const s0 = Math.floor(Date.now() / 1000); while (Math.floor(Date.now() / 1000) === s0) await sleep(50); }
+mkTerm("atlas-claude-wait", repos.alpha, `'Do you want to run rm -rf build?' '❯ 1. Yes' '  2. No'`);
 const base = { ...process.env, GIT_CEILING_DIRECTORIES: tmp, HOME: tmp, XDG_CONFIG_HOME: `${tmp}/c`, XDG_STATE_HOME: `${tmp}/s`, ATLAS_TMUX_SOCKET: sock, PATH: `${tmp}/bin:${process.env.PATH}` };
 const results = []; let srv, ch, port;
 const check = (name, ok, extra = "") => { results.push({ name, ok: !!ok, extra }); console.log(`${ok ? "PASS" : "FAIL"} ${name} ${extra}`); };
@@ -77,9 +81,8 @@ let errs = [];
 try {
   start(true);
   let tok = ""; for (let i = 0; i < 50 && !tok; i++) { await sleep(200); try { tok = fs.readFileSync(`${tmp}/c/atlas-command/token`, "utf8").trim(); } catch {} }
-  const dbg = freePort();
-  ch = spawn("/usr/bin/chromium", ["--headless=new", "--no-sandbox", "--disable-gpu", `--remote-debugging-port=${dbg}`, `--user-data-dir=${tmp}/prof`, "about:blank"], { stdio: "ignore" });
-  let list; for (let i = 0; i < 50; i++) { try { list = await (await fetch(`http://127.0.0.1:${dbg}/json`)).json(); if (list.length) break; } catch {} await sleep(200); }
+  ch = spawn("/usr/bin/chromium", ["--headless=new", "--no-sandbox", "--disable-gpu", `--remote-debugging-port=0`, `--user-data-dir=${tmp}/prof`, "about:blank"], { stdio: "ignore" });
+  const list = await devtoolsPages(`${tmp}/prof`);
   const ws = new WebSocket(list.find(x => x.type === "page").webSocketDebuggerUrl); await new Promise(r => (ws.onopen = r));
   let id = 0; const pend = new Map();
   ws.onmessage = m => { const d = JSON.parse(m.data);
@@ -107,7 +110,9 @@ try {
   const txt = s => ev(`${s}`);
   // ---- dark, English, GitHub on: the sidebar
   await load("en", true);
-  await waitFor(`!!SB.pr&&!SB.pr.loading&&document.querySelector('.d-pr.open')&&document.querySelector('.d-pr.merged')`, 25000); await sleep(400);
+  // the sidebar retries a failed PR map only after 30 s: wait past one retry, and say why if it never came
+  const prReady = await waitFor(`!!SB.pr&&!SB.pr.loading&&document.querySelector('.d-pr.open')&&document.querySelector('.d-pr.merged')`, 40000); await sleep(400);
+  check("PR map loaded in the sidebar", prReady, prReady ? "" : await ev(`JSON.stringify({pr:SB.pr,proj:!!SB.proj,github:SB.proj&&SB.proj.github,rt:SB.rt,now:Date.now()})`) + " " + errs.join(" | "));
   check("nav items: Home, My work, Automations, Repositories, Search", await ev(`[...document.querySelectorAll('.d-nav .d-ni .d-nt')].map(e=>e.textContent).join()`) === "Home,My work,Automations,Repositories,Search");
   check("nav shortcuts", await ev(`[...document.querySelectorAll('.d-nav .d-ni kbd')].map(e=>e.textContent).join()`) === "Alt H,Alt M,Alt A,Alt R,Ctrl K");
   check("Home has no right-hand panel", await ev(`document.documentElement.classList.contains('ctx-idle') && getComputedStyle(document.querySelector('#dsk-ctx')).display === 'none' && getComputedStyle(document.querySelector('.d-fab-ctx')).display === 'none'`));
