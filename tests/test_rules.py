@@ -1,4 +1,4 @@
-import importlib.util, json, os, shlex, shutil, stat, subprocess, sys, tempfile, unittest
+import importlib.util, json, os, re, shlex, shutil, stat, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -103,7 +103,24 @@ class Rules(unittest.TestCase):
         seen = []
         self.m.tmux = lambda *a, **k: (seen.append(a), subprocess.CompletedProcess(a, 0, "", ""))[1]
         self.m.launch(agent, str(self.repo), args)
-        return shlex.split(seen[0][-1].split("; exec")[0])
+        argv = shlex.split(seen[0][-1].split("; exec")[0])
+        # rules travel in a file the login shell reads: resolve "$(cat -- 'file')" back to its text
+        return [Path(re.fullmatch(r"\$\(cat -- '?([^']+?)'?\)", a).group(1)).read_text(encoding="utf-8")
+                if a.startswith("$(cat -- ") else a for a in argv]
+
+    def test_long_rules_stay_out_of_the_command(self):
+        m = self.m
+        m.rules_save("global", None, {}, "r" * m.RULES_MAX)
+        m.rules_save("project", str(self.repo), {}, "p" * m.RULES_MAX)
+        seen = []
+        m.tmux = lambda *a, **k: (seen.append(a), subprocess.CompletedProcess(a, 0, "", ""))[1]
+        for a in ("claude", "codex", "gemini"):
+            seen.clear()
+            m.launch(a, str(self.repo), "")
+            self.assertLess(len(seen[0][-1]), 2000)                     # tmux refuses commands over ~16 KB
+        files = list(m.RULES_RUN_DIR.glob("*.txt"))
+        self.assertEqual(len(files), 3)
+        self.assertTrue(all(f.stat().st_mode & 0o777 == 0o600 for f in files))
 
     def test_no_rules_no_injection(self):
         for a in ("claude", "codex", "gemini"):

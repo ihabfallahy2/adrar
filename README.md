@@ -273,7 +273,8 @@ repository path when it has no remote. Everything is stored in `$XDG_CONFIG_HOME
 When both layers are empty nothing is injected. The rules are handed to agents Atlas Command starts (new chats, restored
 sessions and automation runs): Claude Code gets `--append-system-prompt`, Codex `-c developer_instructions=...`, and
 Gemini (agy), which has no system prompt, gets them as its first message (not on a resumed conversation). A flag you
-pass yourself for the same purpose wins. They are informative: Atlas Command does not block any action. API:
+pass yourself for the same purpose wins. The text reaches the agent through a
+file under `$XDG_STATE_HOME/atlas-command/rules/` (mode 600) read at launch, so long rules do not hit tmux's command size limit. They are informative: Atlas Command does not block any action. API:
 `GET /api/rules?cwd=` or `?term=`/`?session=`, and `POST /api/rules` with `{scope, cwd, policy, rules}`.
 
 ## Terminal on desktop

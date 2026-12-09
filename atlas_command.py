@@ -10,6 +10,7 @@ import argparse
 import calendar
 import datetime
 import glob
+import hashlib
 import hmac
 import html
 import ipaddress
@@ -3452,6 +3453,35 @@ def rules_save(scope, cwd, policy, rules):
     return rules_info(cwd)
 
 
+RULES_RUN_DIR = STATE_DIR / "rules"
+RULES_RUN_KEEP = 30 * 86400
+
+
+class ShellFile(str):
+    """A launch argument the login shell reads from this file ("$(cat -- file)"). Rules can be longer than a tmux
+    command may be (about 16 KB), so their text never travels in the command itself."""
+
+
+def rules_file(text):
+    """The text in a 0600 file named by its hash under STATE_DIR/rules; files unused for 30 days are removed."""
+    path = RULES_RUN_DIR / (hashlib.sha256(text.encode("utf-8")).hexdigest()[:24] + ".txt")
+    if not path.exists():
+        _auto_write(path, text)
+        for old in RULES_RUN_DIR.glob("*.txt"):
+            try:
+                if time.time() - old.stat().st_mtime > RULES_RUN_KEEP:
+                    old.unlink()
+            except OSError:
+                pass
+    else:
+        os.utime(path)
+    return ShellFile(path)
+
+
+def shell_arg(a):
+    return f'"$(cat -- {shlex.quote(a)})"' if isinstance(a, ShellFile) else shlex.quote(a)
+
+
 def rules_launch_args(adapter, cwd, extra):
     """Arguments that hand the effective rules to a new agent; [] when there are none, the agent has no way to take
     them, or the user's own arguments already set the same thing (theirs win, nothing is duplicated)."""
@@ -3463,16 +3493,16 @@ def rules_launch_args(adapter, cwd, extra):
     if adapter.id == "claude":
         if any(a == "--append-system-prompt" or a.startswith("--append-system-prompt=") for a in extra):
             return []
-        return ["--append-system-prompt", text]
+        return ["--append-system-prompt", rules_file(text)]
     if adapter.id == "codex":
         if any(a.startswith("developer_instructions=") for a in extra):
             return []
-        return ["-c", "developer_instructions=" + json.dumps(text, ensure_ascii=False)]
+        return ["-c", rules_file("developer_instructions=" + json.dumps(text, ensure_ascii=False))]
     # agy has no system prompt: an initial message, and never on a resumed conversation (it would spend a turn)
     flags = {"-i", "--prompt-interactive", "-p", "--print", "--prompt", "-c", "--continue", "-r", "--resume", "--conversation"}
     if any(a in flags or a.split("=", 1)[0] in flags for a in extra):
         return []
-    return ["-i", "Follow these rules for this session. Acknowledge them in one short line and wait for my task.\n\n" + text]
+    return ["-i", rules_file("Follow these rules for this session. Acknowledge them in one short line and wait for my task.\n\n" + text)]
 
 
 def launch(agent, cwd, args, model=None, effort=None):
@@ -3510,7 +3540,7 @@ def launch(agent, cwd, args, model=None, effort=None):
     base = re.sub(r"[^A-Za-z0-9_-]", "-", Path(cwd).name or "home")[:20]
     name = f"{PREFIX}{agent}-{base}-{secrets.token_hex(2)}"
     opts += rules_launch_args(adapter, cwd, extra)
-    cmd = " ".join([shlex.quote(adapter.command)] + [shlex.quote(a) for a in opts + extra])
+    cmd = " ".join([shlex.quote(adapter.command)] + [shell_arg(a) for a in opts + extra])
     # Una shell de login para que mise/PATH estén disponibles; al salir el agente queda la shell.
     r = tmux("new-session", "-d", "-s", name, "-x", "120", "-y", "40", "-c", cwd,
              os.environ.get("SHELL", "bash"), "-lc", f"{cmd}; exec {os.environ.get('SHELL', 'bash')} -l")
