@@ -88,7 +88,7 @@ instead of taking columns, and a button opens the sidebar. Touch devices keep th
 | ? (outside a text field) or Ctrl/Cmd+/ | Keyboard shortcuts (a small floating window; Esc closes it) |
 | Esc | Close the dialog or the open chat |
 
-**Settings** is a page of its own (the gear at the bottom of the sidebar, `Ctrl/Cmd+,` or Ctrl+K). A category list on the left and a search box that filters settings by name: General (language, version), Agents (installed CLIs, command, how rules reach each one), Rules (global and project editors, inline), Automations & runners, GitHub and Server & security (both read-only: `ATLAS_GITHUB`, `ATLAS_GITHUB_WRITE`, host, port, allowed hosts, trust proxy and the config, state and extensions directories; never the token or the cookie; they are environment options, changed outside the page) and Shortcuts. On narrow windows the category list becomes a selector. `GET /api/settings` returns those read-only facts (same authentication as the other endpoints). Extensions can add a category with `Atlas.registerSettingsSection` (see the extension API below).
+**Settings** is a page of its own (the gear at the bottom of the sidebar, `Ctrl/Cmd+,` or Ctrl+K). A category list on the left and a search box that filters settings by name: General (language, version), Agents (installed CLIs, command, how rules reach each one), Rules (level switcher, Markdown editor, live preview and the agents' own rule files), Automations & runners, GitHub and Server & security (both read-only: `ATLAS_GITHUB`, `ATLAS_GITHUB_WRITE`, host, port, allowed hosts, trust proxy and the config, state and extensions directories; never the token or the cookie; they are environment options, changed outside the page) and Shortcuts. On narrow windows the category list becomes a selector. `GET /api/settings` returns those read-only facts (same authentication as the other endpoints). Extensions can add a category with `Atlas.registerSettingsSection` (see the extension API below).
 
 Sidebar and panel state are remembered in `localStorage` (`atlas.side`, `atlas.ctx`, and `atlas.sb*` for the agent
 filter, grouping, width, collapsed folders and the show-automated / show-temporary / show-hidden toggles).
@@ -270,16 +270,28 @@ most once every 10 s per folder.
 One place for the rules every agent should follow, kept in Atlas Command and not in your repositories or in the agents'
 own config files. There are three levels, and the higher one wins: **chat (local) > project > global**.
 
-- **Global** and **project** rules are edited in **Settings → Rules** (the project editor has a picker of the
-  projects Atlas Command knows). **Rules for this chat** is in the chat's "more" menu and applies to that chat only.
-- **Delivery policy**: `stop_at` (`pr`, `develop`, `release` or `deploy`), `deploy` (how to deploy; none means do not deploy)
-  and `notify` (what to do when finished). Each field comes from the highest level that sets it; an unset field inherits.
-  The Work tab shows the effective delivery target ("Stops at release") and says when it comes from the chat or project rules.
-- **Free rules** in Markdown, in priority order (chat, project, global, 20 KB each), followed by a line telling the agent
-  "If rules conflict, chat rules override project rules, which override global rules."
-- **Override notices**, without AI: each editor lists the fields it overrides at a lower level ("Overrides global: stop at
-  Release → Develop") or that a higher level overrides ("Overridden in project app: ..."), and shows the other levels'
-  free rules, collapsed, to compare.
+- Rules are **Markdown only**. **Settings → Rules** is one page: a level switcher (Global, or Project with a picker of the
+  projects Atlas Command knows), one Markdown editor per level, a live **What the agent receives** preview for the selected
+  project (per agent, with how it is delivered, including unsaved edits) and **Files the agents already load**. **Rules for this
+  chat** is in the chat's "more" menu and applies to that chat only. Each level is up to 20 KB, in priority order (chat,
+  project, global), followed by a line telling the agent "If rules conflict, chat rules override project rules, which override
+  global rules." The other levels' rules appear as plain collapsed notes; there is no conflict detection.
+- **Migration**: the structured delivery policy of earlier versions (`stop_at`, `deploy`, `notify`) is gone from the UI. A layer
+  in `rules.json` that still has policy values is converted when it is loaded into Markdown lines at the top of that layer's text
+  ("Delivery: ...", "Deploy: ...", "When finished: ..."), and the policy is dropped on the next save. `POST /api/rules` still
+  accepts `policy` for compatibility and converts it the same way; it is **deprecated**. The Work tab no longer has a Delivery line.
+- **Files the agents already load**: for the selected project, per agent, the rule files the programs read by themselves. Claude:
+  `~/.claude/CLAUDE.md`, the repository's `CLAUDE.md` and `CLAUDE.local.md`. Codex: `$CODEX_HOME/AGENTS.md` (default
+  `~/.codex/AGENTS.md`), the repository's `AGENTS.md` and `AGENTS.override.md`. agy: `~/.gemini/GEMINI.md` and
+  `~/.gemini/AGENTS.md`, and the repository's `GEMINI.md` and `AGENTS.md` (taken from agy's own bundled documentation and release
+  notes: it has no help text for this). Only the repository root is listed; files in subfolders also apply to what is under them.
+  Your own files (the user-level ones, and a repo-local file git ignores, such as `CLAUDE.local.md`) can be edited from the page with
+  a line diff and an explicit confirmation before anything is written; files tracked by the repository (or not ignored by git)
+  are read-only, change them through an issue and a pull request. A file is written only when you confirm it, never by itself.
+  Writing is safe by construction: the client sends a fixed file id and the project folder, never a path; the server resolves
+  the path, refuses links that leave the expected folder, refuses a save when the file changed since it was loaded (409, the page
+  sends the hash it edited from; creating a missing file sends an empty hash), caps files at 64 KB and replaces the file
+  atomically keeping its mode (new files are 0644, in a directory created if needed for user-level files).
 
 A project is identified by its git `origin` URL (ssh and https clones and worktrees of a repository share it), or by the
 repository path when it has no remote. A chat's rules are stored with the agent and its conversation id (for example
@@ -294,8 +306,7 @@ sessions, resumes from the UI and automation runs): Claude Code gets `--append-s
 and Gemini (agy), which has no system prompt, gets them as its first message (not on a resumed conversation, so a resumed agy chat
 does not receive any level, its own included). A flag you pass yourself for the same purpose wins. The text reaches the agent through a
 file under `$XDG_STATE_HOME/atlas-command/rules/` (mode 600) read at launch, so long rules do not hit tmux's command size limit. They are informative: Atlas Command does not block any action. API:
-`GET /api/rules?cwd=` or `?term=`/`?session=` (the latter add the chat's `local` layer), returning the layers, the `effective` result, the rendered `text` and the
-`overrides` list, and `POST /api/rules` with `{scope, cwd, policy, rules}` where `scope` is `global`, `project` or `local` (with `term` or `session`; the reply has `sent` when a message was tried).
+`GET /api/rules?cwd=` or `?term=`/`?session=` (the latter add the chat's `local` layer), returning the layers (`{rules}` each), the `effective` result, the rendered `text` and the delivery method per agent, and `POST /api/rules` with `{scope, cwd, rules}` (and the deprecated `policy`) where `scope` is `global`, `project` or `local` (with `term` or `session`; the reply has `sent` when a message was tried).
 
 ## Terminal on desktop
 
