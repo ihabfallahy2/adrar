@@ -113,11 +113,12 @@ try {
   // the sidebar retries a failed PR map only after 30 s: wait past one retry, and say why if it never came
   const prReady = await waitFor(`!!SB.pr&&!SB.pr.loading&&document.querySelector('.d-pr.open')&&document.querySelector('.d-pr.merged')`, 40000); await sleep(400);
   check("PR map loaded in the sidebar", prReady, prReady ? "" : await ev(`JSON.stringify({pr:SB.pr,proj:!!SB.proj,github:SB.proj&&SB.proj.github,rt:SB.rt,now:Date.now()})`) + " " + errs.join(" | "));
-  check("nav items: Home, My work, Automations, Repositories, Search", await ev(`[...document.querySelectorAll('.d-nav .d-ni .d-nt')].map(e=>e.textContent).join()`) === "Home,My work,Automations,Repositories,Search");
-  check("nav shortcuts", await ev(`[...document.querySelectorAll('.d-nav .d-ni kbd')].map(e=>e.textContent).join()`) === "Alt H,Alt M,Alt A,Alt R,Ctrl K");
+  check("top bar tabs: Agents, My work, Repositories, History, Automations", await ev(`[...document.querySelectorAll('#top .tb-tabs .tb-tab')].map(e=>e.textContent).join()`) === "Agents,My work,Repositories,History,Automations");
+  check("the sidebar keeps only the session list (no nav items, no Settings entry)", await ev(`!document.querySelector('#dsk-side .d-nav,#dsk-side .d-ni,#dsk-side .d-set,#dsk-side .d-foot')&&!!document.querySelector('#top .tb-gear')`));
+  check("nav shortcuts", await ev(`[...document.querySelectorAll('#top .tb-tab')].map(e=>(/\\(([^)]+)\\)/.exec(e.title)||[])[1]||"").join()`) === "Alt+H,Alt+M,Alt+R,,Alt+A");
   check("Home has no right-hand panel", await ev(`document.documentElement.classList.contains('ctx-idle') && getComputedStyle(document.querySelector('#dsk-ctx')).display === 'none' && getComputedStyle(document.querySelector('.d-fab-ctx')).display === 'none'`));
   check("old controls are gone", await ev(`!document.querySelector('input.d-search,.d-grpf,.d-agf,.d-new,.d-top')`));
-  check("header has name, back, forward, collapse", await ev(`document.querySelector('.d-brand').textContent`) === "adrar" && await ev(`document.querySelectorAll('.d-hbs .d-ib').length`) === 3);
+  check("top bar has the name; the sidebar header has back, forward, collapse", await ev(`document.querySelector('#top .tb-word').textContent`) === "adrar" && await ev(`document.querySelectorAll('.d-hbs .d-ib').length`) === 3);
   check("Sessions header with filter and new", await ev(`document.querySelector('.d-sech').textContent`) === "Sessions" && await ev(`!!document.querySelector('.d-sech .d-filt')&&!!document.querySelector('.d-sech .d-plus')`));
   const folders = await ev(`[...document.querySelectorAll('.d-fold')].map(e=>e.querySelector('.d-tt').textContent+(e.classList.contains('d-l1')?'^':'')).join()`);
   check("project folders with worktrees nested under their repository", folders === "alpha,alpha-wt-1^,alpha-wt-2^,beta,plain,gamma,delta", folders);
@@ -159,7 +160,7 @@ try {
   // ---- history arrows and shortcuts
   check("back and forward start disabled", await ev(`document.querySelector('.d-back').disabled&&document.querySelector('.d-fwd').disabled`));
   await keyEv("KeyM", { alt: true }); await sleep(900);
-  check("Alt+M opens My work", await ev(`topOf(tab)?.page`) === "mywork" && await ev(`document.querySelector('.d-mywork').classList.contains('sel')&&!document.querySelector('.d-home').classList.contains('sel')`));
+  check("Alt+M opens My work", await ev(`topOf(tab)?.page`) === "mywork" && await ev(`document.querySelector('.tb-tab[data-tb=mywork]').classList.contains('on')&&!document.querySelector('.tb-tab[data-tb=agents]').classList.contains('on')`));
   await waitFor(`document.querySelectorAll('.hm-it').length>0`);
   const wk = []; for (let i = 0; i < 3; i++) { await ev(`document.querySelectorAll('.pg-seg button')[${i}].click()`); await sleep(200); wk.push(await ev(`document.querySelectorAll('.pg-rows .hm-it').length`)); }
   check("My work page: three segments with their lists", wk.join() === "2,1,1", wk.join());
@@ -170,7 +171,7 @@ try {
   await ev(`PG.wrepo="";document.querySelectorAll('.pg-seg button')[0].click()`); await sleep(300);
   await shot("mywork-page.png");
   await keyEv("KeyR", { alt: true }); await sleep(900);
-  check("Alt+R opens Repositories", await ev(`topOf(tab)?.page`) === "repos" && await ev(`document.querySelector('.d-repos').classList.contains('sel')`));
+  check("Alt+R opens Repositories", await ev(`topOf(tab)?.page`) === "repos" && await ev(`document.querySelector('.tb-tab[data-tb=repos]').classList.contains('on')`));
   await waitFor(`document.querySelectorAll('.pg-repo-row').length>=4`);
   const names2 = await ev(`[...document.querySelectorAll('.pg-repo-row .hm-rt')].map(e=>e.textContent).join()`);
   check("Repositories page lists every local repository (worktrees nested)", names2 === "alpha,beta,gamma,delta", names2);
@@ -180,7 +181,7 @@ try {
   await waitFor(`document.querySelectorAll('.pg-main .wb-card').length>=4`, 15000);
   check("repository page: header, worktrees, branches, releases, milestones, activity", await ev(`document.querySelector('.pg-h h1').textContent`) === "alpha" && await ev(`document.querySelectorAll('.pg-main .wb-card').length`) === 4 && await ev(`/Worktrees/.test(document.querySelector('.pg-main').textContent)`) && /Alpha project/.test(await ev(`document.querySelector('.pg-main').textContent`)) && /v1.0/.test(await ev(`document.querySelector('.pg-main').textContent`)));
   check("repository page is full width in the main area", await ev(`document.querySelector('.pg-in').getBoundingClientRect().width`) > 700);
-  check("Repositories stays selected on a repository page", await ev(`document.querySelector('.d-repos').classList.contains('sel')`));
+  check("Repositories stays selected on a repository page", await ev(`document.querySelector('.tb-tab[data-tb=repos]').classList.contains('on')`));
   await ev(`document.querySelector('.pg-srch .pg-q').value='nav';document.querySelector('.pg-srch .pg-q').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))`); await sleep(1500);
   check("repository page: PR search", /Nav tree/.test(await ev(`document.querySelector('.pg-res').textContent`)), await ev(`document.querySelector('.pg-res').textContent`));
   await ev(`store.set("ctx",false);dskFlag("ctx-on",false);dskEls.tgC.setAttribute("aria-pressed","false");ctxSync()`); await sleep(300);
@@ -194,15 +195,15 @@ try {
   check("back returns to Repositories", await ev(`topOf(tab)?.page`) === "repos");
   await ev(`document.querySelector('.d-fwd').click()`); await sleep(900);
   check("forward returns to the repository page", await ev(`topOf(tab)?.page`) === "repo");
-  await ev(`document.querySelector('.d-nav .d-home').click()`); await sleep(900);
-  check("Home item returns to Home", await ev(`!topOf(tab)`) && await ev(`document.querySelector('.d-home').classList.contains('sel')`));
+  await ev(`document.querySelector('.tb-tab[data-tb=agents]').click()`); await sleep(900);
+  check("Home item returns to Home", await ev(`!topOf(tab)`) && await ev(`document.querySelector('.tb-tab[data-tb=agents]').classList.contains('on')`));
   // closing a chat with Esc is recorded in the history, so Back returns to it
   await ev(`document.querySelector('.d-row:not(.d-term):not(.d-grp)').click()`); await sleep(900);
   const opened = await ev(`topOf(tab)?.id`);
   await ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))`); await sleep(900);
   check("Esc closes the chat", opened && await ev(`!topOf(tab)`));
   check("Back after Esc returns to the closed chat", (await ev(`document.querySelector('.d-back').click()`), await sleep(900), await ev(`topOf(tab)?.id`) === opened));
-  await ev(`document.querySelector('.d-nav .d-home').click()`); await sleep(900);
+  await ev(`document.querySelector('.tb-tab[data-tb=agents]').click()`); await sleep(900);
   // closing a chat with Esc is recorded like other navigation
   await ev(`openSess(cache.sessions[0].id)`); await sleep(900);
   const nh = await ev(`NAV.h.length`);
@@ -229,15 +230,15 @@ try {
   check("back from a session returns to Home", await ev(`!topOf(tab)`));
   await keyEv("KeyH", { alt: true }); await sleep(500);
   // keyboard: arrows in the palette
-  await ev(`document.querySelector('.d-nav [data-nav=search]').click()`); await sleep(500);
+  await keyEv("KeyK", { ctrl: true }); await sleep(500);
   await ev(`document.querySelector('.sp-in').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}))`);
-  check("Search item opens the palette and arrows move the selection", await ev(`document.querySelectorAll('.sp-row')[1].classList.contains('on')`));
+  check("Ctrl+K opens the palette and arrows move the selection", await ev(`document.querySelectorAll('.sp-row')[1].classList.contains('on')`));
   await ev(`document.querySelector('.k-sheet .k-sclose')?.click()`); await waitFor(`!document.querySelector('.sp')`, 4000);
   check("palette closes", await ev(`!document.querySelector('.sp')`));
   // light, Spanish
   await load("es", false);
   await waitFor(`!!SB.pr&&!SB.pr.loading&&document.querySelector('.d-pr.open')&&document.querySelector('.d-pr.merged')`, 25000); await sleep(300);
-  check("Spanish labels", await ev(`[...document.querySelectorAll('.d-nav .d-nt')].map(e=>e.textContent).join()`) === "Inicio,Mi trabajo,Automatizaciones,Repositorios,Buscar" && await ev(`document.querySelector('.d-sech').textContent`) === "Sesiones");
+  check("Spanish labels", await ev(`[...document.querySelectorAll('#top .tb-tab')].map(e=>e.textContent).join()`) === "Agentes,Mi trabajo,Repositorios,Historial,Automatizaciones" && await ev(`document.querySelector('.d-sech').textContent`) === "Sesiones");
   await shot("sidebar-light.png");
   // narrow desktop windows keep the desktop shell
   for (const w of [900, 560]) {
@@ -247,8 +248,8 @@ try {
     check(`${w} px: sidebar hidden until asked, page uses the full width`, await ev(`getComputedStyle(document.querySelector('#dsk-side')).visibility === 'hidden' && document.querySelector('.tabv').getBoundingClientRect().width >= innerWidth - 2`));
     await ev(`document.querySelector('.d-fab-side').click()`); await sleep(400);
     check(`${w} px: the toggle opens the sidebar as an overlay`, await ev(`getComputedStyle(document.querySelector('#dsk-side')).visibility === 'visible' && document.querySelector('.tabv').getBoundingClientRect().width >= innerWidth - 2`));
-    await ev(`document.querySelector('.d-ni').click()`); await sleep(400);
-    check(`${w} px: choosing an item closes the overlay`, await ev(`!document.documentElement.classList.contains('side-ov')`));
+    await ev(`document.querySelector('.tb-tab[data-tb=agents]').click()`); await sleep(400);
+    check(`${w} px: choosing a top bar tab closes the overlay`, await ev(`!document.documentElement.classList.contains('side-ov')`));
   }
   await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false }); await ev(`dispatchEvent(new Event("resize"))`); await sleep(600);
   check("back to wide: sidebar is a column again", await ev(`!document.documentElement.classList.contains('narrow') && getComputedStyle(document.querySelector('#dsk-side')).position === 'relative'`));

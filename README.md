@@ -99,8 +99,12 @@ It is not published yet; [`.github/workflows/pages.yml`](.github/workflows/pages
 ## Desktop layout & shortcuts
 
 On a window at least 480 px wide with a mouse, the UI becomes a desktop workspace: a left sidebar (history arrows,
-global navigation, a tree of sessions, a gear for Settings), the conversation or a page filling the main
-area under a 48 px header, and an optional right context panel (see below). Below 1100 px (a tiled window) the sidebar and the context panel float over the page
+a tree of sessions), the conversation or a page filling the main
+area, and an optional right context panel (see below). Above all of it a top bar (the same on every screen size) holds the symbol,
+which breathes while any agent works, the `adrar` wordmark, the section tabs (Agents, My work, Repositories, History, Automations), a gear
+for Settings and live counters (`2 working · 1 waiting`). On phones the bar sits above the Agents and History screens and its tabs scroll sideways.
+Home opens with the Tifinagh greeting `ⴰⵣⵓⵍ`, a time-of-day greeting, a summary line, the composer, the agents that need you, the running agents and your
+projects; on phones the composer is compact (text above one row: `+`, agent, folder, send). Below 1100 px (a tiled window) the sidebar and the context panel float over the page
 instead of taking columns, and a button opens the sidebar. Touch devices keep the phone layout. Sheets open as centred dialogs.
 
 | Shortcut | Action |
@@ -117,13 +121,13 @@ instead of taking columns, and a button opens the sidebar. Touch devices keep th
 | ? (outside a text field) or Ctrl/Cmd+/ | Keyboard shortcuts (a small floating window; Esc closes it) |
 | Esc | Close the dialog or the open chat |
 
-**Settings** is a page of its own (the gear at the bottom of the sidebar, `Ctrl/Cmd+,` or Ctrl+K). A category list on the left and a search box that filters settings by name: General (language, version), Agents (installed CLIs, command, how rules reach each one), Rules (level switcher, Markdown editor, live preview and the agents' own rule files), Automations & runners, GitHub and Server & security (both read-only: `ADRAR_GITHUB`, `ADRAR_GITHUB_WRITE`, host, port, allowed hosts, trust proxy and the config, state and extensions directories; never the token or the cookie; they are environment options, changed outside the page) and Shortcuts. On narrow windows the category list becomes a selector. `GET /api/settings` returns those read-only facts (same authentication as the other endpoints). Extensions can add a category with `Adrar.registerSettingsSection` (see the extension API below).
+**Settings** is a page of its own (the gear at the right end of the top bar, `Ctrl/Cmd+,` or Ctrl+K). A category list on the left and a search box that filters settings by name: General (language, version), Agents (installed CLIs, command, how rules reach each one), Rules (level switcher, Markdown editor, live preview and the agents' own rule files), Automations & runners, GitHub and Server & security (both read-only: `ADRAR_GITHUB`, `ADRAR_GITHUB_WRITE`, host, port, allowed hosts, trust proxy and the config, state and extensions directories; never the token or the cookie; they are environment options, changed outside the page) and Shortcuts. On narrow windows the category list becomes a selector. `GET /api/settings` returns those read-only facts (same authentication as the other endpoints). Extensions can add a category with `Adrar.registerSettingsSection` (see the extension API below).
 
 Sidebar and panel state are remembered in `localStorage` (`adrar.side`, `adrar.ctx`, and `adrar.sb*` for the agent
 filter, grouping, width, collapsed folders and the show-automated / show-temporary / show-hidden toggles).
 
-The sidebar has, from the top: the app name with back / forward arrows (history across Home, pages, chats and
-sessions) and the collapse button; the navigation list (Home, My work, Repositories, Search); and the "Sessions" tree
+The sidebar has, from the top: back / forward arrows (history across Home, pages, chats and
+sessions) and the collapse button; and the "Sessions" tree
 with a filter menu (agent, group by project or date, show automated / temporary / hidden sessions) and a "+" for a new
 chat. The tree has "Quick chats" (sessions without a project) and one folder per project; git worktrees are nested under
 their main repository's folder. Rows are one line: the icon shows the state (spinner while working, amber dot while

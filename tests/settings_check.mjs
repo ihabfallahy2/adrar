@@ -56,19 +56,19 @@ try {
   await send("Page.navigate", { url: "about:blank" }); await sleep(200);
   await send("Page.navigate", { url: `http://127.0.0.1:${port}/` });
   await waitFor(`window.Adrar&&AdrarUI.visible!==undefined`); await ev(`Adrar.setVisibility(true)`);
-  await waitFor(`document.querySelector('.d-nav')`, 12000);
+  await waitFor(`document.querySelector('#dsk-side .d-list')`, 12000);
 
   // ---- open: gear, Ctrl+, ----
   check("the old Settings & shortcuts sheet is gone", await ev(`typeof dskAbout==="undefined"`));
-  check("the gear sits at the bottom of the sidebar", await ev(`!!document.querySelector('#dsk-side .d-foot .d-set svg')&&/Settings/.test(document.querySelector('.d-set').textContent)`));
-  await click(".d-set");
+  check("the gear sits at the right end of the top bar, not in the sidebar", await ev(`!!document.querySelector('#top .tb-gear svg')&&/Settings/.test(document.querySelector('.tb-gear').getAttribute('aria-label'))&&!document.querySelector('#dsk-side .d-set')`));
+  await click(".tb-gear");
   check("the gear opens the Settings page (no sheet)", await waitFor(`document.querySelector('.st-cat')`, 6000) && await cnt(".k-sheet.k-on") === 0 && await txt(".pg-h h1") === "Settings");
-  check("the gear is marked as current", await ev(`document.querySelector('.d-set').classList.contains('sel')`));
-  check("no main nav item is marked while in Settings", await cnt("#dsk-side .d-ni.sel") === 0);
-  check("the gear icon has a size", await ev(`(()=>{const r=document.querySelector('.d-set svg').getBoundingClientRect();return r.width>=12&&r.height>=12})()`));
+  check("the gear is marked as current", await ev(`document.querySelector('.tb-gear').classList.contains('on')`));
+  check("no section tab is marked while in Settings", await cnt("#top .tb-tab.on") === 0);
+  check("the gear icon has a size", await ev(`(()=>{const r=document.querySelector('.tb-gear svg').getBoundingClientRect();return r.width>=12&&r.height>=12})()`));
   check("categories", await cats() === "general,agents,rules,automations,github,server,shortcuts", await cats());
   await shot("settings-general.png");
-  const home = async () => { await click(".d-ni.d-home"); return waitFor(`!document.querySelector('.st-cat')`, 5000); };   // the closed page leaves the DOM after its transition
+  const home = async () => { await click(".tb-tab[data-tb=agents]"); return waitFor(`!document.querySelector('.st-cat')`, 5000); };   // the closed page leaves the DOM after its transition
   check("home is shown again", await home());
   await key(",", { code: "Comma", ctrlKey: true });
   check("Ctrl+, opens Settings", await waitFor(`document.querySelector('.st-cat')`, 4000));

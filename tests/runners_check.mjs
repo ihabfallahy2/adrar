@@ -90,10 +90,10 @@ try {
   await send("Page.navigate", { url: "about:blank" }); await sleep(200);
   await send("Page.navigate", { url: `http://127.0.0.1:${port}/` });
   await waitFor(`window.Adrar&&AdrarUI.visible!==undefined`); await ev(`Adrar.setVisibility(true)`);
-  await waitFor(`document.querySelector('.d-nav')`, 12000);
+  await waitFor(`document.querySelector('#top .tb-tabs')`, 12000);
 
   // ---- 1. Settings -> Runners ----
-  await click(".d-set"); await waitFor(`document.querySelector('.st-cat[data-cat=automations]')`, 6000); await click(".st-cat[data-cat=automations]");
+  await click(".tb-gear"); await waitFor(`document.querySelector('.st-cat[data-cat=automations]')`, 6000); await click(".st-cat[data-cat=automations]");
   check("settings has a Runners section with the empty state", await waitFor(`document.querySelector('.rn-sec')`, 4000) && await waitFor(`/No runners yet/.test(document.querySelector('.rn-list')?.textContent||'')`, 4000));
   await click(".rn-addb");
   check("add dialog opens with name, URL and a password token field", await waitFor(`document.querySelector('.rn-form')`, 3000) && await ev(`document.querySelectorAll('.rn-form input').length===3&&document.querySelector('.rn-form input[type=password]')!==null`));
