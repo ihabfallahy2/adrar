@@ -3,48 +3,49 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Install · adrar</title>
-<meta name="description" content="Requirements and steps to install, update and remove adrar.">
-<meta name="color-scheme" content="dark light">
+<title>Installation · adrar docs</title>
+<meta name="description" content="adrar needs no packages: the server uses only the Python standard library. Clone the repository, start it and open the link with your token.">
+<meta name="color-scheme" content="light dark">
+<script>try{var m=localStorage.getItem("adrar.site-theme");if(m==="light"||m==="dark")document.documentElement.dataset.theme=m}catch(e){}</script>
 <link rel="stylesheet" href="fonts.css">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="docs.css">
+<script src="search-index.js" defer></script>
 <script src="site.js" defer data-copy="Copy" data-copied="Copied"></script>
 </head>
-<body>
+<body class="dp">
 <a class="skip" href="#main">Skip to content</a>
-<header class="top"><div class="wrap bar"><a class="brand" href="index.html">adrar</a><nav aria-label="Main"><a href="index.html">Home</a><a href="install.html" aria-current="page">Install</a><a href="configuration.html">Configuration</a><a href="security.html">Security</a><a href="automations.html">Automations</a><a href="extensions.html">Extensions</a><a href="faq.html">FAQ</a></nav><a class="lang" href="es/install.html" hreflang="es" lang="es">Español</a></div></header>
-<main id="main" class="wrap">
-
-<h1>Install</h1>
-<h2>Requirements</h2>
+<header class="dh"><div class="dh-in"><a class="brand" href="index.html"><svg width="26" height="26" viewBox="0 0 64 64" aria-hidden="true"><circle class="ring" cx="32" cy="32" r="14" fill="none" stroke-width="5.5"/><line class="axis" x1="32" y1="10" x2="32" y2="54" stroke-width="5.5" stroke-linecap="round"/></svg><span class="b1">adrar</span><span class="b2">docs</span></a><div class="sq"><label for="q">Search the documentation</label><input id="q" type="search" placeholder="Search the documentation" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="sr" data-none="No results"><ul id="sr" class="sr" role="listbox" hidden></ul></div><nav class="dl" aria-label="Links"><a class="web" href="index.html">Web</a><a href="https://github.com/example/adrar">GitHub</a><button type="button" class="theme" aria-label="Switch between light and dark theme"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"/></svg></button><a class="lang" href="es/install.html" hreflang="es" lang="es">ES</a></nav></div></header>
+<div class="dw"><nav class="chap" aria-label="Chapters"><p class="lab">Guide</p><a href="quickstart.html" class="nv"><span aria-hidden="true">ⴰ</span>Quick start</a><a href="install.html" class="nv" aria-current="page"><span aria-hidden="true">ⴱ</span>Installation</a><a href="configuration.html" class="nv"><span aria-hidden="true">ⴳ</span>Configuration</a><a href="automations.html" class="nv"><span aria-hidden="true">ⴷ</span>Automations</a><a href="extensions.html" class="nv"><span aria-hidden="true">ⴻ</span>Extensions</a><a href="security.html" class="nv"><span aria-hidden="true">ⴼ</span>Security</a><a href="faq.html" class="nv"><span aria-hidden="true">ⴽ</span>FAQ</a><p class="tnote">Each chapter carries a letter of the Tifinagh alphabet, in its order: ⴰ, ⴱ, ⴳ, ⴷ…</p></nav>
+<main id="main"><p class="crumb">Guide / Installation</p><div class="ttl"><span class="badge" aria-hidden="true">ⴱ</span><h1>Installation</h1></div><p class="lead">adrar needs no packages: the server uses only the Python standard library. Clone the repository, start it and open the link with your token.</p><h2 id="requirements">Requirements</h2>
 <ul><li>Linux (the app reads <code>/proc</code> and drives <code>tmux</code>; other systems are not supported yet).</li>
 <li>Python 3.10 or newer. Nothing else to install: it uses only the standard library.</li>
 <li><code>tmux</code>.</li>
 <li>At least one agent CLI, installed and logged in with your own account: <code>claude</code> (Claude Code), <code>codex</code> (Codex) or <code>agy</code> (Gemini CLI).</li></ul>
-<h2>Steps</h2>
-<ol class="steps"><li><p>Clone the repository and start the server:</p><div class="code"><button class="copy" type="button" data-copy></button><pre><code>git clone &lt;repository-url&gt; adrar
-cd adrar
-python3 adrar.py serve</code></pre></div></li>
-<li><p>In another terminal, print the link with your access token:</p><div class="code"><button class="copy" type="button" data-copy></button><pre><code>./adrar url</code></pre></div><p>Open it once per browser. The browser stores a cookie, so you do not need the token in the address afterwards. The cookie lasts 30 days and is renewed whenever you open the page. The server listens on <code>127.0.0.1:8790</code> by default.</p></li>
-<li><p>Pick an agent in the page to start a chat, or start one from a terminal and still drive it from the browser:</p><div class="code"><button class="copy" type="button" data-copy></button><pre><code>./adrar-run claude    # or codex, gemini</code></pre></div></li></ol>
-<h2>Run it as a systemd user service</h2>
-<p>The repository includes <code>adrar.service</code>. Edit <code>ExecStart</code> so that it points to your clone, then:</p><div class="code"><button class="copy" type="button" data-copy></button><pre><code>mkdir -p ~/.config/systemd/user
+<h2 id="start-it">Start it</h2>
+<p>Clone the repository and start the server:</p><div class="cb"><div class="cbh"><span>terminal</span><button class="copy" type="button" data-copy></button></div><pre><code><span class="pr"></span>git clone &lt;repository-url&gt; adrar
+<span class="pr"></span>cd adrar
+<span class="pr"></span><span class="cm">./adrar</span> serve</code></pre></div>
+<p>In another terminal, print the link with your access token:</p><div class="cb"><div class="cbh"><span>terminal</span><button class="copy" type="button" data-copy></button></div><pre><code><span class="pr"></span><span class="cm">./adrar</span> url <span class="cc"># prints the link with your token</span></code></pre></div>
+<p>Open it once per browser. The browser stores a cookie, so you do not need the token in the address afterwards. The cookie lasts 30 days and is renewed whenever you open the page. The server listens on <code>127.0.0.1:8790</code> by default.</p>
+<p>Pick an agent in the page to start a chat.</p>
+<div class="co tip"><svg width="28" height="28" viewBox="0 0 64 64" aria-hidden="true"><circle class="r" cx="32" cy="32" r="14" fill="none" stroke-width="6"/><line class="a" x1="32" y1="10" x2="32" y2="54" stroke-width="6" stroke-linecap="round"/></svg><div><strong>Follow an agent started from a terminal</strong><span>Use <code>./adrar-run claude</code> (or <code>codex</code>, <code>gemini</code>) and it appears on the web as one more session; you can still drive it from the browser.</span></div></div>
+<div class="co warn"><svg width="28" height="28" viewBox="0 0 64 64" aria-hidden="true"><circle class="r" cx="32" cy="32" r="14" fill="none" stroke-width="6"/><line class="a s1" x1="32" y1="10" x2="32" y2="19.5" stroke-width="6" stroke-linecap="round"/><line class="a s2" x1="32" y1="27.5" x2="32" y2="36.5" stroke-width="6" stroke-linecap="round"/><line class="a s3" x1="32" y1="44.5" x2="32" y2="54" stroke-width="6" stroke-linecap="round"/></svg><div><strong>Before opening it to other machines</strong><span>By default it only listens locally. Read the <a href="security.html">Security</a> chapter before changing that.</span></div></div>
+<h2 id="start-it-with-the-system">Start it with the system</h2>
+<p>The repository includes <code>adrar.service</code>. Edit <code>ExecStart</code> so that it points to your clone, then:</p><div class="cb"><div class="cbh"><span>terminal</span><button class="copy" type="button" data-copy></button></div><pre><code>mkdir -p ~/.config/systemd/user
 cp adrar.service ~/.config/systemd/user/
 systemctl --user daemon-reload
 systemctl --user enable --now adrar</code></pre></div>
 <p>The unit uses <code>%h</code>, so with a clone at <code>~/adrar</code> it works unchanged. To keep the service running when you are logged out, run <code>loginctl enable-linger</code>.</p>
-<h2>Update</h2>
-<p>Pull the new version. A running server watches its own source file and restarts itself when <code>adrar.py</code> changes (it keeps the previous version if the new file has a syntax error). Changes to the files in <code>ui/</code> are served on the next page load.</p><div class="code"><button class="copy" type="button" data-copy></button><pre><code>cd adrar
+<h2 id="update">Update</h2>
+<p>Pull the new version. A running server watches its own source file and restarts itself when <code>adrar.py</code> changes (it keeps the previous version if the new file has a syntax error). Changes to the files in <code>ui/</code> are served on the next page load.</p><div class="cb"><div class="cbh"><span>terminal</span><button class="copy" type="button" data-copy></button></div><pre><code>cd adrar
 git pull</code></pre></div>
 <p>Check the <code>CHANGELOG.md</code> in the repository before updating. To replace your access token use <code>./adrar rotate-token</code> and restart the service.</p>
-<h2>Uninstall</h2>
-<div class="code"><button class="copy" type="button" data-copy></button><pre><code>systemctl --user disable --now adrar
+<h2 id="uninstall">Uninstall</h2>
+<div class="cb"><div class="cbh"><span>terminal</span><button class="copy" type="button" data-copy></button></div><pre><code>systemctl --user disable --now adrar
 rm ~/.config/systemd/user/adrar.service
 rm -r ~/.config/adrar ~/.local/state/adrar
 rm -r adrar            # the clone</code></pre></div>
-<p>The first two lines apply only if you installed the service. The two directories hold your token, extensions and the list of open sessions; paths follow <a href="configuration.html">XDG variables</a> if you set them. Project folders may contain a <code>.adrar/uploads</code> directory with files you attached; delete it if you no longer need it. Running tmux sessions named <code>adrar-*</code> are not removed automatically: close them from the app or with <code>tmux kill-session</code>.</p>
-
-</main>
-<footer class="wrap foot"><p>adrar is an independent project. Claude Code, Codex and Gemini CLI are products of their respective owners and are used here only to describe compatibility.</p></footer>
+<p>The first two lines apply only if you installed the service. The two directories hold your token, extensions and the list of open sessions; paths follow <a href="configuration.html">XDG variables</a> if you set them. Project folders may contain a <code>.adrar/uploads</code> directory with files you attached; delete it if you no longer need it. Running tmux sessions named <code>adrar-*</code> are not removed automatically: close them from the app or with <code>tmux kill-session</code>.</p><div class="pnav"><a href="quickstart.html" class="pn prev"><span class="pl">← Previous</span><span class="pt"><span class="tf" aria-hidden="true">ⴰ</span>Quick start</span></a><a href="configuration.html" class="pn next"><span class="pl">Next →</span><span class="pt"><span class="tf" aria-hidden="true">ⴳ</span>Configuration</span></a></div></main><aside class="otp" aria-label="On this page"><p class="lab">On this page</p><a href="#requirements" class="on">Requirements</a><a href="#start-it">Start it</a><a href="#start-it-with-the-system">Start it with the system</a><a href="#update">Update</a><a href="#uninstall">Uninstall</a></aside></div>
+<footer class="df"><p>adrar is an independent project. Claude Code, Codex and Gemini CLI are products of their respective owners and are used here only to describe compatibility.</p></footer>
 </body>
 </html>
