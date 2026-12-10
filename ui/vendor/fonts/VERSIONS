@@ -1,0 +1,49 @@
+Vendored third-party fonts (SIL Open Font License 1.1), downloaded once from Google Fonts (fonts.googleapis.com css2
+API, per-subset variable WOFF2) and copied unmodified. Nothing is fetched at runtime. Licences: OFL-<Family>.txt, from
+the upstream repositories. Total: 224048 bytes.
+
+Upstream versions: Space Grotesk 2.0.0 (github.com/floriankarsten/space-grotesk), Inter 4.1 (github.com/rsms/inter),
+JetBrains Mono 2.304 (github.com/JetBrains/JetBrainsMono), Noto Sans Tifinagh 2.006 (github.com/notofonts/tifinagh).
+Google Fonts file revisions: Space Grotesk v22, Inter v21, JetBrains Mono v24, Noto Sans Tifinagh v21.
+
+SpaceGrotesk-latin-ext.woff2
+  family: Space Grotesk, weights 500 700, subset latin-ext
+  source: https://fonts.gstatic.com/s/spacegrotesk/v22/V8mDoQDjQSkFtoMM3T6r8E7mPb94C-s0.woff2
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF
+  size: 18940 bytes
+  sha256: 952dddb45d2f96f71cbf3b7f510b24379afc3c89ea02fcf89d377b45d62c0166
+
+SpaceGrotesk-latin.woff2
+  family: Space Grotesk, weights 500 700, subset latin
+  source: https://fonts.gstatic.com/s/spacegrotesk/v22/V8mDoQDjQSkFtoMM3T6r8E7mPbF4Cw.woff2
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD
+  size: 22288 bytes
+  sha256: 0640890476fc1198ab4de571fb658de443c4d85b66466ec09534a8737ab1ce9d
+
+Inter-latin-ext.woff2
+  family: Inter, weights 400 600, subset latin-ext
+  source: https://fonts.gstatic.com/s/inter/v21/UcC73FwrK3iLTeHuS_nVMrMxCp50SjIa25L7SUc.woff2
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF
+  size: 85164 bytes
+  sha256: 8bfb02595f5ea5b0869793008207c2b3cd9f8bebb4760c53f761c23c5d80b110
+
+Inter-latin.woff2
+  family: Inter, weights 400 600, subset latin
+  source: https://fonts.gstatic.com/s/inter/v21/UcC73FwrK3iLTeHuS_nVMrMxCp50SjIa1ZL7.woff2
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD
+  size: 48368 bytes
+  sha256: 7607354f1c7c3affaa83d5efbc70b35528d5f4a9d2976f5537c21a5ffc9caa90
+
+JetBrainsMono-latin.woff2
+  family: JetBrains Mono, weights 400 500, subset latin
+  source: https://fonts.gstatic.com/s/jetbrainsmono/v24/tDbv2o-flEEny0FZhsfKu5WU4zr3E_BX0PnT8RD8yKwBNntkaToggR7BYRbKPxDcwg.woff2
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD
+  size: 31432 bytes
+  sha256: 83c005d49d8a6a50474c73a5a36ac0468076e9c4a29da7bdb14995d80560a5be
+
+NotoSansTifinagh-tifinagh.woff2
+  family: Noto Sans Tifinagh, weights 400, subset tifinagh
+  source: https://fonts.gstatic.com/s/notosanstifinagh/v21/I_uzMoCduATTei9eI8dawkHIwvmhCvbXzbPFQXc.woff2
+  unicode-range: U+02C7, U+0301-0302, U+0304, U+0306-0309, U+0323, U+0331, U+200C-200D, U+202E, U+25CC, U+2D30-2D7F
+  size: 17856 bytes
+  sha256: 71859310cf3504d2857ab302046f74e47a8058733ac7afdd0ca775e7f26c43d1

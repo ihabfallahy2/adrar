@@ -5898,6 +5898,13 @@ for _name, _ctype in (("xterm.js", "text/javascript; charset=utf-8"), ("xterm.cs
                       ("addon-fit.js", "text/javascript; charset=utf-8")):
     PUBLIC["/ui/vendor/xterm/" + _name] = (_ctype, (Path(__file__).with_name("ui") / "vendor" / "xterm" / _name).read_bytes())
 
+# Self-hosted typefaces (SIL OFL), served like the other public static files but cached for a year: the file names are
+# versioned by VERSIONS, never reused for different bytes. See ui/vendor/fonts/VERSIONS.
+FONT_CACHE = "public, max-age=31536000, immutable"
+PUBLIC["/ui/fonts.css"] = ("text/css; charset=utf-8", (Path(__file__).with_name("ui") / "fonts.css").read_bytes())
+for _f in sorted((Path(__file__).with_name("ui") / "vendor" / "fonts").glob("*.woff2")):
+    PUBLIC["/ui/vendor/fonts/" + _f.name] = ("font/woff2", _f.read_bytes())
+
 # Extensions: optional *.js files the owner drops in a directory; they are served to authenticated clients only and
 # injected into the page. They run with full page privileges, so only files the owner put there are ever listed.
 EXT_NAME = re.compile(r"[A-Za-z0-9._-]+\.js")
@@ -6089,6 +6096,8 @@ class Handler(BaseHTTPRequestHandler):
             ctype, body = PUBLIC[u.path]
             self.send_response(200)
             self.send_header("Content-Type", ctype)
+            if ctype == "font/woff2" or u.path == "/ui/fonts.css":
+                self.send_header("Cache-Control", FONT_CACHE)
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
