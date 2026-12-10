@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" role="img" aria-label="adrar — Run and watch every coding agent from one summit.">
+  <title>adrar</title>
+  <defs>
+    <clipPath id="card-clip">
+      <rect width="1280" height="640"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#card-clip)">
+    <rect width="1280" height="640" fill="#1C1712"/>
+    <g transform="translate(760 -20) scale(9.375)" opacity="0.12">
+      <circle cx="32" cy="32" r="14" fill="none" stroke="#E0A84E" stroke-width="5"/>
+      <line x1="32" y1="10" x2="32" y2="54" stroke="#F3EDE6" stroke-width="5" stroke-linecap="round"/>
+    </g>
+    <g transform="translate(80 76) scale(1.375)">
+      <circle cx="32" cy="32" r="14" fill="none" stroke="#E0A84E" stroke-width="5"/>
+      <line x1="32" y1="10" x2="32" y2="54" stroke="#F3EDE6" stroke-width="5" stroke-linecap="round"/>
+    </g>
+    <text x="192" y="144" font-family="'Space Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-weight="700" font-size="80" letter-spacing="-0.03em" fill="#F3EDE6">adrar</text>
+    <text x="80" y="346" font-family="'Space Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-weight="600" font-size="56" letter-spacing="-0.02em" fill="#F3EDE6">
+      <tspan x="80" dy="0">Run and watch every coding</tspan>
+      <tspan x="80" dy="68">agent from one summit.</tspan>
+    </text>
+    <text x="80" y="556" font-family="Inter, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-weight="400" font-size="28" fill="#A8998A">Claude Code · Codex · Gemini · local, nothing to install</text>
+  </g>
+</svg>
