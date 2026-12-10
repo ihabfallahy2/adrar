@@ -167,7 +167,10 @@
     "set.dirs.t": "Directories", "set.dir.config": "Configuration", "set.dir.state": "State", "set.dir.ext": "Extensions",
     "set.keys.open": "Show keyboard shortcuts", "set.keys.t": "Shortcuts", "set.keys.sub": "The list opens in a small floating window. You can also press ? outside a text field.",
     "kb.title": "Keyboard shortcuts", "kb.settings": "Settings", "kb.help": "Keyboard shortcuts",
-    "ui.back": "Back", "ui.close": "Close", "ui.search": "Search"
+    "ui.back": "Back", "ui.close": "Close", "ui.search": "Search",
+    "si.rest": "Idle", "si.working": "Working", "si.waiting": "Waiting for you", "si.permission": "Asking for permission", "si.unread": "New message",
+    "si.free": "Free", "si.paused": "Paused", "si.scheduled": "Scheduled", "si.uploading": "Uploading", "si.openOnPC": "Open on the PC",
+    "si.reconnecting": "Reconnecting", "si.offline": "Offline", "si.done": "Done", "si.error": "Error", "si.closed": "Session closed", "si.loading": "Loading"
   };
   const ES = {
     "ago.now": "ahora", "ago.min": "{n} min", "ago.h": "{n} h", "ago.d": "{n} d", "ago.yday": "ayer",
@@ -333,6 +336,9 @@
     "set.keys.open": "Mostrar los atajos de teclado", "set.keys.t": "Atajos", "set.keys.sub": "La lista se abre en una ventana flotante pequeña. También puedes pulsar ? fuera de un campo de texto.",
     "kb.title": "Atajos de teclado", "kb.settings": "Ajustes", "kb.help": "Atajos de teclado",
     "ui.back": "Atrás", "ui.close": "Cerrar", "ui.search": "Buscar",
+    "si.rest": "En reposo", "si.working": "Trabajando", "si.waiting": "Te espera", "si.permission": "Pide permiso", "si.unread": "Nuevo mensaje",
+    "si.free": "Libre", "si.paused": "En pausa", "si.scheduled": "Programado", "si.uploading": "Subiendo", "si.openOnPC": "Abierto en el PC",
+    "si.reconnecting": "Reconectando", "si.offline": "Sin conexión", "si.done": "Terminado", "si.error": "Error", "si.closed": "Sesión cerrada", "si.loading": "Cargando",
     /* etiquetas que envía el servidor (en inglés), por su texto */
     "srv.(untitled)": "(sin título)", "srv.Command": "Comando", "srv.Subagent": "Subagente", "srv.Default": "Predeterminado",
     "srv.The one Claude Code uses if you do not choose": "El que usa Claude Code si no eliges",

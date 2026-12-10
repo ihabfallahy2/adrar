@@ -21,7 +21,7 @@
 .au-lastb:focus-visible{outline:2px solid var(--k-tint)}
 .au-last.mut{opacity:.8}
 .au-st{display:inline-flex;align-items:center;gap:5px;font-weight:var(--fw-med)}
-.au-sti{display:inline-grid;width:14px;height:14px}.au-sti svg{width:14px;height:14px}.au-sti .mspin{width:11px;height:11px}
+.au-sti{display:inline-grid;width:14px;height:14px}.au-sti svg{width:14px;height:14px}
 .au-st-done{color:var(--k-green-t)}.au-st-failed,.au-st-timeout{color:var(--k-red-t)}.au-st-waiting{color:var(--k-st-wait)}.au-st-running{color:var(--k-link)}.au-st-skipped{color:var(--d-mut)}
 /* switch */
 .au-sw{all:unset;box-sizing:border-box;width:34px;height:20px;border-radius:999px;background:var(--d-sel);position:relative;cursor:pointer;transition:background .15s;flex:none}

@@ -15,7 +15,7 @@
   --k-pri:#1C1712; --k-on-pri:#FAF6F1; --k-on-fill:#FFFFFF;      /* primary button, text on saturated fills */
   --k-code-bg:#14100C; --k-code-tx:#F3EDE6; --k-code-mut:#A8998A;  /* terminal / code are always dark */
   /* agent states (BRAND.md section 3) */
-  --k-st-work:#B45309; --k-st-wait:#2F5D8A; --k-st-done:#4D7C0F; --k-st-err:#8F1D14; --k-st-free:#8A7B6C; --k-st-pause:#6B5A4A;
+  --k-st-work:#B45309; --k-st-wait:#2F5D8A; --k-st-done:#4D7C0F; --k-st-err:#8F1D14; --k-st-free:#8A7B6C; --k-st-pause:#6B5A4A; --k-st-dim:#6B5A4A; --k-st-soft:#A8998A;
   /* Liquid Glass (approximation) */
   --k-glass:rgba(250,246,241,.66); --k-glass-solid:rgba(250,246,241,.96); --k-glass-edge:rgba(255,255,255,.85); --k-glass-rim:rgba(28,23,18,.06);
   --k-glass-sel:rgba(28,23,18,.075); --k-glass-blur:blur(16px) saturate(190%);
@@ -49,7 +49,7 @@
   --k-green:#A3C76A; --k-orange:#E0A84E; --k-red:#E5675A; --k-yellow:#E0A84E;
   --k-green-t:#A3C76A; --k-orange-t:#E0A84E; --k-red-t:#E5675A; --k-accent-soft:#2E2215; --k-accent-bd:#6B4A22;
   --k-pri:#E0A84E; --k-on-pri:#1C1712; --k-on-fill:#14100C;
-  --k-st-work:#E0A84E; --k-st-wait:#8DB4DC; --k-st-done:#A3C76A; --k-st-err:#E5675A; --k-st-free:#8A7B6C; --k-st-pause:#CDBFB0;
+  --k-st-work:#E0A84E; --k-st-wait:#8DB4DC; --k-st-done:#A3C76A; --k-st-err:#E5675A; --k-st-free:#8A7B6C; --k-st-pause:#CDBFB0; --k-st-dim:#6B5A4A; --k-st-soft:#A8998A;
   --k-glass:rgba(35,29,23,.58); --k-glass-solid:rgba(35,29,23,.96); --k-glass-edge:rgba(243,237,230,.16); --k-glass-rim:rgba(243,237,230,.07);
   --k-glass-sel:rgba(243,237,230,.13);
   --k-shadow:0 10px 32px rgba(20,16,12,.5),0 1px 4px rgba(20,16,12,.3); --k-seg:#3A3027;
@@ -62,12 +62,12 @@
   --k-green:#A3C76A; --k-orange:#E0A84E; --k-red:#E5675A; --k-yellow:#E0A84E;
   --k-green-t:#A3C76A; --k-orange-t:#E0A84E; --k-red-t:#E5675A; --k-accent-soft:#2E2215; --k-accent-bd:#6B4A22;
   --k-pri:#E0A84E; --k-on-pri:#1C1712; --k-on-fill:#14100C;
-  --k-st-work:#E0A84E; --k-st-wait:#8DB4DC; --k-st-done:#A3C76A; --k-st-err:#E5675A; --k-st-free:#8A7B6C; --k-st-pause:#CDBFB0;
+  --k-st-work:#E0A84E; --k-st-wait:#8DB4DC; --k-st-done:#A3C76A; --k-st-err:#E5675A; --k-st-free:#8A7B6C; --k-st-pause:#CDBFB0; --k-st-dim:#6B5A4A; --k-st-soft:#A8998A;
   --k-glass:rgba(35,29,23,.58); --k-glass-solid:rgba(35,29,23,.96); --k-glass-edge:rgba(243,237,230,.16); --k-glass-rim:rgba(243,237,230,.07);
   --k-glass-sel:rgba(243,237,230,.13);
   --k-shadow:0 10px 32px rgba(20,16,12,.5),0 1px 4px rgba(20,16,12,.3); --k-seg:#3A3027;
 }
-.k-scheme-light{--k-bg:#FAF6F1; --k-bg2:#FFFFFF; --k-bg3:#F3ECE3; --k-label:#1C1712; --k-label2:#6B5A4A; --k-label3:#8A7B6C; --k-sep:#E7DED3; --k-fill:#D6C8B8; --k-fill2:#EFE6DB; --k-fill3:#F3ECE3; --k-tint:#B45309; --k-link:#92400E; --k-blue:#2F5D8A; --k-green:#4D7C0F; --k-orange:#B45309; --k-red:#8F1D14; --k-yellow:#E0A84E; --k-green-t:#3F6212; --k-orange-t:#92400E; --k-red-t:#8F1D14; --k-accent-soft:#FBEFE2; --k-accent-bd:#E3C3A0; --k-pri:#1C1712; --k-on-pri:#FAF6F1; --k-on-fill:#FFFFFF; --k-code-bg:#14100C; --k-code-tx:#F3EDE6; --k-code-mut:#A8998A; --k-st-work:#B45309; --k-st-wait:#2F5D8A; --k-st-done:#4D7C0F; --k-st-err:#8F1D14; --k-st-free:#8A7B6C; --k-st-pause:#6B5A4A; --k-glass:rgba(250,246,241,.66); --k-glass-solid:rgba(250,246,241,.96); --k-glass-edge:rgba(255,255,255,.85); --k-glass-rim:rgba(28,23,18,.06); --k-glass-sel:rgba(28,23,18,.075); --k-shadow:0 10px 32px rgba(28,23,18,.13),0 1px 4px rgba(28,23,18,.06); --k-seg:#FFFFFF;}
+.k-scheme-light{--k-bg:#FAF6F1; --k-bg2:#FFFFFF; --k-bg3:#F3ECE3; --k-label:#1C1712; --k-label2:#6B5A4A; --k-label3:#8A7B6C; --k-sep:#E7DED3; --k-fill:#D6C8B8; --k-fill2:#EFE6DB; --k-fill3:#F3ECE3; --k-tint:#B45309; --k-link:#92400E; --k-blue:#2F5D8A; --k-green:#4D7C0F; --k-orange:#B45309; --k-red:#8F1D14; --k-yellow:#E0A84E; --k-green-t:#3F6212; --k-orange-t:#92400E; --k-red-t:#8F1D14; --k-accent-soft:#FBEFE2; --k-accent-bd:#E3C3A0; --k-pri:#1C1712; --k-on-pri:#FAF6F1; --k-on-fill:#FFFFFF; --k-code-bg:#14100C; --k-code-tx:#F3EDE6; --k-code-mut:#A8998A; --k-st-work:#B45309; --k-st-wait:#2F5D8A; --k-st-done:#4D7C0F; --k-st-err:#8F1D14; --k-st-free:#8A7B6C; --k-st-pause:#6B5A4A; --k-st-dim:#6B5A4A; --k-st-soft:#A8998A; --k-glass:rgba(250,246,241,.66); --k-glass-solid:rgba(250,246,241,.96); --k-glass-edge:rgba(255,255,255,.85); --k-glass-rim:rgba(28,23,18,.06); --k-glass-sel:rgba(28,23,18,.075); --k-shadow:0 10px 32px rgba(28,23,18,.13),0 1px 4px rgba(28,23,18,.06); --k-seg:#FFFFFF;}
 
 /* ---------- base ---------- */
 /* native feel: nothing gives away that it is a web page.

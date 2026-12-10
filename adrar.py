@@ -5892,6 +5892,7 @@ for _name in ("apple-touch-icon.png", "icon-192.png", "icon-512.png", "icon-mask
     PUBLIC["/" + _name] = ("image/png", (ICONS_DIR / _name).read_bytes())
 # Own UI layer (tab bar, sheets, stack navigation...), shipped with the page.
 for _name, _ctype in (("ui.css", "text/css; charset=utf-8"), ("ui.js", "text/javascript; charset=utf-8"),
+               ("states.css", "text/css; charset=utf-8"),
                ("app.css", "text/css; charset=utf-8"), ("app.js", "text/javascript; charset=utf-8"),
                ("work.css", "text/css; charset=utf-8"), ("work.js", "text/javascript; charset=utf-8"),
                ("automations.css", "text/css; charset=utf-8"), ("automations.js", "text/javascript; charset=utf-8"),
