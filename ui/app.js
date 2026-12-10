@@ -68,7 +68,6 @@ const ICON={
 };
 /* marcas de cada agente dentro de su círculo */
 const MARK={claude:ICON.spark,codex:SVG('<path d="m7 9 3.2 3L7 15M12.5 15.5H17"/>',2.2),gemini:SVG('<path d="M12 3.5c.7 4.8 3.7 7.8 8.5 8.5-4.8.7-7.8 3.7-8.5 8.5-.7-4.8-3.7-7.8-8.5-8.5 4.8-.7 7.8-3.7 8.5-8.5Z"/>',1.9),shell:SVG('<path d="m7 9 3.2 3L7 15M12.5 15.5H17"/>',2.2)};
-const TINT="#e07a44";
 const isDark=()=>matchMedia("(prefers-color-scheme: dark)").matches;
 
 /* ---------- utilidades ---------- */
@@ -218,7 +217,7 @@ const scheme=()=>isDark()?"dark":"light";
    Se oculta dentro de una sesión y con el teclado abierto. */
 const newChat={icon:"compose",label:tr("newchat"),onTap:()=>openLaunch()};
 const appBar=K.appBar({tabs:[{id:"home",label:tr("tab.agents"),icon:"bubble"},{id:"hist",label:tr("tab.history"),icon:"clock"}],
-  selected:"home",tint:TINT,scheme:scheme(),scroller:$("#sc-home"),action:newChat,
+  selected:"home",scheme:scheme(),scroller:$("#sc-home"),action:newChat,
   onSelect:id=>{if(id===tab){if(!popToRoot(id))T[id].sc.scrollTo({top:0,behavior:"smooth"})}else showTab(id)}});
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change",()=>appBar.set({scheme:scheme()}));
 const T={};
@@ -494,7 +493,8 @@ function pickFolder(cur,done){
 }
 
 /* ---------- ANSI ---------- */
-const PAL=["#2a2d33","#e06c75","#98c379","#e5c07b","#61afef","#c678dd","#56b6c2","#c8ccd4","#5c6370","#ef7f88","#a8d68a","#f0d08a","#7cbdf5","#d394e8","#6fcfdb","#ffffff"];
+/* ANSI 16 on the brand dark palette (BRAND.md): black, red, green, yellow, blue, magenta, cyan, white, then bright */
+const PAL=["#3A3027","#E5675A","#A3C76A","#E0A84E","#8DB4DC","#F0C27A","#A8998A","#CDBFB0","#8A7B6C","#E5675A","#A3C76A","#E0A84E","#8DB4DC","#F0C27A","#A8998A","#F3EDE6"];
 function c256(n){if(n<16)return PAL[n];if(n<232){n-=16;const v=x=>x?55+x*40:0;return`rgb(${v(Math.floor(n/36))},${v(Math.floor(n/6)%6)},${v(n%6)})`}const l=8+(n-232)*10;return`rgb(${l},${l},${l})`}
 function ansi(str){
   str=str.replace(/\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g,"").replace(/\x1b\[[0-9;?]*[A-LN-Za-ln-z]/g,"").replace(/\x1b[()][A-Z0-9]/g,"");
@@ -604,7 +604,8 @@ async function copyText(t){
 function XTerm(name,host,banner){
   const cs=getComputedStyle(document.documentElement);
   const term=new Terminal({fontFamily:cs.getPropertyValue("--k-mono").trim()||"monospace",fontSize:13,scrollback:5000,cursorBlink:true,allowProposedApi:true,
-    theme:{background:"#0f0f10",foreground:cs.getPropertyValue("--term-tx").trim()||"#d6d9d3",cursor:"#d6d9d3",selectionBackground:"#3a4a63"}});
+    theme:{background:cs.getPropertyValue("--k-code-bg").trim()||"#14100C",foreground:cs.getPropertyValue("--term-tx").trim()||"#F3EDE6",cursor:"#E0A84E",selectionBackground:"#4A3B2C",
+      black:PAL[0],red:PAL[1],green:PAL[2],yellow:PAL[3],blue:PAL[4],magenta:PAL[5],cyan:PAL[6],white:PAL[7],brightBlack:PAL[8],brightRed:PAL[9],brightGreen:PAL[10],brightYellow:PAL[11],brightBlue:PAL[12],brightMagenta:PAL[13],brightCyan:PAL[14],brightWhite:PAL[15]}});
   const fit=new FitAddon.FitAddon();term.loadAddon(fit);term.open(host);
   let es=null,id=null,dead=false,tries=0,timer=null,rsz=null,sent=[0,0],buf="",busy=false,flushT=null;
   const post=(path,body)=>fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
@@ -822,12 +823,12 @@ const srcL=x=>SRCL[x]?tr(SRCL[x]):x;
     // los selectores de archivos se abren en el mismo toque (iOS solo los abre dentro de un gesto)
     s=K.sheet({title:tr("att.title"),detents:["medium","large"],content:el("div",{},
       el("div",{class:"tiles"},
-        tile(ICON.camera,"linear-gradient(160deg,#8e8e93,#5d5d62)",tr("att.camera"),()=>inCam.click()),
-        tile(ICON.image,"linear-gradient(160deg,#ffb35c,#f0624d)",tr("att.photos"),()=>inMedia.click()),
-        tile(ICON.file,"linear-gradient(160deg,#6ea8ff,#2f6fd6)",tr("att.file"),()=>inFile.click()),
-        tile(ICON.monitor,"linear-gradient(160deg,#5fd38a,#2a9d5c)",tr("att.shot"),()=>capturePC("screenshot")),
-        tile(ICON.board,"linear-gradient(160deg,#ffd25c,#e3a21a)",tr("att.clip"),()=>capturePC("clipboard")),
-        tile(ICON.spark,"linear-gradient(160deg,#f19a62,#c85a2a)",tr("sk.title"),()=>openSkills())),
+        tile(ICON.camera,"#6B5A4A",tr("att.camera"),()=>inCam.click()),
+        tile(ICON.image,"#B45309",tr("att.photos"),()=>inMedia.click()),
+        tile(ICON.file,"#2F5D8A",tr("att.file"),()=>inFile.click()),
+        tile(ICON.monitor,"#4D7C0F",tr("att.shot"),()=>capturePC("screenshot")),
+        tile(ICON.board,"#92400E",tr("att.clip"),()=>capturePC("clipboard")),
+        tile(ICON.spark,"#78350F",tr("sk.title"),()=>openSkills())),
       el("p",{class:"foot",style:"text-align:center;margin-top:14px"},tr("att.note")),
       el("div",{class:"k-sec"},el("span",{},tr("att.cmds"))),
       el("div",{class:"k-list",style:"--k-sep-inset:52px"},cmds.map(([ic,l,k,fn])=>el("button",{class:"k-row crow2",onclick:run(fn)},el("span",{html:ic,style:"display:contents"}),
@@ -1156,7 +1157,7 @@ const GH_HEX=/^[0-9a-fA-F]{6}$/;
 function ghLabel(l){const n=typeof l==="string"?l:l.name,c=typeof l==="object"&&l.color&&GH_HEX.test(l.color)?l.color:null;
   const s=el("span",{class:"cx-chip gh-lbl"},n);
   if(c){const r=parseInt(c.slice(0,2),16),g=parseInt(c.slice(2,4),16),b=parseInt(c.slice(4,6),16),dark=(r*299+g*587+b*114)/1000<140;
-    s.style.cssText=`background:#${c};color:${dark?"#fff":"#1b1f24"}`}
+    s.style.cssText=`background:#${c};color:${dark?"#FFFFFF":"#1C1712"}`}
   return s}
 const ghStateOf=d=>d.kind==="pr"?(d.merged||d.state==="MERGED"?"merged":d.state==="CLOSED"?"closed":d.draft?"draft":"open"):(d.state==="CLOSED"?"closed":"open");
 const ghDur=s=>s==null?"":s<60?s+"s":Math.floor(s/60)+"m "+(s%60)+"s";
