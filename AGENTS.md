@@ -9,8 +9,12 @@ constraint or destructive step is unclear, stop and ask.
 ## Workflow
 
 1. Every change starts with a focused GitHub issue and a branch from `develop` named
-   `feature/N-…`, `fix/N-…` or `chore/N-…`, where `N` is the issue number.
-2. Work in a separate worktree (`../adrar-wt-N`). The main checkout stays on an up-to-date `develop` and
+   `feature/N-…`, `fix/N-…` or `chore/N-…`, where `N` is the issue number. Create the branch from the issue
+   (`gh issue develop N --base develop --name feature/N-…`, or "Create a branch" in the issue) so GitHub links
+   the branch and its pull request to the issue from the start; pull requests into `develop` are not linked
+   otherwise, because it is not the default branch.
+2. Work in a separate worktree (`../adrar-wt-N`) on that branch (`git fetch` first, then
+   `git worktree add ../adrar-wt-N <branch>`). The main checkout stays on an up-to-date `develop` and
    is only read, never edited: sessions that coordinate work run there.
 3. Open the pull request into `develop` with `Closes #N` in its body. Merge it only after every required check
    has been run and its result observed (see below). Never chain a merge after a check without gating on the
