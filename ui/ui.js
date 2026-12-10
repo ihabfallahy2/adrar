@@ -1130,7 +1130,7 @@
       openOnPC: `<g class="si-mirg"><circle class="si-gh" cx="32" cy="32" r="14"/><line class="si-gh" x1="32" y1="10" x2="32" y2="54"/></g>` + R() + A(),
       reconnecting: R('si-h') + `<circle class="si-sig si-x si-rot2" cx="32" cy="32" r="14"/>` + A(),
       offline: `<g class="si-dg">${R('si-co')}${A('si-lf si-u1', 32).replace('y2="54"', 'y2="32"')}<line class="si-a si-lf si-u2" x1="32" y1="32" x2="32" y2="54"/></g>`,
-      done: R('si-cd') + A('si-h') + `<g class="si-fl"><path class="si-flag si-flg" d="M33 9 L46 13.5 L33 18 Z"/></g>`,
+      done: R('si-cd') + A() + `<g class="si-fl"><path class="si-flag si-flg" d="M33 9 L46 13.5 L33 18 Z"/></g>`,
       error: `<g class="si-shk">${R('si-ce')}${A()}</g>`,
       closed: `<g class="si-cl">${R('si-cf si-sa')}${A('si-lf si-ta')}</g>`,
       loading: R('si-h') + `<circle class="si-r si-x si-md si-arc" cx="32" cy="32" r="14" style="stroke-linecap:round"/>` + A(),
