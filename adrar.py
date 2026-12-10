@@ -5875,15 +5875,21 @@ def clamp_size(cols, rows):
 # ---------------------------------------------------------------- http
 
 INDEX = (Path(__file__).with_name("index.html"))
-ICON = (b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#17191d"/>'
-        b'<path d="M140 180l80 76-80 76" fill="none" stroke="#e07a44" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"/>'
-        b'<path d="M252 332h120" stroke="#5b93f0" stroke-width="40" stroke-linecap="round"/></svg>')
+ICONS_DIR = Path(__file__).with_name("ui") / "icons"
+# The adrar symbol (brand/BRAND.md): icon.svg is the tab icon, drawn at the 16 px optical size and following the
+# light or dark scheme; the PNGs are the app icon tile (sources brand/app-icon*.svg) for platforms without SVG icons.
+ICON = (ICONS_DIR / "icon.svg").read_bytes()
 MANIFEST = json.dumps({
     "name": APP_NAME, "short_name": APP_NAME, "start_url": "/", "display": "standalone",
-    "background_color": "#14161a", "theme_color": "#14161a",
-    "icons": [{"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable"}],
+    "background_color": "#FAF6F1", "theme_color": "#FAF6F1",
+    "icons": [{"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"},
+              {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+              {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+              {"src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}],
 }).encode()
 PUBLIC = {"/icon.svg": ("image/svg+xml", ICON), "/manifest.webmanifest": ("application/manifest+json", MANIFEST)}
+for _name in ("apple-touch-icon.png", "icon-192.png", "icon-512.png", "icon-maskable-512.png"):
+    PUBLIC["/" + _name] = ("image/png", (ICONS_DIR / _name).read_bytes())
 # Own UI layer (tab bar, sheets, stack navigation...), shipped with the page.
 for _name, _ctype in (("ui.css", "text/css; charset=utf-8"), ("ui.js", "text/javascript; charset=utf-8"),
                ("app.css", "text/css; charset=utf-8"), ("app.js", "text/javascript; charset=utf-8"),

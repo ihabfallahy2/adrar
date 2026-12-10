@@ -297,6 +297,26 @@ class Http(unittest.TestCase):
             self.assertTrue(r.getheader("Content-Type").startswith(ctype), name)
             self.assertEqual(body, (ROOT / "ui" / name).read_bytes())
 
+    def test_app_icons_and_manifest(self):
+        icons = ROOT / "ui" / "icons"
+        for path, ctype, name in (("/icon.svg", "image/svg+xml", "icon.svg"),
+                                  ("/apple-touch-icon.png", "image/png", "apple-touch-icon.png"),
+                                  ("/icon-192.png", "image/png", "icon-192.png"),
+                                  ("/icon-512.png", "image/png", "icon-512.png"),
+                                  ("/icon-maskable-512.png", "image/png", "icon-maskable-512.png")):
+            r, body = self.req("GET", path)   # public, like the other static files
+            self.assertEqual(r.status, 200, path)
+            self.assertEqual(r.getheader("Content-Type"), ctype, path)
+            self.assertEqual(body, (icons / name).read_bytes(), path)
+        r, body = self.req("GET", "/manifest.webmanifest")
+        self.assertEqual(r.status, 200)
+        m = json.loads(body)
+        self.assertEqual(m["name"], self.m.APP_NAME)
+        self.assertEqual(m["theme_color"], "#FAF6F1")
+        self.assertEqual({i["src"] for i in m["icons"]},
+                         {"/icon.svg", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png"})
+        self.assertEqual([i["src"] for i in m["icons"] if i["purpose"] == "maskable"], ["/icon-maskable-512.png"])
+
     def test_font_assets(self):
         r, body = self.req("GET", "/ui/fonts.css")
         self.assertEqual(r.status, 200)
