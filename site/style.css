@@ -1,4 +1,4 @@
-/* Atlas Command site. Dark neutral by default, light with prefers-color-scheme. No external resources. */
+/* adrar site. Dark neutral by default, light with prefers-color-scheme. No external resources. */
 :root{--bg:#0f0f10;--surface:#1c1c1f;--border:#2a2a2e;--text:#ececf1;--muted:#8e8e96;--tint:#e07a44;--code:#151517;
   --font:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color-scheme:dark}
 @media (prefers-color-scheme:light){:root{--bg:#fff;--surface:#f5f5f7;--border:#e2e2e6;--text:#1c1c1f;--muted:#6b6b73;--code:#f0f0f3;color-scheme:light}}

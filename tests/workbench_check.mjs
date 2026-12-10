@@ -11,7 +11,7 @@ import { devtoolsPages } from "./lib/devtools.mjs";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), "wb-"));
 fs.mkdirSync(out, { recursive: true });
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "atlas-wb-"));
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "adrar-wb-"));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const port = +spawnSync("python3", ["-c", "import socket;s=socket.socket();s.bind(('127.0.0.1',0));print(s.getsockname()[1])"]).stdout;
 const sh = (cwd, ...a) => spawnSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...a], { cwd });
@@ -58,18 +58,18 @@ const rows = [{ type: "user", timestamp: "2026-01-01T10:00:00Z", cwd: repo, mess
 fs.mkdirSync(`${tmp}/.claude/projects/p`, { recursive: true });
 fs.writeFileSync(`${tmp}/.claude/projects/p/abc.jsonl`, rows.map(j).join("\n") + "\n");
 const sock = `wb${process.pid}`;
-const env = { ...process.env, HOME: tmp, XDG_CONFIG_HOME: `${tmp}/c`, XDG_STATE_HOME: `${tmp}/s`, ATLAS_TMUX_SOCKET: sock, ATLAS_GITHUB: "1", PATH: `${tmp}/bin:${process.env.PATH}` };
-spawnSync("tmux", ["-L", sock, "new-session", "-d", "-s", "atlas-claude-wb", "-c", repo, "-x", "100", "-y", "30", "sh"], { env });
-{ const pp = spawnSync("tmux", ["-L", sock, "display-message", "-p", "-t", "atlas-claude-wb", "#{pane_pid}"], { env }).stdout.toString().trim();
+const env = { ...process.env, HOME: tmp, XDG_CONFIG_HOME: `${tmp}/c`, XDG_STATE_HOME: `${tmp}/s`, ADRAR_TMUX_SOCKET: sock, ADRAR_GITHUB: "1", PATH: `${tmp}/bin:${process.env.PATH}` };
+spawnSync("tmux", ["-L", sock, "new-session", "-d", "-s", "adrar-claude-wb", "-c", repo, "-x", "100", "-y", "30", "sh"], { env });
+{ const pp = spawnSync("tmux", ["-L", sock, "display-message", "-p", "-t", "adrar-claude-wb", "#{pane_pid}"], { env }).stdout.toString().trim();
   fs.mkdirSync(`${tmp}/.claude/sessions`, { recursive: true }); fs.writeFileSync(`${tmp}/.claude/sessions/${pp}.json`, j({ sessionId: "abc" })); }   // links the terminal to the transcript
-const srv = spawn("/usr/bin/python3", [path.join(root, "atlas_command.py"), "serve", "--port", String(port)], { env, stdio: "ignore" });
+const srv = spawn("/usr/bin/python3", [path.join(root, "adrar.py"), "serve", "--port", String(port)], { env, stdio: "ignore" });
 let ch, ws;
 const results = [];
 const check = (name, ok, extra = "") => { results.push({ name, ok: !!ok, extra }); console.log(`${ok ? "PASS" : "FAIL"} ${name} ${extra}`); };
 function done(code) { try { ch && ch.kill(); } catch {} srv.kill(); spawnSync("tmux", ["-L", sock, "kill-server"]); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); process.exit(code); }
 try {
   let tok = "";
-  for (let i = 0; i < 50 && !tok; i++) { await sleep(200); try { tok = fs.readFileSync(`${tmp}/c/atlas-command/token`, "utf8").trim(); } catch {} }
+  for (let i = 0; i < 50 && !tok; i++) { await sleep(200); try { tok = fs.readFileSync(`${tmp}/c/adrar/token`, "utf8").trim(); } catch {} }
   ch = spawn("/usr/bin/chromium", ["--headless=new", "--no-sandbox", "--disable-gpu", `--remote-debugging-port=0`, `--user-data-dir=${tmp}/prof`, "about:blank"], { stdio: "ignore" });
   const list = await devtoolsPages(`${tmp}/prof`);
   ws = new WebSocket(list.find(x => x.type === "page").webSocketDebuggerUrl); await new Promise(r => (ws.onopen = r));
@@ -87,14 +87,14 @@ try {
   const clickText = (sel, txt) => ev(`(()=>{const e=[...document.querySelectorAll(${JSON.stringify(sel)})].find(x=>x.textContent.includes(${JSON.stringify(txt)}));if(!e)return false;e.click();return true})()`);
   await send("Runtime.enable"); await send("Page.enable"); await send("Log.enable");
   await send("Emulation.setFocusEmulationEnabled", { enabled: true });   // a headless page otherwise turns "hidden" after a while, which pauses the panel on purpose
-  await send("Network.enable"); await send("Network.setExtraHTTPHeaders", { headers: { "X-Atlas-Token": tok } });
+  await send("Network.enable"); await send("Network.setExtraHTTPHeaders", { headers: { "X-Adrar-Token": tok } });
   await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   const waitFor = async (expr, ms = 12000) => { for (let t = 0; t < ms; t += 250) { try { if (await ev(expr)) return true; } catch {} await sleep(250); } return false; };
-  const dump = async l => { if (process.env.WB_DEBUG) console.log("DBG", l, await ev(`JSON.stringify({strip:document.querySelector('.wb-strip')?.textContent,body:document.querySelector('#dsk-ctx-body')?.textContent.slice(0,80),top:(()=>{const c=topOf(tab);return c&&c.kind+":"+(c.name||c.id)})(),ls:localStorage.getItem('atlas.wbTabs'),chips:document.querySelectorAll('.wbchip').length,vis:K.visible,ctxKey,dsk,ctxon:store.get('ctx',false),cur:!!ctxCur})`)); };
-  const open = async v => { await send("Page.navigate", { url: "about:blank" }); await sleep(200); await send("Page.navigate", { url: `http://127.0.0.1:${port}/#${encodeURIComponent(JSON.stringify({ tab: "home", v }))}` }); await waitFor(`window.Atlas&&AtlasUI.visible!==undefined`); await ev(`Atlas.setVisibility(true)`);   // headless Chromium reports the page as hidden
+  const dump = async l => { if (process.env.WB_DEBUG) console.log("DBG", l, await ev(`JSON.stringify({strip:document.querySelector('.wb-strip')?.textContent,body:document.querySelector('#dsk-ctx-body')?.textContent.slice(0,80),top:(()=>{const c=topOf(tab);return c&&c.kind+":"+(c.name||c.id)})(),ls:localStorage.getItem('adrar.wbTabs'),chips:document.querySelectorAll('.wbchip').length,vis:K.visible,ctxKey,dsk,ctxon:store.get('ctx',false),cur:!!ctxCur})`)); };
+  const open = async v => { await send("Page.navigate", { url: "about:blank" }); await sleep(200); await send("Page.navigate", { url: `http://127.0.0.1:${port}/#${encodeURIComponent(JSON.stringify({ tab: "home", v }))}` }); await waitFor(`window.Adrar&&AdrarUI.visible!==undefined`); await ev(`Adrar.setVisibility(true)`);   // headless Chromium reports the page as hidden
     await waitFor(`document.querySelectorAll('.wb-tab').length>0`, v.length ? 12000 : 3000); await sleep(500); };
   await send("Page.navigate", { url: `http://127.0.0.1:${port}/` }); await sleep(1500);
-  await ev(`localStorage.setItem("atlas.ctx","true");localStorage.setItem("atlas.lang","en")`);
+  await ev(`localStorage.setItem("adrar.ctx","true");localStorage.setItem("adrar.lang","en")`);
 
   // session view: overview and changes
   await open([{ t: "sess", id: "claude:abc" }]);
@@ -121,10 +121,10 @@ try {
 
   // terminal view: PR, GitHub, agent actions, chips, terminal
   await open([]);
-  await ev(`openTerm(lastTerms.find(t=>t.name==="atlas-claude-wb")||{name:"atlas-claude-wb",agent:"claude"})`);
+  await ev(`openTerm(lastTerms.find(t=>t.name==="adrar-claude-wb")||{name:"adrar-claude-wb",agent:"claude"})`);
   await waitFor(`document.querySelectorAll('.wbchip').length===2`);
   await dump("term");
-  if (process.env.WB_DEBUG) console.log(await ev(`fetch("/api/context?term=atlas-claude-wb").then(r=>r.text()).then(t=>t.slice(0,1500))`), await ev(`document.querySelector('.wb-strip')?.textContent`));
+  if (process.env.WB_DEBUG) console.log(await ev(`fetch("/api/context?term=adrar-claude-wb").then(r=>r.text()).then(t=>t.slice(0,1500))`), await ev(`document.querySelector('.wb-strip')?.textContent`));
   check("chips above the composer", await ev(`document.querySelectorAll('.wbchip').length`) === 2, await ev(`[...document.querySelectorAll('.wbchip')].map(e=>e.textContent).join('|')`));
   await clickText(".wbchip", "#4705"); await waitFor(`document.querySelector('.wk-pr')`);
   check("PR chip opens the Work tab", await ev(`/^#4705/.test(document.querySelector('.wb-tab.on')?.textContent)`));
@@ -147,12 +147,12 @@ try {
   await clickText(".wb-tab", "Terminal"); await waitFor(`!!document.querySelector('.wb-term .xterm')`, 8000); await sleep(800);
   check("terminal tab mounts xterm", await ev(`!!document.querySelector('.wb-term .xterm')`));
   const sideNm = await ev(`Object.values(JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k=>/wbSide/.test(k))||'null')||'{}'))[0]||''`);
-  check("terminal tab is a separate shell, never the agent", !!sideNm && sideNm !== "atlas-claude-wb" && await ev(`(cache.shells||[]).some(x=>x.name===${j(sideNm)}&&x.parent==='atlas-claude-wb')`), sideNm);
+  check("terminal tab is a separate shell, never the agent", !!sideNm && sideNm !== "adrar-claude-wb" && await ev(`(cache.shells||[]).some(x=>x.name===${j(sideNm)}&&x.parent==='adrar-claude-wb')`), sideNm);
   check("terminal shell is not duplicated as a Shell tab", await ev(shellTabs) === nSh0);
-  const nPar = await ev(`(cache.shells||[]).filter(x=>x.parent==='atlas-claude-wb').length`);
+  const nPar = await ev(`(cache.shells||[]).filter(x=>x.parent==='adrar-claude-wb').length`);
   await clickText(".wb-tab", "Overview"); await sleep(300);
   await clickText(".wb-tab", "Terminal"); await sleep(1200);
-  check("terminal tab reuses its shell", await ev(`(cache.shells||[]).filter(x=>x.parent==='atlas-claude-wb').length`) === nPar && await ev(`Object.values(JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k=>/wbSide/.test(k)))))[0]`) === sideNm && await ev(`!!document.querySelector('.wb-term .xterm')`));
+  check("terminal tab reuses its shell", await ev(`(cache.shells||[]).filter(x=>x.parent==='adrar-claude-wb').length`) === nPar && await ev(`Object.values(JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k=>/wbSide/.test(k)))))[0]`) === sideNm && await ev(`!!document.querySelector('.wb-term .xterm')`));
   await shot("terminal-tab.png");
   // links button: a long sign-in address folded over several rows comes back whole and is copied on click
   const longUrl = "https://example.test/login/device?code=" + "a1b2c3d4".repeat(30);
@@ -207,7 +207,7 @@ try {
   check("action opens the live view and prefills without sending", await ev(`topOf(tab).kind`) === "term" && /#4705/.test(await ev(`document.querySelector('.composer textarea').value`)));
   // close with confirmation
   await open([]);
-  await ev(`openTerm(lastTerms.find(t=>t.name==="atlas-claude-wb")||{name:"atlas-claude-wb",agent:"claude"})`);
+  await ev(`openTerm(lastTerms.find(t=>t.name==="adrar-claude-wb")||{name:"adrar-claude-wb",agent:"claude"})`);
   await waitFor(`[...document.querySelectorAll('.wb-tab')].some(e=>/^Shell/.test(e.textContent))`);
   const n0 = await ev(`document.querySelectorAll('.wb-tx').length`);
   await click(".wb-tx"); await waitFor(`document.querySelector('.cnf .k-red')`);

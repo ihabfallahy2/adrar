@@ -142,7 +142,7 @@ class Pair(Env):
         self.started = []
 
         def start(a, run, text, saved=None):
-            run["session"] = "atlas-claude-b"
+            run["session"] = "adrar-claude-b"
             self.started.append(text)
             return True
         self.mod_b.AUTO.start = start
@@ -168,7 +168,7 @@ class Pair(Env):
         c = http.client.HTTPConnection("127.0.0.1", port or self.port_a, timeout=20)
         h = {"Content-Type": "application/json"}
         if tok:
-            h["X-Atlas-Token"] = tok
+            h["X-Adrar-Token"] = tok
         h.update(headers or {})
         c.request(method, path, json.dumps(body) if body is not None else None, h)
         r = c.getresponse()
@@ -276,7 +276,7 @@ class Runners(Pair):
         st, t = self.call("POST", "/api/automations/toggle", {"runner": rid, "id": a["id"], "enabled": True})
         self.assertEqual((st, t["enabled"]), (200, True))
         st, run = self.call("POST", "/api/automations/run", {"runner": rid, "id": a["id"]})
-        self.assertEqual((st, run["status"], run["session"]), (200, "running", "atlas-claude-b"))
+        self.assertEqual((st, run["status"], run["session"]), (200, "running", "adrar-claude-b"))
         self.assertEqual(self.started, ["Do it"])
         self.assertEqual(self.m.AUTO.runs(), [])
         st, h = self.call("GET", f"/api/automations/runs?runner={rid}&id={a['id']}")
@@ -361,7 +361,7 @@ class Fake(BaseHTTPRequestHandler):
             self.end_headers()
             return
         if self.path == "/leak":
-            self.server.leaked = self.headers.get("X-Atlas-Token")
+            self.server.leaked = self.headers.get("X-Adrar-Token")
         body = {"/huge": b'{"x":"' + b"a" * 3000 + b'"}', "/text": b"<html>hello</html>"}.get(self.path, b"{}")
         self.send_response(200)
         self.send_header("Content-Length", str(len(body)))
@@ -410,12 +410,12 @@ class Limits(Env):
         self.assertIsNone(self.srv.leaked)
 
     def test_ca_file_must_be_readable(self):
-        os.environ["ATLAS_RUNNER_CA"] = str(self.tmp / "missing.pem")
+        os.environ["ADRAR_RUNNER_CA"] = str(self.tmp / "missing.pem")
         try:
             with self.assertRaisesRegex(self.m.RunnerError, "CA file"):
                 self.m.runner_call(self.r, "GET", "/")
         finally:
-            os.environ.pop("ATLAS_RUNNER_CA", None)
+            os.environ.pop("ADRAR_RUNNER_CA", None)
 
 
 if __name__ == "__main__":

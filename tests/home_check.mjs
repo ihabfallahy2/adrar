@@ -56,20 +56,20 @@ for (const [cwd, user, age] of [[repos.alpha, "Add the home page", 300], [repos.
 }
 const sock = `hm${process.pid}`;
 const mkTerm = (name, cwd, body) => spawnSync("tmux", ["-L", sock, "new-session", "-d", "-s", name, "-c", cwd, "-x", "100", "-y", "30", "sh", "-c", `printf '%s\\n' ${body}; sleep 600`]);
-mkTerm("atlas-claude-wait", repos.alpha, `'Do you want to run rm -rf build?' '❯ 1. Yes' '  2. No'`);
-mkTerm("atlas-claude-work", repos.beta, `'✻ Refactoring the parser… (12s · esc to interrupt)'`);
-const base = { ...process.env, GIT_CEILING_DIRECTORIES: tmp, HOME: tmp, XDG_CONFIG_HOME: `${tmp}/c`, XDG_STATE_HOME: `${tmp}/s`, ATLAS_TMUX_SOCKET: sock, PATH: `${tmp}/bin:${process.env.PATH}` };
+mkTerm("adrar-claude-wait", repos.alpha, `'Do you want to run rm -rf build?' '❯ 1. Yes' '  2. No'`);
+mkTerm("adrar-claude-work", repos.beta, `'✻ Refactoring the parser… (12s · esc to interrupt)'`);
+const base = { ...process.env, GIT_CEILING_DIRECTORIES: tmp, HOME: tmp, XDG_CONFIG_HOME: `${tmp}/c`, XDG_STATE_HOME: `${tmp}/s`, ADRAR_TMUX_SOCKET: sock, PATH: `${tmp}/bin:${process.env.PATH}` };
 const results = []; let srv, ch, port;
 const check = (name, ok, extra = "") => { results.push({ name, ok: !!ok, extra }); console.log(`${ok ? "PASS" : "FAIL"} ${name} ${extra}`); };
 function start(github) {
-  port = freePort(); const env = { ...base }; if (github) env.ATLAS_GITHUB = "1"; else delete env.ATLAS_GITHUB;
-  srv = spawn("/usr/bin/python3", [path.join(root, "atlas_command.py"), "serve", "--port", String(port)], { env, stdio: "ignore" });
+  port = freePort(); const env = { ...base }; if (github) env.ADRAR_GITHUB = "1"; else delete env.ADRAR_GITHUB;
+  srv = spawn("/usr/bin/python3", [path.join(root, "adrar.py"), "serve", "--port", String(port)], { env, stdio: "ignore" });
 }
 function done(code) { try { ch && ch.kill(); } catch {} try { srv && srv.kill(); } catch {} spawnSync("tmux", ["-L", sock, "kill-server"]); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); fs.rmSync(tmpWork, { recursive: true, force: true }); process.exit(code); }
 let errs = [];
 try {
   start(true);
-  let tok = ""; for (let i = 0; i < 50 && !tok; i++) { await sleep(200); try { tok = fs.readFileSync(`${tmp}/c/atlas-command/token`, "utf8").trim(); } catch {} }
+  let tok = ""; for (let i = 0; i < 50 && !tok; i++) { await sleep(200); try { tok = fs.readFileSync(`${tmp}/c/adrar/token`, "utf8").trim(); } catch {} }
   ch = spawn("/usr/bin/chromium", ["--headless=new", "--no-sandbox", "--disable-gpu", `--remote-debugging-port=0`, `--user-data-dir=${tmp}/prof`, "about:blank"], { stdio: "ignore" });
   const list = await devtoolsPages(`${tmp}/prof`);
   const ws = new WebSocket(list.find(x => x.type === "page").webSocketDebuggerUrl); await new Promise(r => (ws.onopen = r));
@@ -84,15 +84,15 @@ try {
   const shot = async n => fs.writeFileSync(path.join(out, n), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).result.data, "base64"));
   const waitFor = async (expr, ms = 12000) => { for (let t = 0; t < ms; t += 250) { try { if (await ev(expr)) return true; } catch {} await sleep(250); } return false; };
   await send("Runtime.enable"); await send("Page.enable"); await send("Log.enable");
-  await send("Network.enable"); await send("Network.setExtraHTTPHeaders", { headers: { "X-Atlas-Token": tok } });
+  await send("Network.enable"); await send("Network.setExtraHTTPHeaders", { headers: { "X-Adrar-Token": tok } });
   await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
   const load = async (lang, dark) => {
     await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: dark ? "dark" : "light" }] });
     await send("Page.navigate", { url: `http://127.0.0.1:${port}/` }); await sleep(800);
-    await ev(`localStorage.setItem("atlas.lang",${j(lang)});localStorage.removeItem("atlas.sbAuto");localStorage.removeItem("atlas.sbTmpOn");localStorage.removeItem("atlas.sbCol")`);
+    await ev(`localStorage.setItem("adrar.lang",${j(lang)});localStorage.removeItem("adrar.sbAuto");localStorage.removeItem("adrar.sbTmpOn");localStorage.removeItem("adrar.sbCol")`);
     await send("Page.navigate", { url: "about:blank" }); await sleep(200);
     await send("Page.navigate", { url: `http://127.0.0.1:${port}/` });
-    await waitFor(`window.Atlas&&AtlasUI.visible!==undefined`); await ev(`Atlas.setVisibility(true)`);
+    await waitFor(`window.Adrar&&AdrarUI.visible!==undefined`); await ev(`Adrar.setVisibility(true)`);
     await waitFor(`document.querySelectorAll('.hm-proj').length>0&&document.querySelectorAll('.hm-wait').length>0`, 20000); await sleep(600);
   };
   // dark, English, GitHub on
@@ -134,7 +134,7 @@ try {
   check("attachment shows in the Home tray and enables Send", await ev(`!document.querySelector('.hm-tray').hidden&&document.querySelectorAll('.hm-tray .att img').length===1`) && await ev(`!document.querySelector('.hm-go').disabled`));
   await shot("home-attach.png");
   const up = await ev(`hmUpload(HM.atts[0],${j(repos.alpha)}).then(r=>r.path)`);
-  check("attachment uploads into the folder's uploads dir", typeof up === "string" && up.startsWith(fs.realpathSync(repos.alpha) + "/.atlas-command/uploads/") && fs.existsSync(up), up);
+  check("attachment uploads into the folder's uploads dir", typeof up === "string" && up.startsWith(fs.realpathSync(repos.alpha) + "/.adrar/uploads/") && fs.existsSync(up), up);
   await ev(`document.querySelector('.hm-tray .att .x').click()`); await sleep(150);
   check("removing the attachment empties the tray", await ev(`document.querySelector('.hm-tray').hidden&&HM.atts.length===0`) && await ev(`document.querySelector('.hm-go').disabled`));
   check("Home item in sidebar selected", await ev(`document.querySelector('.d-home')?.classList.contains('sel')`));
@@ -158,13 +158,13 @@ try {
   await send("Emulation.setTouchEmulationEnabled", { enabled: true });
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
   await send("Page.navigate", { url: "about:blank" }); await sleep(200); await send("Page.navigate", { url: `http://127.0.0.1:${port}/` });
-  await waitFor(`window.Atlas&&AtlasUI.visible!==undefined`); await ev(`Atlas.setVisibility(true)`); await waitFor(`document.querySelectorAll('#home-body .k-sec').length>0`, 15000); await sleep(500);
+  await waitFor(`window.Adrar&&AdrarUI.visible!==undefined`); await ev(`Adrar.setVisibility(true)`); await waitFor(`document.querySelectorAll('#home-body .k-sec').length>0`, 15000); await sleep(500);
   check("mobile has no Home page and shows the attention block first", await ev(`!document.documentElement.classList.contains('dsk')`) && /Necesita tu atención/.test(await ev(`document.querySelector('#home-body .k-sec')?.textContent||''`)), await ev(`document.querySelector('#home-body .k-sec')?.textContent`));
   await send("Emulation.setTouchEmulationEnabled", { enabled: false });
   await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
   // GitHub off
   srv.kill(); await sleep(500); start(false); errs = [];
-  for (let i = 0; i < 50; i++) { try { if ((await fetch(`http://127.0.0.1:${port}/api/agents`, { headers: { "X-Atlas-Token": tok } })).ok) break; } catch {} await sleep(200); }
+  for (let i = 0; i < 50; i++) { try { if ((await fetch(`http://127.0.0.1:${port}/api/agents`, { headers: { "X-Adrar-Token": tok } })).ok) break; } catch {} await sleep(200); }
   await load("en", true);
   check("no GitHub: no badges", await ev(`document.querySelectorAll('.hm-bdg').length`) === 0 && await ev(`document.querySelectorAll('.hm-proj').length`) === 4);
   await shot("home-nogithub.png");

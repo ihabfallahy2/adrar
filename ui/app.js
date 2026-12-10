@@ -1,14 +1,14 @@
 "use strict";
-const K=window.AtlasUI;
-const tr=window.AtlasI18n.t;   // textos de la interfaz (ui/i18n.js); «t» ya lo usan variables locales
+const K=window.AdrarUI;
+const tr=window.AdrarI18n.t;   // textos de la interfaz (ui/i18n.js); «t» ya lo usan variables locales
 /* Punto de extensión: los .js del directorio de extensiones se cargan después de este script y se suscriben aquí. */
-const atlasEmit=(()=>{
+const adrarEmit=(()=>{
   const subs={},last={};
-  window.Atlas={version:"0.1.0",
+  window.Adrar={version:"0.1.0",
     on(ev,fn){if(typeof fn!=="function")return;(subs[ev]=subs[ev]||new Set()).add(fn);
-      if(ev in last){try{fn(last[ev])}catch(e){console.error("Atlas listener",e)}}},   // quien llega tarde recibe el último valor
+      if(ev in last){try{fn(last[ev])}catch(e){console.error("adrar listener",e)}}},   // quien llega tarde recibe el último valor
     off(ev,fn){subs[ev]&&subs[ev].delete(fn)},
-    registerSettingsSection:s=>window.AtlasSettings.registerSection(s),   // {id, title, icon?, render(container)}: an extra category in Settings
+    registerSettingsSection:s=>window.AdrarSettings.registerSection(s),   // {id, title, icon?, render(container)}: an extra category in Settings
     registerBarHost:h=>K.registerBarHost(h),getBarState:()=>K.getBarState(),
     setVisibility:v=>K.setVisibility(v),setPerf:l=>K.setPerf(l==null?null:l),
     current:()=>{const c=current();return{tab,kind:c?c.kind:null,terminal:c&&c.kind==="term"?c.name:null}},   // kind: home | hist | term | sess | …
@@ -16,11 +16,11 @@ const atlasEmit=(()=>{
     openTerminal(name){const t=lastTerms.find(x=>x.name===name)||{name};if(tab!=="home")showTab("home");const c=topOf("home");
       if(!(c&&c.kind==="term"&&c.name===name)){popToRoot("home");setTimeout(()=>openTerm(t),0)}},
     };
-  return(ev,v)=>{last[ev]=v;for(const fn of [...(subs[ev]||[])]){try{fn(v)}catch(e){console.error("Atlas listener",e)}}};
+  return(ev,v)=>{last[ev]=v;for(const fn of [...(subs[ev]||[])]){try{fn(v)}catch(e){console.error("adrar listener",e)}}};
 })();
 const $=s=>document.querySelector(s);
 const meta=(n,d)=>document.querySelector('meta[name="'+n+'"]')?.content||d;
-const APP=meta("atlas-app-name","Atlas Command"),PREFIX=meta("atlas-tmux-prefix","atlas-").replace(/[^A-Za-z0-9_-]/g,"");
+const APP=meta("adrar-app-name","adrar"),PREFIX=meta("adrar-tmux-prefix","adrar-").replace(/[^A-Za-z0-9_-]/g,"");
 const AG={shell:"Shell",claude:"Claude",codex:"Codex",gemini:"Gemini"};
 let AGENT_CATALOG=[];
 let histSegCtl=null;
@@ -77,7 +77,7 @@ function el(tag,attrs={},...kids){const e=document.createElement(tag);
     if(k==="class")e.className=v;else if(k==="html")e.innerHTML=v;else if(k==="style")e.style.cssText=v;
     else if(k.startsWith("on"))e.addEventListener(k.slice(2),v);else e.setAttribute(k,v===true?"":v)}
   for(const c of kids.flat()){if(c==null||c===false)continue;e.append(c.nodeType?c:document.createTextNode(String(c)))}return e}
-const store={get(k,d){try{const v=localStorage.getItem("atlas."+k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem("atlas."+k,JSON.stringify(v))}catch{}}};
+const store={get(k,d){try{const v=localStorage.getItem("adrar."+k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem("adrar."+k,JSON.stringify(v))}catch{}}};
 let toastT=0;
 function toast(msg,err){const t=$("#toast");t.textContent=msg;t.classList.toggle("err",!!err);t.classList.add("k-on");clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove("k-on"),err?4000:2000)}
 let online=true;
@@ -93,8 +93,8 @@ function setOnline(v){if(v===online)return;online=v;paintLeads()}
 function ago(sec){const d=Date.now()/1000-sec;if(d<45)return tr("ago.now");if(d<3600)return tr("ago.min",{n:Math.round(d/60)});if(d<86400)return tr("ago.h",{n:Math.round(d/3600)});const n=Math.round(d/86400);return n===1?tr("ago.yday"):tr("ago.d",{n})}
 function short(p){return (p||"").replace(/^\/home\/[^/]+/,"~")||"~"}
 function base(p){const s=short(p);return s==="~"?"~":s.split("/").filter(Boolean).pop()}
-const LOC=window.AtlasI18n.locale;
-const srv=window.AtlasI18n.srv;   // etiquetas que envía el servidor (en inglés): se traducen por su texto
+const LOC=window.AdrarI18n.locale;
+const srv=window.AdrarI18n.srv;   // etiquetas que envía el servidor (en inglés): se traducen por su texto
 function hm(ts){if(!ts)return"";const d=new Date(ts);const t=d.toLocaleTimeString(LOC,{hour:"2-digit",minute:"2-digit"});return d.toDateString()===new Date().toDateString()?tr("today")+" "+t:d.toLocaleDateString(LOC,{weekday:"short",day:"numeric",month:"short"})+" · "+t}
 const clock=sec=>new Date(sec*1000).toLocaleTimeString(LOC,{hour:"2-digit",minute:"2-digit"});
 function av(a,badge){const n=el("span",{class:"av "+(a||"claude"),html:MARK[a]||MARK.claude});
@@ -111,8 +111,8 @@ function skelRows(n){return el("div",{class:"k-list"},Array.from({length:n},(_,i
   el("span",{class:"k-t"},el("span",{class:"k-skel k-line",style:`width:${[62,48,70][i%3]}%`}),el("span",{class:"k-skel k-line",style:`width:${[40,55,35][i%3]}%`})))))}
 
 /* ---------- adjuntos: formato del mensaje y vista ---------- */
-const ATT_MARK="[Attachments sent from Atlas Command — they are on disk, open or read them if needed]";
-const ATT_MARK_OLD="[Adjuntos enviados desde Atlas Command — están en disco, ábrelos o léelos si hace falta]";   // historiales anteriores
+const ATT_MARK="[Attachments sent from adrar — they are on disk, open or read them if needed]";
+const ATT_MARK_OLD="[Adjuntos enviados desde adrar — están en disco, ábrelos o léelos si hace falta]";   // historiales anteriores
 const fsize=n=>n<1024?n+" B":n<1048576?(n/1024).toFixed(0)+" KB":(n/1048576).toFixed(1)+" MB";
 const fileURL=p=>"/api/file?path="+encodeURIComponent(p);
 async function shrinkImg(f){ // fotos grandes → JPEG de 2048px máx. (más rápido de subir y suficiente para el agente)
@@ -158,7 +158,7 @@ function blkMark(raw,pending){const ok=BLK_OK.exec(raw)||BLK_OK_OLD.exec(raw),no
     cmd?el("code",{},cmd.split("\n")[0]):null);
   if(cmd)m.title=cmd;return m}
 /* Primer mensaje de una sesión que sigue a otra compactada: una línea con el resumen plegado, no una burbuja enorme. */
-const HANDOFF_MARK="[atlas:handoff]",HANDOFF_OLD="Vengo de otra sesión de este proyecto que se compactó.";   // marca estable (servidor) y texto anterior a la marca
+const HANDOFF_MARK="[adrar:handoff]",HANDOFF_OLD="Vengo de otra sesión de este proyecto que se compactó.";   // marca estable (servidor) y texto anterior a la marca
 function sumMark(label,summary,extra){
   const body=el("div",{class:"msg agent md k-select csum",hidden:true,html:md(summary||"")});
   const tog=el("button",{class:"clink",onclick:()=>{body.hidden=!body.hidden;tog.textContent=body.hidden?tr("sum.show"):tr("sum.hide")}},tr("sum.show"));
@@ -286,7 +286,7 @@ function schedule(){clearInterval(loopT);clearInterval(islT);clearInterval(rootT
     if(wide()&&r&&c!==r){r.tick();rootT=setInterval(()=>{if(visible())r.tick()},r.ms)}}
   else if(busyAny())islT=setInterval(()=>{if(!busyAny()){clearInterval(islT);islT=0;return}refresh().catch(()=>{})},15000);
 }
-K.onVisibility(v=>{schedule();atlasEmit("visibility",v);emitAgents(lastTerms)});
+K.onVisibility(v=>{schedule();adrarEmit("visibility",v);emitAgents(lastTerms)});
 
 let cache=null,lastErr="";
 async function refresh(){const d=await api("/api/sessions");cache=d;setAgentCatalog(d.agents);emitAgents(d.terminals);dskPaint();ctxCur&&ctxCur.repaint&&ctxCur.repaint();hmShow();
@@ -294,7 +294,7 @@ async function refresh(){const d=await api("/api/sessions");cache=d;setAgentCata
   appBar.badge("home",n?String(n):"");
   document.title=(n?`(${n}) `:"")+APP;return d}
 
-/* ---------- estado de los agentes para extensiones (window.Atlas, evento «agents») ----------
+/* ---------- estado de los agentes para extensiones (window.Adrar, evento «agents») ----------
    Se alimenta solo del estado que la app ya pide: /api/sessions (Agentes, Historial) y el resumen "terms"
    que traen /api/term y /api/session (dentro de un chat o una sesión). Cada vez que llega, se emite «agents» con
    un resumen por terminal: state = waiting (pide respuesta o tiene una acción bloqueada), working (trabaja o tiene
@@ -314,7 +314,7 @@ function agentSummary(t){
     working:!!t.working,attention:!!t.attention}}
 function emitAgents(terms){
   if(!Array.isArray(terms))return;
-  lastTerms=terms;atlasEmit("agents",terms.map(agentSummary));
+  lastTerms=terms;adrarEmit("agents",terms.map(agentSummary));
 }
 
 /* ---------- procesos en segundo plano (subagentes y comandos que la sesión ha dejado corriendo) ----------
@@ -723,7 +723,7 @@ function TermView(ent,name,agent0,mode0){
     sendBtn.setAttribute("aria-hidden",String(!showSend));micBtn.setAttribute("aria-hidden",String(showSend));micBtn.hidden=!SR}
   function dictate(){
     if(rec){rec.stop();return}
-    rec=new SR();rec.lang=window.AtlasI18n.lang==="es"?"es-ES":"en-US";rec.interimResults=true;rec.continuous=true;const b=ta.value?ta.value.replace(/\s*$/," "):"";
+    rec=new SR();rec.lang=window.AdrarI18n.lang==="es"?"es-ES":"en-US";rec.interimResults=true;rec.continuous=true;const b=ta.value?ta.value.replace(/\s*$/," "):"";
     rec.onresult=e=>{let t="";for(const r of e.results)t+=r[0].transcript;ta.value=b+t;autoH();updSend()};
     rec.onerror=e=>{if(e.error!=="aborted"&&e.error!=="no-speech")toast(tr("c.dict.err",{e:e.error}),true)};
     rec.onend=()=>{rec=null;micBtn.classList.remove("rec")};
@@ -1115,7 +1115,7 @@ function wbAct(label,text,linked){const c=wbComposer();
     const go=()=>{const k=topOf(tab);if(k&&k.kind==="term"&&k.name===linked&&k.prefill){k.prefill(text);toast(tr("wb.prefilled"))}else if(++n<20)setTimeout(go,150)};setTimeout(go,150)}},label);
   if(!c)return null;
   return el("button",{type:"button",class:"wb-act",onclick:()=>{c.prefill(text);toast(tr("wb.prefilled"))}},label)}
-/* Avatar de GitHub (solo existe cuando hay datos de GitHub, o sea con ATLAS_GITHUB=1): imagen 20 px con la inicial de reserva */
+/* Avatar de GitHub (solo existe cuando hay datos de GitHub, o sea con ADRAR_GITHUB=1): imagen 20 px con la inicial de reserva */
 const GH_LOGIN=/^[A-Za-z0-9-]{1,39}$/;
 function wbAv(login){const ok=typeof login==="string"&&GH_LOGIN.test(login);
   const b=el("span",{class:"wb-av","aria-hidden":"true"},(login||"?")[0].toUpperCase());
@@ -1150,7 +1150,7 @@ function wbDiffNode(res,wrap){
     if(++count>4000){rows.push(ctxMuted(tr("wb.cut")));break}}
   box.append(...rows);if(res.truncated)box.append(ctxMuted(tr("wb.cut")));return box}
 /* ---------- Espacio de trabajo de GitHub (pestaña GitHub): detalle de PR/incidencia, Actions con registro, repositorio y acciones ----------
-   Lecturas: /api/gh/*. Escrituras (solo con ATLAS_GITHUB_WRITE=1, ctx.github.write): POST /api/gh/action, siempre tras un diálogo de confirmación
+   Lecturas: /api/gh/*. Escrituras (solo con ADRAR_GITHUB_WRITE=1, ctx.github.write): POST /api/gh/action, siempre tras un diálogo de confirmación
    que dice exactamente qué se hará. El contenido del cuerpo se pinta con md() (escapa todo el HTML). */
 const GH_HEX=/^[0-9a-fA-F]{6}$/;
 function ghLabel(l){const n=typeof l==="string"?l:l.name,c=typeof l==="object"&&l.color&&GH_HEX.test(l.color)?l.color:null;
@@ -1835,14 +1835,14 @@ function hmPaint(){const E=HM.els;if(!E||!cache||!hmShown())return;
   out.push(hmSec(tr("hm.recent"),recent.length?el("div",{class:"hm-rows hm-rec"},...recent.map(s=>hmRow({tag:"button",cls:"hm-r",lead:hmMark(s.agent),leadCls:"hm-mk "+s.agent,title:(sbPrefs().names[s.id]||srv(s.title)),onclick:()=>openAny(s),
     meta:[K.chip(s.project||base(s.cwd),{icon:K.icons.folder}),el("span",{},ago(s.mtime))]}))):el("p",{class:"hm-mut"},tr("hm.nosess"))));
   E.body.replaceChildren(...out)}
-function langRow(){const I=window.AtlasI18n;
+function langRow(){const I=window.AdrarI18n;
   const m=K.menu({className:"d-lang",label:tr("set.lang"),value:I.pref,search:false,align:"end",minWidth:180,
     items:[{id:"",label:tr("set.auto")},...I.list.map(([c,n])=>({id:c,label:n}))],onChange:v=>{I.setPref(v);location.reload()}});
   return el("div",{class:"d-langrow"},el("span",{},tr("set.lang")),m.el)}
 const dskStatus=t=>wants(t)?"wait":(t.working||bgRun(t.bg)>0)?"work":"idle";
 function dskGroup(sec){const n=Math.round((()=>{const a=new Date();a.setHours(0,0,0,0);const b=new Date(sec*1000);b.setHours(0,0,0,0);return(a-b)/864e5})());
   return n<=0?tr("today"):n===1?tr("yesterday"):n<7?tr("d.last7"):tr("d.older")}
-/* Barra lateral: preferencias locales en localStorage (atlas.sb*) y las compartidas (nombres, fijadas, ocultas) en el servidor (/api/sidebar). */
+/* Barra lateral: preferencias locales en localStorage (adrar.sb*) y las compartidas (nombres, fijadas, ocultas) en el servidor (/api/sidebar). */
 const SB_AGENTS=["claude","codex","gemini"];
 const sbPrefs=()=>(cache&&cache.sidebar)||{names:{},pinned:[],hidden:[]};
 function sbSave(patch){const cur=sbPrefs();if(cache)cache.sidebar=Object.assign(cur,patch);dskKey="";dskPaint();
@@ -2029,7 +2029,7 @@ function PageView(ent,page,repo){
   const body=el("div",{class:"pg-in cx-body"});
   ent.sc.append(el("div",{class:"pg-wrap"},body));
   navTitle(ent,pgTitle(page,repo),"");
-  const P=(page==="settings"?window.AtlasSettings.PgSettings:page==="mywork"?PgWork:page==="automations"?PgAuto:page==="repos"?PgRepos:PgRepo)(body,ent,repo);
+  const P=(page==="settings"?window.AdrarSettings.PgSettings:page==="mywork"?PgWork:page==="automations"?PgAuto:page==="repos"?PgRepos:PgRepo)(body,ent,repo);
   ctl.tick=guarded(()=>P.tick());ctl.destroy=()=>P.destroy&&P.destroy();
   return ctl}
 const pgSkel=()=>el("div",{class:"k-skel",style:"height:56px;border-radius:12px;margin:8px 0"});
@@ -2130,7 +2130,7 @@ function sbSearch(){
   const run=fn=>()=>{sh&&sh.close();setTimeout(fn,30)};
   function build(){const q=inp.value.trim().toLowerCase(),hit=(...a)=>!q||a.join(" ").toLowerCase().includes(q),p=sbPrefs();
     const groups=[],cap=a=>a.slice(0,q?8:5);
-    groups.push([tr("sp.pages"),[[tr("set.title"),"",K.icons.gear,()=>pgOpen("settings")],[tr("kb.title"),"",window.AtlasSettings.keysIcon,()=>window.AtlasSettings.shortcutsToggle(true)],[tr("d.home"),"",K.icons.home,()=>hmGo()],[tr("nav.mywork"),"",IC_WORK,()=>pgOpen("mywork")],[tr("nav.auto"),"",IC_BOLT,()=>pgOpen("automations")],[tr("nav.repos"),"",IC_REPOS,()=>pgOpen("repos")]].filter(x=>hit(x[0]))]);
+    groups.push([tr("sp.pages"),[[tr("set.title"),"",K.icons.gear,()=>pgOpen("settings")],[tr("kb.title"),"",window.AdrarSettings.keysIcon,()=>window.AdrarSettings.shortcutsToggle(true)],[tr("d.home"),"",K.icons.home,()=>hmGo()],[tr("nav.mywork"),"",IC_WORK,()=>pgOpen("mywork")],[tr("nav.auto"),"",IC_BOLT,()=>pgOpen("automations")],[tr("nav.repos"),"",IC_REPOS,()=>pgOpen("repos")]].filter(x=>hit(x[0]))]);
     groups.push([tr("sb.sessions"),cap([...(cache?cache.terminals:[]).filter(t=>hit(trName(t),t.cwd,agentLabel(t.agent))).map(t=>[trName(t),base(t.cwd),MARK[t.agent]||MARK.claude,()=>openTerm(t)]),
       ...(cache?cache.sessions:[]).filter(s=>!s.term&&(p.hidden.indexOf(s.id)<0)&&hit(p.names[s.id]||srv(s.title),s.cwd,s.project,s.preview)).map(s=>[p.names[s.id]||srv(s.title),s.project||base(s.cwd),MARK[s.agent]||MARK.claude,()=>openAny(s)])])]);
     groups.push([tr("hm.proj"),cap(((SB.proj&&SB.proj.projects)||[]).filter(x=>hit(x.name,x.cwd,x.repo||"")).map(x=>[x.name,x.repo||short(x.cwd),K.icons.folder,()=>pgOpen("repo",x.cwd)]))]);
@@ -2175,8 +2175,8 @@ document.addEventListener("keydown",e=>{if(!dsk||e.defaultPrevented||e.isComposi
   else if(e.altKey&&!mod&&!e.shiftKey&&k==="KeyR"){e.preventDefault();document.activeElement?.blur?.();pgOpen("repos")}
   else if(mod&&!e.altKey&&!e.shiftKey&&k==="KeyK"){e.preventDefault();if(!document.querySelector(".sp"))sbSearch()}
   else if(mod&&!e.altKey&&!e.shiftKey&&k==="Comma"){e.preventDefault();document.activeElement?.blur?.();pgOpen("settings")}
-  else if(mod&&!e.altKey&&!e.shiftKey&&k==="Slash"){e.preventDefault();window.AtlasSettings.shortcutsToggle()}
-  else if(!mod&&!e.altKey&&e.key==="?"&&!e.target.closest?.("input,textarea,select,[contenteditable],[contenteditable=''],.xterm,.k-sheet")){e.preventDefault();window.AtlasSettings.shortcutsToggle()}
+  else if(mod&&!e.altKey&&!e.shiftKey&&k==="Slash"){e.preventDefault();window.AdrarSettings.shortcutsToggle()}
+  else if(!mod&&!e.altKey&&e.key==="?"&&!e.target.closest?.("input,textarea,select,[contenteditable],[contenteditable=''],.xterm,.k-sheet")){e.preventDefault();window.AdrarSettings.shortcutsToggle()}
   else if(mod&&!e.altKey&&!e.shiftKey&&k==="KeyB"){e.preventDefault();dskToggleSide()}
   else if(mod&&!e.altKey&&!e.shiftKey&&k==="Period"){e.preventDefault();dskToggleCtx()}});
 DSK_MQ.addEventListener("change",dskSync);K.onDevice&&K.onDevice(dskSync);
@@ -2194,7 +2194,7 @@ after();
 requestAnimationFrame(()=>requestAnimationFrame(()=>document.documentElement.classList.remove("boot")));
 
 /* Hook for the session panel ("Open repository"): the local repository page when the repo is a known project, else GitHub */
-window.Atlas.openRepository=slug=>{
+window.Adrar.openRepository=slug=>{
   const p=((SB.proj&&SB.proj.projects)||[]).find(x=>x.repo===slug);
   if(p){pgOpen("repo",p.cwd);return true}
   if(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(String(slug||"")))window.open("https://github.com/"+slug,"_blank","noopener");

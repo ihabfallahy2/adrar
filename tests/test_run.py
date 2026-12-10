@@ -20,11 +20,11 @@ class RunTerminals(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = Path(tempfile.mkdtemp())
         cls.sock = f"run{os.getpid()}"
-        cls.keys = ("HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "ATLAS_TMUX_SOCKET", "SHELL")
+        cls.keys = ("HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "ADRAR_TMUX_SOCKET", "SHELL")
         cls.old = {k: os.environ.get(k) for k in cls.keys}
         os.environ.update({"HOME": str(cls.tmp), "XDG_CONFIG_HOME": str(cls.tmp / "c"), "XDG_STATE_HOME": str(cls.tmp / "s"),
-                           "ATLAS_TMUX_SOCKET": cls.sock, "SHELL": "/bin/sh"})
-        spec = importlib.util.spec_from_file_location("atlas_command_run", ROOT / "atlas_command.py")
+                           "ADRAR_TMUX_SOCKET": cls.sock, "SHELL": "/bin/sh"})
+        spec = importlib.util.spec_from_file_location("adrar_run", ROOT / "adrar.py")
         cls.m = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(cls.m)
         cls.token = cls.m.get_token()
@@ -47,7 +47,7 @@ class RunTerminals(unittest.TestCase):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
         h = {"Content-Type": "application/json"}
         if token:
-            h["X-Atlas-Token"] = self.token
+            h["X-Adrar-Token"] = self.token
         c.request("POST", path, json.dumps(body), h)
         r = c.getresponse()
         data = json.loads(r.read() or b"{}")
@@ -97,7 +97,7 @@ class RunTerminals(unittest.TestCase):
         self.m.save_open()
         self.assertFalse(any(e["name"] == name for e in self.m.read_open()))
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
-        c.request("GET", "/api/sessions", headers={"X-Atlas-Token": self.token})
+        c.request("GET", "/api/sessions", headers={"X-Adrar-Token": self.token})
         j = json.loads(c.getresponse().read())
         self.assertNotIn(name, [x["name"] for x in j["terminals"]])
         self.assertIn(name, [x["name"] for x in j["shells"]])

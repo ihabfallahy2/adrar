@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
 from gh_fixtures import write_fixtures  # noqa: E402
 
-KEYS = ("PATH", "HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "ATLAS_GITHUB", "ATLAS_GITHUB_WRITE", "FAKE_GH_DIR", "FAKE_GH_FAIL", "ATLAS_TMUX_SOCKET")
+KEYS = ("PATH", "HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "ADRAR_GITHUB", "ADRAR_GITHUB_WRITE", "FAKE_GH_DIR", "FAKE_GH_FAIL", "ADRAR_TMUX_SOCKET")
 
 
 def git(cwd, *a):
@@ -28,11 +28,11 @@ class Workspace(unittest.TestCase):
         self.old = {k: os.environ.get(k) for k in KEYS}
         self.fx = write_fixtures(self.tmp / "fx")
         os.environ.update({"HOME": str(self.tmp), "XDG_CONFIG_HOME": str(self.tmp / "c"), "XDG_STATE_HOME": str(self.tmp / "s"),
-                           "PATH": f"{self.fx}:{self.old['PATH']}", "ATLAS_GITHUB": "1", "FAKE_GH_DIR": str(self.fx),
-                           "ATLAS_TMUX_SOCKET": f"w{os.getpid()}"})
-        os.environ.pop("ATLAS_GITHUB_WRITE", None)
+                           "PATH": f"{self.fx}:{self.old['PATH']}", "ADRAR_GITHUB": "1", "FAKE_GH_DIR": str(self.fx),
+                           "ADRAR_TMUX_SOCKET": f"w{os.getpid()}"})
+        os.environ.pop("ADRAR_GITHUB_WRITE", None)
         os.environ.pop("FAKE_GH_FAIL", None)
-        spec = importlib.util.spec_from_file_location("atlas_command_ws", ROOT / "atlas_command.py")
+        spec = importlib.util.spec_from_file_location("adrar_ws", ROOT / "adrar.py")
         self.m = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.m)
         self.repo = self.tmp / "repo"
@@ -67,7 +67,7 @@ class Workspace(unittest.TestCase):
         return self.m.gh_action({"repo": "o/r", **b}, str(self.repo))
 
     def write_on(self):
-        os.environ["ATLAS_GITHUB_WRITE"] = "1"
+        os.environ["ADRAR_GITHUB_WRITE"] = "1"
 
     # ---- read endpoints ----
     def test_issue_detail(self):
@@ -166,7 +166,7 @@ class Workspace(unittest.TestCase):
         self.assertTrue(self.get("/api/gh/labels", repo="O/R"))   # case-insensitive match of the session's repo
 
     def test_disabled(self):
-        os.environ["ATLAS_GITHUB"] = "0"
+        os.environ["ADRAR_GITHUB"] = "0"
         with self.assertRaises(self.m.GhBad) as c:
             self.get("/api/gh/labels", repo="o/r")
         self.assertEqual(c.exception.code, 403)
@@ -183,8 +183,8 @@ class Workspace(unittest.TestCase):
             self.assertEqual(c.exception.code, 403)
         self.assertEqual(self.calls(), [])
         self.assertFalse(self.m.github_info(str(self.repo)).get("write"))
-        os.environ["ATLAS_GITHUB_WRITE"] = "1"
-        os.environ["ATLAS_GITHUB"] = "0"
+        os.environ["ADRAR_GITHUB_WRITE"] = "1"
+        os.environ["ADRAR_GITHUB"] = "0"
         self.assertFalse(self.m.gh_write_enabled())   # write requires read
 
     def test_comment_uses_body_file(self):
@@ -394,7 +394,7 @@ class Workspace(unittest.TestCase):
         self.assertTrue(all("updated" in r for r in d["runs"]))
 
     def test_work_endpoints_need_github_on(self):
-        os.environ["ATLAS_GITHUB"] = "0"
+        os.environ["ADRAR_GITHUB"] = "0"
         for path in ("/api/gh/work", "/api/gh/related"):
             with self.assertRaises(self.m.GhBad):
                 self.get(path, session="claude:abc")
@@ -408,9 +408,9 @@ class WorkspaceHttp(unittest.TestCase):
         self.old = {k: os.environ.get(k) for k in KEYS}
         fx = write_fixtures(self.tmp / "fx")
         os.environ.update({"HOME": str(self.tmp), "XDG_CONFIG_HOME": str(self.tmp / "c"), "XDG_STATE_HOME": str(self.tmp / "s"),
-                           "PATH": f"{fx}:{self.old['PATH']}", "ATLAS_GITHUB": "1", "FAKE_GH_DIR": str(fx), "ATLAS_TMUX_SOCKET": f"w{os.getpid()}"})
-        os.environ.pop("ATLAS_GITHUB_WRITE", None)
-        spec = importlib.util.spec_from_file_location("atlas_command_wh", ROOT / "atlas_command.py")
+                           "PATH": f"{fx}:{self.old['PATH']}", "ADRAR_GITHUB": "1", "FAKE_GH_DIR": str(fx), "ADRAR_TMUX_SOCKET": f"w{os.getpid()}"})
+        os.environ.pop("ADRAR_GITHUB_WRITE", None)
+        spec = importlib.util.spec_from_file_location("adrar_wh", ROOT / "adrar.py")
         self.m = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.m)
         self.m.Handler.token = self.m.get_token()
@@ -427,7 +427,7 @@ class WorkspaceHttp(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def req(self, method, path, body=None, token=True):
-        h = {"X-Atlas-Token": self.m.Handler.token} if token else {}
+        h = {"X-Adrar-Token": self.m.Handler.token} if token else {}
         if body is not None:
             h["Content-Type"] = "application/json"
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
@@ -454,11 +454,11 @@ class WorkspaceHttp(unittest.TestCase):
     def test_write_flag_off_is_403(self):
         s, d = self.req("POST", "/api/gh/action", {"action": "comment", "repo": "o/r", "kind": "issue", "number": 1, "body": "x"})
         self.assertEqual(s, 403)
-        self.assertIn("ATLAS_GITHUB_WRITE", d["error"])
+        self.assertIn("ADRAR_GITHUB_WRITE", d["error"])
         self.assertFalse((Path(os.environ["FAKE_GH_DIR"]) / "calls.jsonl").exists())
 
     def test_write_flag_on_still_validates(self):
-        os.environ["ATLAS_GITHUB_WRITE"] = "1"
+        os.environ["ADRAR_GITHUB_WRITE"] = "1"
         self.assertEqual(self.req("POST", "/api/gh/action", {"action": "nope", "repo": "o/r"})[0], 400)
         self.assertEqual(self.req("POST", "/api/gh/action", {"action": "rerun", "repo": "evil/x", "id": 1})[0], 403)
 

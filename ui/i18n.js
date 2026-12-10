@@ -1,6 +1,6 @@
 "use strict";
 /* Textos de la interfaz: diccionarios en (por defecto) y es, y t(clave, variables).
-   Idioma: localStorage "atlas.lang" ("en" o "es") si existe; si no, el del navegador (empieza por "es" -> es, si no en).
+   Idioma: localStorage "adrar.lang" ("en" o "es") si existe; si no, el del navegador (empieza por "es" -> es, si no en).
    Un valor puede ser un texto con {variables} o [singular, plural] (se elige con la variable n).
    Las etiquetas que envía el servidor (siempre en inglés) se traducen por su texto con srv(): las claves "srv.<texto>". */
 (function () {
@@ -26,9 +26,9 @@
     "m.transcript": "View transcript only", "m.perm": "Change permission mode", "m.bigger": "Larger text", "m.smaller": "Smaller text",
     "m.fit": "Fit width to the screen", "m.orig": "Original size", "m.hidetools": "Hide actions", "m.showtools": "Show actions",
     "kill.q": "Close this agent?", "kill.t": "The process on the PC will be ended. The conversation stays in the history.", "kill.done": "Agent closed",
-    "home.none": "No agents", "home.none.t": "Start a new chat or launch one on the PC with atlas-command-run claude.",
+    "home.none": "No agents", "home.none.t": "Start a new chat or launch one on the PC with adrar-run claude.",
     "home.active": "Active", "home.recent": "Recent activity", "home.nomore": "Nothing else in the last 6 hours.",
-    "home.ro": "Read only: these sessions were not launched from Atlas Command.",
+    "home.ro": "Read only: these sessions were not launched from adrar.",
     "hist.search": "Search by title, folder or text", "hist.nores": "No results", "hist.nomatch": "Nothing matches “{q}”.",
     "hist.nofilter": "No sessions with this filter.", "hist.none": "No history", "hist.none.t": "Claude Code and Codex conversations on this PC will appear here.",
     "eff.low": "Low", "eff.medium": "Medium", "eff.high": "High", "eff.xhigh": "Very high", "eff.max": "Max", "eff.auto": "Auto",
@@ -89,7 +89,7 @@
     "cx.nousage": "Token usage is not recorded for this session.", "cx.noact": "No tool calls yet.", "cx.nofiles": "No files touched yet.",
     "cx.nolink": "No transcript is linked to this terminal yet.", "cx.pending": "Waiting for your approval", "cx.err": "Could not load the details.",
     "cx.ok": "ok", "cx.error": "error", "cx.denied": "denied", "cx.pend": "running", "cx.run": "running", "cx.done": "done",
-    "gh.off": "Enable with ATLAS_GITHUB=1", "gh.missing": "GitHub CLI (gh) not found.", "gh.norepo": "No GitHub repository here.",
+    "gh.off": "Enable with ADRAR_GITHUB=1", "gh.missing": "GitHub CLI (gh) not found.", "gh.norepo": "No GitHub repository here.",
     "gh.error": "GitHub unavailable", "gh.loading": "Loading…", "gh.repo": "Repository", "gh.nopr": "No pull request for {b}.",
     "gh.s.open": "Open", "gh.s.draft": "Draft", "gh.s.merged": "Merged", "gh.s.closed": "Closed",
     "gh.r.approved": "Approved", "gh.r.changes": "Changes requested", "gh.r.required": "Review required",
@@ -155,15 +155,15 @@
     "d.nores": "No results.", "d.nothing": "No agents or history yet.",
     "set.title": "Settings", "set.search": "Search settings", "set.cats": "Settings categories", "set.cat": "Category", "set.none": "No settings match “{q}”.",
     "set.keys": "Keyboard shortcuts", "set.lang": "Language", "set.auto": "Auto (browser)",
-    "set.about": "Atlas Command controls Claude Code, Codex and Gemini agents in tmux sessions. The look follows the system light or dark mode.",
+    "set.about": "adrar controls Claude Code, Codex and Gemini agents in tmux sessions. The look follows the system light or dark mode.",
     "set.c.general": "General", "set.c.agents": "Agents", "set.c.rules": "Rules", "set.c.auto": "Automations & runners", "set.c.github": "GitHub", "set.c.server": "Server & security", "set.c.keys": "Shortcuts",
     "set.version": "Version", "set.about.t": "About", "set.loading": "Loading…", "set.failed": "Could not load the settings.", "set.ext.failed": "This section could not be shown.",
     "set.ag.t": "Installed agents", "set.ag.cmd": "Command", "set.ag.inst": "Installed", "set.ag.missing": "Not installed", "set.ag.ok": "Installed", "set.ag.none": "No agents known.",
-    "set.ag.rules": "Rules delivery", "set.ag.rules.t": "How the rules reach each agent when Atlas Command starts it.", "set.ag.sys": "System instructions", "set.ag.msg": "First message", "set.ag.nodel": "Not applicable",
-    "set.gh.t": "GitHub access", "set.gh.read": "Read GitHub (ATLAS_GITHUB)", "set.gh.write": "Write actions (ATLAS_GITHUB_WRITE)", "set.on": "On", "set.off": "Off",
-    "set.gh.how": "These are environment options of the server, not settings you can switch here. Set ATLAS_GITHUB=1 (read) and ATLAS_GITHUB_WRITE=1 (write, needs read) in the environment that starts Atlas Command, then restart it. Access goes through your own gh login.",
-    "set.sv.t": "Server", "set.sv.host": "Host", "set.sv.port": "Port", "set.sv.loop": "Loopback only", "set.sv.hosts": "Allowed hosts", "set.sv.extra": "Extra allowed hosts (ATLAS_ALLOWED_HOSTS)", "set.sv.proxy": "Trust proxy (ATLAS_TRUST_PROXY)", "set.sv.none": "None", "set.yes": "Yes", "set.no": "No",
-    "set.sv.note": "The access token and the login cookie are never shown here. Options are read-only: change them in the environment that starts Atlas Command.",
+    "set.ag.rules": "Rules delivery", "set.ag.rules.t": "How the rules reach each agent when adrar starts it.", "set.ag.sys": "System instructions", "set.ag.msg": "First message", "set.ag.nodel": "Not applicable",
+    "set.gh.t": "GitHub access", "set.gh.read": "Read GitHub (ADRAR_GITHUB)", "set.gh.write": "Write actions (ADRAR_GITHUB_WRITE)", "set.on": "On", "set.off": "Off",
+    "set.gh.how": "These are environment options of the server, not settings you can switch here. Set ADRAR_GITHUB=1 (read) and ADRAR_GITHUB_WRITE=1 (write, needs read) in the environment that starts adrar, then restart it. Access goes through your own gh login.",
+    "set.sv.t": "Server", "set.sv.host": "Host", "set.sv.port": "Port", "set.sv.loop": "Loopback only", "set.sv.hosts": "Allowed hosts", "set.sv.extra": "Extra allowed hosts (ADRAR_ALLOWED_HOSTS)", "set.sv.proxy": "Trust proxy (ADRAR_TRUST_PROXY)", "set.sv.none": "None", "set.yes": "Yes", "set.no": "No",
+    "set.sv.note": "The access token and the login cookie are never shown here. Options are read-only: change them in the environment that starts adrar.",
     "set.dirs.t": "Directories", "set.dir.config": "Configuration", "set.dir.state": "State", "set.dir.ext": "Extensions",
     "set.keys.open": "Show keyboard shortcuts", "set.keys.t": "Shortcuts", "set.keys.sub": "The list opens in a small floating window. You can also press ? outside a text field.",
     "kb.title": "Keyboard shortcuts", "kb.settings": "Settings", "kb.help": "Keyboard shortcuts",
@@ -191,9 +191,9 @@
     "m.transcript": "Ver solo la transcripción", "m.perm": "Cambiar modo de permisos", "m.bigger": "Letra más grande", "m.smaller": "Letra más pequeña",
     "m.fit": "Ajustar el ancho a la pantalla", "m.orig": "Tamaño original", "m.hidetools": "Ocultar las acciones", "m.showtools": "Mostrar las acciones",
     "kill.q": "¿Cerrar este agente?", "kill.t": "Se terminará el proceso en el PC. La conversación queda en el historial.", "kill.done": "Agente cerrado",
-    "home.none": "Sin agentes", "home.none.t": "Empieza un chat nuevo o lanza uno en el PC con atlas-command-run claude.",
+    "home.none": "Sin agentes", "home.none.t": "Empieza un chat nuevo o lanza uno en el PC con adrar-run claude.",
     "home.active": "Activos", "home.recent": "Actividad reciente", "home.nomore": "Nada más en las últimas 6 horas.",
-    "home.ro": "Solo lectura: son sesiones que no se lanzaron desde Atlas Command.",
+    "home.ro": "Solo lectura: son sesiones que no se lanzaron desde adrar.",
     "hist.search": "Buscar por título, carpeta o texto", "hist.nores": "Sin resultados", "hist.nomatch": "Nada coincide con «{q}».",
     "hist.nofilter": "No hay sesiones con este filtro.", "hist.none": "Sin historial", "hist.none.t": "Aquí aparecerán las conversaciones de Claude Code y Codex de este PC.",
     "eff.low": "Bajo", "eff.medium": "Medio", "eff.high": "Alto", "eff.xhigh": "Muy alto", "eff.max": "Máx.", "eff.auto": "Auto",
@@ -254,7 +254,7 @@
     "cx.nousage": "El uso de tokens no se registra en esta sesión.", "cx.noact": "Aún no hay llamadas a herramientas.", "cx.nofiles": "Aún no se ha tocado ningún archivo.",
     "cx.nolink": "Este terminal aún no tiene una transcripción enlazada.", "cx.pending": "Esperando tu aprobación", "cx.err": "No se pudieron cargar los detalles.",
     "cx.ok": "bien", "cx.error": "error", "cx.denied": "denegada", "cx.pend": "en curso", "cx.run": "en marcha", "cx.done": "terminado",
-    "gh.off": "Actívalo con ATLAS_GITHUB=1", "gh.missing": "No se encuentra la CLI de GitHub (gh).", "gh.norepo": "Aquí no hay repositorio de GitHub.",
+    "gh.off": "Actívalo con ADRAR_GITHUB=1", "gh.missing": "No se encuentra la CLI de GitHub (gh).", "gh.norepo": "Aquí no hay repositorio de GitHub.",
     "gh.error": "GitHub no disponible", "gh.loading": "Cargando…", "gh.repo": "Repositorio", "gh.nopr": "Sin pull request para {b}.",
     "gh.s.open": "Abierta", "gh.s.draft": "Borrador", "gh.s.merged": "Fusionada", "gh.s.closed": "Cerrada",
     "gh.r.approved": "Aprobada", "gh.r.changes": "Cambios solicitados", "gh.r.required": "Revisión pendiente",
@@ -320,15 +320,15 @@
     "d.nores": "Sin resultados.", "d.nothing": "Aún no hay agentes ni historial.",
     "set.title": "Ajustes", "set.search": "Buscar ajustes", "set.cats": "Categorías de ajustes", "set.cat": "Categoría", "set.none": "Ningún ajuste coincide con «{q}».",
     "set.keys": "Atajos de teclado", "set.lang": "Idioma", "set.auto": "Auto (navegador)",
-    "set.about": "Atlas Command controla agentes de Claude Code, Codex y Gemini en sesiones tmux. El aspecto sigue el modo claro u oscuro del sistema.",
+    "set.about": "adrar controla agentes de Claude Code, Codex y Gemini en sesiones tmux. El aspecto sigue el modo claro u oscuro del sistema.",
     "set.c.general": "General", "set.c.agents": "Agentes", "set.c.rules": "Reglas", "set.c.auto": "Automatizaciones y ejecutores", "set.c.github": "GitHub", "set.c.server": "Servidor y seguridad", "set.c.keys": "Atajos",
     "set.version": "Versión", "set.about.t": "Acerca de", "set.loading": "Cargando…", "set.failed": "No se pudieron cargar los ajustes.", "set.ext.failed": "No se pudo mostrar esta sección.",
     "set.ag.t": "Agentes instalados", "set.ag.cmd": "Comando", "set.ag.inst": "Instalado", "set.ag.missing": "No instalado", "set.ag.ok": "Instalado", "set.ag.none": "No hay agentes conocidos.",
-    "set.ag.rules": "Entrega de reglas", "set.ag.rules.t": "Cómo llegan las reglas a cada agente cuando Atlas Command lo arranca.", "set.ag.sys": "Instrucciones de sistema", "set.ag.msg": "Primer mensaje", "set.ag.nodel": "No aplica",
-    "set.gh.t": "Acceso a GitHub", "set.gh.read": "Leer GitHub (ATLAS_GITHUB)", "set.gh.write": "Acciones de escritura (ATLAS_GITHUB_WRITE)", "set.on": "Activado", "set.off": "Desactivado",
-    "set.gh.how": "Son opciones de entorno del servidor, no ajustes que se puedan cambiar aquí. Define ATLAS_GITHUB=1 (lectura) y ATLAS_GITHUB_WRITE=1 (escritura, requiere lectura) en el entorno que arranca Atlas Command y reinícialo. El acceso usa tu propia sesión de gh.",
-    "set.sv.t": "Servidor", "set.sv.host": "Host", "set.sv.port": "Puerto", "set.sv.loop": "Solo loopback", "set.sv.hosts": "Hosts permitidos", "set.sv.extra": "Hosts permitidos extra (ATLAS_ALLOWED_HOSTS)", "set.sv.proxy": "Confiar en el proxy (ATLAS_TRUST_PROXY)", "set.sv.none": "Ninguno", "set.yes": "Sí", "set.no": "No",
-    "set.sv.note": "El token de acceso y la cookie de sesión nunca se muestran aquí. Las opciones son de solo lectura: cámbialas en el entorno que arranca Atlas Command.",
+    "set.ag.rules": "Entrega de reglas", "set.ag.rules.t": "Cómo llegan las reglas a cada agente cuando adrar lo arranca.", "set.ag.sys": "Instrucciones de sistema", "set.ag.msg": "Primer mensaje", "set.ag.nodel": "No aplica",
+    "set.gh.t": "Acceso a GitHub", "set.gh.read": "Leer GitHub (ADRAR_GITHUB)", "set.gh.write": "Acciones de escritura (ADRAR_GITHUB_WRITE)", "set.on": "Activado", "set.off": "Desactivado",
+    "set.gh.how": "Son opciones de entorno del servidor, no ajustes que se puedan cambiar aquí. Define ADRAR_GITHUB=1 (lectura) y ADRAR_GITHUB_WRITE=1 (escritura, requiere lectura) en el entorno que arranca adrar y reinícialo. El acceso usa tu propia sesión de gh.",
+    "set.sv.t": "Servidor", "set.sv.host": "Host", "set.sv.port": "Puerto", "set.sv.loop": "Solo loopback", "set.sv.hosts": "Hosts permitidos", "set.sv.extra": "Hosts permitidos extra (ADRAR_ALLOWED_HOSTS)", "set.sv.proxy": "Confiar en el proxy (ADRAR_TRUST_PROXY)", "set.sv.none": "Ninguno", "set.yes": "Sí", "set.no": "No",
+    "set.sv.note": "El token de acceso y la cookie de sesión nunca se muestran aquí. Las opciones son de solo lectura: cámbialas en el entorno que arranca adrar.",
     "set.dirs.t": "Directorios", "set.dir.config": "Configuración", "set.dir.state": "Estado", "set.dir.ext": "Extensiones",
     "set.keys.open": "Mostrar los atajos de teclado", "set.keys.t": "Atajos", "set.keys.sub": "La lista se abre en una ventana flotante pequeña. También puedes pulsar ? fuera de un campo de texto.",
     "kb.title": "Atajos de teclado", "kb.settings": "Ajustes", "kb.help": "Atajos de teclado",
@@ -365,12 +365,12 @@
     "srv.You approved a blocked action": "Aprobaste una acción bloqueada", "srv.You rejected a blocked action": "Rechazaste una acción bloqueada",
     "srv.Context brought from a compacted session": "Contexto traído de una sesión compactada",
     "srv.Claude Code safety check": "Comprobación de seguridad de Claude Code", "srv.Auto mode classifier": "Clasificador del modo auto",
-    "srv.By default Atlas Command starts agy with --mode accept-edits. Edits are accepted; other tools must ask for review in the CLI. Atlas Command cannot approve them by itself.":
-      "Por defecto Atlas Command arranca agy con --mode accept-edits. Las ediciones se aceptan; las demás herramientas deben pedir revisión en la CLI. Atlas Command no puede aprobarlas por sí solo."
+    "srv.By default adrar starts agy with --mode accept-edits. Edits are accepted; other tools must ask for review in the CLI. adrar cannot approve them by itself.":
+      "Por defecto adrar arranca agy con --mode accept-edits. Las ediciones se aceptan; las demás herramientas deben pedir revisión en la CLI. adrar no puede aprobarlas por sí solo."
   };
   const DICT = { en: EN, es: ES }, LANGS = [["en", "English"], ["es", "Español"]];
   let pref = "";
-  try { const v = localStorage.getItem("atlas.lang"); if (v && DICT[v]) pref = v; } catch (e) { /* sin almacenamiento */ }
+  try { const v = localStorage.getItem("adrar.lang"); if (v && DICT[v]) pref = v; } catch (e) { /* sin almacenamiento */ }
   const lang = pref || (/^es\b/i.test(navigator.language || "") ? "es" : "en");
   const cur = DICT[lang];
   const fill = (s, v) => v ? s.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m)) : s;
@@ -383,9 +383,9 @@
   }
   const srv = s => (typeof s === "string" && cur["srv." + s]) || s;
   document.documentElement.lang = lang;
-  window.AtlasI18n = {
+  window.AdrarI18n = {
     t, srv, lang, pref, list: LANGS, dict: DICT, locale: lang === "es" ? "es" : "en",
-    setPref(v) { try { if (v && DICT[v]) localStorage.setItem("atlas.lang", v); else localStorage.removeItem("atlas.lang"); } catch (e) { /* sin almacenamiento */ } }
+    setPref(v) { try { if (v && DICT[v]) localStorage.setItem("adrar.lang", v); else localStorage.removeItem("adrar.lang"); } catch (e) { /* sin almacenamiento */ } }
   };
   window.t = t;
 })();

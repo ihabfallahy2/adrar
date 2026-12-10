@@ -1,6 +1,6 @@
 // Headless Chromium check of the agent rules: the Settings > Rules page (levels, live preview, the CLIs' own files with diff and confirmed save), the chat editor, the API and the stored file.
 // Not part of `unittest` (needs Chromium, git and Node >= 22). Usage: node tests/rules_check.mjs [outdir]
-// Own server (temporary HOME/XDG, ephemeral port, ATLAS_GITHUB_WRITE=1), a temporary git repository and the fake `gh` of tests/fake_gh.py (it never touches GitHub).
+// Own server (temporary HOME/XDG, ephemeral port, ADRAR_GITHUB_WRITE=1), a temporary git repository and the fake `gh` of tests/fake_gh.py (it never touches GitHub).
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -12,7 +12,7 @@ import { devtoolsPages } from "./lib/devtools.mjs";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), "wb-"));
 fs.mkdirSync(out, { recursive: true });
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "atlas-rl-"));
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "adrar-rl-"));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const port = +spawnSync("python3", ["-c", "import socket;s=socket.socket();s.bind(('127.0.0.1',0));print(s.getsockname()[1])"]).stdout;
 const sh = (cwd, ...a) => spawnSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...a], { cwd });
@@ -34,15 +34,15 @@ const calls = () => { try { return fs.readFileSync(`${fx}/calls.jsonl`, "utf8").
 const nCalls = pre => calls().filter(c => c.argv.join(" ").startsWith(pre)).length;
 const sock = `rl${process.pid}`;
 const require_sha = t => createHash("sha256").update(t).digest("hex");
-const env = { ...process.env, HOME: tmp, XDG_CONFIG_HOME: `${tmp}/c`, XDG_STATE_HOME: `${tmp}/s`, ATLAS_TMUX_SOCKET: sock, ATLAS_GITHUB: "1", ATLAS_GITHUB_WRITE: "1", FAKE_GH_DIR: fx, PATH: `${fx}:${process.env.PATH}` };
-const srv = spawn("/usr/bin/python3", [path.join(root, "atlas_command.py"), "serve", "--port", String(port)], { env, stdio: "ignore" });
+const env = { ...process.env, HOME: tmp, XDG_CONFIG_HOME: `${tmp}/c`, XDG_STATE_HOME: `${tmp}/s`, ADRAR_TMUX_SOCKET: sock, ADRAR_GITHUB: "1", ADRAR_GITHUB_WRITE: "1", FAKE_GH_DIR: fx, PATH: `${fx}:${process.env.PATH}` };
+const srv = spawn("/usr/bin/python3", [path.join(root, "adrar.py"), "serve", "--port", String(port)], { env, stdio: "ignore" });
 let ch, ws;
 const results = [];
 const check = (name, ok, extra = "") => { results.push({ name, ok: !!ok, extra }); console.log(`${ok ? "PASS" : "FAIL"} ${name} ${extra}`); };
 function done(code) { try { ch && ch.kill(); } catch {} srv.kill(); spawnSync("tmux", ["-L", sock, "kill-server"]); fs.rmSync(repos, { recursive: true, force: true }); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); process.exit(code); }
 try {
   let tok = "";
-  for (let i = 0; i < 50 && !tok; i++) { await sleep(200); try { tok = fs.readFileSync(`${tmp}/c/atlas-command/token`, "utf8").trim(); } catch {} }
+  for (let i = 0; i < 50 && !tok; i++) { await sleep(200); try { tok = fs.readFileSync(`${tmp}/c/adrar/token`, "utf8").trim(); } catch {} }
   ch = spawn("/usr/bin/chromium", ["--headless=new", "--no-sandbox", "--disable-gpu", `--remote-debugging-port=0`, `--user-data-dir=${tmp}/prof`, "about:blank"], { stdio: "ignore" });
   const list = await devtoolsPages(`${tmp}/prof`);
   ws = new WebSocket(list.find(x => x.type === "page").webSocketDebuggerUrl); await new Promise(r => (ws.onopen = r));
@@ -60,14 +60,14 @@ try {
   const clickText = (sel, txt) => ev(`(()=>{const e=[...document.querySelectorAll(${JSON.stringify(sel)})].find(x=>x.textContent.includes(${JSON.stringify(txt)}));if(!e)return false;e.click();return true})()`);
   await send("Runtime.enable"); await send("Page.enable"); await send("Log.enable");
   await send("Emulation.setFocusEmulationEnabled", { enabled: true });   // a headless page otherwise turns "hidden" after a while, which pauses the panel on purpose
-  await send("Network.enable"); await send("Network.setExtraHTTPHeaders", { headers: { "X-Atlas-Token": tok } });
+  await send("Network.enable"); await send("Network.setExtraHTTPHeaders", { headers: { "X-Adrar-Token": tok } });
   await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   const waitFor = async (expr, ms = 12000) => { for (let t = 0; t < ms; t += 250) { try { if (await ev(expr)) return true; } catch {} await sleep(250); } return false; };
-  const dump = async l => { if (process.env.WB_DEBUG) console.log("DBG", l, await ev(`JSON.stringify({strip:document.querySelector('.wb-strip')?.textContent,body:document.querySelector('#dsk-ctx-body')?.textContent.slice(0,80),top:(()=>{const c=topOf(tab);return c&&c.kind+":"+(c.name||c.id)})(),ls:localStorage.getItem('atlas.wbTabs'),chips:document.querySelectorAll('.wbchip').length,vis:K.visible,ctxKey,dsk,ctxon:store.get('ctx',false),cur:!!ctxCur})`)); };
-  const open = async v => { await send("Page.navigate", { url: "about:blank" }); await sleep(200); await send("Page.navigate", { url: `http://127.0.0.1:${port}/#${encodeURIComponent(JSON.stringify({ tab: "home", v }))}` }); await waitFor(`window.Atlas&&AtlasUI.visible!==undefined`); await ev(`Atlas.setVisibility(true)`);   // headless Chromium reports the page as hidden
+  const dump = async l => { if (process.env.WB_DEBUG) console.log("DBG", l, await ev(`JSON.stringify({strip:document.querySelector('.wb-strip')?.textContent,body:document.querySelector('#dsk-ctx-body')?.textContent.slice(0,80),top:(()=>{const c=topOf(tab);return c&&c.kind+":"+(c.name||c.id)})(),ls:localStorage.getItem('adrar.wbTabs'),chips:document.querySelectorAll('.wbchip').length,vis:K.visible,ctxKey,dsk,ctxon:store.get('ctx',false),cur:!!ctxCur})`)); };
+  const open = async v => { await send("Page.navigate", { url: "about:blank" }); await sleep(200); await send("Page.navigate", { url: `http://127.0.0.1:${port}/#${encodeURIComponent(JSON.stringify({ tab: "home", v }))}` }); await waitFor(`window.Adrar&&AdrarUI.visible!==undefined`); await ev(`Adrar.setVisibility(true)`);   // headless Chromium reports the page as hidden
     await waitFor(`document.querySelectorAll('.wb-tab').length>0`, v.length ? 12000 : 3000); await sleep(500); };
   await send("Page.navigate", { url: `http://127.0.0.1:${port}/` }); await sleep(1500);
-  await ev(`localStorage.setItem("atlas.ctx","true");localStorage.setItem("atlas.lang","en")`);
+  await ev(`localStorage.setItem("adrar.ctx","true");localStorage.setItem("adrar.lang","en")`);
   const shots = process.argv[2] || out;
   const txt = sel => ev(`document.querySelector(${JSON.stringify(sel)})?.textContent||''`);
   const cnt = sel => ev(`document.querySelectorAll(${JSON.stringify(sel)}).length`);
@@ -78,13 +78,13 @@ try {
   const shotEl = async (name, sel, block = "start") => { await ev(`(()=>{const e=document.querySelector(${JSON.stringify(sel)});e&&e.scrollIntoView({block:${JSON.stringify(block)}})})()`); await sleep(300); await shot(name); };
   const openWork = async id => { await open([{ t: "sess", id }]); await waitFor(`document.querySelectorAll('.wb-tab').length>=2`); await ev(`document.querySelectorAll('.wb-tab')[1].click()`); await ev(`window.__f=[];const of=window.fetch;window.fetch=(u,...a)=>{__f.push(String(u));return of(u,...a)}`); await sleep(300); };
 
-  const rules = () => { try { return JSON.parse(fs.readFileSync(`${tmp}/c/atlas-command/rules.json`, "utf8")); } catch { return null; } };
+  const rules = () => { try { return JSON.parse(fs.readFileSync(`${tmp}/c/adrar/rules.json`, "utf8")); } catch { return null; } };
   await openWork("claude:pr");
   await sleep(1500);
   check("the Work panel has no Delivery line any more", await cnt(".wk-rules") === 0 && !/Delivery/.test(await ev(`document.body.innerText`)));
   const setTa = (sel, v) => ev(`(()=>{const t=document.querySelector(${JSON.stringify(sel)});t.value=${JSON.stringify(v)};t.dispatchEvent(new Event('input'))})()`);
   const openRules = async () => { await ev(`pgOpen("settings")`); await waitFor(`document.querySelector('.st-cat[data-cat=rules]')`, 6000); await click(".st-cat[data-cat=rules]"); };
-  const srvFetch = (p, o = {}) => fetch(`http://127.0.0.1:${port}${p}`, { ...o, headers: { "X-Atlas-Token": tok, ...(o.headers || {}) } });
+  const srvFetch = (p, o = {}) => fetch(`http://127.0.0.1:${port}${p}`, { ...o, headers: { "X-Adrar-Token": tok, ...(o.headers || {}) } });
   const post = (p, b) => srvFetch(p, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) });
   // files the CLIs already load: in the temporary HOME and in the "pr" repository
   fs.mkdirSync(`${tmp}/.claude`, { recursive: true }); fs.writeFileSync(`${tmp}/.claude/CLAUDE.md`, "user claude\n");
@@ -149,7 +149,7 @@ try {
   await shot("rules-chat.png");
   await click(".k-sheet.k-on .rl-save"); await sleep(700);
   const f = rules();
-  check("stored in the config dir, 0600, locals under their own key", !!f && f.global.rules === "Global rule" && Object.keys(f.projects).length === 1 && Object.keys(f.locals).join() === "claude:pr" && f.locals["claude:pr"].rules === "Chat rule" && (fs.statSync(`${tmp}/c/atlas-command/rules.json`).mode & 0o777) === 0o600, JSON.stringify(f));
+  check("stored in the config dir, 0600, locals under their own key", !!f && f.global.rules === "Global rule" && Object.keys(f.projects).length === 1 && Object.keys(f.locals).join() === "claude:pr" && f.locals["claude:pr"].rules === "Chat rule" && (fs.statSync(`${tmp}/c/adrar/rules.json`).mode & 0o777) === 0o600, JSON.stringify(f));
   const r = await (await srvFetch("/api/rules?session=claude:pr")).json();
   check("API returns the three layers and the rendered text, no policy", r.local.key === "claude:pr" && !("policy" in r.global) && !("overrides" in r) && /Chat rules/.test(r.text) && /Project rules/.test(r.text) && /Global rules/.test(r.text)
     && r.text.includes("chat rules override project rules, which override global rules") && r.delivery.gemini === "message", r.text);

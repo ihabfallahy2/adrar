@@ -45,8 +45,8 @@ def analyze(prs, issues):
 
 
 def main():
-    if os.environ.get("ATLAS_GITHUB_ENABLED") == "0":
-        print("GitHub access is off on this server (start it with ATLAS_GITHUB=1); the review digest cannot run.")
+    if os.environ.get("ADRAR_GITHUB_ENABLED") == "0":
+        print("GitHub access is off on this server (start it with ADRAR_GITHUB=1); the review digest cannot run.")
         return 2
     repo = gh("repo", "view", "--json", "nameWithOwner")
     name = repo.get("nameWithOwner") if isinstance(repo, dict) else None

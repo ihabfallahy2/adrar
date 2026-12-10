@@ -16,14 +16,14 @@ class Http(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = Path(tempfile.mkdtemp())
-        cls.keys = ("HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "ATLAS_ALLOWED_HOSTS", "ATLAS_TRUST_PROXY",
-                    "ATLAS_TMUX_SOCKET")
+        cls.keys = ("HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "ADRAR_ALLOWED_HOSTS", "ADRAR_TRUST_PROXY",
+                    "ADRAR_TMUX_SOCKET")
         cls.old = {k: os.environ.get(k) for k in cls.keys}
         os.environ.update({"HOME": str(cls.tmp), "XDG_CONFIG_HOME": str(cls.tmp / "c"),
-                           "XDG_STATE_HOME": str(cls.tmp / "s"), "ATLAS_TMUX_SOCKET": f"t{os.getpid()}"})
-        os.environ.pop("ATLAS_ALLOWED_HOSTS", None)
-        os.environ.pop("ATLAS_TRUST_PROXY", None)
-        spec = importlib.util.spec_from_file_location("atlas_command_http", ROOT / "atlas_command.py")
+                           "XDG_STATE_HOME": str(cls.tmp / "s"), "ADRAR_TMUX_SOCKET": f"t{os.getpid()}"})
+        os.environ.pop("ADRAR_ALLOWED_HOSTS", None)
+        os.environ.pop("ADRAR_TRUST_PROXY", None)
+        spec = importlib.util.spec_from_file_location("adrar_http", ROOT / "adrar.py")
         cls.m = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(cls.m)
         cls.token = cls.m.get_token()
@@ -52,9 +52,9 @@ class Http(unittest.TestCase):
     def test_settings_endpoint(self):
         r, _ = self.req("GET", "/api/settings")
         self.assertEqual(r.status, 401)
-        r, _ = self.req("GET", "/api/settings", {"X-Atlas-Token": "nope"})
+        r, _ = self.req("GET", "/api/settings", {"X-Adrar-Token": "nope"})
         self.assertEqual(r.status, 401)
-        r, body = self.req("GET", "/api/settings", {"X-Atlas-Token": self.token})
+        r, body = self.req("GET", "/api/settings", {"X-Adrar-Token": self.token})
         self.assertEqual(r.status, 200)
         d = json.loads(body)
         self.assertEqual(d["server"]["host"], "127.0.0.1")
@@ -67,7 +67,11 @@ class Http(unittest.TestCase):
         self.assertTrue(d["version"])
         text = body.decode()
         self.assertNotIn(self.token, text)
-        self.assertNotIn(self.m.COOKIE, text)
+        # the cookie name equals the app name and appears inside directory paths, so check keys and values
+        self.assertNotIn("cookie", set(k.lower() for k in self._keys(d)))
+        self.assertEqual(d["name"], self.m.APP_NAME)
+        self.assertNotIn(self.m.COOKIE, set(self._values({k: v for k, v in d.items() if k != "name"})))
+        self.assertNotIn(f"{self.m.COOKIE}=", text)
         self.assertNotIn("token", set(k.lower() for k in self._keys(d)))
 
     def _keys(self, o):
@@ -78,6 +82,15 @@ class Http(unittest.TestCase):
         elif isinstance(o, list):
             for v in o:
                 yield from self._keys(v)
+
+    def _values(self, o):
+        if isinstance(o, dict):
+            o = list(o.values())
+        if isinstance(o, list):
+            for v in o:
+                yield from self._values(v)
+        elif isinstance(o, str):
+            yield o
 
     def test_default_host_is_loopback(self):
         self.assertEqual(self.m.DEFAULT_HOST, "127.0.0.1")
@@ -92,17 +105,17 @@ class Http(unittest.TestCase):
         self.assertEqual(r.status, 401)
 
     def test_wrong_token_is_rejected(self):
-        r, _ = self.req("GET", "/api/agents", {"X-Atlas-Token": "nope"})
+        r, _ = self.req("GET", "/api/agents", {"X-Adrar-Token": "nope"})
         self.assertEqual(r.status, 401)
 
     def test_token_sets_cookie_and_redirects(self):
         r, _ = self.req("GET", f"/?token={self.token}")
         self.assertEqual(r.status, 302)
         cookie = r.getheader("Set-Cookie")
-        self.assertIn(f"atlas_command={self.token}", cookie)
+        self.assertIn(f"adrar={self.token}", cookie)
         self.assertIn("HttpOnly", cookie)
         self.assertNotIn("Secure", cookie)
-        r, _ = self.req("GET", "/api/agents", {"Cookie": f"atlas_command={self.token}"})
+        r, _ = self.req("GET", "/api/agents", {"Cookie": f"adrar={self.token}"})
         self.assertEqual(r.status, 200)
 
     def test_login_cookie_is_30_days_and_not_cached(self):
@@ -117,14 +130,14 @@ class Http(unittest.TestCase):
         self.assertIsNone(r.getheader("Set-Cookie"))
 
     def test_cookie_is_refreshed_on_main_page(self):
-        r, _ = self.req("GET", "/", {"Cookie": f"atlas_command={self.token}"})
+        r, _ = self.req("GET", "/", {"Cookie": f"adrar={self.token}"})
         self.assertEqual(r.status, 200)
         cookie = r.getheader("Set-Cookie")
-        self.assertIn(f"atlas_command={self.token}", cookie)
+        self.assertIn(f"adrar={self.token}", cookie)
         self.assertIn("Max-Age=2592000", cookie)
         self.assertIn("HttpOnly", cookie)
         self.assertIn("SameSite=Strict", cookie)
-        r, _ = self.req("GET", "/", {"X-Atlas-Token": self.token})
+        r, _ = self.req("GET", "/", {"X-Adrar-Token": self.token})
         self.assertIsNone(r.getheader("Set-Cookie"))
 
     def test_unauthenticated_main_page_sets_no_cookie(self):
@@ -133,18 +146,18 @@ class Http(unittest.TestCase):
         self.assertIsNone(r.getheader("Set-Cookie"))
 
     def test_header_auth(self):
-        r, data = self.req("GET", "/api/agents", {"X-Atlas-Token": self.token})
+        r, data = self.req("GET", "/api/agents", {"X-Adrar-Token": self.token})
         self.assertEqual(r.status, 200)
         self.assertIn("agents", json.loads(data))
 
     def test_bad_host_403(self):
-        r, _ = self.req("GET", "/api/agents", {"Host": "evil.example", "X-Atlas-Token": self.token})
+        r, _ = self.req("GET", "/api/agents", {"Host": "evil.example", "X-Adrar-Token": self.token})
         self.assertEqual(r.status, 403)
-        r, _ = self.req("GET", "/api/agents", {"Host": f"localhost:{self.port}", "X-Atlas-Token": self.token})
+        r, _ = self.req("GET", "/api/agents", {"Host": f"localhost:{self.port}", "X-Adrar-Token": self.token})
         self.assertEqual(r.status, 200)
 
     def test_bad_origin_get_and_post_403(self):
-        h = {"X-Atlas-Token": self.token, "Origin": "http://evil.example"}
+        h = {"X-Adrar-Token": self.token, "Origin": "http://evil.example"}
         r, _ = self.req("GET", "/api/agents", h)
         self.assertEqual(r.status, 403)
         h["Content-Type"] = "application/json"
@@ -152,7 +165,7 @@ class Http(unittest.TestCase):
         self.assertEqual(r.status, 403)
 
     def test_cookie_post_requires_origin(self):
-        h = {"Cookie": f"atlas_command={self.token}", "Content-Type": "application/json"}
+        h = {"Cookie": f"adrar={self.token}", "Content-Type": "application/json"}
         r, _ = self.req("POST", "/api/key", h, "{}")
         self.assertEqual(r.status, 403)
         h["Origin"] = f"http://127.0.0.1:{self.port}"
@@ -160,20 +173,20 @@ class Http(unittest.TestCase):
         self.assertNotEqual(r.status, 403)
 
     def test_wrong_content_type_4xx(self):
-        h = {"X-Atlas-Token": self.token, "Content-Type": "text/plain"}
+        h = {"X-Adrar-Token": self.token, "Content-Type": "text/plain"}
         r, _ = self.req("POST", "/api/key", h, "{}")
         self.assertEqual(r.status, 415)
 
     def test_upload_into_folder_before_session_exists(self):
         proj = self.tmp / "proj-up"
         (proj / ".git" / "info").mkdir(parents=True)
-        h = {"X-Atlas-Token": self.token}
+        h = {"X-Adrar-Token": self.token}
         r, data = self.req("POST", f"/api/upload?cwd={proj}&filename=photo.png", h, b"\x89PNG")
         self.assertEqual(r.status, 200, data)
         out = Path(json.loads(data)["path"])
         self.assertEqual(out.read_bytes(), b"\x89PNG")
-        self.assertEqual(out.parent.parent, proj.resolve() / ".atlas-command" / "uploads")
-        self.assertIn("/.atlas-command/", (proj / ".git" / "info" / "exclude").read_text())
+        self.assertEqual(out.parent.parent, proj.resolve() / ".adrar" / "uploads")
+        self.assertIn("/.adrar/", (proj / ".git" / "info" / "exclude").read_text())
         for q in (f"cwd={proj}/missing", "cwd=relative/dir", ""):
             r, _ = self.req("POST", f"/api/upload?{q}&filename=a.txt", h, b"x")
             self.assertEqual(r.status, 400, q)
@@ -184,11 +197,11 @@ class Http(unittest.TestCase):
         body = json.dumps({"pinned": ["claude:abc"], "names": {"claude:abc": "Mine"}})
         r, _ = self.req("POST", "/api/sidebar", {"Content-Type": "application/json"}, body)
         self.assertIn(r.status, (401, 403))
-        h = {"X-Atlas-Token": self.token, "Content-Type": "application/json"}
+        h = {"X-Adrar-Token": self.token, "Content-Type": "application/json"}
         r, data = self.req("POST", "/api/sidebar", h, body)
         self.assertEqual(r.status, 200)
         self.assertEqual(json.loads(data)["names"], {"claude:abc": "Mine"})
-        r, data = self.req("GET", "/api/sessions", {"X-Atlas-Token": self.token})
+        r, data = self.req("GET", "/api/sessions", {"X-Adrar-Token": self.token})
         self.assertEqual(json.loads(data)["sidebar"]["pinned"], ["claude:abc"])
         r, _ = self.req("POST", "/api/sidebar", h, json.dumps({"pinned": ["bad id"]}))
         self.assertEqual(r.status, 400)
@@ -198,29 +211,29 @@ class Http(unittest.TestCase):
         self.assertIn(r.status, (401, 403))
 
     def test_extra_allowed_hosts(self):
-        os.environ["ATLAS_ALLOWED_HOSTS"] = "atlas.example, other.example"
+        os.environ["ADRAR_ALLOWED_HOSTS"] = "adrar.example, other.example"
         try:
-            r, _ = self.req("GET", "/api/agents", {"Host": "atlas.example:8443", "X-Atlas-Token": self.token})
+            r, _ = self.req("GET", "/api/agents", {"Host": "adrar.example:8443", "X-Adrar-Token": self.token})
             self.assertEqual(r.status, 200)
         finally:
-            os.environ.pop("ATLAS_ALLOWED_HOSTS")
+            os.environ.pop("ADRAR_ALLOWED_HOSTS")
 
     def test_secure_cookie_only_with_trusted_proxy(self):
         h = {"X-Forwarded-Proto": "https"}
         r, _ = self.req("GET", f"/?token={self.token}", h)
         self.assertNotIn("Secure", r.getheader("Set-Cookie"))
-        os.environ["ATLAS_TRUST_PROXY"] = "1"
+        os.environ["ADRAR_TRUST_PROXY"] = "1"
         try:
             r, _ = self.req("GET", f"/?token={self.token}", h)
             self.assertIn("Secure", r.getheader("Set-Cookie"))
         finally:
-            os.environ.pop("ATLAS_TRUST_PROXY")
+            os.environ.pop("ADRAR_TRUST_PROXY")
 
     def ext_dir(self):
         d = Path(tempfile.mkdtemp(dir=self.tmp))
         self.addCleanup(shutil.rmtree, d, True)
-        os.environ["ATLAS_EXTENSIONS_DIR"] = str(d)
-        self.addCleanup(os.environ.pop, "ATLAS_EXTENSIONS_DIR", None)
+        os.environ["ADRAR_EXTENSIONS_DIR"] = str(d)
+        self.addCleanup(os.environ.pop, "ADRAR_EXTENSIONS_DIR", None)
         return d
 
     def test_extension_discovery(self):
@@ -240,8 +253,8 @@ class Http(unittest.TestCase):
         self.assertIsNone(self.m.read_extension("../x.js"))
 
     def test_no_extensions_dir(self):
-        os.environ["ATLAS_EXTENSIONS_DIR"] = str(self.tmp / "missing")
-        self.addCleanup(os.environ.pop, "ATLAS_EXTENSIONS_DIR", None)
+        os.environ["ADRAR_EXTENSIONS_DIR"] = str(self.tmp / "missing")
+        self.addCleanup(os.environ.pop, "ADRAR_EXTENSIONS_DIR", None)
         self.assertEqual(self.m.list_extensions(), [])
 
     def test_ext_requires_auth_and_serves_js(self):
@@ -249,7 +262,7 @@ class Http(unittest.TestCase):
         (d / "x.js").write_text("window.x=1")
         r, _ = self.req("GET", "/ext/x.js")
         self.assertEqual(r.status, 401)
-        h = {"X-Atlas-Token": self.token}
+        h = {"X-Adrar-Token": self.token}
         r, body = self.req("GET", "/ext/x.js", h)
         self.assertEqual(r.status, 200)
         self.assertEqual(body, b"window.x=1")
@@ -262,7 +275,7 @@ class Http(unittest.TestCase):
 
     def test_page_injection(self):
         d = self.ext_dir()
-        h = {"X-Atlas-Token": self.token}
+        h = {"X-Adrar-Token": self.token}
         r, plain = self.req("GET", "/", h)
         self.assertEqual(plain, (ROOT / "index.html").read_bytes())
         (d / "b.js").write_text("1")

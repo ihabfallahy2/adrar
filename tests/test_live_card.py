@@ -141,7 +141,7 @@ class MenuIsNotInput(unittest.TestCase):
 
     def test_selected_option_is_not_an_input_box(self):
         import importlib.util
-        spec = importlib.util.spec_from_file_location("ac_menu", Path(__file__).resolve().parent.parent / "atlas_command.py")
+        spec = importlib.util.spec_from_file_location("ac_menu", Path(__file__).resolve().parent.parent / "adrar.py")
         m = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(m)
         st = m.parse_screen("Do you want to run the build?\n❯ 1. Yes\n  2. No\n")
@@ -152,7 +152,7 @@ class MenuIsNotInput(unittest.TestCase):
     def test_unnumbered_menu_is_not_an_input_box(self):
         """The folder trust prompt: options without numbers, the selected one starting with the prompt glyph."""
         import importlib.util
-        spec = importlib.util.spec_from_file_location("ac_menu2", Path(__file__).resolve().parent.parent / "atlas_command.py")
+        spec = importlib.util.spec_from_file_location("ac_menu2", Path(__file__).resolve().parent.parent / "adrar.py")
         m = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(m)
         screen = ("\u2500" * 60 + "\n Accessing workspace:\n /work/project\n"
@@ -170,7 +170,7 @@ class MenuIsNotInput(unittest.TestCase):
 
     def test_prompt_with_footer_is_still_an_input_box(self):
         import importlib.util
-        spec = importlib.util.spec_from_file_location("ac_menu3", Path(__file__).resolve().parent.parent / "atlas_command.py")
+        spec = importlib.util.spec_from_file_location("ac_menu3", Path(__file__).resolve().parent.parent / "adrar.py")
         m = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(m)
         sep = "\u2500" * 60

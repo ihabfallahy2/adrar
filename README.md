@@ -1,8 +1,8 @@
-# Atlas Command
+# adrar
 
 A local web workspace to run and watch your coding-agent CLIs (Claude Code, Codex, Gemini/agy)
 side by side from a browser, using the subscriptions you already have. Agents run in `tmux`
-sessions named `atlas-*`; Atlas Command reads their transcripts and lets you send text and keys,
+sessions named `adrar-*`; adrar reads their transcripts and lets you send text and keys,
 launch new sessions, attach files and close sessions.
 
 Python standard library only on the server; nothing to install. The desktop terminal view ships a vendored copy of
@@ -28,44 +28,44 @@ It is not published yet; `.github/workflows/pages.yml` can deploy it manually on
 ## Run
 
 ```sh
-python3 atlas_command.py serve        # or ./atlas-command serve
-./atlas-command url                   # prints the link with your access token
+python3 adrar.py serve        # or ./adrar serve
+./adrar url                   # prints the link with your access token
 ```
 
 Open the printed link once per browser; it stores a cookie that lasts 30 days and is renewed each time you open the page. To start an agent from a terminal and
-still drive it from the web UI, use `./atlas-command-run claude|codex|gemini`.
+still drive it from the web UI, use `./adrar-run claude|codex|gemini`.
 
-A user service is provided in `atlas-command.service` (edit `ExecStart` to point at your clone, then
-copy it to `~/.config/systemd/user/` and `systemctl --user enable --now atlas-command`).
+A user service is provided in `adrar.service` (edit `ExecStart` to point at your clone, then
+copy it to `~/.config/systemd/user/` and `systemctl --user enable --now adrar`).
 
-`./atlas-command rotate-token` replaces the token and so logs out every device.
+`./adrar rotate-token` replaces the token and so logs out every device.
 
 ## Configuration
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `ATLAS_HOST` | `127.0.0.1` | Address to bind (also `serve --host`) |
-| `ATLAS_PORT` | `8790` | Port |
-| `ATLAS_ALLOWED_HOSTS` | empty | Extra Host names accepted, comma separated (needed behind a proxy or on a LAN name) |
-| `ATLAS_GITHUB` | unset | `1` = show a read-only GitHub section (PR, checks, runs, issues) in the workbench panel and the session details. Privacy: the only network access Atlas Command makes, done by your own authenticated `gh` CLI (`pr view`, `run list`, `pr list`, `issue list`); results are cached 10 s (the session's PR and runs), 30 s (repository lists) |
-| `ATLAS_GITHUB_WRITE` | unset | `1` (needs `ATLAS_GITHUB=1`) = allow GitHub write actions from the workbench: comment, create issue / PR, labels, review, merge, re-run failed jobs. Every action asks for an explicit confirmation that shows exactly what will be done. Off by default; see "GitHub workspace" below |
-| `ATLAS_AUTOMATIONS` | on | `0` = do not start the automations scheduler (definitions are still stored and editable; nothing runs by itself). See "Automations" |
-| `ATLAS_AUTOMATIONS_POLL` | `300` | Seconds between GitHub checks for each (repository, event), at least 60. Needs `ATLAS_GITHUB=1` |
-| `ATLAS_AUTOMATIONS_MAX` | `2` | Automation runs allowed at the same time on this machine (1 to 20) |
-| `ATLAS_AUTOMATIONS_TIMEOUT` | `7200` | Seconds before a run that is still going is marked "timeout" (the session is left open, never killed) |
-| `ATLAS_AUTOMATIONS_TICK` | `20` | Seconds between scheduler steps (1 to 600); mostly for tests |
-| `ATLAS_TRUST_PROXY` | unset | `1` = trust `X-Forwarded-Proto: https` from a reverse proxy (marks the cookie `Secure`) |
-| `ATLAS_TLS_RELAY` | unset | `1` = a TLS relay on this machine forwards decrypted bytes from loopback without `X-Forwarded-Proto`: an `Origin` of `https://<Host>` is then accepted too (only for loopback peers; the cookie is not marked `Secure`) |
-| `ATLAS_TMUX_SOCKET` | default tmux server | tmux socket name (`tmux -L`) |
-| `ATLAS_EXTENSIONS_DIR` | `$XDG_CONFIG_HOME/atlas-command/extensions` | Directory with optional extension scripts (see Extensions) |
-| `ATLAS_TMUX_PREFIX` | `atlas-` | Prefix of the tmux sessions that are listed and driven (`[A-Za-z0-9_-]+`; also read by `atlas-command-run`) |
-| `ATLAS_COOKIE` | `atlas_command` | Name of the authentication cookie (cookie token characters only) |
-| `ATLAS_DIR_NAME` | `atlas-command` | Name of the subdirectory under `XDG_CONFIG_HOME` and `XDG_STATE_HOME` (token, `open.json`, extensions) |
-| `ATLAS_UPLOADS_DIRNAME` | `.atlas-command` | Folder created in the project for attachments (`<cwd>/<name>/uploads`); only files under it are served |
-| `ATLAS_APP_NAME` | `Atlas Command` | Name shown in the page title, the manifest, the sidebar and the 401 page (up to 40 characters, no `<` or `>`) |
-| `ATLAS_CLI_NAME` | name of the launcher (`atlas-command`) | Command name printed in the startup hint (`<name> url`); the launcher script sets it from its own file name, so a renamed or symlinked launcher is shown as such (letters, digits, `.`, `_`, `-`) |
-| `ATLAS_DEBUG` | unset | Log every request |
-| `XDG_CONFIG_HOME`, `XDG_STATE_HOME` | `~/.config`, `~/.local/state` | Token in `$XDG_CONFIG_HOME/atlas-command/`, state in `$XDG_STATE_HOME/atlas-command/` |
+| `ADRAR_HOST` | `127.0.0.1` | Address to bind (also `serve --host`) |
+| `ADRAR_PORT` | `8790` | Port |
+| `ADRAR_ALLOWED_HOSTS` | empty | Extra Host names accepted, comma separated (needed behind a proxy or on a LAN name) |
+| `ADRAR_GITHUB` | unset | `1` = show a read-only GitHub section (PR, checks, runs, issues) in the workbench panel and the session details. Privacy: the only network access adrar makes, done by your own authenticated `gh` CLI (`pr view`, `run list`, `pr list`, `issue list`); results are cached 10 s (the session's PR and runs), 30 s (repository lists) |
+| `ADRAR_GITHUB_WRITE` | unset | `1` (needs `ADRAR_GITHUB=1`) = allow GitHub write actions from the workbench: comment, create issue / PR, labels, review, merge, re-run failed jobs. Every action asks for an explicit confirmation that shows exactly what will be done. Off by default; see "GitHub workspace" below |
+| `ADRAR_AUTOMATIONS` | on | `0` = do not start the automations scheduler (definitions are still stored and editable; nothing runs by itself). See "Automations" |
+| `ADRAR_AUTOMATIONS_POLL` | `300` | Seconds between GitHub checks for each (repository, event), at least 60. Needs `ADRAR_GITHUB=1` |
+| `ADRAR_AUTOMATIONS_MAX` | `2` | Automation runs allowed at the same time on this machine (1 to 20) |
+| `ADRAR_AUTOMATIONS_TIMEOUT` | `7200` | Seconds before a run that is still going is marked "timeout" (the session is left open, never killed) |
+| `ADRAR_AUTOMATIONS_TICK` | `20` | Seconds between scheduler steps (1 to 600); mostly for tests |
+| `ADRAR_TRUST_PROXY` | unset | `1` = trust `X-Forwarded-Proto: https` from a reverse proxy (marks the cookie `Secure`) |
+| `ADRAR_TLS_RELAY` | unset | `1` = a TLS relay on this machine forwards decrypted bytes from loopback without `X-Forwarded-Proto`: an `Origin` of `https://<Host>` is then accepted too (only for loopback peers; the cookie is not marked `Secure`) |
+| `ADRAR_TMUX_SOCKET` | default tmux server | tmux socket name (`tmux -L`) |
+| `ADRAR_EXTENSIONS_DIR` | `$XDG_CONFIG_HOME/adrar/extensions` | Directory with optional extension scripts (see Extensions) |
+| `ADRAR_TMUX_PREFIX` | `adrar-` | Prefix of the tmux sessions that are listed and driven (`[A-Za-z0-9_-]+`; also read by `adrar-run`) |
+| `ADRAR_COOKIE` | `adrar` | Name of the authentication cookie (cookie token characters only) |
+| `ADRAR_DIR_NAME` | `adrar` | Name of the subdirectory under `XDG_CONFIG_HOME` and `XDG_STATE_HOME` (token, `open.json`, extensions) |
+| `ADRAR_UPLOADS_DIRNAME` | `.adrar` | Folder created in the project for attachments (`<cwd>/<name>/uploads`); only files under it are served |
+| `ADRAR_APP_NAME` | `adrar` | Name shown in the page title, the manifest, the sidebar and the 401 page (up to 40 characters, no `<` or `>`) |
+| `ADRAR_CLI_NAME` | name of the launcher (`adrar`) | Command name printed in the startup hint (`<name> url`); the launcher script sets it from its own file name, so a renamed or symlinked launcher is shown as such (letters, digits, `.`, `_`, `-`) |
+| `ADRAR_DEBUG` | unset | Log every request |
+| `XDG_CONFIG_HOME`, `XDG_STATE_HOME` | `~/.config`, `~/.local/state` | Token in `$XDG_CONFIG_HOME/adrar/`, state in `$XDG_STATE_HOME/adrar/` |
 
 ## Desktop layout & shortcuts
 
@@ -88,9 +88,9 @@ instead of taking columns, and a button opens the sidebar. Touch devices keep th
 | ? (outside a text field) or Ctrl/Cmd+/ | Keyboard shortcuts (a small floating window; Esc closes it) |
 | Esc | Close the dialog or the open chat |
 
-**Settings** is a page of its own (the gear at the bottom of the sidebar, `Ctrl/Cmd+,` or Ctrl+K). A category list on the left and a search box that filters settings by name: General (language, version), Agents (installed CLIs, command, how rules reach each one), Rules (level switcher, Markdown editor, live preview and the agents' own rule files), Automations & runners, GitHub and Server & security (both read-only: `ATLAS_GITHUB`, `ATLAS_GITHUB_WRITE`, host, port, allowed hosts, trust proxy and the config, state and extensions directories; never the token or the cookie; they are environment options, changed outside the page) and Shortcuts. On narrow windows the category list becomes a selector. `GET /api/settings` returns those read-only facts (same authentication as the other endpoints). Extensions can add a category with `Atlas.registerSettingsSection` (see the extension API below).
+**Settings** is a page of its own (the gear at the bottom of the sidebar, `Ctrl/Cmd+,` or Ctrl+K). A category list on the left and a search box that filters settings by name: General (language, version), Agents (installed CLIs, command, how rules reach each one), Rules (level switcher, Markdown editor, live preview and the agents' own rule files), Automations & runners, GitHub and Server & security (both read-only: `ADRAR_GITHUB`, `ADRAR_GITHUB_WRITE`, host, port, allowed hosts, trust proxy and the config, state and extensions directories; never the token or the cookie; they are environment options, changed outside the page) and Shortcuts. On narrow windows the category list becomes a selector. `GET /api/settings` returns those read-only facts (same authentication as the other endpoints). Extensions can add a category with `Adrar.registerSettingsSection` (see the extension API below).
 
-Sidebar and panel state are remembered in `localStorage` (`atlas.side`, `atlas.ctx`, and `atlas.sb*` for the agent
+Sidebar and panel state are remembered in `localStorage` (`adrar.side`, `adrar.ctx`, and `adrar.sb*` for the agent
 filter, grouping, width, collapsed folders and the show-automated / show-temporary / show-hidden toggles).
 
 The sidebar has, from the top: the app name with back / forward arrows (history across Home, pages, chats and
@@ -101,16 +101,16 @@ their main repository's folder. Rows are one line: the icon shows the state (spi
 waiting for you, green pull-request icon for an open PR, purple for a merged one, branch icon otherwise, dashed circle
 outside git), the time shows on the right and turns into a "..." menu on hover (open, rename, pin, hide, terminal).
 Live agents are marked in the tree (a green dot when idle); a collapsed folder with a waiting agent shows an amber
-dot. Pinned sessions go first in their folder. The PR icon needs `ATLAS_GITHUB=1`: one `gh pr list` per repository,
+dot. Pinned sessions go first in their folder. The PR icon needs `ADRAR_GITHUB=1`: one `gh pr list` per repository,
 cached 60 s and fetched lazily (`GET /api/prmap`). Sessions that are automated (no user messages, `claude -p` / SDK
 runs recognised by the transcript's `entrypoint`, `codex exec` runs recognised by `originator`) and sessions in
 temporary folders are hidden until shown from the filter menu. The row menu (right click or the "..." button)
-renames, pins or hides a session; those choices live in `$XDG_CONFIG_HOME/atlas-command/sidebar.json`
-(`ATLAS_DIR_NAME`), so they are shared by every device that opens the app. Drag the sidebar edge to resize it.
+renames, pins or hides a session; those choices live in `$XDG_CONFIG_HOME/adrar/sidebar.json`
+(`ADRAR_DIR_NAME`), so they are shared by every device that opens the app. Drag the sidebar edge to resize it.
 `GET /api/sessions` items (and terminals) carry `repo_root`, the main working tree of their git repository.
 
 Pages in the main area: **My work** (your open PRs, review requests and assigned issues with a repository filter,
-needs `ATLAS_GITHUB=1`), **Automations** (Alt+A, see below), **Repositories** (every local repository seen in your sessions, worktrees included, with branch,
+needs `ADRAR_GITHUB=1`), **Automations** (Alt+A, see below), **Repositories** (every local repository seen in your sessions, worktrees included, with branch,
 changes, GitHub address and open PRs; `GET /api/projects?all=1`) and a repository page (local branch and worktrees,
 "New chat here", and with GitHub: branches, releases, milestones, recent activity and a PR / issue search). Search
 (Ctrl/Cmd+K) is a palette over pages, sessions, projects and, with GitHub, your work items.
@@ -125,11 +125,11 @@ With nothing open, the desktop main area is Home (also the "Home" item at the to
   launch API, waits until the agent is ready and types the text as its first message, then opens it. If the agent never
   becomes ready (for example it asks to trust the folder) nothing is typed and the text is put in the new chat's box;
   the "+" button, paste or drag and drop attach files and photos: they are uploaded when you send, into the
-  `.atlas-command/uploads` folder of the chosen project (`POST /api/upload?cwd=<folder>`), and listed in the first
+  `.adrar/uploads` folder of the chosen project (`POST /api/upload?cwd=<folder>`), and listed in the first
   message as in a chat;
 - "Needs your attention" (agents waiting for an approval or an answer, hidden when none), "Running now";
 - "Projects": the six most recent project folders with branch, uncommitted changes, last session and, with
-  `ATLAS_GITHUB=1`, a PR / CI badge; "New chat here" fills the composer, "Open last" reopens the last session;
+  `ADRAR_GITHUB=1`, a PR / CI badge; "New chat here" fills the composer, "Open last" reopens the last session;
 - "Recent sessions".
 
 `GET /api/projects` (per folder: name, cwd, branch, dirty count, last activity, session count, last session, remote,
@@ -177,16 +177,16 @@ The active tab is remembered per session.
   "in main" is checked with `git merge-base --is-ancestor` against the known `origin/main` (no fetch, so it is as
   fresh as your last fetch). Then: the linked *issue* (title,
   state, labels, assignees, collapsible description), the *pull request* of the branch (large title, state pill, author
-  and age, description card, review / mergeability, agent actions and, with `ATLAS_GITHUB_WRITE=1`, the write actions),
+  and age, description card, review / mergeability, agent actions and, with `ADRAR_GITHUB_WRITE=1`, the write actions),
   *Check Status* (the PR's checks grouped failed / pending / successful) together with the branch's *workflow runs*
   (in-progress runs show their step progress, a failed run shows the log of the failing step inline), the *Changes*
   (the git work tree of the session folder against HEAD with +/- bars, files this session touched marked with a dot,
   commits ahead of the base, a coloured unified diff per file; local `git` only) and a compact *Related* list: the
   repository's open PRs, open issues and latest runs in one list sorted by update time, with filter chips (All / PRs /
   Issues / Runs); a row opens its detail (see "GitHub workspace") inside the panel. "Open repository" goes to the
-  Repositories page when the app offers one (`window.Atlas.openRepository(repo)`), else to GitHub. With no issue and no PR
+  Repositories page when the app offers one (`window.Adrar.openRepository(repo)`), else to GitHub. With no issue and no PR
   the changes come first, followed by "New issue" / "New pull request" (write flag) and "Link issue". Without
-  `ATLAS_GITHUB=1` the tab shows the changes only.
+  `ADRAR_GITHUB=1` the tab shows the changes only.
   *Which issue*: a link you chose ("Link issue" / "Change", a searchable list of the repository's open issues; stored per
   session in `sidebar.json` under `links`, `POST /api/gh/link`) wins over the issue the PR closes, which wins over the
   number in the branch name (`feature/29-x`, `fix/30-y`, `29-z`, `issue-31`).
@@ -201,19 +201,19 @@ The active tab is remembered per session.
 Above the desktop message box, chips "Changes +a -d" and "#N" open the panel on the Work tab. The PR description is
 markdown, sanitised like the chat. Agent actions ("Fix failing checks", "Address
 review", "Prepare merge", "Work on #N", "Investigate this failure") only put a prepared prompt in the message box of the
-live agent: nothing is sent until you press send. Atlas Command stays read-only on GitHub unless you also set `ATLAS_GITHUB_WRITE=1` (see below).
+live agent: nothing is sent until you press send. adrar stays read-only on GitHub unless you also set `ADRAR_GITHUB_WRITE=1` (see below).
 
 **Extra terminals ("+")**: the "+" at the end of the tab strip opens "Shell here" (your `$SHELL -l` in the session folder)
 or "Run command..." (one line, up to 500 characters, e.g. a dev server). Each becomes its own tab ("Shell" / "Run:
 <command>") with the live xterm stream, a status dot (running / exited N; the output stays after the command ends) and
 a close button that asks first and then kills it. They are plain tmux sessions named `<prefix>run-<id>` (a user option
-`@atlas_parent` ties them to the session they were opened from, so the tabs survive reloads); they are listed apart from
+`@adrar_parent` ties them to the session they were opened from, so the tabs survive reloads); they are listed apart from
 agents (`shells` in `/api/sessions`), are never treated as agents (no transcript, no attention state, not restored) and
 need no extra setting. Security: `POST /api/run {cwd, command, label, parent}` has the same token and Host/Origin guard as
 `/api/launch` and the same power (it runs what you type as your user); `cwd` must be an existing folder and the command is
 passed to the shell as one argument, never through a string built by the server.
 
-**GitHub workspace** (`ATLAS_GITHUB=1`, reached from the Work view's related list, all through your own `gh` login):
+**GitHub workspace** (`ADRAR_GITHUB=1`, reached from the Work view's related list, all through your own `gh` login):
 - *Item detail*: click a PR or issue to open it inside the panel (back button): state, author, dates, coloured labels,
   assignees, milestone, linked items (closing references, "Closes #N", mentions), the description and the comments
   (markdown, sanitised), and for a PR the reviews, files changed (+/-), commits, checks and a compact timeline.
@@ -226,7 +226,7 @@ passed to the shell as one argument, never through a string built by the server.
   (`GET /api/gh/repo`, one GraphQL query through `gh api graphql`, read-only).
 - *Search and filters* in the PR and issue lists: text, state, label, author and assignee (`GET /api/gh/list`). Each value
   is validated and length-capped and passed to `gh` as a single argument.
-- *Write actions* (only with `ATLAS_GITHUB_WRITE=1`, `POST /api/gh/action`): comment on an issue or PR, create an issue
+- *Write actions* (only with `ADRAR_GITHUB_WRITE=1`, `POST /api/gh/action`): comment on an issue or PR, create an issue
   (title, text, labels from the repository), create a PR from the session's current branch (base = default branch,
   title and text prefilled from the branch commits; if the branch is not pushed it says "push first" and never pushes),
   add / remove labels, approve / request changes / review comment, merge (merge, squash or rebase, optional delete-branch;
@@ -237,13 +237,13 @@ passed to the shell as one argument, never through a string built by the server.
   is the session's own or one of your recent projects. Text reaches `gh` through a private temporary `--body-file` (removed
   afterwards), never through a shell. After a success the related caches are dropped and the view refreshes. Texts are not logged.
 
-Security note for `ATLAS_GITHUB_WRITE=1`: anyone holding the Atlas Command token can then change your repositories with
+Security note for `ADRAR_GITHUB_WRITE=1`: anyone holding the adrar token can then change your repositories with
 your `gh` permissions (comment, merge, re-run). Keep the server on loopback or behind your own trusted access, and leave
 the flag off unless you want this.
 
-With `ATLAS_GITHUB=1` the PR author, reviewers and the PR / issue list authors and assignees get 20 px round avatars
+With `ADRAR_GITHUB=1` the PR author, reviewers and the PR / issue list authors and assignees get 20 px round avatars
 loaded from `https://github.com/<login>.png?size=40` (login validated, lazy, no referrer, the initial as fallback). Without
-`ATLAS_GITHUB` no external image URL is ever used. In the read-only session view the agent actions also appear when the
+`ADRAR_GITHUB` no external image URL is ever used. In the read-only session view the agent actions also appear when the
 session has a live terminal: they open its live view and prefill the message box (still no auto-send).
 
 Session data (`/api/context`, `/api/changes`) is fetched only while the panel is open and the page is visible: every 4 s
@@ -267,11 +267,11 @@ most once every 10 s per folder.
 
 ## Rules for agents
 
-One place for the rules every agent should follow, kept in Atlas Command and not in your repositories or in the agents'
+One place for the rules every agent should follow, kept in adrar and not in your repositories or in the agents'
 own config files. There are three levels, and the higher one wins: **chat (local) > project > global**.
 
 - Rules are **Markdown only**. **Settings → Rules** is one page: a level switcher (Global, or Project with a picker of the
-  projects Atlas Command knows), one Markdown editor per level, a live **What the agent receives** preview for the selected
+  projects adrar knows), one Markdown editor per level, a live **What the agent receives** preview for the selected
   project (per agent, with how it is delivered, including unsaved edits) and **Files the agents already load**. **Rules for this
   chat** is in the chat's "more" menu and applies to that chat only. Each level is up to 20 KB, in priority order (chat,
   project, global), followed by a line telling the agent "If rules conflict, chat rules override project rules, which override
@@ -296,16 +296,16 @@ own config files. There are three levels, and the higher one wins: **chat (local
 A project is identified by its git `origin` URL (ssh and https clones and worktrees of a repository share it), or by the
 repository path when it has no remote. A chat's rules are stored with the agent and its conversation id (for example
 `claude:<id>`), not the tmux name, so they follow the conversation across restores. Everything is stored in
-`$XDG_CONFIG_HOME/atlas-command/rules.json` (mode 600; chat rules under the separate `locals` key, at most 500, and those
+`$XDG_CONFIG_HOME/adrar/rules.json` (mode 600; chat rules under the separate `locals` key, at most 500, and those
 not saved or used at launch for 30 days are pruned). A chat with no conversation id yet (the agent has not written its first
-message) cannot have its own rules. When saving rules for a live chat Atlas Command also sends a visible message into it
-("Rules for this chat updated (Atlas Command): ...", or a short one when they are removed), unless the agent is working or
+message) cannot have its own rules. When saving rules for a live chat adrar also sends a visible message into it
+("Rules for this chat updated (adrar): ...", or a short one when they are removed), unless the agent is working or
 waiting for an approval, in which case the rules are saved and the chat reads them at its next start.
-When all levels are empty nothing is injected. The rules are handed to agents Atlas Command starts (new chats, restored
+When all levels are empty nothing is injected. The rules are handed to agents adrar starts (new chats, restored
 sessions, resumes from the UI and automation runs): Claude Code gets `--append-system-prompt`, Codex `-c developer_instructions=...`,
 and Gemini (agy), which has no system prompt, gets them as its first message (not on a resumed conversation, so a resumed agy chat
 does not receive any level, its own included). A flag you pass yourself for the same purpose wins. The text reaches the agent through a
-file under `$XDG_STATE_HOME/atlas-command/rules/` (mode 600) read at launch, so long rules do not hit tmux's command size limit. They are informative: Atlas Command does not block any action. API:
+file under `$XDG_STATE_HOME/adrar/rules/` (mode 600) read at launch, so long rules do not hit tmux's command size limit. They are informative: adrar does not block any action. API:
 `GET /api/rules?cwd=` or `?term=`/`?session=` (the latter add the chat's `local` layer), returning the layers (`{rules}` each), the `effective` result, the rendered `text` and the delivery method per agent, and `POST /api/rules` with `{scope, cwd, rules}` (and the deprecated `policy`) where `scope` is `global`, `project` or `local` (with `term` or `session`; the reply has `sent` when a message was tried).
 
 ## Terminal on desktop
@@ -334,42 +334,42 @@ registry integrity hashes are in `ui/vendor/xterm/VERSIONS`. They are served loc
 
 ## Languages
 
-The UI is available in English (default) and Spanish. The language is taken from `localStorage["atlas.lang"]`
+The UI is available in English (default) and Spanish. The language is taken from `localStorage["adrar.lang"]`
 (`en` or `es`) when set, otherwise from the browser language (`es*` selects Spanish, anything else English).
 On the desktop layout, Settings → General has an Auto / English / Español selector that stores the choice and
-reloads the page; on other layouts set `atlas.lang` in the browser or rely on the browser language. Strings live in
+reloads the page; on other layouts set `adrar.lang` in the browser or rely on the browser language. Strings live in
 `ui/i18n.js` (`t(key, vars)`); to add a language, add a dictionary there and an entry to the list.
 
 The server sends language-neutral English labels and the UI translates them. The first message of a continued
-(compacted) session starts with the marker line `[atlas:handoff]`; the UI detects it and shows a collapsed summary.
+(compacted) session starts with the marker line `[adrar:handoff]`; the UI detects it and shows a collapsed summary.
 
 ## Extensions
 
-Drop `*.js` files into `$XDG_CONFIG_HOME/atlas-command/extensions/` (or the directory named by
-`ATLAS_EXTENSIONS_DIR`) to add integrations without patching the core. Files are picked up on each page load, in
+Drop `*.js` files into `$XDG_CONFIG_HOME/adrar/extensions/` (or the directory named by
+`ADRAR_EXTENSIONS_DIR`) to add integrations without patching the core. Files are picked up on each page load, in
 alphabetical order. Only regular files named with `[A-Za-z0-9._-]` and ending in `.js` count; dot files and symlinks
 that point outside the directory are ignored. Each one is served at `/ext/<name>` to authenticated clients only
 (same token/cookie, Host and Origin checks as everything else) and added to the page as
 `<script src="/ext/<name>" defer>` just before `</body>`. With no extensions the page is served unchanged.
 
-The page exposes `window.Atlas`:
+The page exposes `window.Adrar`:
 
 | API | Meaning |
 |---|---|
-| `Atlas.on(event, fn)` / `Atlas.off(event, fn)` | Subscribe / unsubscribe. A listener added late is called once at once with the latest value, if any. Errors thrown by listeners are caught and logged to the console. |
+| `Adrar.on(event, fn)` / `Adrar.off(event, fn)` | Subscribe / unsubscribe. A listener added late is called once at once with the latest value, if any. Errors thrown by listeners are caught and logged to the console. |
 | event `"agents"` | Array with one summary per terminal: `{name, agent, label, title, state, text, background, working, attention}` (`working` and `attention` are the raw flags: `state` also counts background processes and blocked actions). `state` is `"working"`, `"waiting"` (needs your answer or has a blocked action) or `"idle"`; `text` is what it is doing or asking (may be empty); `background` is the number of background processes. Emitted whenever the page receives fresh terminal status. |
 | event `"visibility"` | `true` / `false` when the page becomes visible or hidden. |
-| `Atlas.openTerminal(name)` | Opens that terminal in the Agents tab. |
-| `Atlas.showHome()` | Goes to the Agents list. |
-| `Atlas.current()` | `{tab, kind, terminal}` of the view on screen (`kind` is `"home"`, `"hist"`, `"term"`, `"sess"`…; `terminal` is the open terminal's name or `null`). |
-| `Atlas.version` | Atlas Command version string. |
+| `Adrar.openTerminal(name)` | Opens that terminal in the Agents tab. |
+| `Adrar.showHome()` | Goes to the Agents list. |
+| `Adrar.current()` | `{tab, kind, terminal}` of the view on screen (`kind` is `"home"`, `"hist"`, `"term"`, `"sess"`…; `terminal` is the open terminal's name or `null`). |
+| `Adrar.version` | adrar version string. |
 
-Minimal example (`~/.config/atlas-command/extensions/title.js`) that shows how many agents wait for you in the tab title:
+Minimal example (`~/.config/adrar/extensions/title.js`) that shows how many agents wait for you in the tab title:
 
 ```js
-Atlas.on("agents", list => {
+Adrar.on("agents", list => {
   const n = list.filter(a => a.state === "waiting").length;
-  document.title = (n ? `(${n}) ` : "") + "Atlas Command";
+  document.title = (n ? `(${n}) ` : "") + "adrar";
 });
 ```
 
@@ -378,30 +378,30 @@ control every session. Only install files you wrote or trust.
 
 ## Embedding
 
-Atlas Command can run inside another page (an iframe in a host shell) and let an extension hand the app bar and
+adrar can run inside another page (an iframe in a host shell) and let an extension hand the app bar and
 visibility to that host. Nothing changes until an extension calls these functions. Combine them with the deployment
-options above (`ATLAS_TMUX_PREFIX`, `ATLAS_COOKIE`, `ATLAS_DIR_NAME`, `ATLAS_UPLOADS_DIRNAME`, `ATLAS_APP_NAME`) to keep
-existing sessions, token and folders, and with `ATLAS_ALLOWED_HOSTS` / `ATLAS_TRUST_PROXY` for the names and proxy the
+options above (`ADRAR_TMUX_PREFIX`, `ADRAR_COOKIE`, `ADRAR_DIR_NAME`, `ADRAR_UPLOADS_DIRNAME`, `ADRAR_APP_NAME`) to keep
+existing sessions, token and folders, and with `ADRAR_ALLOWED_HOSTS` / `ADRAR_TRUST_PROXY` for the names and proxy the
 host uses.
 
 | API | Meaning |
 |---|---|
-| `Atlas.registerSettingsSection({ id, title, icon?, render(container) })` | Adds a category to the Settings page (desktop layout). `id` is 1–41 letters, digits, `_` or `-` and may not be one of the built-in ids (`general`, `agents`, `rules`, `automations`, `github`, `server`, `shortcuts`); `title` is a non-empty string (shown in the list and found by the search); `icon` is optional inline `<svg>` markup; `render(container)` fills the content area when the category is shown (errors are caught and logged). A section with the same id replaces the earlier one. Invalid input logs a warning and returns `null`; otherwise returns `{ unregister() }`. Optional: existing hooks are unchanged. |
-| `Atlas.registerBarHost(host)` | `host = { update(state), detach?() }`. The local tab bar is removed from the page and `update(state)` is called with the bar state on registration and after every change (batched per microtask). Works at any time, also when the extension loads after start-up. One host at a time: a new one replaces the previous, which gets `detach()`. Returns `{ tap(what, id, i), setSpace(px), unregister() }`. |
+| `Adrar.registerSettingsSection({ id, title, icon?, render(container) })` | Adds a category to the Settings page (desktop layout). `id` is 1–41 letters, digits, `_` or `-` and may not be one of the built-in ids (`general`, `agents`, `rules`, `automations`, `github`, `server`, `shortcuts`); `title` is a non-empty string (shown in the list and found by the search); `icon` is optional inline `<svg>` markup; `render(container)` fills the content area when the category is shown (errors are caught and logged). A section with the same id replaces the earlier one. Invalid input logs a warning and returns `null`; otherwise returns `{ unregister() }`. Optional: existing hooks are unchanged. |
+| `Adrar.registerBarHost(host)` | `host = { update(state), detach?() }`. The local tab bar is removed from the page and `update(state)` is called with the bar state on registration and after every change (batched per microtask). Works at any time, also when the extension loads after start-up. One host at a time: a new one replaces the previous, which gets `detach()`. Returns `{ tap(what, id, i), setSpace(px), unregister() }`. |
 | Optional host methods | `host.minimize(v)` when scrolling minimises (`true`) or expands (`false`) the bar; `host.modal(open)` while a sheet or menu covers the page (so the host can fade its bar). |
 | `state` | Plain data, no functions: `{ tabs: [{id, label, icon}], selected, badges: {id: text}, tint, hidden, scheme, action: {icon, label, badge} \| null, accessory: {icon, title, subtitle, iconBg, image, buttons: [{icon, text, label, x}]} \| null }`. |
 | `handle.tap(what, id, i)` | Runs what the local bar would: `what` is `"tab"` (with the tab `id`), `"action"`, `"acc"` (the accessory) or `"accbtn"` (accessory button number `i`). |
 | `handle.setSpace(px)` | Bottom space the host covers; sets the `--k-bar-space` CSS variable (0 by default while hosted). |
 | `handle.unregister()` | Brings the local bar back (the host gets `detach()`). |
-| `Atlas.getBarState()` | The current state (same shape), for an initial sync; `null` before the bar exists. |
-| `Atlas.setVisibility(true\|false\|null)` | Overrides `document.visibilityState` (for a page the host has hidden). Polling, the `visibility` event and the context panel all honour it; `null` follows the document again. |
-| `Atlas.setPerf("low"\|"medium"\|"high"\|null)` | Sets `<html data-k-perf>` (the CSS drops costly effects at `low`); `null` returns to the level the page started with. |
+| `Adrar.getBarState()` | The current state (same shape), for an initial sync; `null` before the bar exists. |
+| `Adrar.setVisibility(true\|false\|null)` | Overrides `document.visibilityState` (for a page the host has hidden). Polling, the `visibility` event and the context panel all honour it; `null` follows the document again. |
+| `Adrar.setPerf("low"\|"medium"\|"high"\|null)` | Sets `<html data-k-perf>` (the CSS drops costly effects at `low`); `null` returns to the level the page started with. |
 
 On the desktop layout (`html.dsk`) there is no bottom bar; a registered host still receives the state and the page
 shows nothing extra.
 
 ```js
-const h = Atlas.registerBarHost({ update: s => hostShell.draw(s), detach: () => hostShell.clear() });
+const h = Adrar.registerBarHost({ update: s => hostShell.draw(s), detach: () => hostShell.clear() });
 hostShell.onTab = id => h.tap("tab", id);
 h.setSpace(hostShell.height);
 ```
@@ -409,23 +409,23 @@ h.setSpace(hostShell.height);
 ## Security model
 
 - **The token is full control of your user account.** Anyone holding it can make an agent run
-  commands as you. Treat it like an SSH key. It is stored in `~/.config/atlas-command/token` (mode 600).
+  commands as you. Treat it like an SSH key. It is stored in `~/.config/adrar/token` (mode 600).
 - Binds to **loopback only** by default. Binding elsewhere prints a warning.
 - Every request must carry a `Host` that is `localhost`, `127.0.0.1`, `::1`, the bound address or a
-  name in `ATLAS_ALLOWED_HOSTS` (otherwise 403; defends against DNS rebinding).
+  name in `ADRAR_ALLOWED_HOSTS` (otherwise 403; defends against DNS rebinding).
 - Requests with an `Origin` header must be same-origin; a POST authenticated only by cookie must
-  carry one. Scripts can POST without `Origin` using the `X-Atlas-Token` header. JSON endpoints
+  carry one. Scripts can POST without `Origin` using the `X-Adrar-Token` header. JSON endpoints
   require `Content-Type: application/json`.
 - The cookie is `HttpOnly; SameSite=Strict`, plus `Secure` over HTTPS. It lasts 30 days and is renewed while you use the app.
 - Tokens are compared in constant time; `--dangerously-skip-permissions` and agy auto mode are
-  refused; uploads go only to a per-project `.atlas-command/uploads` folder (name configurable) with a size cap.
+  refused; uploads go only to a per-project `.adrar/uploads` folder (name configurable) with a size cap.
 - To reach it from another device, prefer an SSH tunnel or a private network (VPN/Tailscale) and
-  keep the default loopback bind, or put a TLS reverse proxy in front with `ATLAS_ALLOWED_HOSTS`
-  and `ATLAS_TRUST_PROXY=1`. Do not expose the plain HTTP port to the internet.
+  keep the default loopback bind, or put a TLS reverse proxy in front with `ADRAR_ALLOWED_HOSTS`
+  and `ADRAR_TRUST_PROXY=1`. Do not expose the plain HTTP port to the internet.
 
 ## Automations
 
-Recurring agent work that starts by itself on the machine where Atlas Command runs: a nightly review, a digest of each
+Recurring agent work that starts by itself on the machine where adrar runs: a nightly review, a digest of each
 new pull request, a fix attempt when CI fails. Open **Automations** (Alt+A) in the left navigation. Start from a template
 (PR triage digest, Nightly security review, Fix failing CI, Issue triage, Weekly dependency check) or create one from
 scratch. Every automation is **off until you turn it on**.
@@ -436,15 +436,15 @@ An automation is: a name, a folder, an agent (with optional model and effort), a
   ranges, steps and month / day names) in the server's local time zone; presets (hourly, daily, weekdays, weekly) write it
   for you and the editor shows the next three runs. *GitHub*: a new pull request, a failed workflow run, a new issue, an
   issue that gets a label, or a review requested from you, optionally filtered by branch. GitHub events are found by
-  polling every `ATLAS_AUTOMATIONS_POLL` seconds through your own `gh` login with read-only commands (`gh pr list`,
-  `gh run list --status failure`, `gh issue list`, `gh search prs --review-requested=@me`); this needs `ATLAS_GITHUB=1`
+  polling every `ADRAR_AUTOMATIONS_POLL` seconds through your own `gh` login with read-only commands (`gh pr list`,
+  `gh run list --status failure`, `gh issue list`, `gh search prs --review-requested=@me`); this needs `ADRAR_GITHUB=1`
   and the repository must be the folder's repository or a project you work in. The first poll only remembers what already
   exists, so old items never fire; each new event starts one run, and its number, title and link are appended to the prompt.
 - **Kinds without AI.** An automation is an *AI agent* (above), a *Command* or a *Built-in tool*; the editor has a kind
   selector first. A **command** is a script (up to 4096 bytes, several lines allowed) run in the folder by your login shell
   (`$SHELL -lc`), so it gets your `PATH`. A **tool** is one of four scripts in the `tools/` folder, Python standard library
   only: `git-hygiene` (uncommitted changes, unpushed and already merged branches, missing worktrees), `gh-review` (open pull
-  requests without a review or with failing checks, issues without labels; read-only `gh`, needs `ATLAS_GITHUB=1`),
+  requests without a review or with failing checks, issues without labels; read-only `gh`, needs `ADRAR_GITHUB=1`),
   `deps-outdated` (npm, a project `.venv`/`venv`, Go, Cargo) and `run-tests` (detects `npm test`, pytest, unittest, `cargo
   test`, `go test ./...` or `make test`). Tools take no arguments. The first three only read (Propose mode); `run-tests` and
   every command run project code or arbitrary scripts (Act mode, with your permissions): saving one with a GitHub trigger
@@ -452,11 +452,11 @@ An automation is: a name, a folder, an agent (with optional model and effort), a
   report or success, 1 findings or failed tests, 2 could not run (not a repository, `gh` missing, no tests detected);
   a run is *done* on exit 0 and *failed* (`exit code N`) otherwise. The run is a tmux session like a shell started from the
   app (the session stays open at the end), the history shows the exit code and the last 200 lines (8 KB) of the output.
-  Environment of a command or tool: `ATLAS_AUTOMATION_ID`, `ATLAS_RUN_ID`, `ATLAS_TRIGGER` (`manual`, `schedule` or
-  `github`), `ATLAS_GITHUB_ENABLED` (`1`/`0`) and, for GitHub events, `ATLAS_REPO`, `ATLAS_EVENT`, `ATLAS_EVENT_NUMBER`,
-  `ATLAS_EVENT_TITLE`, `ATLAS_EVENT_URL`, `ATLAS_EVENT_BRANCH`. Event data is written by other people: titles are cleaned
+  Environment of a command or tool: `ADRAR_AUTOMATION_ID`, `ADRAR_RUN_ID`, `ADRAR_TRIGGER` (`manual`, `schedule` or
+  `github`), `ADRAR_GITHUB_ENABLED` (`1`/`0`) and, for GitHub events, `ADRAR_REPO`, `ADRAR_EVENT`, `ADRAR_EVENT_NUMBER`,
+  `ADRAR_EVENT_TITLE`, `ADRAR_EVENT_URL`, `ADRAR_EVENT_BRANCH`. Event data is written by other people: titles are cleaned
   to one line, the URL and branch are only set when they are valid, but a script must still never run them as code
-  (quote them: `"$ATLAS_EVENT_TITLE"`). API: `kind` (`agent` by default), `command` or `tool`; `GET /api/automations` and
+  (quote them: `"$ADRAR_EVENT_TITLE"`). API: `kind` (`agent` by default), `command` or `tool`; `GET /api/automations` and
   `GET /api/info` list `kinds` and `tools`, and a runner that does not report them only offers agents.
 - **Failure hand-off.** A command or tool automation may have `on_failure` (`{agent, model?, effort?, mode, prompt}`, validated
   like an agent automation). When a run ends `failed` with a non-zero exit code (not after a timeout, a closed session or a
@@ -473,38 +473,38 @@ An automation is: a name, a folder, an agent (with optional model and effort), a
   Saving an Act automation with a GitHub trigger asks for confirmation (`confirm_act` in the API), and its runs only start for
   events whose author has write, maintain or admin access to the repository (checked read-only through `gh`); other events
   are recorded as skipped. Run history shows a Propose or Act badge.
-- **Limits.** At most `ATLAS_AUTOMATIONS_MAX` runs at once; an automation never overlaps itself (the extra run is recorded
+- **Limits.** At most `ADRAR_AUTOMATIONS_MAX` runs at once; an automation never overlaps itself (the extra run is recorded
   as *skipped*); a per-automation daily cap (default 10); and a missed-run policy for when the server was off: *skip* it or
   *run once* at start-up (for GitHub triggers, "once" runs one catch-up for the newest event). A run that exceeds
-  `ATLAS_AUTOMATIONS_TIMEOUT` is marked *timeout*; its session stays open.
+  `ADRAR_AUTOMATIONS_TIMEOUT` is marked *timeout*; its session stays open.
 - **Runs.** A run is an ordinary tmux session (normal prefix) of the agent in the folder, marked with the tmux user
-  options `@atlas_automation` and `@atlas_run`; the sidebar shows a small bolt on it. Status: running, waiting (the agent
+  options `@adrar_automation` and `@adrar_run`; the sidebar shows a small bolt on it. Status: running, waiting (the agent
   asks for something), done (the agent went idle after working, or the session ended), failed, skipped, timeout. The
   report is the last assistant message of the session's transcript. History per automation (trigger, times, session link,
   report) is on the page ("..." > History). Clicking an automation's card expands it and shows its last three runs
   underneath, with a link to the full history. In Propose mode a menu shown after the work (the agent offering its plan) counts
   as done.
-- **Storage.** Definitions: `$XDG_CONFIG_HOME/atlas-command/automations.json` (written atomically, mode 0600, validated,
-  at most 100, prompts up to 20 KB). Runs: `$XDG_STATE_HOME/atlas-command/automation-runs.jsonl` (last 2000, rotated);
+- **Storage.** Definitions: `$XDG_CONFIG_HOME/adrar/automations.json` (written atomically, mode 0600, validated,
+  at most 100, prompts up to 20 KB). Runs: `$XDG_STATE_HOME/adrar/automation-runs.jsonl` (last 2000, rotated);
   scheduler memory (next runs, seen GitHub ids, last check): `automation-state.json` in the same state directory.
 - **API** (token required, like the rest): `GET /api/automations` (list with `next_run`, `last_run`, `running`),
   `POST /api/automations` (create, or update with `id`), `POST /api/automations/delete|toggle|run` (`{id}`),
   `GET /api/automations/runs?id=`, `GET /api/automations/templates`, `GET /api/automations/preview?cron=&n=`.
 - **Safety.** Automations run agents with your account's permissions, unattended: that is why they start disabled, why
-  Propose mode exists and why the GitHub side is read-only. Set `ATLAS_AUTOMATIONS=0` to turn the scheduler off.
+  Propose mode exists and why the GitHub side is read-only. Set `ADRAR_AUTOMATIONS=0` to turn the scheduler off.
 
 ## Run automations on a server
 
-Automations run on this computer by default. To run them on an always-on server, install Atlas Command there and connect
+Automations run on this computer by default. To run them on an always-on server, install adrar there and connect
 it as a runner.
 
 1. **On the server.** Install `python3`, `tmux`, `git` and the agent CLIs you want (Claude Code, Codex, Gemini), log each
-   one in as the account that will run Atlas Command, and run `gh auth login` if you use GitHub triggers
-   (`ATLAS_GITHUB=1`). Run Atlas Command as a systemd user unit and enable lingering so it survives logouts:
-   `loginctl enable-linger $USER`, then `systemctl --user enable --now atlas-command` (see `atlas-command.service`).
-2. **Bind it to a private address.** `ATLAS_HOST=<private or tailnet address>`, and list the names clients will use in
-   `ATLAS_ALLOWED_HOSTS` (the host name or address used in the runner URL, for example `server.tailnet.ts.net`). Or keep it
-   on loopback behind a TLS reverse proxy with `ATLAS_TRUST_PROXY=1`. `atlas-command url` on the server prints its access token.
+   one in as the account that will run adrar, and run `gh auth login` if you use GitHub triggers
+   (`ADRAR_GITHUB=1`). Run adrar as a systemd user unit and enable lingering so it survives logouts:
+   `loginctl enable-linger $USER`, then `systemctl --user enable --now adrar` (see `adrar.service`).
+2. **Bind it to a private address.** `ADRAR_HOST=<private or tailnet address>`, and list the names clients will use in
+   `ADRAR_ALLOWED_HOSTS` (the host name or address used in the runner URL, for example `server.tailnet.ts.net`). Or keep it
+   on loopback behind a TLS reverse proxy with `ADRAR_TRUST_PROXY=1`. `adrar url` on the server prints its access token.
 3. **Connect it.** Settings → Automations & runners, Add a runner: a name, the server URL and the token. Use "Test connection"
    to see its version and installed agents. The Automations page then shows a chip with where each automation runs, a
    filter, an offline banner per runner, and a "Runs on" menu in the editor (folders and agents come from the runner).
@@ -515,9 +515,9 @@ it as a runner.
   checked (no second lookup). Link-local (including cloud metadata 169.254.169.254), unspecified, multicast and reserved
   addresses are never allowed; with `http://` the name must resolve only to loopback, private, tailnet or IPv6 ULA addresses.
   The UI warns when an `http://` runner is not on loopback, because the token then travels unencrypted.
-- **Token.** Stored in `$XDG_CONFIG_HOME/atlas-command/runners.json` (mode 0600), sent only to that runner in the
-  `X-Atlas-Token` header, never returned by the API, never logged. A new URL needs the token typed again. Redirects are
-  not followed. TLS is always verified; for a private CA set `ATLAS_RUNNER_CA` to the CA file.
+- **Token.** Stored in `$XDG_CONFIG_HOME/adrar/runners.json` (mode 0600), sent only to that runner in the
+  `X-Adrar-Token` header, never returned by the API, never logged. A new URL needs the token typed again. Redirects are
+  not followed. TLS is always verified; for a private CA set `ADRAR_RUNNER_CA` to the CA file.
 - **Limits.** 8 s per call, 2 MB per answer. A runner that is down shows as offline without slowing the local list;
   runner lists are cached for 15 s.
 - **API.** `GET /api/info` (version, agents, read-only agents, GitHub, scheduler), `GET /api/runners`,

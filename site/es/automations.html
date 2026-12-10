@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Automatizaciones · Atlas Command</title>
+<title>Automatizaciones · adrar</title>
 <meta name="description" content="Horarios y eventos de GitHub que arrancan agentes solos: disparadores, modos, límites y seguridad.">
 <meta name="color-scheme" content="dark light">
 <link rel="stylesheet" href="../style.css">
@@ -11,15 +11,15 @@
 </head>
 <body>
 <a class="skip" href="#main">Saltar al contenido</a>
-<header class="top"><div class="wrap bar"><a class="brand" href="index.html">Atlas Command</a><nav aria-label="Main"><a href="index.html">Inicio</a><a href="install.html">Instalar</a><a href="configuration.html">Configuración</a><a href="security.html">Seguridad</a><a href="automations.html" aria-current="page">Automatizaciones</a><a href="extensions.html">Extensiones</a><a href="faq.html">Preguntas</a></nav><a class="lang" href="../automations.html" hreflang="en" lang="en">English</a></div></header>
+<header class="top"><div class="wrap bar"><a class="brand" href="index.html">adrar</a><nav aria-label="Main"><a href="index.html">Inicio</a><a href="install.html">Instalar</a><a href="configuration.html">Configuración</a><a href="security.html">Seguridad</a><a href="automations.html" aria-current="page">Automatizaciones</a><a href="extensions.html">Extensiones</a><a href="faq.html">Preguntas</a></nav><a class="lang" href="../automations.html" hreflang="en" lang="en">English</a></div></header>
 <main id="main" class="wrap">
 
 <h1>Automatizaciones</h1>
-<p>Las automatizaciones arrancan un agente solas, en la máquina donde corre Atlas Command: una revisión de seguridad nocturna, un resumen de cada pull request nuevo, un intento de arreglo cuando falla el CI. Abre <strong>Automatizaciones</strong> en la navegación izquierda (Alt+A), empieza con una plantilla o crea una desde cero. Cada automatización está <strong>apagada hasta que la actives</strong>.</p>
+<p>Las automatizaciones arrancan un agente solas, en la máquina donde corre adrar: una revisión de seguridad nocturna, un resumen de cada pull request nuevo, un intento de arreglo cuando falla el CI. Abre <strong>Automatizaciones</strong> en la navegación izquierda (Alt+A), empieza con una plantilla o crea una desde cero. Cada automatización está <strong>apagada hasta que la actives</strong>.</p>
 <h2>Disparadores</h2>
 <ul>
 <li><strong>Horario.</strong> Una expresión cron de 5 campos (<code>minuto hora día-del-mes mes día-de-la-semana</code>) en la zona horaria local del servidor. Admite <code>*</code>, listas, rangos, pasos y nombres de meses y días. El editor tiene preajustes (cada hora, cada día, de lunes a viernes, cada semana) y muestra las tres próximas ejecuciones.</li>
-<li><strong>GitHub.</strong> Un pull request nuevo, una ejecución de workflow fallida, una incidencia nueva, una incidencia que recibe una etiqueta o una revisión que te piden; los PR y las ejecuciones se pueden filtrar por rama. Atlas Command consulta cada <code>ATLAS_AUTOMATIONS_POLL</code> segundos con tu propio inicio de sesión de <code>gh</code>, con comandos de solo lectura, y necesita <code>ATLAS_GITHUB=1</code>. La primera consulta solo anota lo que ya existe, así que lo antiguo nunca se dispara. Cada evento nuevo inicia una ejecución y su número, título y enlace se añaden a la instrucción.</li>
+<li><strong>GitHub.</strong> Un pull request nuevo, una ejecución de workflow fallida, una incidencia nueva, una incidencia que recibe una etiqueta o una revisión que te piden; los PR y las ejecuciones se pueden filtrar por rama. adrar consulta cada <code>ADRAR_AUTOMATIONS_POLL</code> segundos con tu propio inicio de sesión de <code>gh</code>, con comandos de solo lectura, y necesita <code>ADRAR_GITHUB=1</code>. La primera consulta solo anota lo que ya existe, así que lo antiguo nunca se dispara. Cada evento nuevo inicia una ejecución y su número, título y enlace se añaden a la instrucción.</li>
 </ul>
 <h2>Modos</h2>
 <div class="tw"><table><thead><tr><th>Modo</th><th>Qué ocurre</th></tr></thead><tbody>
@@ -31,51 +31,51 @@
 <p>Una automatización también puede ser un <strong>comando</strong> o una <strong>herramienta incluida</strong>; elige primero el tipo en el editor. Aquí no arranca ningún agente.</p>
 <ul>
 <li><strong>Comando.</strong> Un script de hasta 4096 bytes (se admiten varias líneas), ejecutado en la carpeta por tu shell de inicio de sesión, así que tiene tu <code>PATH</code>. Siempre en modo Actuar.</li>
-<li><strong>Herramientas incluidas</strong> (la carpeta <code>tools/</code>, solo biblioteca estándar de Python, sin argumentos): <code>git-hygiene</code> (cambios sin confirmar, ramas sin subir o ya fusionadas, worktrees que faltan), <code>gh-review</code> (pull requests sin revisión o con checks fallidos, incidencias sin etiquetas; <code>gh</code> de solo lectura, necesita <code>ATLAS_GITHUB=1</code>), <code>deps-outdated</code> (npm, un entorno virtual del proyecto, Go, Cargo) y <code>run-tests</code> (npm, pytest, unittest, cargo, go o make). Las tres primeras solo leen (Proponer); <code>run-tests</code> ejecuta código del proyecto (Actuar).</li>
+<li><strong>Herramientas incluidas</strong> (la carpeta <code>tools/</code>, solo biblioteca estándar de Python, sin argumentos): <code>git-hygiene</code> (cambios sin confirmar, ramas sin subir o ya fusionadas, worktrees que faltan), <code>gh-review</code> (pull requests sin revisión o con checks fallidos, incidencias sin etiquetas; <code>gh</code> de solo lectura, necesita <code>ADRAR_GITHUB=1</code>), <code>deps-outdated</code> (npm, un entorno virtual del proyecto, Go, Cargo) y <code>run-tests</code> (npm, pytest, unittest, cargo, go o make). Las tres primeras solo leen (Proponer); <code>run-tests</code> ejecuta código del proyecto (Actuar).</li>
 <li><strong>Códigos de salida.</strong> 0 nada que informar o éxito (ejecución hecha), 1 hallazgos o pruebas fallidas, 2 no se pudo ejecutar. Cualquier salida distinta de 0 marca la ejecución como fallida con <code>exit code N</code>. El historial muestra el código de salida y las últimas 200 líneas de la salida.</li>
-<li><strong>Entorno.</strong> <code>ATLAS_AUTOMATION_ID</code>, <code>ATLAS_RUN_ID</code>, <code>ATLAS_TRIGGER</code> (manual, schedule o github), <code>ATLAS_GITHUB_ENABLED</code> y, en eventos de GitHub, <code>ATLAS_REPO</code>, <code>ATLAS_EVENT</code>, <code>ATLAS_EVENT_NUMBER</code>, <code>ATLAS_EVENT_TITLE</code>, <code>ATLAS_EVENT_URL</code>, <code>ATLAS_EVENT_BRANCH</code>. Los datos del evento los escriben otras personas: ponlos entre comillas y nunca los ejecutes como código.</li>
+<li><strong>Entorno.</strong> <code>ADRAR_AUTOMATION_ID</code>, <code>ADRAR_RUN_ID</code>, <code>ADRAR_TRIGGER</code> (manual, schedule o github), <code>ADRAR_GITHUB_ENABLED</code> y, en eventos de GitHub, <code>ADRAR_REPO</code>, <code>ADRAR_EVENT</code>, <code>ADRAR_EVENT_NUMBER</code>, <code>ADRAR_EVENT_TITLE</code>, <code>ADRAR_EVENT_URL</code>, <code>ADRAR_EVENT_BRANCH</code>. Los datos del evento los escriben otras personas: ponlos entre comillas y nunca los ejecutes como código.</li>
 <li><strong>Seguridad.</strong> Los comandos y <code>run-tests</code> se ejecutan con tus permisos y sin preguntar. Con un disparador de GitHub hay que confirmar al guardar y solo los autores con acceso de escritura inician una ejecución.</li>
 <li><strong>Si falla, pasar la salida a un agente.</strong> Un comando o herramienta puede tener un seguimiento opcional: cuando termina con un código de salida distinto de cero, arranca un agente (Proponer o Actuar, con su propia instrucción) con la salida (hasta 200 líneas) como texto no fiable entre marcadores <code>COMMAND OUTPUT</code>. El seguimiento es una ejecución propia, enlazada con la fallida en el historial, no cuenta para el límite diario y respeta el límite global de ejecuciones simultáneas. No se lanza tras un tiempo agotado ni una sesión cerrada.</li>
 </ul>
 <h2>Límites</h2>
 <ul>
-<li>Como máximo <code>ATLAS_AUTOMATIONS_MAX</code> ejecuciones a la vez (por defecto 2).</li>
+<li>Como máximo <code>ADRAR_AUTOMATIONS_MAX</code> ejecuciones a la vez (por defecto 2).</li>
 <li>Una automatización nunca se solapa consigo misma: si la ejecución anterior sigue en marcha, la nueva se anota como omitida.</li>
 <li>Un tope diario por automatización (por defecto 10).</li>
 <li>Si el servidor estaba apagado: omitir lo perdido o ejecutar una vez al arrancar.</li>
-<li>Una ejecución que supera <code>ATLAS_AUTOMATIONS_TIMEOUT</code> (por defecto 2 horas) se marca como agotada; su sesión se deja abierta.</li>
+<li>Una ejecución que supera <code>ADRAR_AUTOMATIONS_TIMEOUT</code> (por defecto 2 horas) se marca como agotada; su sesión se deja abierta.</li>
 </ul>
 <h2>Ejecuciones e historial</h2>
-<p>Una ejecución es una sesión tmux normal del agente en la carpeta elegida, marcada con las opciones de tmux <code>@atlas_automation</code> y <code>@atlas_run</code>; la barra lateral muestra un pequeño rayo en ella. Estados: en marcha, esperando (el agente pide algo), hecha, fallida, omitida, agotada. El informe es el último mensaje del asistente en la sesión. Cada automatización tiene un historial (disparador, horas, enlace a la sesión, informe) en «...» &gt; Historial. Al pulsar la tarjeta de una automatización se despliegan debajo sus tres últimas ejecuciones, con un enlace al historial completo.</p>
+<p>Una ejecución es una sesión tmux normal del agente en la carpeta elegida, marcada con las opciones de tmux <code>@adrar_automation</code> y <code>@adrar_run</code>; la barra lateral muestra un pequeño rayo en ella. Estados: en marcha, esperando (el agente pide algo), hecha, fallida, omitida, agotada. El informe es el último mensaje del asistente en la sesión. Cada automatización tiene un historial (disparador, horas, enlace a la sesión, informe) en «...» &gt; Historial. Al pulsar la tarjeta de una automatización se despliegan debajo sus tres últimas ejecuciones, con un enlace al historial completo.</p>
 <h2>Dónde se guarda</h2>
-<p>Definiciones: <code>$XDG_CONFIG_HOME/atlas-command/automations.json</code> (privado, validado, como máximo 100, instrucciones de hasta 20 KB). Ejecuciones: <code>$XDG_STATE_HOME/atlas-command/automation-runs.jsonl</code> (las últimas 2000). Memoria del planificador: <code>automation-state.json</code> en el mismo directorio.</p>
+<p>Definiciones: <code>$XDG_CONFIG_HOME/adrar/automations.json</code> (privado, validado, como máximo 100, instrucciones de hasta 20 KB). Ejecuciones: <code>$XDG_STATE_HOME/adrar/automation-runs.jsonl</code> (las últimas 2000). Memoria del planificador: <code>automation-state.json</code> en el mismo directorio.</p>
 <h2>Variables</h2>
 <div class="tw"><table><thead><tr><th>Variable</th><th>Por defecto</th><th>Significado</th></tr></thead><tbody>
-<tr><td><code>ATLAS_AUTOMATIONS</code></td><td>activo</td><td><code>0</code> no arranca el planificador.</td></tr>
-<tr><td><code>ATLAS_AUTOMATIONS_POLL</code></td><td><code>300</code></td><td>Segundos entre consultas a GitHub por repositorio y evento (mínimo 60).</td></tr>
-<tr><td><code>ATLAS_AUTOMATIONS_MAX</code></td><td><code>2</code></td><td>Ejecuciones permitidas a la vez.</td></tr>
-<tr><td><code>ATLAS_AUTOMATIONS_TIMEOUT</code></td><td><code>7200</code></td><td>Segundos antes de marcar una ejecución como agotada.</td></tr>
-<tr><td><code>ATLAS_AUTOMATIONS_TICK</code></td><td><code>20</code></td><td>Segundos entre pasos del planificador.</td></tr>
+<tr><td><code>ADRAR_AUTOMATIONS</code></td><td>activo</td><td><code>0</code> no arranca el planificador.</td></tr>
+<tr><td><code>ADRAR_AUTOMATIONS_POLL</code></td><td><code>300</code></td><td>Segundos entre consultas a GitHub por repositorio y evento (mínimo 60).</td></tr>
+<tr><td><code>ADRAR_AUTOMATIONS_MAX</code></td><td><code>2</code></td><td>Ejecuciones permitidas a la vez.</td></tr>
+<tr><td><code>ADRAR_AUTOMATIONS_TIMEOUT</code></td><td><code>7200</code></td><td>Segundos antes de marcar una ejecución como agotada.</td></tr>
+<tr><td><code>ADRAR_AUTOMATIONS_TICK</code></td><td><code>20</code></td><td>Segundos entre pasos del planificador.</td></tr>
 </tbody></table></div>
 <h2 id="server">Ejecutar automatizaciones en un servidor</h2>
-<p>Las automatizaciones se ejecutan en este equipo por defecto. Para ejecutarlas en un servidor siempre encendido, instala Atlas Command allí y conéctalo como <em>ejecutor</em>. El ejecutor se encarga del planificador, las sesiones y el historial; esta instancia solo hace de intermediario para la lista y el editor.</p>
+<p>Las automatizaciones se ejecutan en este equipo por defecto. Para ejecutarlas en un servidor siempre encendido, instala adrar allí y conéctalo como <em>ejecutor</em>. El ejecutor se encarga del planificador, las sesiones y el historial; esta instancia solo hace de intermediario para la lista y el editor.</p>
 <ol>
-<li><strong>En el servidor.</strong> Instala <code>python3</code>, <code>tmux</code>, <code>git</code> y los agentes que quieras, inicia sesión en cada uno con la cuenta que ejecuta Atlas Command y haz <code>gh auth login</code> para los disparadores de GitHub (<code>ATLAS_GITHUB=1</code>). Ejecútalo como unidad de usuario de systemd (<code>atlas-command.service</code>) y activa el «linger»: <code>loginctl enable-linger $USER</code>.</li>
-<li><strong>Escucha en privado.</strong> Pon en <code>ATLAS_HOST</code> una dirección privada o de tailnet y el nombre que usan los clientes en <code>ATLAS_ALLOWED_HOSTS</code>, o déjalo en loopback detrás de un proxy inverso con TLS y <code>ATLAS_TRUST_PROXY=1</code>. <code>atlas-command url</code> en el servidor muestra el token de acceso.</li>
+<li><strong>En el servidor.</strong> Instala <code>python3</code>, <code>tmux</code>, <code>git</code> y los agentes que quieras, inicia sesión en cada uno con la cuenta que ejecuta adrar y haz <code>gh auth login</code> para los disparadores de GitHub (<code>ADRAR_GITHUB=1</code>). Ejecútalo como unidad de usuario de systemd (<code>adrar.service</code>) y activa el «linger»: <code>loginctl enable-linger $USER</code>.</li>
+<li><strong>Escucha en privado.</strong> Pon en <code>ADRAR_HOST</code> una dirección privada o de tailnet y el nombre que usan los clientes en <code>ADRAR_ALLOWED_HOSTS</code>, o déjalo en loopback detrás de un proxy inverso con TLS y <code>ADRAR_TRUST_PROXY=1</code>. <code>adrar url</code> en el servidor muestra el token de acceso.</li>
 <li><strong>Conéctalo.</strong> Ajustes, Automatizaciones y ejecutores, Añadir un ejecutor: nombre, URL y token; después Probar conexión para ver su versión y sus agentes. Las automatizaciones muestran dónde se ejecutan, se pueden filtrar por ejecutor y el editor tiene un menú «Se ejecuta en» (las carpetas y los agentes vienen del ejecutor).</li>
 </ol>
 <h3>Notas de seguridad</h3>
 <ul>
 <li>La URL debe ser <code>https://</code>, salvo <code>http://</code> para localhost, direcciones privadas (RFC 1918) y de tailnet y nombres <code>*.ts.net</code> / <code>*.local</code>. Sin credenciales, ruta, consulta ni fragmento. Como máximo 10 ejecutores.</li>
 <li>El nombre se resuelve al guardar y en cada conexión, y la conexión va a la dirección ya comprobada. Nunca se permiten direcciones link-local (incluida la de metadatos de la nube), no especificadas, multicast ni reservadas; con <code>http://</code> el nombre solo puede resolver a direcciones de loopback, privadas, de tailnet o ULA IPv6. La aplicación avisa de los ejecutores <code>http://</code> que no están en loopback: el token se envía sin cifrar.</li>
-<li>El token se guarda en <code>runners.json</code> (modo 0600) y solo se envía a su ejecutor en la cabecera <code>X-Atlas-Token</code>. La API nunca lo devuelve, no se registra y no se envía a otra URL: cambiar la URL exige escribirlo de nuevo. No se siguen redirecciones.</li>
-<li>TLS siempre se verifica; para una CA privada pon <code>ATLAS_RUNNER_CA</code> con el archivo de la CA. Las llamadas caducan a los 8 segundos y las respuestas se limitan a 2 MB.</li>
+<li>El token se guarda en <code>runners.json</code> (modo 0600) y solo se envía a su ejecutor en la cabecera <code>X-Adrar-Token</code>. La API nunca lo devuelve, no se registra y no se envía a otra URL: cambiar la URL exige escribirlo de nuevo. No se siguen redirecciones.</li>
+<li>TLS siempre se verifica; para una CA privada pon <code>ADRAR_RUNNER_CA</code> con el archivo de la CA. Las llamadas caducan a los 8 segundos y las respuestas se limitan a 2 MB.</li>
 <li>Quien tenga el token del ejecutor puede ejecutar agentes en el servidor: mantenlo en una red privada.</li>
 </ul>
 <h2>Seguridad</h2>
-<div class="note">Una automatización ejecuta un agente sin supervisión con los permisos de tu cuenta. Por eso nacen apagadas, por eso existe el modo Proponer y por eso la parte de GitHub solo lee. Revisa la instrucción antes de activar una, prefiere Proponer y pon <code>ATLAS_AUTOMATIONS=0</code> para apagar el planificador.</div>
+<div class="note">Una automatización ejecuta un agente sin supervisión con los permisos de tu cuenta. Por eso nacen apagadas, por eso existe el modo Proponer y por eso la parte de GitHub solo lee. Revisa la instrucción antes de activar una, prefiere Proponer y pon <code>ADRAR_AUTOMATIONS=0</code> para apagar el planificador.</div>
 
 </main>
-<footer class="wrap foot"><p>Atlas Command es un proyecto independiente. Claude Code, Codex y Gemini CLI son productos de sus respectivos titulares y se usan aquí solo para describir la compatibilidad.</p></footer>
+<footer class="wrap foot"><p>adrar es un proyecto independiente. Claude Code, Codex y Gemini CLI son productos de sus respectivos titulares y se usan aquí solo para describir la compatibilidad.</p></footer>
 </body>
 </html>

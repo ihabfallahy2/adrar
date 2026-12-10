@@ -4,7 +4,7 @@
    Datos: /api/automations (lista con próxima y última ejecución, cada 4 s con la página a la vista), /api/automations/templates,
    /api/automations/runs?id= (historial) y /api/automations/preview?cron= (las próximas ejecuciones del editor). */
 (function () {
-  const A = window.AtlasI18n;
+  const A = window.AdrarI18n;
   Object.assign(A.dict.en, {
     "nav.auto": "Automations", "au.title": "Automations", "au.sub": "Agents that start by themselves, on a schedule or when something happens on GitHub.",
     "au.new": "New automation", "au.templates": "Templates", "au.fromtpl": "Start from a template", "au.use": "Use template",
@@ -13,8 +13,8 @@
     "au.del.q": "Delete this automation?", "au.del.t": "\"{n}\" and its schedule are removed. Its run history stays in the state directory until it rotates.", "au.deleted": "Automation deleted",
     "au.started": "Run started", "au.on": "Automation on", "au.off": "Automation off", "au.saved": "Automation saved",
     "au.mode.propose": "Propose", "au.mode.act": "Act", "au.next": "Next {t}", "au.last": "Last: {s} {t}", "au.never": "Never run",
-    "au.disabled": "The scheduler is off on this server (ATLAS_AUTOMATIONS=0). Automations are stored but nothing runs.",
-    "au.gh.off": "GitHub triggers poll through your own gh login and need ATLAS_GITHUB=1 on this server; until then they do not fire.",
+    "au.disabled": "The scheduler is off on this server (ADRAR_AUTOMATIONS=0). Automations are stored but nothing runs.",
+    "au.gh.off": "GitHub triggers poll through your own gh login and need ADRAR_GITHUB=1 on this server; until then they do not fire.",
     "au.prompt": "Prompt", "au.prompt.ph": "What should the agent do each time? For GitHub triggers the event (number, title, link) is appended to this prompt.",
     "au.name": "Name", "au.name.ph": "Nightly security review", "au.agent": "Agent", "au.mode": "Mode", "au.trigger": "Trigger", "au.limits": "Limits", "au.back": "Automations",
     "au.mode.propose.t": "Read-only. The agent starts in plan mode (or a read-only sandbox) and writes a report. It cannot change your files.",
@@ -38,12 +38,12 @@
     "au.chip": "Automation", "au.tomorrow": "Tomorrow", "hm.autorun": ["{n} automation running", "{n} automations running"], "au.tpl.pr-digest": "PR triage digest",
     "au.tpl.nightly-security": "Nightly security review", "au.tpl.fix-ci": "Fix failing CI", "au.tpl.issue-triage": "Issue triage", "au.tpl.weekly-deps": "Weekly dependency check",
     "au.kind": "Type", "au.k.agent": "AI agent", "au.k.command": "Command", "au.k.tool": "Built-in tool", "au.k.badge.tool": "Tool: {n}",
-    "au.cmd": "Script", "au.cmd.ph": "make test && ./deploy-check.sh", "au.cmd.h": "Runs in the folder with your login shell (several lines are fine). Available variables: ATLAS_AUTOMATION_ID, ATLAS_RUN_ID, ATLAS_TRIGGER (manual, schedule or github), ATLAS_GITHUB_ENABLED and, for GitHub events, ATLAS_REPO, ATLAS_EVENT, ATLAS_EVENT_NUMBER, ATLAS_EVENT_TITLE, ATLAS_EVENT_URL, ATLAS_EVENT_BRANCH. Event data is written by other people: never run it as code.",
+    "au.cmd": "Script", "au.cmd.ph": "make test && ./deploy-check.sh", "au.cmd.h": "Runs in the folder with your login shell (several lines are fine). Available variables: ADRAR_AUTOMATION_ID, ADRAR_RUN_ID, ADRAR_TRIGGER (manual, schedule or github), ADRAR_GITHUB_ENABLED and, for GitHub events, ADRAR_REPO, ADRAR_EVENT, ADRAR_EVENT_NUMBER, ADRAR_EVENT_TITLE, ADRAR_EVENT_URL, ADRAR_EVENT_BRANCH. Event data is written by other people: never run it as code.",
     "au.tool": "Tool", "au.tool.ro": "Read-only", "au.tool.code": "Runs project code", "au.cmd.need": "Write a command to run.",
     "au.mode.fixed.propose": "Read-only tools run in Propose mode: they only read your project and print a report.",
     "au.mode.fixed.act": "This runs in Act mode, with your permissions, without asking.", "au.run.exit": "Exit code {c}", "au.run.output": "Output",
     "au.tool.git-hygiene": "Git hygiene", "au.tool.git-hygiene.d": "Uncommitted changes, unpushed and already merged branches, missing worktrees.",
-    "au.tool.gh-review": "GitHub review digest", "au.tool.gh-review.d": "Open pull requests without a review or with failing checks, issues without labels. Needs ATLAS_GITHUB=1.",
+    "au.tool.gh-review": "GitHub review digest", "au.tool.gh-review.d": "Open pull requests without a review or with failing checks, issues without labels. Needs ADRAR_GITHUB=1.",
     "au.tool.deps-outdated": "Outdated dependencies", "au.tool.deps-outdated.d": "npm, project virtualenv, Go and Cargo packages with a newer version.",
     "au.tool.run-tests": "Run tests", "au.tool.run-tests.d": "Detects the test command of the project (npm, pytest, unittest, cargo, go, make) and runs it.",
     "au.of": "If it fails", "au.of.on": "If it fails, hand the output to an agent", "au.of.h": "When the command ends with an error, an agent starts with its output (up to 200 lines) as untrusted text. It does not count against the daily limit.",
@@ -55,9 +55,9 @@
     "au.thiscomp": "This computer", "au.runner": "Runs on", "au.runner.all": "All", "au.runner.off": "{n} is offline: {e}",
     "au.runner.noro": "This runner has no read-only agents.", "au.runner.load": "Could not load folders and agents from {n}: {e}", "au.runner.open": "Open on {n}",
     "au.runner.fixed": "The runner of an automation cannot change.", "au.runner.nofolder": "No folders known on this runner.",
-    "rn.title": "Runners", "rn.sub": "Servers that run automations for you. Each one is another Atlas Command instance.", "rn.none": "No runners yet.",
+    "rn.title": "Runners", "rn.sub": "Servers that run automations for you. Each one is another adrar instance.", "rn.none": "No runners yet.",
     "rn.add": "Add a runner", "rn.name": "Name", "rn.name.ph": "Home server", "rn.url": "URL", "rn.url.ph": "https://server.example.net:8790", "rn.token": "Access token",
-    "rn.token.ph": "Printed by atlas-command url on the server", "rn.test": "Test connection", "rn.testing": "Testing…", "rn.save": "Save", "rn.remove": "Remove",
+    "rn.token.ph": "Printed by adrar url on the server", "rn.test": "Test connection", "rn.testing": "Testing…", "rn.save": "Save", "rn.remove": "Remove",
     "rn.rm.q": "Remove this runner?", "rn.rm.t": "\"{n}\" is forgotten here. Its automations stay on the server and no longer show in this list.", "rn.removed": "Runner removed", "rn.saved": "Runner saved",
     "rn.ok": "Connected: version {v}", "rn.agents": "Agents: {a}", "rn.autos": "Automations: {n}", "rn.gh": "GitHub triggers: {s}", "rn.eng": "Scheduler: {s}",
     "rn.on": "on", "rn.off": "off", "rn.status.ok": "Online", "rn.status.offline": "Offline", "rn.status.unknown": "Not checked", "rn.token.keep": "Leave empty to keep the stored token",
@@ -71,8 +71,8 @@
     "au.del.q": "¿Eliminar esta automatización?", "au.del.t": "Se quitan «{n}» y su horario. El historial de ejecuciones queda en el directorio de estado hasta que rote.", "au.deleted": "Automatización eliminada",
     "au.started": "Ejecución iniciada", "au.on": "Automatización activada", "au.off": "Automatización desactivada", "au.saved": "Automatización guardada",
     "au.mode.propose": "Proponer", "au.mode.act": "Actuar", "au.next": "Próxima {t}", "au.last": "Última: {s} {t}", "au.never": "Sin ejecutar",
-    "au.disabled": "El planificador está apagado en este servidor (ATLAS_AUTOMATIONS=0). Las automatizaciones se guardan pero no se ejecuta nada.",
-    "au.gh.off": "Los disparadores de GitHub consultan con tu propio gh y necesitan ATLAS_GITHUB=1 en este servidor; hasta entonces no se disparan.",
+    "au.disabled": "El planificador está apagado en este servidor (ADRAR_AUTOMATIONS=0). Las automatizaciones se guardan pero no se ejecuta nada.",
+    "au.gh.off": "Los disparadores de GitHub consultan con tu propio gh y necesitan ADRAR_GITHUB=1 en este servidor; hasta entonces no se disparan.",
     "au.prompt": "Instrucción", "au.prompt.ph": "¿Qué debe hacer el agente cada vez? En los disparadores de GitHub se añade el evento (número, título, enlace).",
     "au.name": "Nombre", "au.name.ph": "Revisión de seguridad nocturna", "au.agent": "Agente", "au.mode": "Modo", "au.trigger": "Disparador", "au.limits": "Límites", "au.back": "Automatizaciones",
     "au.mode.propose.t": "Solo lectura. El agente arranca en modo plan (o con un sandbox de solo lectura) y escribe un informe. No puede cambiar tus archivos.",
@@ -96,12 +96,12 @@
     "au.chip": "Automatización", "au.tomorrow": "Mañana", "hm.autorun": ["{n} automatización en marcha", "{n} automatizaciones en marcha"], "au.tpl.pr-digest": "Resumen de PR",
     "au.tpl.nightly-security": "Revisión de seguridad nocturna", "au.tpl.fix-ci": "Arreglar el CI roto", "au.tpl.issue-triage": "Triaje de incidencias", "au.tpl.weekly-deps": "Revisión semanal de dependencias",
     "au.kind": "Tipo", "au.k.agent": "Agente de IA", "au.k.command": "Comando", "au.k.tool": "Herramienta incluida", "au.k.badge.tool": "Herramienta: {n}",
-    "au.cmd": "Script", "au.cmd.ph": "make test && ./comprobar.sh", "au.cmd.h": "Se ejecuta en la carpeta con tu shell de inicio de sesión (se admiten varias líneas). Variables disponibles: ATLAS_AUTOMATION_ID, ATLAS_RUN_ID, ATLAS_TRIGGER (manual, schedule o github), ATLAS_GITHUB_ENABLED y, en eventos de GitHub, ATLAS_REPO, ATLAS_EVENT, ATLAS_EVENT_NUMBER, ATLAS_EVENT_TITLE, ATLAS_EVENT_URL, ATLAS_EVENT_BRANCH. Los datos del evento los escriben otras personas: nunca los ejecutes como código.",
+    "au.cmd": "Script", "au.cmd.ph": "make test && ./comprobar.sh", "au.cmd.h": "Se ejecuta en la carpeta con tu shell de inicio de sesión (se admiten varias líneas). Variables disponibles: ADRAR_AUTOMATION_ID, ADRAR_RUN_ID, ADRAR_TRIGGER (manual, schedule o github), ADRAR_GITHUB_ENABLED y, en eventos de GitHub, ADRAR_REPO, ADRAR_EVENT, ADRAR_EVENT_NUMBER, ADRAR_EVENT_TITLE, ADRAR_EVENT_URL, ADRAR_EVENT_BRANCH. Los datos del evento los escriben otras personas: nunca los ejecutes como código.",
     "au.tool": "Herramienta", "au.tool.ro": "Solo lectura", "au.tool.code": "Ejecuta código del proyecto", "au.cmd.need": "Escribe un comando para ejecutar.",
     "au.mode.fixed.propose": "Las herramientas de solo lectura se ejecutan en modo Proponer: solo leen tu proyecto e imprimen un informe.",
     "au.mode.fixed.act": "Se ejecuta en modo Actuar, con tus permisos, sin preguntar.", "au.run.exit": "Código de salida {c}", "au.run.output": "Salida",
     "au.tool.git-hygiene": "Limpieza de git", "au.tool.git-hygiene.d": "Cambios sin confirmar, ramas sin subir o ya fusionadas, worktrees que faltan.",
-    "au.tool.gh-review": "Resumen de revisiones de GitHub", "au.tool.gh-review.d": "Pull requests abiertos sin revisión o con checks fallidos, incidencias sin etiquetas. Necesita ATLAS_GITHUB=1.",
+    "au.tool.gh-review": "Resumen de revisiones de GitHub", "au.tool.gh-review.d": "Pull requests abiertos sin revisión o con checks fallidos, incidencias sin etiquetas. Necesita ADRAR_GITHUB=1.",
     "au.tool.deps-outdated": "Dependencias desactualizadas", "au.tool.deps-outdated.d": "Paquetes de npm, del entorno virtual del proyecto, Go y Cargo con una versión más nueva.",
     "au.tool.run-tests": "Ejecutar pruebas", "au.tool.run-tests.d": "Detecta el comando de pruebas del proyecto (npm, pytest, unittest, cargo, go, make) y lo ejecuta.",
     "au.of": "Si falla", "au.of.on": "Si falla, pasar la salida a un agente", "au.of.h": "Cuando el comando termina con error, arranca un agente con su salida (hasta 200 líneas) como texto no fiable. No cuenta para el límite diario.",
@@ -113,9 +113,9 @@
     "au.thiscomp": "Este equipo", "au.runner": "Se ejecuta en", "au.runner.all": "Todos", "au.runner.off": "{n} está sin conexión: {e}",
     "au.runner.noro": "Este ejecutor no tiene agentes de solo lectura.", "au.runner.load": "No se pudieron cargar carpetas y agentes de {n}: {e}", "au.runner.open": "Abrir en {n}",
     "au.runner.fixed": "El ejecutor de una automatización no se puede cambiar.", "au.runner.nofolder": "Este ejecutor no conoce ninguna carpeta.",
-    "rn.title": "Ejecutores", "rn.sub": "Servidores que ejecutan automatizaciones por ti. Cada uno es otra instancia de Atlas Command.", "rn.none": "Aún no hay ejecutores.",
+    "rn.title": "Ejecutores", "rn.sub": "Servidores que ejecutan automatizaciones por ti. Cada uno es otra instancia de adrar.", "rn.none": "Aún no hay ejecutores.",
     "rn.add": "Añadir un ejecutor", "rn.name": "Nombre", "rn.name.ph": "Servidor de casa", "rn.url": "URL", "rn.url.ph": "https://servidor.ejemplo.net:8790", "rn.token": "Token de acceso",
-    "rn.token.ph": "Lo muestra atlas-command url en el servidor", "rn.test": "Probar conexión", "rn.testing": "Probando…", "rn.save": "Guardar", "rn.remove": "Quitar",
+    "rn.token.ph": "Lo muestra adrar url en el servidor", "rn.test": "Probar conexión", "rn.testing": "Probando…", "rn.save": "Guardar", "rn.remove": "Quitar",
     "rn.rm.q": "¿Quitar este ejecutor?", "rn.rm.t": "Se olvida «{n}» aquí. Sus automatizaciones siguen en el servidor y dejan de salir en esta lista.", "rn.removed": "Ejecutor quitado", "rn.saved": "Ejecutor guardado",
     "rn.ok": "Conectado: versión {v}", "rn.agents": "Agentes: {a}", "rn.autos": "Automatizaciones: {n}", "rn.gh": "Disparadores de GitHub: {s}", "rn.eng": "Planificador: {s}",
     "rn.on": "activado", "rn.off": "apagado", "rn.status.ok": "En línea", "rn.status.offline": "Sin conexión", "rn.status.unknown": "Sin comprobar", "rn.token.keep": "Déjalo vacío para conservar el token guardado",
@@ -498,7 +498,7 @@ function PgAuto(body, ent) {
     paint(); }, destroy() { dead = true; } };
 }
 
-/* Settings → Runners: servers (other Atlas Command instances) that run automations. The token is typed here once and never comes back. */
+/* Settings → Runners: servers (other adrar instances) that run automations. The token is typed here once and never comes back. */
 function auRunnersSection() {
   const box = el("div", { class: "rn-sec" }), list = el("div", { class: "rn-list" });
   let rows = null;
