@@ -67,8 +67,10 @@ class Http(unittest.TestCase):
         self.assertTrue(d["version"])
         text = body.decode()
         self.assertNotIn(self.token, text)
-        # the cookie name now equals the app name, so check the keys instead of the text
+        # the cookie name equals the app name and appears inside directory paths, so check keys and values
         self.assertNotIn("cookie", set(k.lower() for k in self._keys(d)))
+        self.assertNotIn(self.m.COOKIE, set(self._values(d)))
+        self.assertNotIn(f"{self.m.COOKIE}=", text)
         self.assertNotIn("token", set(k.lower() for k in self._keys(d)))
 
     def _keys(self, o):
@@ -79,6 +81,15 @@ class Http(unittest.TestCase):
         elif isinstance(o, list):
             for v in o:
                 yield from self._keys(v)
+
+    def _values(self, o):
+        if isinstance(o, dict):
+            o = list(o.values())
+        if isinstance(o, list):
+            for v in o:
+                yield from self._values(v)
+        elif isinstance(o, str):
+            yield o
 
     def test_default_host_is_loopback(self):
         self.assertEqual(self.m.DEFAULT_HOST, "127.0.0.1")
