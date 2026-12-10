@@ -321,7 +321,7 @@ function emitAgents(terms){
 const bgRun=list=>Array.isArray(list)?list.filter(b=>b.state==="running").length:+list||0;
 const bgN=(n,key)=>tr(key,{n});
 function bgDur(sec){const d=Math.max(0,Date.now()/1000-sec);return d<60?tr("dur.lt1"):d<3600?tr("dur.min",{n:Math.round(d/60)}):tr("dur.h",{n:Math.round(d/3600)})}
-function bgBadge(n){return n?el("span",{class:"bgc","aria-label":bgN(n,"bg.aria")},el("span",{class:"mspin"}),String(n)):null}
+function bgBadge(n){return n?el("span",{class:"bgc","aria-label":bgN(n,"bg.aria")},K.stateIcon("working",{size:12}),String(n)):null}
 function BgPanel(){
   let open=store.get("bgopen",false),key="",last=[];
   const head=el("button",{class:"bgh","aria-expanded":"false",onclick:()=>{open=!open;store.set("bgopen",open);draw(last)}});
@@ -334,7 +334,7 @@ function BgPanel(){
     const show=last.length===1||open;
     node.hidden=!last.length;node.classList.toggle("open",show);list.hidden=!show;head.setAttribute("aria-expanded",String(show));
     const run=bgRun(last),act=last.filter(b=>b.state==="running");
-    head.replaceChildren(el("span",{class:"bic",html:run?'<span class="mspin"></span>':ICON.check}),
+    head.replaceChildren(el("span",{class:"bic",html:run?"":ICON.check},run?K.stateIcon("working",{size:20}):null),
       el("span",{class:"tx"},el("b",{},run?bgN(run,"bg.aria"):bgN(last.length,"bg.finished")),
         el("small",{},(run?act:last).map(b=>b.title).join(" · "))),
       el("span",{class:"chev",html:ICON.chev}));
@@ -343,7 +343,7 @@ function BgPanel(){
       const age=st==="run"?0:Math.max(0,Date.now()/1000-(b.end||b.since)),tk=b.tokens?" · "+tr("sb.tokens",{n:b.tokens}):"";
       return el("div",{class:"bgi",style:age?`opacity:${Math.max(.45,1-age/600*.55).toFixed(2)}`:null},el("span",{class:"ic",html:b.kind==="agent"?ICON.spark:ICON.term}),
         el("div",{class:"tx"},el("div",{class:"t1"},srv(b.title)),el("div",{class:"t2"},(b.kind==="agent"?tr("bg.sub"):tr("bg.cmd"))+" · "+when+tk)),
-        el("span",{class:"stt "+st,"aria-label":LBL[st],html:st==="run"?'<span class="mspin"></span>':st==="error"?ICON.x:st==="stopped"?ICON.stop:ICON.check}))}));
+        el("span",{class:"stt "+st,"aria-label":LBL[st],html:st==="run"?"":st==="error"?ICON.x:st==="stopped"?ICON.stop:ICON.check},st==="run"?K.stateIcon("working",{size:16}):null))}));
   }
   return{node,set:draw};
 }
@@ -963,7 +963,7 @@ const srcL=x=>SRCL[x]?tr(SRCL[x]):x;
     const parts=[];
     if(ml&&ml!==MODES[""])parts.push(el("span",{class:"sbc mode"},ml));
     if(f.branch)parts.push(el("span",{class:"sbc br",title:tr("sb.branch")},f.branch));
-    if(bgl.length)parts.push(el("button",{type:"button",class:"sbc bgb","aria-expanded":String(!sbPop.hidden),onclick:e=>{e.stopPropagation();sbPop.hidden=!sbPop.hidden;drawExtras(state.live||{})}},el("span",{class:"mspin"}),tr("sb.bg",{n:bgl.length})));
+    if(bgl.length)parts.push(el("button",{type:"button",class:"sbc bgb","aria-expanded":String(!sbPop.hidden),onclick:e=>{e.stopPropagation();sbPop.hidden=!sbPop.hidden;drawExtras(state.live||{})}},K.stateIcon("working",{size:12}),tr("sb.bg",{n:bgl.length})));
     if(note)parts.push(el("span",{class:"sbc note"},el("span",{class:"nt"},note),el("button",{type:"button","aria-label":tr("sb.dismiss"),onclick:()=>{store.set("sbdis",note);liveKey="";renderLive()}},"×")));
     sbar.replaceChildren(...parts);sbar.hidden=!parts.length;
     if(!bgl.length)sbPop.hidden=true;
@@ -1000,7 +1000,7 @@ const srcL=x=>SRCL[x]?tr(SRCL[x]):x;
       out.push(card);
     }
     else if(wk&&mode==="chat"){
-      out.push(el("div",{class:"lwork k-glass",role:"status"},el("span",{class:"mspin"}),el("span",{class:"lt"},wk.label||tr("working")),wk.elapsed?el("span",{class:"le"},wk.elapsed):null));
+      out.push(el("div",{class:"lwork k-glass",role:"status"},K.stateIcon("working",{size:16}),el("span",{class:"lt"},wk.label||tr("working")),wk.elapsed?el("span",{class:"le"},wk.elapsed):null));
     }
     else if(b){
       // Claude Code (modo auto) ha bloqueado una acción sin preguntar: se aprueba diciéndoselo, sin ir a /permissions.
@@ -1443,7 +1443,7 @@ function Workbench(box,target,opt){
     }
     out.push(ctxSec(tr("d.activity"),...ak));
     if(d.background&&d.background.length)out.push(ctxSec(tr("cx.bg"),el("ul",{class:"cx-bgl"},...d.background.map(b=>
-      el("li",{class:"bg-"+b.state},el("span",{class:"cx-dot"}),el("span",{class:"cx-ts"},b.title),el("span",{class:"cx-tt"},tr(b.state==="running"?"cx.run":b.state==="error"?"cx.error":"cx.done")))))));
+      el("li",{class:"bg-"+b.state},K.stateIcon(b.state==="running"?"working":b.state==="error"?"error":"done",{size:14,label:tr(b.state==="running"?"cx.run":b.state==="error"?"cx.error":"cx.done")}),el("span",{class:"cx-ts"},b.title),el("span",{class:"cx-tt"},tr(b.state==="running"?"cx.run":b.state==="error"?"cx.error":"cx.done")))))));
     return out}
   /* --- Cambios --- */
   async function loadDiff(path,sig){
@@ -1786,14 +1786,14 @@ function hmCard(t,kind){
   return hmRow({cls:"hm-"+kind,lead:hmMark(t.agent||"claude"),leadCls:"hm-mk "+(t.agent||"claude"),title:trName(t),onclick:()=>openTerm(t),
     meta:[t.automation?K.chip(tr("au.chip"),{icon:IC_BOLT,tone:"warn",title:tr("nav.auto")}):null,K.chip(base(t.cwd),{icon:K.icons.folder}),kind==="run"?el("span",{},tr("hm.since",{t:bgDur(t.created)})):null].filter(Boolean),
     line:sum.text?el("span",{class:"hm-line"},sum.text):null,
-    actions:[kind==="wait"?el("button",{class:"btn-primary btn-sm",type:"button",onclick:e=>{e.stopPropagation();openTerm(t)}},tr("open")):el("span",{class:"hm-dot work","aria-hidden":"true"})]})}
+    actions:[kind==="wait"?el("button",{class:"btn-primary btn-sm",type:"button",onclick:e=>{e.stopPropagation();openTerm(t)}},tr("open")):K.stateIcon("working",{size:16})]})}
 function hmChecks(g){if(!g||!g.available)return null;
   const pr=g.pr;let st="",txt="";
   if(pr){const c=pr.checks||{};st=c.failed?"bad":c.pending?"pend":(c.passed?"ok":"");txt="#"+pr.number+(pr.draft?" · "+tr("hm.draft"):"")}
   else if(g.ci){st=g.ci==="success"?"ok":/fail|cancel|timed|error/.test(g.ci)?"bad":"pend";txt=tr("hm.ci")}
   else return null;
   const u=pr&&ghUrl(pr.url);
-  return el(u?"a":"span",Object.assign({class:"hm-bdg "+st},u?{href:u,target:"_blank",rel:"noopener noreferrer",onclick:e=>e.stopPropagation()}:{}),el("i"),txt)}
+  return el(u?"a":"span",Object.assign({class:"hm-bdg "+st},u?{href:u,target:"_blank",rel:"noopener noreferrer",onclick:e=>e.stopPropagation()}:{}),K.stateIcon(st==="ok"?"done":st==="bad"?"error":st==="pend"?"working":"rest",{size:14}),txt)}
 function hmOpenSession(s){const x=(cache?.sessions||[]).find(q=>q.id===s.id);openAny(x||{id:s.id,agent:s.agent})}
 function hmProject(p){
   const wts=p.worktrees||[];
@@ -1873,8 +1873,8 @@ const IC_DASH=SVG('<circle cx="12" cy="12" r="8" stroke-dasharray="3.2 3.2"/>',1
 const sbCwd=()=>{const m=new Map();for(const p of SB.proj?.projects||[]){m.set(p.cwd,{branch:p.branch,repo:p.repo||null});for(const w of p.worktrees||[])m.set(w.cwd,{branch:w.branch,repo:p.repo||null})}return m};
 const sbPrOf=inf=>inf&&inf.repo&&inf.branch?(SB.pr&&SB.pr.repos&&SB.pr.repos[inf.repo]&&SB.pr.repos[inf.repo][inf.branch])||null:null;
 function sbIcon(st,inf){
-  if(st==="wait")return el("span",{class:"d-ic",role:"img","aria-label":tr("st.waiting")},el("i",{class:"d-dot wait"}));
-  if(st==="work")return el("span",{class:"d-ic",role:"img","aria-label":tr("st.working")},el("i",{class:"mspin"}));
+  if(st==="wait")return el("span",{class:"d-ic"},K.stateIcon("waiting",{size:16}));
+  if(st==="work")return el("span",{class:"d-ic"},K.stateIcon("working",{size:16}));
   const pr=sbPrOf(inf);
   if(pr&&pr.state==="OPEN")return el("span",{class:"d-ic d-pr open",html:IC_PR,title:tr("sb.pr.open",{n:pr.number})});
   if(pr&&pr.state==="MERGED")return el("span",{class:"d-ic d-pr merged",html:IC_MERGED,title:tr("sb.pr.merged",{n:pr.number})});
@@ -1892,8 +1892,8 @@ function sbRow(kind,x,o={}){
     onclick:()=>t?openTerm(x):openAny(x),
     onkeydown:e=>{if((e.key==="Enter"||e.key===" ")&&e.target===row){e.preventDefault();row.click()}}},
     sbIcon(st,o.inf),el("span",{class:"d-tt"},title),
-    t&&st==="idle"?el("i",{class:"d-live",role:"img","aria-label":tr("f.live"),title:tr("f.live")}):null,
-    unread?el("i",{class:"d-dot new",role:"img","aria-label":tr("sb.unread")}):null,
+    t&&st==="idle"?el("span",{class:"d-live",title:tr("f.live")},K.stateIcon("free",{size:14,label:tr("f.live")})):null,
+    unread?el("span",{class:"d-un",title:tr("sb.unread")},K.stateIcon("unread",{size:14,label:tr("sb.unread")})):null,
     t&&x.automation?el("span",{class:"d-auto",html:IC_BOLT,title:tr("au.chip"),role:"img","aria-label":tr("au.chip")}):null,
     o.pin?el("span",{class:"d-pn",html:IC_PIN,title:tr("sb.pinned")}):null,
     el("span",{class:"d-tm"},ago(t?x.created:x.mtime)),more);
@@ -1915,7 +1915,7 @@ function sbFolder(key,label,icon,o={}){
   const b=el("button",{class:"d-fold d-l"+(o.lv||0),type:"button","aria-expanded":String(!closed),title:o.title||label,"data-f":key,
     onclick:()=>{const c=Object.assign({},store.get("sbCol",{}));if(c[key])delete c[key];else c[key]=1;store.set("sbCol",c);dskKey="";dskPaint()}},
     el("span",{class:"d-ic",html:icon}),el("span",{class:"d-tt"},label),
-    closed&&o.wait?el("i",{class:"d-dot wait",role:"img","aria-label":tr("st.waiting")}):null);
+    closed&&o.wait?el("span",{class:"d-fw"},K.stateIcon("waiting",{size:14})):null);
   const nw=o.cwd?el("button",{class:"d-fnew",type:"button","aria-label":tr("hm.newhere"),title:tr("hm.newhere"),html:K.icons.plus,
     onclick:e=>{e.stopPropagation();hmGo();hmFill({cwd:o.cwd,text:null})}}):null;
   return[el("div",{class:"d-frow"},b,nw),closed]}

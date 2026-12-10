@@ -1,6 +1,6 @@
 /* adrar UI — iOS 26 style navigation bar + tab bar and components (pairs with ui.css).
    window.AdrarUI = { icons, chev, navBar(opts), tabBar(opts), appBar(opts), visible, onVisibility(cb), setVisibility(v|null), registerBarHost(host), getBarState(), perf, onPerf(cb), perfAllows(tier),
-                      stack(o), sheet(o), seg(o), search(o), contextMenu(el, items), swipe(row, o), empty(o), hero(o), … }
+                      stack(o), sheet(o), seg(o), search(o), contextMenu(el, items), swipe(row, o), empty(o), hero(o), stateIcon(state, o), … }
    Behaviour follows the HIG:
    - Tab bar floats in Liquid Glass; scrolling down minimises it to the selected tab, scrolling up
      (or reaching the top, or tapping it) expands it again.
@@ -1104,9 +1104,80 @@
   }
 
 
+  /* ------------------------------------------------------------- state symbol (pairs with states.css)
+     AdrarUI.stateIcon(state, {size, animate, label}) -> <span class="k-si"> holding the adrar symbol (ring + axis).
+     state: working | waiting | permission | unread | free | paused | scheduled | uploading | openOnPC |
+            reconnecting | offline | done | error | closed | loading | rest (default, the static symbol).
+     It starts in `state` right away (animate:true makes it move in from the rest symbol instead). To change
+     it in place call el.setState(newState) or AdrarUI.stateIcon.set(el, newState): the new variant is
+     mounted at rest and then moves into the state (CSS transitions, 0.7-1 s); setState('rest') moves back.
+     el.dataset.state always holds the current state. Accessible label: i18n keys si.<state>.
+     Loops stop under prefers-reduced-motion and html[data-k-perf=low] (CSS), and while the icon is off screen. */
+  const SI = (() => {
+    const R = c => `<circle class="si-r ${c || ''}" cx="32" cy="32" r="14"/>`;
+    const A = (c, y2) => `<line class="si-a ${c || ''}" x1="32" y1="10" x2="32" y2="${y2 || 54}"/>`;
+    const sg = `<line class="si-a si-x si-stk" x1="32" y1="10" x2="32" y2="19.5" style="transform-origin:32px 14.75px"/><line class="si-a si-x si-stk" x1="32" y1="27.5" x2="32" y2="36.5" style="transform-origin:32px 32px;animation-delay:.18s"/><line class="si-a si-x si-stk" x1="32" y1="44.5" x2="32" y2="54" style="transform-origin:32px 49.25px;animation-delay:.36s"/>`;
+    return {
+      rest: R() + A(),
+      working: R('si-bre') + A(),
+      waiting: R('si-cw') + A('si-h') + sg,
+      permission: R('si-cw') + `<circle class="si-fx si-x" cx="32" cy="28" r="4"/>` + A('si-kh'),
+      unread: R() + A() + `<circle class="si-bdg si-bd" cx="50" cy="14" r="7"/>`,
+      free: R('si-cf si-sa') + A('si-lf si-ta'),
+      paused: R('si-cs') + A('si-z1') + A('si-z2'),
+      scheduled: R() + `<g class="si-tick">${A('si-hd')}</g>`,
+      uploading: R() + A('si-dl') + `<circle class="si-fx si-x si-clm" cx="32" cy="50" r="3.6"/>`,
+      openOnPC: `<g class="si-mirg"><circle class="si-gh" cx="32" cy="32" r="14"/><line class="si-gh" x1="32" y1="10" x2="32" y2="54"/></g>` + R() + A(),
+      reconnecting: R('si-h') + `<circle class="si-sig si-x si-rot2" cx="32" cy="32" r="14"/>` + A(),
+      offline: `<g class="si-dg">${R('si-co')}${A('si-lf si-u1', 32).replace('y2="54"', 'y2="32"')}<line class="si-a si-lf si-u2" x1="32" y1="32" x2="32" y2="54"/></g>`,
+      done: R('si-cd') + A() + `<g class="si-fl"><path class="si-flag si-flg" d="M33 9 L46 13.5 L33 18 Z"/></g>`,
+      error: `<g class="si-shk">${R('si-ce')}${A()}</g>`,
+      closed: `<g class="si-cl">${R('si-cf si-sa')}${A('si-lf si-ta')}</g>`,
+      loading: R('si-h') + `<circle class="si-r si-x si-md si-arc" cx="32" cy="32" r="14" style="stroke-linecap:round"/>` + A(),
+    };
+  })();
+  const siObs = typeof IntersectionObserver === 'function' ? new IntersectionObserver(es => es.forEach(e => {
+    const el = e.target;
+    if (!el.isConnected) { siObs.unobserve(el); return; }
+    el.classList.toggle('si-off', !e.isIntersecting);
+  })) : null;
+  function siMount(el, state) { el.innerHTML = `<svg viewBox="0 0 64 64" aria-hidden="true" focusable="false">${SI[state]}</svg>`; }
+  function siSet(el, state, instant) {
+    if (!SI[state]) state = 'rest';
+    const cur = el.dataset.state;
+    if (cur === state) return el;
+    el.dataset.state = state;
+    el.setAttribute('aria-label', el._siLabel || window.AdrarI18n.t('si.' + state));
+    clearTimeout(el._siT); el._siRaf && cancelAnimationFrame(el._siRaf);
+    if (state === 'rest' && cur) {                      // move back into the rest symbol, then drop the variant
+      el.classList.remove('on');
+      el._siT = setTimeout(() => { if (el.dataset.state === 'rest') siMount(el, 'rest'); }, 1100);
+      return el;
+    }
+    siMount(el, state);
+    if (state === 'rest') { el.classList.remove('on'); return el; }
+    if (instant) { el.classList.add('on'); return el; }
+    el.classList.remove('on');
+    el._siRaf = requestAnimationFrame(() => { el._siRaf = requestAnimationFrame(() => { if (el.dataset.state === state) el.classList.add('on'); }); });
+    return el;
+  }
+  function stateIcon(state, o) {
+    o = o || {};
+    const el = document.createElement('span');
+    el.className = 'k-si'; el.setAttribute('role', 'img');
+    const px = o.size || 16; el.style.width = el.style.height = px + 'px';
+    if (o.label) el._siLabel = o.label;
+    el.setState = s => siSet(el, s);
+    siSet(el, state || 'rest', !o.animate);
+    if (siObs) siObs.observe(el);
+    return el;
+  }
+  stateIcon.set = (el, state) => siSet(el, state);
+  stateIcon.states = Object.keys(SI);
+
   window.AdrarUI = { icons, chev, esc, navBar, tabBar, appBar, cssOk, version: 1, onVisibility, setVisibility, registerBarHost, getBarState,
     stack, sheet, seg, search, contextMenu, swipe, empty, hero, menu, popover, chip,
     get visible() { return visibleNow(); }, onPerf, perfAllows, setPerf, levels: LEVELS.slice(),
     get perf() { return perf.level; },
-    device, onDevice };
+    device, onDevice, stateIcon };
 })();

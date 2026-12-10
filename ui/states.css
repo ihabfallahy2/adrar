@@ -1,0 +1,56 @@
+/* adrar state symbols: the 15 chosen variants of the states board (brand/states/states.css).
+   Geometry, keyframes, timings and easing are the board's; only the colour literals became tokens
+   (ui.css) so light and dark both work, and every class carries the si- prefix.
+   Rest = ring + axis. Adding .on to .k-si moves it into its state, removing it moves it back. */
+.k-si{--si-ring:var(--k-tint);--si-axis:var(--k-label);--si-bg:var(--k-bg2);display:inline-grid;place-items:center;flex:none;vertical-align:middle;line-height:0}
+.k-si svg{display:block;width:100%;height:100%;overflow:visible}
+.k-si svg *{transform-origin:32px 32px;transition:stroke .7s ease,fill .7s ease,opacity .7s ease,transform .9s cubic-bezier(.4,0,.2,1),stroke-dasharray 1s cubic-bezier(.6,0,.2,1),stroke-dashoffset 1s cubic-bezier(.6,0,.2,1),stroke-width .9s cubic-bezier(.4,0,.2,1)}
+.k-si .si-r{fill:none;stroke:var(--si-ring);stroke-width:5}
+.k-si .si-a{stroke:var(--si-axis);stroke-width:5;stroke-linecap:round}
+.k-si .si-x{opacity:0}.k-si.on .si-x{opacity:1}.k-si.on .si-h{opacity:0}
+/* state colours */
+.k-si.on .si-cw{stroke:var(--k-st-wait)}.k-si.on .si-cf{stroke:var(--k-st-free)}.k-si.on .si-lf{stroke:var(--k-st-soft)}
+.k-si.on .si-cd{stroke:var(--k-st-done)}.k-si.on .si-ce{stroke:var(--k-st-err)}.k-si.on .si-cs{stroke:var(--k-st-pause)}
+.k-si.on .si-co{stroke:var(--k-st-dim)}.k-si.on .si-dl{stroke:var(--k-st-dim)}
+.k-si .si-gh{fill:none;stroke:var(--k-st-pause);stroke-width:5;stroke-linecap:round}
+.k-si .si-fx{fill:var(--si-axis);stroke:none}
+.k-si .si-bdg{fill:var(--k-st-wait);stroke:var(--si-bg);stroke-width:3}
+.k-si .si-flag{fill:var(--k-st-done);stroke:none}
+.k-si .si-sig{fill:none;stroke:var(--k-st-pause);stroke-width:5;stroke-dasharray:18 4}
+.k-si .si-arc{stroke-dasharray:1 88}
+/* keyframes */
+@keyframes si-rot{to{transform:rotate(360deg)}}
+@keyframes si-mdd{0%{stroke-dasharray:1 88;stroke-dashoffset:0}50%{stroke-dasharray:55 88;stroke-dashoffset:-12}100%{stroke-dasharray:55 88;stroke-dashoffset:-87}}
+@keyframes si-bre{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.93)}}
+@keyframes si-stk{0%,60%,100%{opacity:.3;transform:scaleY(.8)}30%{opacity:1;transform:scaleY(1)}}
+@keyframes si-mir{0%,20%{transform:translateX(0);opacity:0}50%,80%{transform:translateX(11px);opacity:.5}100%{transform:translateX(0);opacity:0}}
+@keyframes si-clm{0%{transform:translateY(0);opacity:0}20%,75%{opacity:1}100%{transform:translateY(-38px);opacity:0}}
+@keyframes si-flg{0%,100%{transform:skewY(0)}50%{transform:skewY(-12deg)}}
+@keyframes si-shk{0%,40%,100%{transform:translateX(0)}5%{transform:translateX(-6px)}10%{transform:translateX(5px)}15%{transform:translateX(-4px)}20%{transform:translateX(3px)}25%{transform:translateX(-1px)}}
+/* variants */
+.k-si.on .si-md{animation:si-rot 1.6s linear infinite,si-mdd 1.6s cubic-bezier(.4,0,.2,1) infinite}
+.k-si.on .si-bre{animation:si-bre 3s cubic-bezier(.45,0,.55,1) infinite}
+.k-si.on .si-stk{animation:si-stk 1.4s ease-in-out infinite}
+.k-si.on .si-rot2{animation:si-rot 2.2s linear infinite}
+.k-si.on .si-tick{animation:si-rot 6s steps(12) 1s infinite}
+.k-si.on .si-mirg{animation:si-mir 3.6s cubic-bezier(.45,0,.55,1) infinite}
+.k-si.on .si-clm{animation:si-clm 1.6s cubic-bezier(.45,0,.55,1) infinite}
+.k-si.on .si-flg{transform-origin:33px 13.5px;animation:si-flg 1.6s cubic-bezier(.45,0,.55,1) 1.2s infinite}
+.k-si.on .si-shk{animation:si-shk 2.4s cubic-bezier(.36,.07,.19,.97) infinite}
+.k-si .si-ta{stroke-dasharray:44 100;stroke-dashoffset:0}.k-si.on .si-ta{stroke-dasharray:0 100;stroke-dashoffset:-22;opacity:0}
+.k-si.on .si-sa{transform:scale(.4);stroke-width:12.5px;transition-delay:.25s}
+.k-si .si-kh{stroke-dasharray:44 100;stroke-dashoffset:0}.k-si.on .si-kh{stroke-dasharray:12 100;stroke-dashoffset:-22}
+.k-si .si-hd{stroke-dasharray:44 100;stroke-dashoffset:0}.k-si.on .si-hd{stroke-dasharray:12 100;stroke-dashoffset:-10}
+.k-si.on .si-z1{transform:translateX(-5px) scaleY(.45)}.k-si.on .si-z2{transform:translateX(5px) scaleY(.45)}
+.k-si .si-bd{transform-origin:50px 14px;transform:scale(0);transition:transform .6s cubic-bezier(.34,1.56,.64,1)}.k-si.on .si-bd{transform:scale(1)}
+.k-si .si-fl{transform-origin:33px 13.5px;transform:scaleX(0)}.k-si.on .si-fl{transform:scaleX(1);transition-delay:.3s}
+.k-si.on .si-dg{opacity:.55}
+.k-si.on .si-u1,.k-si.on .si-u2{transform:scaleY(.62)}.k-si .si-u1{transform-origin:32px 10px}.k-si .si-u2{transform-origin:32px 54px}
+.k-si.on .si-cl{opacity:.3;transition-delay:.9s}
+.k-si .si-mirg{opacity:0}
+/* animations run only while the icon is on screen (ui.js toggles si-off) */
+.k-si.si-off *{animation-play-state:paused!important}
+/* reduced motion and the low performance tier: colour and shape only, no loop */
+@media (prefers-reduced-motion:reduce){.k-si *{animation:none!important;transition:none!important}.k-si.on .si-arc{stroke-dasharray:44 88}}
+:root[data-k-perf=low] .k-si *{animation:none!important}
+:root[data-k-perf=low] .k-si.on .si-arc{stroke-dasharray:44 88}

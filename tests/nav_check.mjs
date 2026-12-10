@@ -123,9 +123,9 @@ try {
   check("project folders with worktrees nested under their repository", folders === "alpha,alpha-wt-1^,alpha-wt-2^,beta,plain,gamma,delta", folders);
   check("rows are one line of 34 px", await ev(`[...document.querySelectorAll('.d-row')].every(r=>Math.round(r.getBoundingClientRect().height)===34)`));
   check("session in worktree sits two levels down", await ev(`!!document.querySelector('.d-fold.d-l1 + .d-row.d-l2, .d-frow:has(.d-l1) + .d-row.d-l2')`));
-  check("working agent shows a spinner, waiting agent an amber dot", await ev(`!!document.querySelector('.d-row .d-ic .mspin')`) && await ev(`!!document.querySelector('.d-row.d-wait .d-ic .d-dot.wait')`));
+  check("working agent shows a working symbol, waiting agent a waiting symbol", await ev(`!!document.querySelector('.d-row .d-ic .k-si[data-state=working]')`) && await ev(`!!document.querySelector('.d-row.d-wait .d-ic .k-si[data-state=waiting]')`));
   check("session icons: open PR, merged PR, branch, no agent section", await ev(`!!document.querySelector('.d-pr.open')&&!!document.querySelector('.d-pr.merged')`) && await ev(`document.querySelectorAll('.d-row .d-ic svg').length`) > 3 && await ev(`![...document.querySelectorAll('.d-sec')].length`), await ev(`JSON.stringify(SB.pr)`));
-  check("live idle agents carry a green mark", await ev(`document.querySelectorAll('.d-term .d-live, .d-term .d-ic .mspin, .d-term .d-ic .d-dot').length`) >= 2);
+  check("live idle agents carry the free symbol", await ev(`document.querySelectorAll('.d-term .d-live .k-si[data-state=free], .d-term .d-ic .k-si[data-state=working], .d-term .d-ic .k-si[data-state=waiting]').length`) >= 2);
   const hov = await ev(`(()=>{const r=document.querySelector('.d-row:not(.d-term)');return !!r.querySelector('.d-tm')&&!!r.querySelector('.d-more')})()`);
   check("rows have time and a hover menu button", hov);
   // sessions that share a title collapse into one row with a count; it expands, and every row stays on one line
@@ -138,7 +138,7 @@ try {
   check("the group collapses again", await ev(`document.querySelector('.d-grp').getAttribute('aria-expanded')`) === "false" && await ev(`document.querySelectorAll('.d-grp ~ .d-row.d-l2').length`) === 0);
   // collapsing a folder with a waiting agent leaves an amber dot on it
   await ev(`document.querySelector('.d-fold').click()`); await sleep(250);
-  check("collapsed folder shows amber dot for a waiting agent", await ev(`document.querySelector('.d-fold').getAttribute('aria-expanded')`) === "false" && await ev(`!!document.querySelector('.d-fold > .d-dot.wait')`));
+  check("collapsed folder shows the waiting symbol for a waiting agent", await ev(`document.querySelector('.d-fold').getAttribute('aria-expanded')`) === "false" && await ev(`!!document.querySelector('.d-fold > .d-fw .k-si[data-state=waiting]')`));
   await shot("sidebar-collapsed.png");
   await ev(`document.querySelector('.d-fold').click()`); await sleep(250);
   await shot("sidebar-dark.png");

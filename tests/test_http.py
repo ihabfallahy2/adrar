@@ -288,6 +288,7 @@ class Http(unittest.TestCase):
 
     def test_ui_assets(self):
         for name, ctype in (("ui.css", "text/css"), ("ui.js", "text/javascript"),
+                            ("states.css", "text/css"),
                             ("app.css", "text/css"), ("app.js", "text/javascript"),
                             ("work.css", "text/css"), ("work.js", "text/javascript"),
                             ("rules.css", "text/css"), ("rules.js", "text/javascript"),

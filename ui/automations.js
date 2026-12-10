@@ -124,7 +124,7 @@
 })();
 
 const AU_EVENTS = ["pr_opened", "run_failed", "issue_opened", "issue_labeled", "review_requested"];
-const AU_STATUS_ICON = { running: () => '<i class="mspin"></i>', waiting: () => K.icons.bell, done: () => K.icons["check-circle"], failed: () => K.icons.warning, skipped: () => K.icons.minus, timeout: () => K.icons.clock };
+const AU_STATUS_ICON = { timeout: () => K.icons.clock };
 const AU_DAYS = [1, 2, 3, 4, 5, 6, 0];                // Monday first
 const auDay = d => new Date(2024, 0, 7 + d).toLocaleDateString(LOC, { weekday: "long" });     // 2024-01-07 is a Sunday
 const auPad = n => String(n).padStart(2, "0");
@@ -163,7 +163,9 @@ function auRunTrigText(r) {
   return t.missed ? tr("au.run.missed") : tr("au.run.schedule");
 }
 const auSwitch = (on, label, fn) => el("button", { class: "au-sw" + (on ? " on" : ""), type: "button", role: "switch", "aria-checked": String(!!on), "aria-label": label, title: label, onclick: e => { e.stopPropagation(); fn(!on); } }, el("i"));
-const auStatus = s => el("span", { class: "au-st au-st-" + s }, el("span", { class: "au-sti", html: (AU_STATUS_ICON[s] || (() => ""))() }), tr("au.s." + s));
+/* run status -> state symbol; "timeout" has no board state and keeps its clock glyph */
+const AU_STATE = { running: "working", waiting: "waiting", done: "done", failed: "error", skipped: "paused" };
+const auStatus = s => el("span", { class: "au-st au-st-" + s }, AU_STATE[s] ? el("span", { class: "au-sti" }, K.stateIcon(AU_STATE[s], { size: 14, label: tr("au.s." + s) })) : el("span", { class: "au-sti", html: (AU_STATUS_ICON[s] || (() => ""))() }), tr("au.s." + s));
 
 const AU = { list: null, tpl: null, t: 0, view: "list", edit: null, hist: null, runs: null, rt: 0, filter: "all", rdata: {}, rv: 0, open: null, prev: {} };
 const AU_PREVIEW = 3;                                  // runs shown under an expanded card; the rest are on the history page
