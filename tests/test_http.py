@@ -301,7 +301,7 @@ class Http(unittest.TestCase):
         r, body = self.req("GET", "/ui/fonts.css")
         self.assertEqual(r.status, 200)
         self.assertTrue(r.getheader("Content-Type").startswith("text/css"))
-        self.assertIn("immutable", r.getheader("Cache-Control"))
+        self.assertIsNone(r.getheader("Cache-Control"))   # changes with the UI: never cached for long
         files = sorted((ROOT / "ui" / "vendor" / "fonts").glob("*.woff2"))
         self.assertEqual(len(files), 6)
         for f in files:
