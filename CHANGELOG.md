@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### README redesign (#178)
+- The README opens with the animated logo, wordmark, tagline and badges, a state legend and the new Run, "Why adrar?", Documentation and Thanks sections, in GitHub's light and dark themes. Images are local SVGs under `brand/readme/` (no external badge service). Why: the README is the first thing people see and must match the repository boards.
+
 ## 0.12.0 - 2026-12-10
 
 ### Rules rework: Markdown only, live preview and the CLIs' own rule files (#160)

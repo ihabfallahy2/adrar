@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="172" height="24" viewBox="0 0 172 24" role="img" aria-label="runs on: linux · tmux">
+  <title>runs on: linux · tmux</title>
+  <defs>
+    <clipPath id="r">
+      <rect width="172" height="24" rx="6"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#r)">
+    <rect width="68" height="24" fill="#2A221A"/>
+    <rect x="68" width="104" height="24" fill="#8DB4DC"/>
+    <text x="34" y="16" text-anchor="middle" font-family="&quot;JetBrains Mono&quot;, ui-monospace, monospace" font-size="12" fill="#F3EDE6">runs on</text>
+    <text x="120" y="16" text-anchor="middle" font-family="&quot;JetBrains Mono&quot;, ui-monospace, monospace" font-size="12" fill="#231D17">linux · tmux</text>
+  </g>
+</svg>

@@ -1,23 +1,35 @@
-# adrar
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="brand/readme/logo-animated-dark.svg">
+    <img src="brand/readme/logo-animated-light.svg" width="96" height="96" alt="adrar animated logo">
+  </picture>
+  <br>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="brand/wordmark-dark.svg">
+    <img src="brand/wordmark-light.svg" width="136" height="52" alt="adrar">
+  </picture>
+  <p>Run and watch every coding agent from one summit.</p>
+  <p>
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="brand/readme/badge-python-dark.svg">
+      <img src="brand/readme/badge-python-light.svg" width="120" height="24" alt="python ≥ 3.10">
+    </picture>
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="brand/readme/badge-deps-dark.svg">
+      <img src="brand/readme/badge-deps-light.svg" width="142" height="24" alt="deps: stdlib only">
+    </picture>
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="brand/readme/badge-platform-dark.svg">
+      <img src="brand/readme/badge-platform-light.svg" width="172" height="24" alt="runs on: linux · tmux">
+    </picture>
+  </p>
+</div>
 
-A local web workspace to run and watch your coding-agent CLIs (Claude Code, Codex, Gemini/agy)
-side by side from a browser, using the subscriptions you already have. Agents run in `tmux`
-sessions named `adrar-*`; adrar reads their transcripts and lets you send text and keys,
-launch new sessions, attach files and close sessions.
+A local web workspace to run and watch your coding-agent CLIs (Claude Code, Codex, Gemini/agy) side by side from a browser, using the subscriptions you already have. Agents run in `tmux` sessions named `adrar-*`; adrar reads their transcripts and lets you send text and keys, launch new sessions, attach files and close them.
 
-Python standard library only on the server; nothing to install. The desktop terminal view ships a vendored copy of
-xterm.js (see [Third-party software](#third-party-software)).
+<table><tr><td><picture><source media="(prefers-color-scheme: dark)" srcset="brand/readme/state-working-dark.svg"><img src="brand/readme/state-working-light.svg" width="22" height="22" align="absmiddle" alt=""></picture>&nbsp;working&nbsp;&nbsp; <picture><source media="(prefers-color-scheme: dark)" srcset="brand/readme/state-waiting-dark.svg"><img src="brand/readme/state-waiting-light.svg" width="22" height="22" align="absmiddle" alt=""></picture>&nbsp;waiting&nbsp;for&nbsp;you&nbsp;&nbsp; <picture><source media="(prefers-color-scheme: dark)" srcset="brand/readme/state-done-dark.svg"><img src="brand/readme/state-done-light.svg" width="22" height="22" align="absmiddle" alt=""></picture>&nbsp;done&nbsp;&nbsp; <picture><source media="(prefers-color-scheme: dark)" srcset="brand/readme/state-free-dark.svg"><img src="brand/readme/state-free-light.svg" width="22" height="22" align="absmiddle" alt=""></picture>&nbsp;free</td></tr></table>
 
-## Documentation site
-
-`site/` holds a static documentation site (English and Spanish; plain HTML and CSS, no build step) with
-installation, configuration, security and extension guides. Preview it locally with:
-
-```sh
-python3 -m http.server -d site
-```
-
-It is not published yet; `.github/workflows/pages.yml` can deploy it manually once the project is public.
+Python standard library only on the server; nothing to install. The desktop terminal view ships a vendored copy of xterm.js (see [Third-party software](#third-party-software)).
 
 ## Requirements
 
@@ -28,17 +40,34 @@ It is not published yet; `.github/workflows/pages.yml` can deploy it manually on
 ## Run
 
 ```sh
-python3 adrar.py serve        # or ./adrar serve
-./adrar url                   # prints the link with your access token
+./adrar serve
+./adrar url        # prints the link with your access token
+./adrar-run claude # start an agent here, drive it from the web
 ```
 
-Open the printed link once per browser; it stores a cookie that lasts 30 days and is renewed each time you open the page. To start an agent from a terminal and
-still drive it from the web UI, use `./adrar-run claude|codex|gemini`.
+You can also start the server with `python3 adrar.py serve`. Open the printed link once per browser; it stores a cookie that lasts 30 days and is renewed each time you open the page. To start an agent from a terminal and still drive it from the web UI, use `./adrar-run claude|codex|gemini`.
 
-A user service is provided in `adrar.service` (edit `ExecStart` to point at your clone, then
-copy it to `~/.config/systemd/user/` and `systemctl --user enable --now adrar`).
+A user service is provided in `adrar.service` (edit `ExecStart` to point at your clone, then copy it to `~/.config/systemd/user/` and `systemctl --user enable --now adrar`).
 
 `./adrar rotate-token` replaces the token and so logs out every device.
+
+## Why “adrar”?
+
+*adrar* means “mountain” in Amazigh (Berber). The logo comes from Tifinagh, the Amazigh alphabet: the circle is ⵔ, the *r* of adrar, crossed by the axis of the mountain. ⴷ, the *d*, is shaped like a peak.
+
+| Tifinagh | ⴰ | ⴷ | ⵔ | ⴰ | ⵔ |
+| --- | :-: | :-: | :-: | :-: | :-: |
+| Latin | **a** | **d** | **r** | **a** | **r** |
+
+## Documentation
+
+Installation, configuration, automations, extensions and security, in English and Spanish: [adrar docs](site/index.html) (plain HTML and CSS, no build step). Preview it locally with:
+
+```sh
+python3 -m http.server -d site
+```
+
+It is not published yet; [`.github/workflows/pages.yml`](.github/workflows/pages.yml) can deploy it manually once the project is public.
 
 ## Configuration
 
@@ -534,3 +563,7 @@ python3 -m unittest discover -s tests
 
 Tests use temporary HOME/XDG directories and a private tmux socket; they never start a real agent.
 Some tests are skipped if `tmux` is missing.
+
+<h2><picture><source media="(prefers-color-scheme: dark)" srcset="brand/readme/thanks-dark.svg"><img src="brand/readme/thanks-light.svg" width="120" height="16" alt=""></picture><br>Thanks</h2>
+
+To everyone who opened an issue, tried a release or suggested a name. The Tifinagh lettering uses Noto Sans Tifinagh.

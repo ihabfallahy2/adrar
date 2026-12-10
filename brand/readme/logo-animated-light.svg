@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 64 64" role="img" aria-label="adrar animated logo">
+  <title>adrar</title>
+  <style>
+    .ring {
+      transform-origin: 32px 32px;
+      animation: ag 5s cubic-bezier(.6,0,.2,1) infinite alternate;
+    }
+    .axis {
+      animation: al 5s cubic-bezier(.6,0,.2,1) infinite alternate;
+    }
+    @keyframes ag {
+      0%, 15% { transform: scale(.4); stroke-width: 12.5px; }
+      45%, 100% { transform: scale(1); stroke-width: 5px; }
+    }
+    @keyframes al {
+      0%, 48% { opacity: 0; stroke-dasharray: 0 100; stroke-dashoffset: -22; }
+      52% { opacity: 1; stroke-dasharray: 0 100; stroke-dashoffset: -22; }
+      90%, 100% { opacity: 1; stroke-dasharray: 44 100; stroke-dashoffset: 0; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .ring, .axis { animation: none !important; }
+    }
+  </style>
+  <circle class="ring" cx="32" cy="32" r="14" fill="none" stroke="#B45309" stroke-width="5"/>
+  <line class="axis" x1="32" y1="10" x2="32" y2="54" stroke="#1C1712" stroke-width="5" stroke-linecap="round"/>
+  <path class="ring" d="M26.2 44.7 A14 14 0 0 0 37.8 44.7" fill="none" stroke="#B45309" stroke-width="5"/>
+</svg>
