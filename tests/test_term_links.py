@@ -2,7 +2,7 @@ import importlib.util
 import pathlib
 import unittest
 
-spec = importlib.util.spec_from_file_location("atlas_command", pathlib.Path(__file__).resolve().parent.parent / "atlas_command.py")
+spec = importlib.util.spec_from_file_location("adrar", pathlib.Path(__file__).resolve().parent.parent / "adrar.py")
 m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
 

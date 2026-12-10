@@ -10,7 +10,7 @@ constraint or destructive step is unclear, stop and ask.
 
 1. Every change starts with a focused GitHub issue and a branch from `develop` named
    `feature/N-…`, `fix/N-…` or `chore/N-…`, where `N` is the issue number.
-2. Work in a separate worktree (`../atlas-command-wt-N`). The main checkout stays on an up-to-date `develop` and
+2. Work in a separate worktree (`../adrar-wt-N`). The main checkout stays on an up-to-date `develop` and
    is only read, never edited: sessions that coordinate work run there.
 3. Open the pull request into `develop` with `Closes #N` in its body. Merge it only after every required check
    has been run and its result observed (see below). Never chain a merge after a check without gating on the
@@ -32,10 +32,10 @@ before starting one, check that no other session is already working on that issu
 - The server uses only the Python standard library. The UI is plain JavaScript and CSS. Vendored third-party
   code (`ui/vendor/`) is added only with explicit approval.
 - No new network access, telemetry or background behavior unless requested. GitHub access stays opt-in
-  (`ATLAS_GITHUB`, `ATLAS_GITHUB_WRITE`) and goes through the user's own `gh`.
+  (`ADRAR_GITHUB`, `ADRAR_GITHUB_WRITE`) and goes through the user's own `gh`.
 - Do not weaken security checks (token and cookie, Host/Origin checks, JSON content type, loopback default,
   confirmation for write actions) to make something pass.
-- Keep the extension API (`window.Atlas`) and environment options backward compatible: new hooks are optional,
+- Keep the extension API (`window.Adrar`) and environment options backward compatible: new hooks are optional,
   existing ones keep their meaning. Embedding products depend on them.
 - Every new UI string goes into `ui/i18n.js` in English and Spanish.
 - The repository is meant to become public. It must not contain references to downstream or private

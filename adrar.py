@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Atlas Command: local web panel to view and control Claude Code, Codex and Gemini.
+"""adrar: local web panel to view and control Claude Code, Codex and Gemini.
 
 - History: reads Claude/Codex transcripts and agy SQLite databases (read-only).
-- Control: agents launched in tmux sessions named "<prefix>*" ("atlas-" by default) can be viewed and driven
+- Control: agents launched in tmux sessions named "<prefix>*" ("adrar-" by default) can be viewed and driven
   (send text, keys, interrupt, close) from the browser.
 - Token-protected access (cookie). Python standard library only.
 """
@@ -63,25 +63,25 @@ def env_name(var, default, pattern):
     return value
 
 
-DIR_NAME = env_name("ATLAS_DIR_NAME", "atlas-command", r"[A-Za-z0-9][A-Za-z0-9._-]*")
+DIR_NAME = env_name("ADRAR_DIR_NAME", "adrar", r"[A-Za-z0-9][A-Za-z0-9._-]*")
 CONF_DIR = CONFIG_HOME / DIR_NAME
 STATE_DIR = STATE_HOME / DIR_NAME
 TOKEN_FILE = CONF_DIR / "token"
-PREFIX = env_name("ATLAS_TMUX_PREFIX", "atlas-", r"[A-Za-z0-9_-]+")
-APP_NAME = env_name("ATLAS_APP_NAME", "Atlas Command", r"[^\x00-\x1f<>]{1,40}")
-CLI_NAME = env_name("ATLAS_CLI_NAME", "atlas-command", r"[A-Za-z0-9][A-Za-z0-9._-]{0,40}")
+PREFIX = env_name("ADRAR_TMUX_PREFIX", "adrar-", r"[A-Za-z0-9_-]+")
+APP_NAME = env_name("ADRAR_APP_NAME", "adrar", r"[^\x00-\x1f<>]{1,40}")
+CLI_NAME = env_name("ADRAR_CLI_NAME", "adrar", r"[A-Za-z0-9][A-Za-z0-9._-]{0,40}")
 LIVE_SECONDS = 120
 MAX_TEXT = 4000
 COOKIE_MAX_AGE = 30 * 24 * 3600   # 30 days, renewed each time the main page is served to a cookie-authenticated client
-COOKIE = env_name("ATLAS_COOKIE", "atlas_command", r"[A-Za-z0-9!#$%&'*+.^_`|~-]+")
+COOKIE = env_name("ADRAR_COOKIE", "adrar", r"[A-Za-z0-9!#$%&'*+.^_`|~-]+")
 AGY_SAFE_MODE = "accept-edits"
-AGY_SAFE_MODE_NOTE = ("By default Atlas Command starts agy with --mode accept-edits. Edits are accepted; "
+AGY_SAFE_MODE_NOTE = ("By default adrar starts agy with --mode accept-edits. Edits are accepted; "
                       "other tools must ask for review in the CLI. "
-                      "Atlas Command cannot approve them by itself.")
+                      "adrar cannot approve them by itself.")
 
 
 class AgentAdapter:
-    """Todo lo que Atlas Command necesita conocer de un agente vive en este registro."""
+    """Todo lo que adrar necesita conocer de un agente vive en este registro."""
 
     def __init__(self, agent_id, label, command, patterns, parser, *, models=(), efforts=(),
                  capabilities=(), unsupported=(), commands=(), skill_sigil="/", skill_dirs=(), rules_delivery=None):
@@ -162,7 +162,7 @@ PASTED = re.compile(r'</?pasted_content(?: id="[^"]*")?>\n?')
 
 
 def unpaste(text):
-    """Claude Code envuelve los textos pegados largos (los que envía Atlas Command con varias líneas) en
+    """Claude Code envuelve los textos pegados largos (los que envía adrar con varias líneas) en
     <pasted_content id="…">…</pasted_content id="…">: se quitan las marcas para enseñar el mensaje tal cual."""
     return PASTED.sub("", text).strip() if "pasted_content" in text else text
 
@@ -217,7 +217,7 @@ def pending_block(events):
 # The first message of a continued session starts with a stable marker line; the UI detects and strips it, so the rest
 # of the text can be in any language. HANDOFF_LEGACY is the opening of the (older) text without the marker, kept only
 # so that histories written before the marker existed are still recognised.
-HANDOFF_MARK = "[atlas:handoff]"
+HANDOFF_MARK = "[adrar:handoff]"
 HANDOFF_LEGACY = "Vengo de otra sesión de este proyecto que se compactó."
 
 
@@ -1157,7 +1157,7 @@ def ctx_usage(agent, c):
     return off
 
 
-# ---------- GitHub (opt-in: ATLAS_GITHUB=1). Read-only, through the user's own `gh` login ----------
+# ---------- GitHub (opt-in: ADRAR_GITHUB=1). Read-only, through the user's own `gh` login ----------
 GH_TTL = 10        # PR and branch runs of the session
 GH_LIST_TTL = 30   # repository-wide lists (open PRs, issues, latest runs)
 GH_TIMEOUT = 8
@@ -1173,7 +1173,7 @@ GH_OK = {"SUCCESS", "NEUTRAL", "SKIPPED"}
 
 
 def github_enabled():
-    return os.environ.get("ATLAS_GITHUB") == "1"
+    return os.environ.get("ADRAR_GITHUB") == "1"
 
 
 def parse_github_remote(url):
@@ -1402,7 +1402,7 @@ def github_info(cwd, lists=True):
 
 
 # ---------- GitHub workspace: item detail, runs, repository view, write actions (all through the user's own `gh`) ----------
-# Reading needs ATLAS_GITHUB=1; writing additionally needs ATLAS_GITHUB_WRITE=1. Every value that reaches `gh` is validated here
+# Reading needs ADRAR_GITHUB=1; writing additionally needs ADRAR_GITHUB_WRITE=1. Every value that reaches `gh` is validated here
 # and passed as its own argv element (never through a shell); free text goes through a private temporary --body-file.
 GH_ITEM_TTL = 10
 GH_RUN_TTL = 3
@@ -1429,7 +1429,7 @@ class GhBad(Exception):
 
 
 def gh_write_enabled():
-    return github_enabled() and os.environ.get("ATLAS_GITHUB_WRITE") == "1"
+    return github_enabled() and os.environ.get("ADRAR_GITHUB_WRITE") == "1"
 
 
 def gh_cached(repo, key, ttl, fn):
@@ -1796,7 +1796,7 @@ def gh_run_write(args, body=None):
     tmp = None
     try:
         if body is not None:
-            fd, tmp = tempfile.mkstemp(prefix="atlas-gh-", suffix=".md")
+            fd, tmp = tempfile.mkstemp(prefix="adrar-gh-", suffix=".md")
             with os.fdopen(fd, "w", encoding="utf-8") as f:
                 f.write(body)
             args = [tmp if a == "\0BODYFILE" else a for a in args]
@@ -1814,9 +1814,9 @@ def gh_run_write(args, body=None):
 def gh_action(b, cwd=None):
     """POST /api/gh/action. Raises GhBad (client error) / GhError (gh failed)."""
     if not github_enabled():
-        raise GhBad("GitHub is disabled (ATLAS_GITHUB=1)", 403)
+        raise GhBad("GitHub is disabled (ADRAR_GITHUB=1)", 403)
     if not gh_write_enabled():
-        raise GhBad("GitHub write actions are disabled (ATLAS_GITHUB_WRITE=1)", 403)
+        raise GhBad("GitHub write actions are disabled (ADRAR_GITHUB_WRITE=1)", 403)
     if not shutil.which("gh"):
         raise GhBad("GitHub CLI (gh) not found", 503)
     act = b.get("action")
@@ -1955,7 +1955,7 @@ def gh_related(cwd):
 def gh_set_link(b, cwd, key):
     """POST /api/gh/link {repo, number | null}: store (or clear) the issue the user linked to this session. Not a GitHub write."""
     if not github_enabled():
-        raise GhBad("GitHub is disabled (ATLAS_GITHUB=1)", 403)
+        raise GhBad("GitHub is disabled (ADRAR_GITHUB=1)", 403)
     if not LINK_KEY.fullmatch(key or ""):
         raise GhBad("invalid session")
     repo = gh_check_repo(b.get("repo"), cwd)
@@ -1976,7 +1976,7 @@ def gh_set_link(b, cwd, key):
 def gh_get(path, q, cwd):
     """GET /api/gh/*: returns the JSON payload. Raises GhBad / GhError."""
     if not github_enabled():
-        raise GhBad("GitHub is disabled (ATLAS_GITHUB=1)", 403)
+        raise GhBad("GitHub is disabled (ADRAR_GITHUB=1)", 403)
     if not shutil.which("gh"):
         raise GhBad("GitHub CLI (gh) not found", 503)
     if path == "/api/gh/work":
@@ -2796,7 +2796,7 @@ def save_sidebar(body):
 # ---------------------------------------------------------------- tmux
 
 def tmux(*args, check=False, input=None):
-    sock = os.environ.get("ATLAS_TMUX_SOCKET")
+    sock = os.environ.get("ADRAR_TMUX_SOCKET")
     return subprocess.run(["tmux", *(["-L", sock] if sock else []), *args], capture_output=True, text=True,
                           check=check, timeout=5, input=input)
 
@@ -2973,7 +2973,7 @@ def parse_screen(screen, ansi=None):
     state = {"working": False, "status": "", "attention": needs_attention("\n".join(tail)), "prompt": None,
              "preview": tail[-1][:140] if tail else ""}
     if any(ln == "Select model" for ln in tail):
-        state["attention"] = False   # el menú de /model que abre Atlas Command (o tú en el PC): no es una pregunta del agente
+        state["attention"] = False   # el menú de /model que abre adrar (o tú en el PC): no es una pregunta del agente
     m = next((EFFORT_NOW.search(ln) for ln in reversed(tail[-6:]) if EFFORT_NOW.search(ln)), None)
     state["effort"] = m.group(1).lower() if m else ""
     if any(WORKING.search(ln) for ln in tail[-8:]):
@@ -3188,7 +3188,7 @@ def list_terminals():
         if not name.startswith(PREFIX):
             continue
         p = tmux("display-message", "-p", "-t", name,
-                 "#{pane_current_path}\t#{pane_pid}\t#{pane_dead}\t#{pane_dead_status}\t#{@atlas_parent}\t#{@atlas_label}\t#{session_path}\t#{@atlas_automation}\t#{@atlas_run}")
+                 "#{pane_current_path}\t#{pane_pid}\t#{pane_dead}\t#{pane_dead_status}\t#{@adrar_parent}\t#{@adrar_label}\t#{session_path}\t#{@adrar_automation}\t#{@adrar_run}")
         cwd, pane_pid, dead, status, parent, label, spath, auto_id, auto_run = (p.stdout.rstrip("\n").split("\t") + [""] * 9)[:9]
         if is_run_terminal(name):
             # plain shell / command terminal: never an agent (no transcript, no attention, no restore)
@@ -3268,7 +3268,7 @@ def run_shell(cwd, command="", label="", parent=""):
 
 
 def run_session(cwd, argv, label, parent="", env=None):
-    """The tmux session behind run_shell: remain-on-exit on, no status line, @atlas_parent and @atlas_label.
+    """The tmux session behind run_shell: remain-on-exit on, no status line, @adrar_parent and @adrar_label.
     env is a dict of environment variables for the program (tmux new-session -e)."""
     name = f"{PREFIX}run-{secrets.token_hex(3)}"
     envargs = [x for k, v in (env or {}).items() for x in ("-e", f"{k}={v}")]
@@ -3276,8 +3276,8 @@ def run_session(cwd, argv, label, parent="", env=None):
         r = tmux("new-session", "-d", "-s", name, "-x", "120", "-y", "40", "-c", cwd, *envargs, *argv, ";",
                  "set-option", "-w", "-t", name, "remain-on-exit", "on", ";",
                  "set-option", "-t", name, "status", "off", ";",
-                 "set-option", "-t", name, "@atlas_parent", parent, ";",
-                 "set-option", "-t", name, "@atlas_label", label)
+                 "set-option", "-t", name, "@adrar_parent", parent, ";",
+                 "set-option", "-t", name, "@adrar_label", label)
         # the last session was just closed and the tmux server is still shutting down: a new one starts on the next try
         if r.returncode == 0 or "server exited unexpectedly" not in r.stderr or attempt:
             break
@@ -3438,14 +3438,14 @@ def rules_render(eff):
     parts = [f"## {t}\n{r}" for t, r in free]
     if len(free) > 1:
         parts.append(RULES_PRECEDENCE)
-    return ("Rules set in Atlas Command for this session:\n\n" + "\n\n".join(parts)) if parts else ""
+    return ("Rules set in adrar for this session:\n\n" + "\n\n".join(parts)) if parts else ""
 
 
 def rules_chat_message(layer):
     """The message sent into a live chat when its own rules change."""
     if not layer:
-        return "Rules for this chat removed (Atlas Command): follow the project and global rules from here on."
-    return ("Rules for this chat updated (Atlas Command): they apply to this chat only. " + RULES_PRECEDENCE + "\n" + layer["rules"]).strip()
+        return "Rules for this chat removed (adrar): follow the project and global rules from here on."
+    return ("Rules for this chat updated (adrar): they apply to this chat only. " + RULES_PRECEDENCE + "\n" + layer["rules"]).strip()
 
 
 def rules_project_name(cwd):
@@ -3785,12 +3785,12 @@ def launch(agent, cwd, args, model=None, effort=None, session=None):
     except ValueError as exc:
         raise ValueError(f"invalid arguments: {exc}") from exc
     if any(a == "--dangerously-skip-permissions" or a.startswith("--dangerously-skip-permissions=") for a in extra):
-        raise ValueError("Atlas Command does not allow --dangerously-skip-permissions")
+        raise ValueError("adrar does not allow --dangerously-skip-permissions")
     mode_args = [extra[i + 1] for i, a in enumerate(extra[:-1]) if a == "--mode"]
     mode_args += [a.split("=", 1)[1] for a in extra if a.startswith("--mode=")]
     mode_arg = mode_args[-1] if mode_args else None
     if agent == "gemini" and "auto" in mode_args:
-        raise ValueError("Atlas Command does not allow agy auto mode because it weakens approvals")
+        raise ValueError("adrar does not allow agy auto mode because it weakens approvals")
     opts = []
     if agent == "gemini" and mode_arg is None:
         opts += ["--mode", AGY_SAFE_MODE]
@@ -3847,7 +3847,7 @@ def write_open(entries):
 
 def save_open(terms=None):
     """Apunta las sesiones abiertas. Una lista vacía nunca sustituye a la guardada (al apagar, tmux muere antes
-    que Atlas Command y borraría justo lo que hay que restaurar); cerrar una sesión a mano la quita con forget_open()."""
+    que adrar y borraría justo lo que hay que restaurar); cerrar una sesión a mano la quita con forget_open()."""
     with _open_lock:
         terms = list_terminals() if terms is None else terms
         now = time.time()
@@ -3865,7 +3865,7 @@ def forget_open(name):
 def resume_args(agent, session):
     adapter = AGENTS.get(agent)
     if not adapter or "resume" not in adapter.capabilities:
-        raise ValueError(f"{agent} does not support resuming sessions from Atlas Command")
+        raise ValueError(f"{agent} does not support resuming sessions from adrar")
     sid = session.split(":", 1)[-1]
     if not re.fullmatch(r"[A-Za-z0-9-]{8,64}", sid):
         raise ValueError("invalid session id")
@@ -3982,7 +3982,7 @@ def resize(name, cols=None, rows=None):
 def send_text(name, text, enter=True):
     if text and "\n" in text:
         # Varias líneas: pegado "bracketed" para que los saltos no envíen el mensaje a medias.
-        buf = f"atlas-{secrets.token_hex(3)}"
+        buf = f"adrar-{secrets.token_hex(3)}"
         tmux("load-buffer", "-b", buf, "-", input=text, check=True)
         tmux("paste-buffer", "-p", "-d", "-b", buf, "-t", name, check=True)
         time.sleep(0.25)
@@ -3997,7 +3997,7 @@ def send_text(name, text, enter=True):
 # Recurring agent work that starts by itself: a cron schedule or a GitHub event (polled through the user's own `gh`,
 # read-only). Definitions live in $CONFIG/<dir>/automations.json, runs in $STATE/<dir>/automation-runs.jsonl and the
 # scheduler's memory (next due time, ids already seen, last check) in $STATE/<dir>/automation-state.json.
-# A run is an ordinary tmux session of the agent, marked with the tmux user options @atlas_automation / @atlas_run.
+# A run is an ordinary tmux session of the agent, marked with the tmux user options @adrar_automation / @adrar_run.
 
 AUTO_FILE = CONF_DIR / "automations.json"
 AUTO_RUNS = STATE_DIR / "automation-runs.jsonl"
@@ -4052,7 +4052,7 @@ AUTO_TEMPLATES = [
     {"id": "outdated-deps", "name": "Weekly outdated dependencies", "kind": "tool", "tool": "deps-outdated", "mode": "propose",
      "trigger": {"type": "schedule", "cron": "0 9 * * 1"}},
     {"id": "custom-script", "name": "Custom script", "kind": "command", "mode": "act",
-     "trigger": {"type": "schedule", "cron": "0 * * * *"}, "command": 'echo "Hello from $ATLAS_AUTOMATION_ID"'},
+     "trigger": {"type": "schedule", "cron": "0 * * * *"}, "command": 'echo "Hello from $ADRAR_AUTOMATION_ID"'},
 ]
 
 _CRON_RANGES = ((0, 59), (0, 23), (1, 31), (1, 12), (0, 7))
@@ -4532,8 +4532,8 @@ def auto_start_session(a, run, text, saved=None):
     args = shlex.join(AUTO_READONLY[a["agent"]]) if a["mode"] == "propose" else ""
     name = launch(a["agent"], a["cwd"], args, a.get("model") or None, a.get("effort") or None)
     run["session"] = name
-    tmux("set-option", "-t", name, "@atlas_automation", a["id"])
-    tmux("set-option", "-t", name, "@atlas_run", run["id"])
+    tmux("set-option", "-t", name, "@adrar_automation", a["id"])
+    tmux("set-option", "-t", name, "@adrar_run", run["id"])
     if saved:
         saved()
     return send_first(name, a["agent"], text)
@@ -4552,19 +4552,19 @@ def auto_command_argv(a):
 def auto_command_env(a, run, trig, github):
     """Environment of a command or tool run. Event data comes from GitHub and is untrusted: only an integer number,
     a sanitized one-line title, a github.com address and a valid branch name get through, and no value has control characters."""
-    env = {"ATLAS_AUTOMATION_ID": a["id"], "ATLAS_RUN_ID": run["id"], "ATLAS_TRIGGER": str(trig.get("type", "manual")),
-           "ATLAS_GITHUB_ENABLED": "1" if github else "0"}
+    env = {"ADRAR_AUTOMATION_ID": a["id"], "ADRAR_RUN_ID": run["id"], "ADRAR_TRIGGER": str(trig.get("type", "manual")),
+           "ADRAR_GITHUB_ENABLED": "1" if github else "0"}
     ev = trig.get("event_info")
     if ev:
-        env["ATLAS_REPO"] = str((a.get("trigger") or {}).get("repo", ""))
-        env["ATLAS_EVENT"] = str(ev.get("id", ""))
+        env["ADRAR_REPO"] = str((a.get("trigger") or {}).get("repo", ""))
+        env["ADRAR_EVENT"] = str(ev.get("id", ""))
         if isinstance(ev.get("number"), int) and not isinstance(ev.get("number"), bool):
-            env["ATLAS_EVENT_NUMBER"] = str(ev["number"])
-        env["ATLAS_EVENT_TITLE"] = auto_event_title(ev.get("title"))
+            env["ADRAR_EVENT_NUMBER"] = str(ev["number"])
+        env["ADRAR_EVENT_TITLE"] = auto_event_title(ev.get("title"))
         if isinstance(ev.get("url"), str) and AUTO_EVENT_URL.fullmatch(ev["url"]):
-            env["ATLAS_EVENT_URL"] = ev["url"]
+            env["ADRAR_EVENT_URL"] = ev["url"]
         if isinstance(ev.get("branch"), str) and valid_gh_branch(ev["branch"]):
-            env["ATLAS_EVENT_BRANCH"] = ev["branch"]
+            env["ADRAR_EVENT_BRANCH"] = ev["branch"]
     return {k: AUTO_EVENT_CTRL.sub(" ", v) for k, v in env.items()}
 
 
@@ -4572,8 +4572,8 @@ def auto_start_command(a, run, env, saved=None):
     """Start a command or tool run in a plain tmux session (the same kind run_shell makes). Returns True."""
     name = run_session(a["cwd"], auto_command_argv(a), a["name"], "", env)
     run["session"] = name
-    tmux("set-option", "-t", name, "@atlas_automation", a["id"])
-    tmux("set-option", "-t", name, "@atlas_run", run["id"])
+    tmux("set-option", "-t", name, "@adrar_automation", a["id"])
+    tmux("set-option", "-t", name, "@adrar_run", run["id"])
     if saved:
         saved()
     return True
@@ -4635,9 +4635,9 @@ class AutoEngine:
         self.stop = threading.Event()
 
     # configuration (read on use so the environment can change in tests)
-    max_running = property(lambda s: auto_int_env("ATLAS_AUTOMATIONS_MAX", 2, 1, 20))
-    poll = property(lambda s: auto_int_env("ATLAS_AUTOMATIONS_POLL", 300, 60, 86400))
-    timeout = property(lambda s: auto_int_env("ATLAS_AUTOMATIONS_TIMEOUT", 7200, 60, 7 * 86400))
+    max_running = property(lambda s: auto_int_env("ADRAR_AUTOMATIONS_MAX", 2, 1, 20))
+    poll = property(lambda s: auto_int_env("ADRAR_AUTOMATIONS_POLL", 300, 60, 86400))
+    timeout = property(lambda s: auto_int_env("ADRAR_AUTOMATIONS_TIMEOUT", 7200, 60, 7 * 86400))
 
     def _state(self):
         if self.state is None:
@@ -4961,7 +4961,7 @@ class AutoEngine:
 
     def loop(self):
         self.startup()
-        while not self.stop.wait(auto_int_env("ATLAS_AUTOMATIONS_TICK", AUTO_TICK, 1, 600)):
+        while not self.stop.wait(auto_int_env("ADRAR_AUTOMATIONS_TICK", AUTO_TICK, 1, 600)):
             try:
                 self.tick()
             except Exception as exc:
@@ -4987,10 +4987,10 @@ class AutoEngine:
 
 
 # ---------------------------------------------------------------- remote runners
-# A runner is another Atlas Command instance (usually on an always-on server). Its URL and access token live in
+# A runner is another adrar instance (usually on an always-on server). Its URL and access token live in
 # $CONFIG/<dir>/runners.json (atomic, mode 0600). The token never goes to the browser nor into a log or an error message:
 # the browser only sees id, name, url and has_token. Automations of a runner are created, edited and run through that
-# runner's own automations API, authenticated with the X-Atlas-Token header (the documented header any API client may use).
+# runner's own automations API, authenticated with the X-Adrar-Token header (the documented header any API client may use).
 
 RUNNERS_FILE = CONF_DIR / "runners.json"
 RUNNERS_MAX = 10
@@ -5171,12 +5171,12 @@ def _runner_read(resp):
 
 def runner_call(r, method, path, body=None):
     """Call a runner's API; returns the parsed JSON. RunnerError carries a message that never contains the token."""
-    cafile = os.environ.get("ATLAS_RUNNER_CA") or None
+    cafile = os.environ.get("ADRAR_RUNNER_CA") or None
     try:
         ctx = ssl.create_default_context(cafile=cafile)
     except (OSError, ssl.SSLError):
-        raise RunnerError("cannot read the CA file in ATLAS_RUNNER_CA") from None
-    headers = {"X-Atlas-Token": r["token"], "Accept": "application/json", "User-Agent": "atlas-command-runner"}
+        raise RunnerError("cannot read the CA file in ADRAR_RUNNER_CA") from None
+    headers = {"X-Adrar-Token": r["token"], "Accept": "application/json", "User-Agent": "adrar-runner"}
     data = None
     if method == "POST":
         data = json.dumps(body or {}).encode()
@@ -5202,14 +5202,14 @@ def runner_call(r, method, path, body=None):
         finally:
             e.close()
         if e.code in (401, 403):
-            raise RunnerError("the runner rejected the access token or does not accept this server's address (see ATLAS_ALLOWED_HOSTS on the runner)") from None
+            raise RunnerError("the runner rejected the access token or does not accept this server's address (see ADRAR_ALLOWED_HOSTS on the runner)") from None
         if e.code in (400, 404, 409) and isinstance(msg, str):
             raise RunnerError(msg[:300], e.code) from None
         raise RunnerError(f"the runner answered HTTP {e.code}" + (f": {msg[:200]}" if isinstance(msg, str) else "")) from None
     except urllib.error.URLError as e:
         why = e.reason
         if isinstance(why, ssl.SSLCertVerificationError):
-            raise RunnerError("the runner's TLS certificate could not be verified (set ATLAS_RUNNER_CA for a private CA)") from None
+            raise RunnerError("the runner's TLS certificate could not be verified (set ADRAR_RUNNER_CA for a private CA)") from None
         if isinstance(why, RunnerError):
             raise why from None
         if isinstance(why, (socket.timeout, TimeoutError)):
@@ -5222,9 +5222,9 @@ def runner_call(r, method, path, body=None):
     try:
         out = json.loads(raw)
     except ValueError:
-        raise RunnerError("the runner did not answer like Atlas Command") from None
+        raise RunnerError("the runner did not answer like adrar") from None
     if not isinstance(out, dict):
-        raise RunnerError("the runner did not answer like Atlas Command")
+        raise RunnerError("the runner did not answer like adrar")
     return out
 
 
@@ -5242,7 +5242,7 @@ def runner_info(r):
     """What a runner offers: version, installed agents, read-only capable agents, GitHub and scheduler state."""
     info = runner_call(r, "GET", "/api/info")
     if not isinstance(info.get("version"), str):
-        raise RunnerError("the runner is too old: update Atlas Command on it")
+        raise RunnerError("the runner is too old: update adrar on it")
     return {"version": info["version"][:40], "agents": [a for a in info.get("agents", []) if isinstance(a, str)][:20],
             "readonly_agents": [a for a in info.get("readonly_agents", []) if isinstance(a, str)][:20],
             "github": bool(info.get("github")), "engine": bool(info.get("engine")), **runner_kinds(info)}
@@ -5393,7 +5393,7 @@ def runner_info_local():
 
 
 def auto_enabled():
-    return os.environ.get("ATLAS_AUTOMATIONS") != "0"
+    return os.environ.get("ADRAR_AUTOMATIONS") != "0"
 
 
 AUTO = AutoEngine()
@@ -5524,7 +5524,7 @@ def list_skills(agent, cwd):
 
 # ---------------------------------------------------------------- modelo y esfuerzo (Claude Code)
 # El menú de /model lista los modelos, ajusta el esfuerzo con ←/→ y con «s» aplica ambos solo a esta sesión
-# (no cambia el modelo por defecto). Atlas Command lo maneja con teclas y lee la pantalla para comprobar cada paso.
+# (no cambia el modelo por defecto). adrar lo maneja con teclas y lee la pantalla para comprobar cada paso.
 
 EFFORTS = ["low", "medium", "high", "xhigh", "max"]
 EFFORT_NOW = re.compile(r"\b(low|medium|high|xhigh|max) · /effort", re.I)
@@ -5660,9 +5660,9 @@ def agent_catalog():
 
 # ---------------------------------------------------------------- adjuntos
 
-UPLOADS_DIRNAME = env_name("ATLAS_UPLOADS_DIRNAME", ".atlas-command", r"[A-Za-z0-9._-]+")
+UPLOADS_DIRNAME = env_name("ADRAR_UPLOADS_DIRNAME", ".adrar", r"[A-Za-z0-9._-]+")
 if UPLOADS_DIRNAME in (".", ".."):
-    raise SystemExit("ATLAS_UPLOADS_DIRNAME has an invalid value")
+    raise SystemExit("ADRAR_UPLOADS_DIRNAME has an invalid value")
 UPLOADS = Path(UPLOADS_DIRNAME) / "uploads"
 MAX_UPLOAD = 100 * 1024 * 1024
 
@@ -5772,7 +5772,7 @@ class TermStream:
         master, slave = os.openpty()
         try:
             fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
-            sock = os.environ.get("ATLAS_TMUX_SOCKET")
+            sock = os.environ.get("ADRAR_TMUX_SOCKET")
             env = {**os.environ, "TERM": "xterm-256color"}
             env.pop("TMUX", None)
             self.proc = subprocess.Popen(["tmux", *(["-L", sock] if sock else []), "attach-session", "-t", "=" + name],
@@ -5905,7 +5905,7 @@ EXT_MAX = 2_000_000
 
 
 def extensions_dir():
-    return Path(os.environ.get("ATLAS_EXTENSIONS_DIR") or CONF_DIR / "extensions")
+    return Path(os.environ.get("ADRAR_EXTENSIONS_DIR") or CONF_DIR / "extensions")
 
 
 def list_extensions():
@@ -5943,12 +5943,12 @@ def read_extension(name):
 def page_html():
     """index.html with one <script defer> per extension before </body>; unchanged when there are none."""
     body = INDEX.read_bytes()
-    if APP_NAME != "Atlas Command" or PREFIX != "atlas-":   # defaults are what index.html and the UI already assume
+    if APP_NAME != "adrar" or PREFIX != "adrar-":   # defaults are what index.html and the UI already assume
         body = body.replace(
-            b"<title>Atlas Command</title>",
+            b"<title>adrar</title>",
             b"<title>" + html.escape(APP_NAME).encode() + b"</title>\n"
-            b'<meta name="atlas-app-name" content="' + html.escape(APP_NAME, quote=True).encode() + b'">\n'
-            b'<meta name="atlas-tmux-prefix" content="' + html.escape(PREFIX, quote=True).encode() + b'">', 1)
+            b'<meta name="adrar-app-name" content="' + html.escape(APP_NAME, quote=True).encode() + b'">\n'
+            b'<meta name="adrar-tmux-prefix" content="' + html.escape(PREFIX, quote=True).encode() + b'">', 1)
     names = list_extensions()
     if not names:
         return body
@@ -5980,7 +5980,7 @@ def allowed_host_names(bound_host):
     names = {"localhost", "127.0.0.1", "::1"}
     if bound_host and bound_host not in ("0.0.0.0", "::", ""):
         names.add(host_name(bound_host))
-    for extra in os.environ.get("ATLAS_ALLOWED_HOSTS", "").split(","):
+    for extra in os.environ.get("ADRAR_ALLOWED_HOSTS", "").split(","):
         if extra.strip():
             names.add(host_name(extra))
     return names
@@ -5992,22 +5992,22 @@ def settings_info(bound_host, port):
         version = (Path(__file__).with_name("VERSION")).read_text(encoding="utf-8").strip()[:40] or "unknown"
     except OSError:
         version = "unknown"
-    extras = sorted(n for n in (host_name(x) for x in os.environ.get("ATLAS_ALLOWED_HOSTS", "").split(",") if x.strip()) if n)
+    extras = sorted(n for n in (host_name(x) for x in os.environ.get("ADRAR_ALLOWED_HOSTS", "").split(",") if x.strip()) if n)
     return {"name": APP_NAME, "version": version,
             "github": {"enabled": github_enabled(), "write": gh_write_enabled()},
             "server": {"host": bound_host, "port": port, "loopback": is_loopback(bound_host),
                        "allowedHosts": sorted(allowed_host_names(bound_host)), "extraAllowedHosts": extras,
-                       "trustProxy": os.environ.get("ATLAS_TRUST_PROXY") == "1"},
+                       "trustProxy": os.environ.get("ADRAR_TRUST_PROXY") == "1"},
             "dirs": {"config": str(CONF_DIR), "state": str(STATE_DIR), "extensions": str(extensions_dir())}}
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "AtlasCommand/1"
+    server_version = "adrar/1"
     token = ""
     bound_host = DEFAULT_HOST
 
     def log_message(self, fmt, *args):
-        if os.environ.get("ATLAS_DEBUG"):
+        if os.environ.get("ADRAR_DEBUG"):
             super().log_message(fmt, *args)
 
     def _json(self, obj, code=200):
@@ -6020,14 +6020,14 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _https(self):
-        """True when the request reached us over TLS (or a trusted proxy says so: ATLAS_TRUST_PROXY=1)."""
+        """True when the request reached us over TLS (or a trusted proxy says so: ADRAR_TRUST_PROXY=1)."""
         if isinstance(self.connection, ssl.SSLSocket):
             return True
-        return (os.environ.get("ATLAS_TRUST_PROXY") == "1"
+        return (os.environ.get("ADRAR_TRUST_PROXY") == "1"
                 and self.headers.get("X-Forwarded-Proto", "").split(",")[0].strip().lower() == "https")
 
     def _header_authed(self):
-        return hmac.compare_digest(self.headers.get("X-Atlas-Token", ""), self.token)
+        return hmac.compare_digest(self.headers.get("X-Adrar-Token", ""), self.token)
 
     def _guard(self, post):
         """Host and Origin checks (DNS rebinding / cross-site requests). Returns False after sending 403."""
@@ -6045,7 +6045,7 @@ class Handler(BaseHTTPRequestHandler):
             return True
         scheme = "https" if self._https() else "http"
         want = {f"{scheme}://{host.strip().lower()}"}
-        if os.environ.get("ATLAS_TLS_RELAY") == "1" and is_loopback(self.client_address[0]):
+        if os.environ.get("ADRAR_TLS_RELAY") == "1" and is_loopback(self.client_address[0]):
             want.add(f"https://{host.strip().lower()}")   # a local TLS relay hands the bytes over without saying so
         if origin.strip().lower() not in want:
             self._json({"error": "origin not allowed"}, 403)
@@ -6097,7 +6097,7 @@ class Handler(BaseHTTPRequestHandler):
             body = ("<!doctype html><meta name=viewport content='width=device-width'>"
                     "<body style='font-family:sans-serif;background:#111;color:#eee;padding:24px'>"
                     "<h2>" + html.escape(APP_NAME) + "</h2><p>Unauthorized. Open the link with the token that "
-                    "<code>atlas-command url</code> prints on the host machine.</p>").encode()
+                    "<code>adrar url</code> prints on the host machine.</p>").encode()
             self.send_response(401)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
@@ -6656,15 +6656,15 @@ def watch_reload(srv):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Atlas Command")
+    ap = argparse.ArgumentParser(description="adrar")
     sub = ap.add_subparsers(dest="cmd")
     s = sub.add_parser("serve")
-    s.add_argument("--host", default=os.environ.get("ATLAS_HOST", DEFAULT_HOST),
+    s.add_argument("--host", default=os.environ.get("ADRAR_HOST", DEFAULT_HOST),
                    help="address to bind (default 127.0.0.1; non-loopback exposes full control of your account)")
-    s.add_argument("--port", type=int, default=int(os.environ.get("ATLAS_PORT", "8790")))
+    s.add_argument("--port", type=int, default=int(os.environ.get("ADRAR_PORT", "8790")))
     u = sub.add_parser("url")
-    u.add_argument("--port", type=int, default=int(os.environ.get("ATLAS_PORT", "8790")))
-    u.add_argument("--host", default=os.environ.get("ATLAS_HOST", DEFAULT_HOST))
+    u.add_argument("--port", type=int, default=int(os.environ.get("ADRAR_PORT", "8790")))
+    u.add_argument("--host", default=os.environ.get("ADRAR_HOST", DEFAULT_HOST))
     u.add_argument("--qr", action="store_true")
     sub.add_parser("rotate-token")
     a = ap.parse_args()
@@ -6689,7 +6689,7 @@ def main():
     if not is_loopback(host):
         print(f"WARNING: listening on {host}, not only on loopback. Anyone who reaches this port and has the "
               "token controls your user account. Use a firewall, a VPN or a TLS proxy, and set "
-              "ATLAS_ALLOWED_HOSTS to the names you use.", file=sys.stderr, flush=True)
+              "ADRAR_ALLOWED_HOSTS to the names you use.", file=sys.stderr, flush=True)
     srv = ThreadingHTTPServer((host, port), Handler)
     try:
         made = restore_open()

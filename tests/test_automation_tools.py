@@ -145,7 +145,7 @@ class GhReview(Base):
         self.assertEqual((unreviewed, broken, unlabeled), (["#1 a"], ["#2 b"], ["#9 x"]))
 
     def test_github_off_exits_2(self):
-        r = run_tool("gh_review.py", self.tmp, {"ATLAS_GITHUB_ENABLED": "0"})
+        r = run_tool("gh_review.py", self.tmp, {"ADRAR_GITHUB_ENABLED": "0"})
         self.assertEqual(r.returncode, 2)
         self.assertIn("GitHub access is off", r.stdout)
 
@@ -161,7 +161,7 @@ case "$1 $2" in
 esac
 ''')
         gh.chmod(gh.stat().st_mode | stat.S_IEXEC)
-        r = run_tool("gh_review.py", self.tmp, {"PATH": f"{bin_}:{os.environ['PATH']}", "ATLAS_GITHUB_ENABLED": "1"})
+        r = run_tool("gh_review.py", self.tmp, {"PATH": f"{bin_}:{os.environ['PATH']}", "ADRAR_GITHUB_ENABLED": "1"})
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn("o/r", r.stdout)
         self.assertIn("#1 t", r.stdout)

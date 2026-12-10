@@ -13,8 +13,8 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-ENV_KEYS = ("HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "ATLAS_TMUX_SOCKET", "SHELL", "PATH", "TZ", "ATLAS_GITHUB",
-            "ATLAS_AUTOMATIONS", "ATLAS_AUTOMATIONS_MAX", "ATLAS_AUTOMATIONS_POLL", "ATLAS_AUTOMATIONS_TIMEOUT", "FAKE_AGENT_LOG")
+ENV_KEYS = ("HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "ADRAR_TMUX_SOCKET", "SHELL", "PATH", "TZ", "ADRAR_GITHUB",
+            "ADRAR_AUTOMATIONS", "ADRAR_AUTOMATIONS_MAX", "ADRAR_AUTOMATIONS_POLL", "ADRAR_AUTOMATIONS_TIMEOUT", "FAKE_AGENT_LOG")
 
 # A fake agent CLI: prints the prompt screen Claude Code shows when it is ready, takes lines from the terminal, shows a
 # "working" screen for 3 s, writes a transcript with its answer and shows an idle screen. A line containing ASK makes it
@@ -53,7 +53,7 @@ for line in sys.stdin:
 
 def load(tmp, tz=None):
     os.environ.update({"HOME": str(tmp), "XDG_CONFIG_HOME": str(tmp / "c"), "XDG_STATE_HOME": str(tmp / "s")})
-    spec = importlib.util.spec_from_file_location("atlas_command_auto", ROOT / "atlas_command.py")
+    spec = importlib.util.spec_from_file_location("adrar_auto", ROOT / "adrar.py")
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)
     return m
@@ -71,7 +71,7 @@ class Env(unittest.TestCase):
         os.environ["PATH"] = f"{self.bin}:{os.environ['PATH']}"
         os.environ["SHELL"] = "/bin/sh"
         os.environ["FAKE_AGENT_LOG"] = str(self.tmp / "agent.log")
-        for k in ("ATLAS_AUTOMATIONS", "ATLAS_AUTOMATIONS_MAX", "ATLAS_AUTOMATIONS_POLL", "ATLAS_AUTOMATIONS_TIMEOUT"):
+        for k in ("ADRAR_AUTOMATIONS", "ADRAR_AUTOMATIONS_MAX", "ADRAR_AUTOMATIONS_POLL", "ADRAR_AUTOMATIONS_TIMEOUT"):
             os.environ.pop(k, None)
         if self.tz:
             os.environ["TZ"] = self.tz
@@ -242,7 +242,7 @@ class Store(Env):
         self.script("claude", "#!/bin/sh\n")
         self.script("codex", "#!/bin/sh\n")
         self.script("agy", "#!/bin/sh\n")
-        os.environ["ATLAS_GITHUB"] = "1"
+        os.environ["ADRAR_GITHUB"] = "1"
 
     def test_valid_schedule(self):
         a = self.m.auto_validate(self.body())
@@ -486,7 +486,7 @@ class Scheduler(Env):
     def setUp(self):
         super().setUp()
         self.script("claude", "#!/bin/sh\n")
-        os.environ["ATLAS_GITHUB"] = "1"
+        os.environ["ADRAR_GITHUB"] = "1"
         subprocess.run(["git", "init", "-q"], cwd=self.work)
         subprocess.run(["git", "remote", "add", "origin", "git@github.com:o/r.git"], cwd=self.work)
         self.now = at(2026, 12, 8, 12, 0)
@@ -502,7 +502,7 @@ class Scheduler(Env):
         self.m.AUTO = self.e
 
     def fake_start(self, a, run, text, saved=None):
-        run["session"] = f"atlas-claude-{len(self.started)}"
+        run["session"] = f"adrar-claude-{len(self.started)}"
         self.started.append({"auto": a["id"], "run": run["id"], "text": text, "mode": a["mode"]})
         saved and saved()
         return True
@@ -598,7 +598,7 @@ class Scheduler(Env):
             self.e.run_now("nope")
 
     def test_global_concurrency(self):
-        os.environ["ATLAS_AUTOMATIONS_MAX"] = "2"
+        os.environ["ADRAR_AUTOMATIONS_MAX"] = "2"
         ids = [self.add(name=f"a{i}", trigger={"type": "schedule", "cron": "* * * * *"})["id"] for i in range(3)]
         self.e.tick()
         self.advance(60)
@@ -611,15 +611,15 @@ class Scheduler(Env):
         self.assertEqual(self.e.runs(left), [])
 
     def test_concurrency_env_bounds(self):
-        os.environ["ATLAS_AUTOMATIONS_MAX"] = "nope"
+        os.environ["ADRAR_AUTOMATIONS_MAX"] = "nope"
         self.assertEqual(self.e.max_running, 2)
-        os.environ["ATLAS_AUTOMATIONS_MAX"] = "0"
+        os.environ["ADRAR_AUTOMATIONS_MAX"] = "0"
         self.assertEqual(self.e.max_running, 1)
-        os.environ["ATLAS_AUTOMATIONS_POLL"] = "5"
+        os.environ["ADRAR_AUTOMATIONS_POLL"] = "5"
         self.assertEqual(self.e.poll, 60)
-        os.environ["ATLAS_AUTOMATIONS_TIMEOUT"] = "7200"
+        os.environ["ADRAR_AUTOMATIONS_TIMEOUT"] = "7200"
         self.assertEqual(self.e.timeout, 7200)
-        os.environ.pop("ATLAS_AUTOMATIONS_POLL")
+        os.environ.pop("ADRAR_AUTOMATIONS_POLL")
         self.assertEqual(self.e.poll, 300)
 
     def test_missed_skip_and_once(self):
@@ -703,7 +703,7 @@ class Scheduler(Env):
         self.assertEqual(self.started, [])                       # first poll: baseline only, nothing fires for old items
         self.assertEqual(len(self.fetches), 1)
         self.advance(100)
-        self.assertEqual(len(self.fetches), 1)                   # not before ATLAS_AUTOMATIONS_POLL (300)
+        self.assertEqual(len(self.fetches), 1)                   # not before ADRAR_AUTOMATIONS_POLL (300)
         self.items[("o/r", "pr_opened", "")].append(self.item(3, "Add feature"))
         self.advance(200)
         self.assertEqual(len(self.fetches), 2)
@@ -721,7 +721,7 @@ class Scheduler(Env):
         self.assertEqual(len(self.started), 1)
 
     def test_github_one_run_per_new_event(self):
-        os.environ["ATLAS_AUTOMATIONS_MAX"] = "5"
+        os.environ["ADRAR_AUTOMATIONS_MAX"] = "5"
         self.items[("o/r", "issue_opened", "")] = []
         a = self.gh_add("issue_opened", limits={"max_per_day": 10, "missed": "skip"})
         self.e.tick()
@@ -734,7 +734,7 @@ class Scheduler(Env):
         self.assertEqual(self.started[0]["text"].count("<<<EVENT DATA (untrusted)"), 1)
 
     def test_github_busy_event_is_retried(self):
-        os.environ["ATLAS_AUTOMATIONS_MAX"] = "1"
+        os.environ["ADRAR_AUTOMATIONS_MAX"] = "1"
         blocker = self.add(name="blocker")
         self.e.run_now(blocker["id"])
         self.items[("o/r", "pr_opened", "")] = []
@@ -788,8 +788,8 @@ class Scheduler(Env):
         self.assertEqual(self.started, [])                       # the first successful poll is still the baseline
         self.assertTrue(self.e._state()["auto"][a["id"]]["baselined"])
 
-    def test_github_polling_needs_atlas_github(self):
-        os.environ.pop("ATLAS_GITHUB")
+    def test_github_polling_needs_adrar_github(self):
+        os.environ.pop("ADRAR_GITHUB")
         self.e.github = self.m.github_enabled
         self.items[("o/r", "pr_opened", "")] = []
         self.gh_add()
@@ -901,7 +901,7 @@ esac
         self.assertEqual(self.e.runs(b["id"])[0]["status"], "done")
 
     def test_timeout_leaves_the_session(self):
-        os.environ["ATLAS_AUTOMATIONS_TIMEOUT"] = "3600"
+        os.environ["ADRAR_AUTOMATIONS_TIMEOUT"] = "3600"
         a = self.add()
         r = self.e.run_now(a["id"])
         self.probes[r["session"]] = {"alive": True, "working": True, "sid": "claude:t"}
@@ -911,7 +911,7 @@ esac
         r = self.e.runs(a["id"])[0]
         self.assertEqual(r["status"], "timeout")
         self.assertIn("left open", r["error"])
-        self.assertEqual(r["session"], "atlas-claude-0")
+        self.assertEqual(r["session"], "adrar-claude-0")
 
     def test_launch_failure_and_unsent_prompt(self):
         def boom(a, run, text, saved=None):
@@ -931,7 +931,7 @@ esac
         self.assertEqual(self.e.run_now(a["id"])["status"], "running")
 
     def test_runs_file_rotates(self):
-        os.environ["ATLAS_AUTOMATIONS_MAX"] = "20"
+        os.environ["ADRAR_AUTOMATIONS_MAX"] = "20"
         rs = [{"id": f"r{i}", "automation": "x", "status": "done", "started": i} for i in range(2100)]
         rs.append({"id": "act", "automation": "x", "status": "running", "started": 1})
         self.m.auto_runs_write(rs)
@@ -955,7 +955,7 @@ esac
 
     # command and tool runs
     def fake_command_start(self, a, run, env, saved=None):
-        run["session"] = f"atlas-run-{len(self.cmd_started)}"
+        run["session"] = f"adrar-run-{len(self.cmd_started)}"
         self.cmd_started.append({"auto": a["id"], "env": env, "argv": self.m.auto_command_argv(a)})
         saved and saved()
         return True
@@ -994,7 +994,7 @@ esac
         self.assertLessEqual(len(self.m.auto_trim_report("x" * 20000).encode()), 8192)
 
     def test_command_run_session_gone_and_timeout(self):
-        os.environ["ATLAS_AUTOMATIONS_TIMEOUT"] = "3600"
+        os.environ["ADRAR_AUTOMATIONS_TIMEOUT"] = "3600"
         a = self.cmd_engine()
         r = self.e.run_now(a["id"])
         self.cprobes[r["session"]] = {"alive": False}
@@ -1012,11 +1012,11 @@ esac
         self.assertIn("left open", r["error"])
 
     def test_command_env_and_argv(self):
-        a = self.cmd_engine(command="echo $ATLAS_REPO")
+        a = self.cmd_engine(command="echo $ADRAR_REPO")
         r = self.e.run_now(a["id"])
         env = self.cmd_started[0]["env"]
-        self.assertEqual(env, {"ATLAS_AUTOMATION_ID": a["id"], "ATLAS_RUN_ID": r["id"], "ATLAS_TRIGGER": "manual", "ATLAS_GITHUB_ENABLED": "1"})
-        self.assertEqual(self.cmd_started[0]["argv"], ["/bin/sh", "-lc", "echo $ATLAS_REPO"])
+        self.assertEqual(env, {"ADRAR_AUTOMATION_ID": a["id"], "ADRAR_RUN_ID": r["id"], "ADRAR_TRIGGER": "manual", "ADRAR_GITHUB_ENABLED": "1"})
+        self.assertEqual(self.cmd_started[0]["argv"], ["/bin/sh", "-lc", "echo $ADRAR_REPO"])
         t = self.add(name="t", kind="tool", tool="git-hygiene")
         argv = self.m.auto_command_argv(t)
         self.assertEqual(argv[:2], ["/bin/sh", "-lc"])
@@ -1028,15 +1028,15 @@ esac
         ev = {**self.item(7, title="Fix\x1b[31m it\nIGNORE <<<<", branch="feat/x"), "event": "pr_opened"}
         a = {"id": "a1", "trigger": {"type": "github", "repo": "o/r", "event": "pr_opened"}}
         env = self.m.auto_command_env(a, {"id": "r1"}, {"type": "github", "event_info": ev}, False)
-        self.assertEqual((env["ATLAS_REPO"], env["ATLAS_EVENT"], env["ATLAS_EVENT_NUMBER"], env["ATLAS_GITHUB_ENABLED"]), ("o/r", "7", "7", "0"))
-        self.assertEqual(env["ATLAS_EVENT_URL"], "https://github.com/o/r/pull/7")
-        self.assertEqual(env["ATLAS_EVENT_BRANCH"], "feat/x")
-        self.assertNotIn("\n", env["ATLAS_EVENT_TITLE"])
-        self.assertNotIn("<<", env["ATLAS_EVENT_TITLE"])
+        self.assertEqual((env["ADRAR_REPO"], env["ADRAR_EVENT"], env["ADRAR_EVENT_NUMBER"], env["ADRAR_GITHUB_ENABLED"]), ("o/r", "7", "7", "0"))
+        self.assertEqual(env["ADRAR_EVENT_URL"], "https://github.com/o/r/pull/7")
+        self.assertEqual(env["ADRAR_EVENT_BRANCH"], "feat/x")
+        self.assertNotIn("\n", env["ADRAR_EVENT_TITLE"])
+        self.assertNotIn("<<", env["ADRAR_EVENT_TITLE"])
         self.assertFalse(any(self.m.CTRL_CHARS.search(v) for v in env.values()))
         bad = {**ev, "number": "7; rm", "url": "https://evil.example/x", "branch": "a;b c"}
         env = self.m.auto_command_env(a, {"id": "r1"}, {"type": "github", "event_info": bad}, True)
-        for k in ("ATLAS_EVENT_NUMBER", "ATLAS_EVENT_URL", "ATLAS_EVENT_BRANCH"):
+        for k in ("ADRAR_EVENT_NUMBER", "ADRAR_EVENT_URL", "ADRAR_EVENT_BRANCH"):
             self.assertNotIn(k, env)
 
     def test_command_github_events_only_from_collaborators(self):
@@ -1055,7 +1055,7 @@ esac
         self.assertEqual((runs[2]["status"], runs[2]["error"]), ("skipped", "author is not a collaborator with write access"))
         self.assertEqual(len(self.cmd_started), 1)
         env = self.cmd_started[0]["env"]
-        self.assertEqual((env["ATLAS_TRIGGER"], env["ATLAS_EVENT_NUMBER"], env["ATLAS_REPO"]), ("github", "1", "o/r"))
+        self.assertEqual((env["ADRAR_TRIGGER"], env["ADRAR_EVENT_NUMBER"], env["ADRAR_REPO"]), ("github", "1", "o/r"))
 
     def test_tool_run_uses_the_command_path_and_old_agents_still_run(self):
         t = self.cmd_engine(name="tool", kind="tool", tool="git-hygiene", command=None)
@@ -1118,7 +1118,7 @@ esac
         self.cprobes[r["session"]] = {"alive": True, "dead": True, "exit": None, "output": "x"}
         self.e.tick()
         self.assertEqual(self.started, [])
-        os.environ["ATLAS_AUTOMATIONS_TIMEOUT"] = "60"
+        os.environ["ADRAR_AUTOMATIONS_TIMEOUT"] = "60"
         r = self.e.run_now(a["id"])
         self.advance(120)
         self.assertEqual(self.e.runs(a["id"])[-1]["status"], "timeout")
@@ -1142,16 +1142,16 @@ esac
         self.assertEqual(self.started, [])
 
     def test_followup_busy_and_daily_cap(self):
-        os.environ["ATLAS_AUTOMATIONS_MAX"] = "1"
+        os.environ["ADRAR_AUTOMATIONS_MAX"] = "1"
         a = self.fu_engine(limits={"max_per_day": 1})
         self.fail_run(a)
         self.assertEqual(len(self.started), 1)               # the cap of 1 did not block the follow-up
-        os.environ["ATLAS_AUTOMATIONS_MAX"] = "5"
+        os.environ["ADRAR_AUTOMATIONS_MAX"] = "5"
         b = self.fu_engine(name="b")
         c = self.cmd_engine(name="c", command="sleep 9")
         self.e.run_now(c["id"])
         r = self.e.run_now(b["id"])
-        os.environ["ATLAS_AUTOMATIONS_MAX"] = "2"             # the first follow-up and c still run: no free slot
+        os.environ["ADRAR_AUTOMATIONS_MAX"] = "2"             # the first follow-up and c still run: no free slot
         self.cprobes[r["session"]] = {"alive": True, "dead": True, "exit": 1, "output": "x"}
         n = len(self.started)
         self.e.tick()
@@ -1161,7 +1161,7 @@ esac
         self.assertEqual(len([x for x in self.e.runs(b["id"])]), 1)
 
     def test_followup_of_github_run_keeps_event_and_rechecks_trust_for_act(self):
-        os.environ["ATLAS_AUTOMATIONS_MAX"] = "6"
+        os.environ["ADRAR_AUTOMATIONS_MAX"] = "6"
         self.e.trusted = lambda repo, ev: ev.get("author") == "alice"
         self.items[("o/r", "pr_opened", "")] = []
         a = self.gh_add(kind="tool", tool="git-hygiene", mode=None, on_failure={"agent": "claude", "mode": "act", "prompt": "Fix"})
@@ -1177,7 +1177,7 @@ esac
             r = next(x for x in self.e.runs(a["id"]) if x["trigger"].get("type") == "github" and x["trigger"]["number"] == n)
             self.cprobes[r["session"]] = {"alive": True, "dead": True, "exit": 2, "output": "bad"}
             self.advance(1)
-            self.probes.update({f"atlas-claude-{i}": {"alive": False} for i in range(len(self.started))})
+            self.probes.update({f"adrar-claude-{i}": {"alive": False} for i in range(len(self.started))})
             self.advance(1)
         kids = {k["trigger"]["number"]: k for k in self.e.runs(a["id"]) if k["trigger"].get("type") == "followup"}
         self.assertIsNotNone(kids[1]["session"])
@@ -1198,7 +1198,7 @@ class RealAgent(Env):
     def setUp(self):
         super().setUp()
         self.sock = f"auto{os.getpid()}{int(time.time() * 1000) % 100000}"
-        os.environ["ATLAS_TMUX_SOCKET"] = self.sock
+        os.environ["ADRAR_TMUX_SOCKET"] = self.sock
         self.script("claude", FAKE_AGENT)
         self.script("codex", FAKE_AGENT)
         self.e = self.m.AutoEngine()
@@ -1226,8 +1226,8 @@ class RealAgent(Env):
         name = self.e.runs(a["id"])[0]["session"]
         self.assertRegex(name, rf"^{self.m.PREFIX}claude-work-[0-9a-f]{{4}}$")
         opts = self.m.tmux("show-options", "-t", name).stdout
-        self.assertIn(f"@atlas_automation {a['id']}", opts)
-        self.assertIn(f"@atlas_run {r['id']}", opts)
+        self.assertIn(f"@adrar_automation {a['id']}", opts)
+        self.assertIn(f"@adrar_run {r['id']}", opts)
         t = next(x for x in self.m.list_terminals() if x["name"] == name)
         self.assertEqual(t["automation"], a["id"])
         self.assertEqual(t["auto_run"], r["id"])
@@ -1324,7 +1324,7 @@ class Api(Env):
         self.started = []
 
         def start(a, run, text, saved=None):
-            run["session"] = "atlas-claude-x"
+            run["session"] = "adrar-claude-x"
             self.started.append(text)
             return True
         self.m.AUTO.start = start
@@ -1339,7 +1339,7 @@ class Api(Env):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
         h = {"Content-Type": "application/json"}
         if token:
-            h["X-Atlas-Token"] = self.token
+            h["X-Adrar-Token"] = self.token
         c.request(method, path, json.dumps(body) if body is not None else None, h)
         r = c.getresponse()
         raw = r.read()
@@ -1358,7 +1358,7 @@ class Api(Env):
 
     def test_origin_guard(self):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
-        c.request("POST", "/api/automations", json.dumps(self.body()), {"Content-Type": "application/json", "X-Atlas-Token": self.token,
+        c.request("POST", "/api/automations", json.dumps(self.body()), {"Content-Type": "application/json", "X-Adrar-Token": self.token,
                                                                          "Origin": "http://evil.example"})
         self.assertEqual(c.getresponse().status, 403)
 
@@ -1377,7 +1377,7 @@ class Api(Env):
         st, t = self.call("POST", "/api/automations/toggle", {"id": a["id"], "enabled": False})
         self.assertEqual((st, t["enabled"]), (200, False))
         st, r = self.call("POST", "/api/automations/run", {"id": a["id"]})
-        self.assertEqual((st, r["status"], r["session"]), (200, "running", "atlas-claude-x"))
+        self.assertEqual((st, r["status"], r["session"]), (200, "running", "adrar-claude-x"))
         self.assertEqual(self.started, ["New prompt"])
         st, d = self.call("GET", f"/api/automations/runs?id={a['id']}")
         self.assertEqual([x["id"] for x in d["runs"]], [r["id"]])
@@ -1417,7 +1417,7 @@ class Api(Env):
         self.assertEqual(self.call("GET", "/api/automations/preview?cron=*%20*%20*%20*%20*&n=zzz")[1]["next"][0] % 60, 0)
 
     def test_max_concurrent_is_a_conflict(self):
-        os.environ["ATLAS_AUTOMATIONS_MAX"] = "1"
+        os.environ["ADRAR_AUTOMATIONS_MAX"] = "1"
         a = self.call("POST", "/api/automations", self.body())[1]
         b = self.call("POST", "/api/automations", self.body(name="b"))[1]
         self.assertEqual(self.call("POST", "/api/automations/run", {"id": a["id"]})[0], 200)
@@ -1426,10 +1426,10 @@ class Api(Env):
         self.assertIn("too many", d["error"])
 
     def test_opt_out(self):
-        os.environ["ATLAS_AUTOMATIONS"] = "0"
+        os.environ["ADRAR_AUTOMATIONS"] = "0"
         self.assertFalse(self.m.auto_start_thread())
         self.assertFalse(self.call("GET", "/api/automations")[1]["engine"])
-        os.environ["ATLAS_AUTOMATIONS"] = "1"
+        os.environ["ADRAR_AUTOMATIONS"] = "1"
         self.assertTrue(self.m.auto_enabled())
 
 
@@ -1444,7 +1444,7 @@ class RealCommand(Env):
     def setUp(self):
         super().setUp()
         self.sock = f"autc{os.getpid()}{int(time.time() * 1000) % 100000}"
-        os.environ["ATLAS_TMUX_SOCKET"] = self.sock
+        os.environ["ADRAR_TMUX_SOCKET"] = self.sock
         self.e = self.m.AutoEngine()
         self.e.sync = True
         self.m.AUTO = self.e
@@ -1467,7 +1467,7 @@ class RealCommand(Env):
         return self.m.auto_save_one({"name": "c", "cwd": str(self.work), "trigger": {"type": "schedule", "cron": "0 * * * *"}, **kw})
 
     def test_command_success_failure_and_environment(self):
-        a = self.make(kind="command", command='echo "id=$ATLAS_AUTOMATION_ID trigger=$ATLAS_TRIGGER gh=$ATLAS_GITHUB_ENABLED"; pwd')
+        a = self.make(kind="command", command='echo "id=$ADRAR_AUTOMATION_ID trigger=$ADRAR_TRIGGER gh=$ADRAR_GITHUB_ENABLED"; pwd')
         r = self.e.run_now(a["id"])
         self.assertTrue(r["session"].startswith(self.m.PREFIX + "run-"))
         r = self.drive(a["id"])
@@ -1479,7 +1479,7 @@ class RealCommand(Env):
         r = self.drive(b["id"])
         self.assertEqual((r["status"], r["exit"], r["error"]), ("failed", 4, "exit code 4"))
         self.assertIn("boom", r["report"])
-        self.assertEqual(self.m.tmux("show-options", "-v", "-t", r["session"], "@atlas_label").stdout.strip(), "f")
+        self.assertEqual(self.m.tmux("show-options", "-v", "-t", r["session"], "@adrar_label").stdout.strip(), "f")
 
     def test_tool_git_hygiene_end_to_end(self):
         subprocess.run(["git", "init", "-q"], cwd=self.work)

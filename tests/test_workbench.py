@@ -21,11 +21,11 @@ class Workbench(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = Path(tempfile.mkdtemp())
-        cls.keys = ("HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "ATLAS_TMUX_SOCKET")
+        cls.keys = ("HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "ADRAR_TMUX_SOCKET")
         cls.old = {k: os.environ.get(k) for k in cls.keys}
         os.environ.update({"HOME": str(cls.tmp), "XDG_CONFIG_HOME": str(cls.tmp / "c"),
-                           "XDG_STATE_HOME": str(cls.tmp / "s"), "ATLAS_TMUX_SOCKET": f"wb{os.getpid()}"})
-        spec = importlib.util.spec_from_file_location("atlas_command_wb", ROOT / "atlas_command.py")
+                           "XDG_STATE_HOME": str(cls.tmp / "s"), "ADRAR_TMUX_SOCKET": f"wb{os.getpid()}"})
+        spec = importlib.util.spec_from_file_location("adrar_wb", ROOT / "adrar.py")
         cls.m = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(cls.m)
         cls.m.CHG_TTL = 0
@@ -69,7 +69,7 @@ class Workbench(unittest.TestCase):
 
     def get(self, path, token=True):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
-        c.request("GET", path, headers={"X-Atlas-Token": self.token} if token else {})
+        c.request("GET", path, headers={"X-Adrar-Token": self.token} if token else {})
         r = c.getresponse()
         data = r.read()
         c.close()
@@ -94,7 +94,7 @@ class Workbench(unittest.TestCase):
         self.assertEqual(self.m.changes_payload(str(self.tmp)), {"available": False, "cwd": str(self.tmp)})
 
     def test_validation(self):
-        for bad in ("/api/changes", "/api/changes?term=atlas-x&session=claude:wb", "/api/changes?term=bad%20name",
+        for bad in ("/api/changes", "/api/changes?term=adrar-x&session=claude:wb", "/api/changes?term=bad%20name",
                     "/api/changes?session=..%2Fetc", "/api/diff?session=claude:wb", "/api/diff?session=claude:wb&path=..%2F..%2Fetc%2Fpasswd",
                     "/api/diff?session=claude:wb&path=%2Fetc%2Fpasswd", "/api/diff?session=claude:wb&path=a/../a.txt"):
             self.assertEqual(self.get(bad)[0], 400, bad)

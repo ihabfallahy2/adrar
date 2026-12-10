@@ -27,12 +27,12 @@ def claude_rows(cwd, entry, user=None, reply="ok"):
 class SidebarData(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
-        self.keys = ("HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "ATLAS_CLI_NAME")
+        self.keys = ("HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "ADRAR_CLI_NAME")
         self.old = {k: os.environ.get(k) for k in self.keys}
         os.environ.update({"HOME": str(self.tmp), "XDG_CONFIG_HOME": str(self.tmp / "c"),
                            "XDG_STATE_HOME": str(self.tmp / "s")})
-        os.environ.pop("ATLAS_CLI_NAME", None)
-        spec = importlib.util.spec_from_file_location("atlas_command_sidebar", ROOT / "atlas_command.py")
+        os.environ.pop("ADRAR_CLI_NAME", None)
+        spec = importlib.util.spec_from_file_location("adrar_sidebar", ROOT / "adrar.py")
         self.m = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.m)
 
@@ -99,7 +99,7 @@ class SidebarData(unittest.TestCase):
                 m.save_sidebar(bad)
 
     def test_cli_name_default(self):
-        self.assertEqual(self.m.CLI_NAME, "atlas-command")
+        self.assertEqual(self.m.CLI_NAME, "adrar")
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-/* Atlas UI — iOS 26 look used by the whole page.
+/* adrar UI — iOS 26 look used by the whole page.
    Source of truth: Apple Human Interface Guidelines (system colors, typography, tab bars, toolbars,
    navigation bars, materials/Liquid Glass). Liquid Glass is approximated: blur + saturation +
    specular edge; real refraction is not possible on the web.
@@ -266,7 +266,7 @@ button.k-row:active,a.k-row:active{background:var(--k-fill3)}
 /* large title (navBar largeEl): grows from its leading edge when pulled down, fades under the bar */
 .k-large.k-lt{transform-origin:0 100%}
 
-/* push navigation stack (AtlasUI.stack): detail slides in from the right, the view below moves a third */
+/* push navigation stack (AdrarUI.stack): detail slides in from the right, the view below moves a third */
 .k-stack{position:relative;overflow:hidden;isolation:isolate}
 .k-view{position:absolute;inset:0;background:var(--k-bg);transition:transform .5s var(--k-morph)}
 .k-view::after{content:"";position:absolute;inset:0;z-index:40;background:#000;opacity:var(--k-shade,0);pointer-events:none;transition:opacity .5s var(--k-morph)}
@@ -279,7 +279,7 @@ button.k-row:active,a.k-row:active{background:var(--k-fill3)}
 .k-vedge{position:absolute;left:0;top:0;bottom:0;width:22px;z-index:31;touch-action:none}
 :root[data-k-perf=low] .k-view.k-pv{box-shadow:0 0 0 .5px var(--k-glass-rim)}
 
-/* sheet with detents (AtlasUI.sheet): over everything, the tab bar stays where it is */
+/* sheet with detents (AdrarUI.sheet): over everything, the tab bar stays where it is */
 .k-scrim{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.28);opacity:0;transition:opacity .45s var(--k-ease)}
 .k-scrim.k-on{opacity:1}
 .k-sheet{position:fixed;left:0;right:0;bottom:0;z-index:51;height:calc(100% - var(--k-sat) - 10px);display:flex;flex-direction:column;color:var(--k-label);font-size:17px;line-height:1.29;
@@ -293,7 +293,7 @@ button.k-row:active,a.k-row:active{background:var(--k-fill3)}
 .k-sbody{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:0 var(--k-margin) calc(var(--k-sab) + 20px)}
 :root[data-k-perf=low] .k-sheet{box-shadow:0 0 0 .5px var(--k-glass-rim)}
 
-/* segmented control (AtlasUI.seg) */
+/* segmented control (AdrarUI.seg) */
 .k-seg{position:relative;display:flex;height:36px;padding:2px;border-radius:18px;background:var(--k-fill3);color:var(--k-label)}
 .k-seg button{position:relative;z-index:1;flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:center;gap:5px;padding:0 10px;border-radius:16px;
   font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .2s}
@@ -304,7 +304,7 @@ button.k-row:active,a.k-row:active{background:var(--k-fill3)}
   transition:transform .45s var(--k-spring)}
 :root[data-k-perf=low] .k-segsel{box-shadow:0 0 0 .5px var(--k-glass-rim)}
 
-/* search field (AtlasUI.search): the cancel button slides in, the field's capsule is clipped (no relayout) */
+/* search field (AdrarUI.search): the cancel button slides in, the field's capsule is clipped (no relayout) */
 .k-search{position:relative;display:flex;align-items:center;height:40px;font-size:17px;color:var(--k-label)}
 .k-search::before{content:"";position:absolute;inset:0;border-radius:20px;background:var(--k-fill3);clip-path:inset(0 0 0 0 round 20px);transition:clip-path .4s var(--k-morph)}
 .k-search.k-on{padding-right:var(--k-cw,80px)}
@@ -319,7 +319,7 @@ button.k-row:active,a.k-row:active{background:var(--k-fill3)}
 .k-search .k-scancel{position:absolute;right:0;top:0;bottom:0;padding:0 2px 0 12px;color:var(--k-tint);opacity:0;transform:translateX(16px);pointer-events:none;transition:opacity .25s,transform .4s var(--k-morph)}
 .k-search.k-on .k-scancel{opacity:1;transform:none;pointer-events:auto}
 
-/* context menu (AtlasUI.contextMenu): the pressed element lifts over a blurred scrim, the menu pops next to it */
+/* context menu (AdrarUI.contextMenu): the pressed element lifts over a blurred scrim, the menu pops next to it */
 .k-cmbg{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.16);-webkit-backdrop-filter:blur(14px) saturate(150%);backdrop-filter:blur(14px) saturate(150%);opacity:0;transition:opacity .3s var(--k-ease)}
 .k-cmbg.k-on{opacity:1}
 .k-cmpv{position:fixed!important;z-index:61;margin:0!important;border-radius:var(--k-cm-r,20px);overflow:hidden;pointer-events:none;transform-origin:50% 50%;
@@ -337,7 +337,7 @@ button.k-row:active,a.k-row:active{background:var(--k-fill3)}
 :root:is([data-k-perf=medium],[data-k-perf=low]) .k-cmbg{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(0,0,0,.32)}
 :root[data-k-perf=low] .k-cmpv{box-shadow:none}
 
-/* swipe actions on list rows (AtlasUI.swipe): the row slides over its action buttons */
+/* swipe actions on list rows (AdrarUI.swipe): the row slides over its action buttons */
 .k-swp{position:relative;overflow:hidden}
 .k-swp>.k-row{z-index:1;background:var(--k-bg2);touch-action:pan-y;transition:transform .42s var(--k-morph)}
 .k-swp.k-drag>.k-row{transition:none}
@@ -364,7 +364,7 @@ button.k-row:active,a.k-row:active{background:var(--k-fill3)}
 .k-empty p{margin:0;max-width:300px}
 .k-empty .k-btn{margin-top:14px}
 
-/* large detail header (AtlasUI.hero): art that parallaxes, stretches when pulled and fades/blurs under the bar */
+/* large detail header (AdrarUI.hero): art that parallaxes, stretches when pulled and fades/blurs under the bar */
 .k-hero{position:relative;height:var(--k-hero-h,calc(var(--k-sat) + 320px));display:flex;flex-direction:column;justify-content:flex-end;color:#fff;clip-path:inset(-100vh 0 0 0)}
 .k-hart{position:absolute;inset:0;background:var(--k-fill) center/cover no-repeat;transform-origin:50% 100%}
 .k-hart.k-hblur{filter:blur(24px) saturate(140%);opacity:0;inset:-24px}

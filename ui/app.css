@@ -1,5 +1,5 @@
 /* Todo el marco usa los tokens de la capa de interfaz (--k-*) y sigue el modo claro u oscuro del sistema.
-   Acento naranja de Atlas Command; html:root:not() gana a las reglas de ui.css en los dos modos. La conversación es como Mensajes. */
+   Acento naranja de adrar; html:root:not() gana a las reglas de ui.css en los dos modos. La conversación es como Mensajes. */
 html:root:not(.k-x){--k-tint:#e07a44}
 :root{--chat-bg:#fff;--bub-in:#e9e9eb;--card:#f2f2f7;--blue:#007aff;--term-tx:#d6d9d3;--code-bg:#1c1d21;--code-tx:#e4e6e1}
 @media (prefers-color-scheme:dark){:root:not(.k-scheme-light){--chat-bg:#000;--bub-in:#262628;--card:#1c1c1e;--blue:#0a84ff}}
@@ -23,7 +23,7 @@ h1,h2,h3,p{margin:0}
 .k-btn.k-gray.dng{color:var(--k-red)}
 .k-btn:disabled{opacity:.5}
 
-/* ---------- armazón: una vista por pestaña, cada una con su pila (AtlasUI.stack) y su scroll ---------- */
+/* ---------- armazón: una vista por pestaña, cada una con su pila (AdrarUI.stack) y su scroll ---------- */
 .tabv{position:fixed;left:0;right:0;top:0;bottom:var(--kb,0px)}
 .k-vsc{overflow-x:hidden}
 .pg{max-width:720px;margin:0 auto;padding:0 calc(var(--k-margin) + var(--k-sar)) 28px calc(var(--k-margin) + var(--k-sal))}
@@ -300,7 +300,7 @@ html.kb .composer{padding-bottom:8px}
   padding:6px calc(12px + var(--k-sar)) 12px calc(12px + var(--k-sal));white-space:pre;color:var(--term-tx);font:var(--fs,12px)/1.32 var(--k-mono);letter-spacing:0;tab-size:4;background:var(--k-bg)}
 .sessv.tmode>.k-vsc,.sessv.tmode>.jump{display:none}
 
-/* ---------- hojas (AtlasUI.sheet) ---------- */
+/* ---------- hojas (AdrarUI.sheet) ---------- */
 .k-sbody .k-list{margin-top:4px}
 .k-sbody .k-sec{margin:24px 16px 7px}
 .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:18px 8px;padding:8px 0 2px}

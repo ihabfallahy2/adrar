@@ -24,7 +24,7 @@ class Rules(unittest.TestCase):
                     "PATH": f"{self.tmp / 'bin'}:{os.environ['PATH']}", "SHELL": "/bin/sh"}
         self.old = {k: os.environ.get(k) for k in self.env}
         os.environ.update(self.env)
-        spec = importlib.util.spec_from_file_location("atlas_command_rules", ROOT / "atlas_command.py")
+        spec = importlib.util.spec_from_file_location("adrar_rules", ROOT / "adrar.py")
         self.m = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.m)
         self.repo = self.tmp / "repo"
@@ -266,7 +266,7 @@ class Rules(unittest.TestCase):
         info = m.rules_save("local", str(self.repo), {"stop_at": "pr"}, "be brief", session="claude:" + self.SID)     # deprecated policy still accepted
         self.assertEqual(m.rules_tell(t, m.rules_chat_message(info["local"])), "")
         self.assertEqual(said[0][0], t["name"])
-        for part in ("Rules for this chat updated (Atlas Command)", "be brief", "stop once the pull request is open", m.RULES_PRECEDENCE):
+        for part in ("Rules for this chat updated (adrar)", "be brief", "stop once the pull request is open", m.RULES_PRECEDENCE):
             self.assertIn(part, said[0][1])
         self.assertNotIn("\nG", said[0][1])
         said.clear()

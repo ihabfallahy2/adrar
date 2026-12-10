@@ -7,7 +7,7 @@
    releer) se vuelve a pedir enseguida, de modo que el dato nuevo llega sin esperar al siguiente turno. Todo se detiene con el
    panel oculto. */
 (function () {
-  const A = window.AtlasI18n;
+  const A = window.AdrarI18n;
   Object.assign(A.dict.en, {
     "wk.tab": "Work", "wk.issue": "Issue", "wk.pr": "Pull request", "wk.link": "Link issue", "wk.change": "Change", "wk.unlink": "Unlink issue",
     "wk.pick": "Pick an issue", "wk.noissues": "There are no open issues to link.", "wk.linked": "Issue linked", "wk.unlinked": "Issue unlinked",
@@ -18,7 +18,7 @@
     "wk.related": "Related", "wk.f.all": "All", "wk.f.pr": "PRs", "wk.f.issue": "Issues", "wk.f.run": "Runs",
     "wk.openrepo": "Open repository", "wk.norelated": "Nothing open in this repository.", "wk.refresh": "Refresh",
     "wk.upd.now": "Updated just now", "wk.upd": "Updated {t} ago", "wk.upd.none": "Not updated yet", "wk.refresherr": "Could not refresh: {e}",
-    "wk.create": "Nothing on GitHub for this branch yet.", "wk.readonly": "Creating issues and pull requests from here needs ATLAS_GITHUB_WRITE=1.",
+    "wk.create": "Nothing on GitHub for this branch yet.", "wk.readonly": "Creating issues and pull requests from here needs ADRAR_GITHUB_WRITE=1.",
     "wk.r.success": "Passed", "wk.r.failure": "Failed", "wk.r.cancelled": "Cancelled", "wk.r.timed_out": "Timed out", "wk.r.skipped": "Skipped",
     "wk.kind.pr": "Pull request", "wk.kind.issue": "Issue", "wk.kind.run": "Run", "wk.changes": "Changes", "wk.commentsn": ["{n} comment", "{n} comments"],
     "wk.base": "into {b}", "wk.repo": "Repository", "wk.openprs": "Open pull requests", "wk.openissues": "Open issues", "wk.branchruns": "Latest runs on {b}", "wk.none": "None",
@@ -33,7 +33,7 @@
     "wk.related": "Relacionado", "wk.f.all": "Todo", "wk.f.pr": "PR", "wk.f.issue": "Incidencias", "wk.f.run": "Ejecuciones",
     "wk.openrepo": "Abrir repositorio", "wk.norelated": "No hay nada abierto en este repositorio.", "wk.refresh": "Actualizar",
     "wk.upd.now": "Actualizado ahora mismo", "wk.upd": "Actualizado hace {t}", "wk.upd.none": "Sin actualizar aún", "wk.refresherr": "No se pudo actualizar: {e}",
-    "wk.create": "Aún no hay nada en GitHub para esta rama.", "wk.readonly": "Crear incidencias y pull requests desde aquí necesita ATLAS_GITHUB_WRITE=1.",
+    "wk.create": "Aún no hay nada en GitHub para esta rama.", "wk.readonly": "Crear incidencias y pull requests desde aquí necesita ADRAR_GITHUB_WRITE=1.",
     "wk.r.success": "Correcta", "wk.r.failure": "Fallida", "wk.r.cancelled": "Cancelada", "wk.r.timed_out": "Tiempo agotado", "wk.r.skipped": "Omitida",
     "wk.kind.pr": "Pull request", "wk.kind.issue": "Incidencia", "wk.kind.run": "Ejecución", "wk.changes": "Cambios", "wk.commentsn": ["{n} comentario", "{n} comentarios"],
     "wk.base": "hacia {b}", "wk.repo": "Repositorio", "wk.openprs": "Pull requests abiertos", "wk.openissues": "Incidencias abiertas", "wk.branchruns": "Últimas ejecuciones en {b}", "wk.none": "Ninguno",
@@ -420,7 +420,7 @@ function WorkView(env) {
       kindIcon(x.t, "wk-k-" + x.st), el("span", { class: "wk-rt" }, el("b", {}, x.title || ""), el("span", { class: "wk-mut" }, x.who ? [wbAv(x.who), " "] : null, tr("wk.kind." + x.t) + " · " + x.sub + " · " + tsAgo(x.at))),
       el("span", { class: "wk-st wk-s-" + x.st }, x.t === "run" ? x.extra : x.extra || (x.st === "draft" ? tr("gh.s.draft") : tr("gh.s.open")))), act(x)))) : el("p", { class: "wk-mut" }, tr("wk.norelated")));
     const g = rel.github, openRepo = () => {
-      if (window.Atlas && typeof window.Atlas.openRepository === "function") window.Atlas.openRepository(g.repo);
+      if (window.Adrar && typeof window.Adrar.openRepository === "function") window.Adrar.openRepository(g.repo);
       else if (ghUrl("https://github.com/" + g.repo)) window.open("https://github.com/" + g.repo, "_blank", "noopener,noreferrer");
     };
     kids.push(el("div", { class: "wk-acts" }, el("button", { type: "button", class: "k-btn k-gray k-sm wk-openrepo", onclick: openRepo }, tr("wk.openrepo") + " ", el("span", { class: "wk-mut" }, g.repo))));
@@ -441,7 +441,7 @@ function WorkView(env) {
     const kids = [el("h3", { class: "wk-h" }, tr("wk.repo")), ...blk("wk-l-pr", tr("wk.openprs"), "pr", newest(rel.prs, "updated")),
       ...blk("wk-l-issue", tr("wk.openissues"), "issue", newest(rel.issues, "updated")),
       ...blk("wk-l-run", tr("wk.branchruns", { b: branch }), "run", runsOf())];
-    const openRepo = () => { if (window.Atlas && typeof window.Atlas.openRepository === "function") window.Atlas.openRepository(g.repo); else if (ghUrl("https://github.com/" + g.repo)) window.open("https://github.com/" + g.repo, "_blank", "noopener,noreferrer"); };
+    const openRepo = () => { if (window.Adrar && typeof window.Adrar.openRepository === "function") window.Adrar.openRepository(g.repo); else if (ghUrl("https://github.com/" + g.repo)) window.open("https://github.com/" + g.repo, "_blank", "noopener,noreferrer"); };
     kids.push(el("div", { class: "wk-acts" }, el("button", { type: "button", class: "k-btn k-gray k-sm wk-openrepo", onclick: openRepo }, tr("wk.openrepo") + " ", el("span", { class: "wk-mut" }, g.repo))));
     return el("section", { class: "wk-sec wk-repo" }, ...kids);
   }

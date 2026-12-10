@@ -4,9 +4,9 @@
    Datos: GET/POST /api/rules (scope global | project con cwd | local con term o session), GET /api/rules/files y POST /api/rules/file
    (archivos de reglas propios de cada CLI: el cliente manda un id fijo y el hash del que editó, nunca una ruta). */
 (function () {
-  const A = window.AtlasI18n;
+  const A = window.AdrarI18n;
   Object.assign(A.dict.en, {
-    "rl.sec": "Rules for agents", "rl.sec.sub": "Write rules in Markdown at three levels: global, project and chat. Chat rules override project rules, which override global rules. Agents you start or resume from now on receive them. Atlas Command does not enforce them. A chat's own rules are set from the chat's menu.",
+    "rl.sec": "Rules for agents", "rl.sec.sub": "Write rules in Markdown at three levels: global, project and chat. Chat rules override project rules, which override global rules. Agents you start or resume from now on receive them. adrar does not enforce them. A chat's own rules are set from the chat's menu.",
     "rl.global": "Global rules", "rl.project": "Project rules", "rl.menu": "Rules for this chat…", "rl.chat": "Rules for this chat", "rl.sheet": "Rules for agents",
     "rl.global.t": "Apply to every project. Project and chat rules override them.", "rl.project.t": "Apply to one project and override the global rules.",
     "rl.chat.t": "Apply to this chat only and override project and global rules.",
@@ -33,7 +33,7 @@
     "rl.nf.confirmq": "Writing changes this file on disk right away. Review the differences, then confirm.", "rl.nf.edited": "Edited content", "rl.nf.cur": "Current file"
   });
   Object.assign(A.dict.es, {
-    "rl.sec": "Reglas para los agentes", "rl.sec.sub": "Escribe reglas en Markdown en tres niveles: global, de proyecto y de chat. Las del chat sustituyen a las del proyecto, que sustituyen a las globales. Los agentes que inicies o reanudes a partir de ahora las reciben. Atlas Command no las impone. Las reglas propias de un chat se fijan desde su menú.",
+    "rl.sec": "Reglas para los agentes", "rl.sec.sub": "Escribe reglas en Markdown en tres niveles: global, de proyecto y de chat. Las del chat sustituyen a las del proyecto, que sustituyen a las globales. Los agentes que inicies o reanudes a partir de ahora las reciben. adrar no las impone. Las reglas propias de un chat se fijan desde su menú.",
     "rl.global": "Reglas globales", "rl.project": "Reglas de proyecto", "rl.menu": "Reglas de este chat…", "rl.chat": "Reglas de este chat", "rl.sheet": "Reglas para los agentes",
     "rl.global.t": "Valen para todos los proyectos. Las del proyecto y las del chat las sustituyen.", "rl.project.t": "Valen para un proyecto y sustituyen a las globales.",
     "rl.chat.t": "Valen solo para este chat y sustituyen a las del proyecto y las globales.",
@@ -62,7 +62,7 @@
 
 
   /* The text agents receive: the same as the server's rules_render (the live preview is checked against it). */
-  const RL = { head: "Rules set in Atlas Command for this session:", titles: [["local", "Chat rules"], ["project", "Project rules"], ["global", "Global rules"]] };
+  const RL = { head: "Rules set in adrar for this session:", titles: [["local", "Chat rules"], ["project", "Project rules"], ["global", "Global rules"]] };
   function renderRules(rules, precedence) {
     const free = RL.titles.map(([k, t]) => [t, (rules[k] || "").trim()]).filter(x => x[1]);
     const parts = free.map(([t, r]) => "## " + t + "\n" + r);

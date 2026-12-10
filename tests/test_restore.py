@@ -13,15 +13,15 @@ class Restore(unittest.TestCase):
         fake.write_text("#!/bin/sh\necho \"$@\" > \"$HOME/args.txt\"\nsleep 30\n")
         fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
         self.env = {"HOME": str(self.tmp), "PATH": f"{self.tmp / 'bin'}:{os.environ['PATH']}",
-                    "ATLAS_TMUX_SOCKET": f"t{os.getpid()}", "SHELL": "/bin/sh"}
+                    "ADRAR_TMUX_SOCKET": f"t{os.getpid()}", "SHELL": "/bin/sh"}
         self.old = {k: os.environ.get(k) for k in self.env}
         os.environ.update(self.env)
-        spec = importlib.util.spec_from_file_location("atlas_command_t", ROOT / "atlas_command.py")
+        spec = importlib.util.spec_from_file_location("adrar_t", ROOT / "adrar.py")
         self.m = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.m)
 
     def tearDown(self):
-        subprocess.run(["tmux", "-L", self.env["ATLAS_TMUX_SOCKET"], "kill-server"], capture_output=True)
+        subprocess.run(["tmux", "-L", self.env["ADRAR_TMUX_SOCKET"], "kill-server"], capture_output=True)
         for k, v in self.old.items():
             os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
         shutil.rmtree(self.tmp, ignore_errors=True)
@@ -51,20 +51,20 @@ class Restore(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.m.resume_args("claude", "claude:$(rm -rf ~)")
 
-    def test_atlas_command_run_uses_socket_and_safe_gemini_mode(self):
+    def test_adrar_run_uses_socket_and_safe_gemini_mode(self):
         agy = self.tmp / "bin" / "agy"
         agy.write_text("#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$HOME/agy-args.txt\"\nsleep 30\n")
         agy.chmod(agy.stat().st_mode | stat.S_IEXEC)
         env = os.environ.copy()
         try:
-            subprocess.run([str(ROOT / "atlas-command-run"), "gemini"], cwd=self.tmp, env=env,
+            subprocess.run([str(ROOT / "adrar-run"), "gemini"], cwd=self.tmp, env=env,
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=2, check=False)
         except subprocess.TimeoutExpired:
             pass
         time.sleep(0.3)
-        sessions = subprocess.run(["tmux", "-L", self.env["ATLAS_TMUX_SOCKET"], "list-sessions", "-F", "#{session_name}"],
+        sessions = subprocess.run(["tmux", "-L", self.env["ADRAR_TMUX_SOCKET"], "list-sessions", "-F", "#{session_name}"],
                                   capture_output=True, text=True, check=False).stdout
-        self.assertIn("atlas-gemini-", sessions)
+        self.assertIn("adrar-gemini-", sessions)
         self.assertEqual((self.tmp / "agy-args.txt").read_text().splitlines(), ["--mode", "accept-edits"])
 
 

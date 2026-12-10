@@ -37,14 +37,14 @@ def git(cwd, *a):
 class Home(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
-        self.keys = ("HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "ATLAS_GITHUB", "PATH", "ATLAS_TMUX_SOCKET")
+        self.keys = ("HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "ADRAR_GITHUB", "PATH", "ADRAR_TMUX_SOCKET")
         self.old = {k: os.environ.get(k) for k in self.keys}
         self.bin = self.tmp / "bin"
         self.bin.mkdir()
         os.environ.update({"HOME": str(self.tmp), "XDG_CONFIG_HOME": str(self.tmp / "c"), "XDG_STATE_HOME": str(self.tmp / "s"),
-                           "ATLAS_TMUX_SOCKET": f"h{os.getpid()}"})
-        os.environ.pop("ATLAS_GITHUB", None)
-        spec = importlib.util.spec_from_file_location("atlas_command_home", ROOT / "atlas_command.py")
+                           "ADRAR_TMUX_SOCKET": f"h{os.getpid()}"})
+        os.environ.pop("ADRAR_GITHUB", None)
+        spec = importlib.util.spec_from_file_location("adrar_home", ROOT / "adrar.py")
         self.m = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.m)
         # the fixtures live under the system temp dir: do not treat that as "temporary" in these tests
@@ -76,7 +76,7 @@ class Home(unittest.TestCase):
         os.utime(f, (t, t))
 
     def test_temporary_detection(self):
-        real = importlib.util.spec_from_file_location("atlas_command_home2", ROOT / "atlas_command.py")
+        real = importlib.util.spec_from_file_location("adrar_home2", ROOT / "adrar.py")
         m = importlib.util.module_from_spec(real)
         real.loader.exec_module(m)
         self.assertTrue(m.is_temporary("/tmp/x"))
@@ -126,7 +126,7 @@ class Home(unittest.TestCase):
         self.assertEqual([(w["cwd"], w["branch"]) for w in p["worktrees"]], [(str(wt), "feat")])
 
     def test_projects_github(self):
-        os.environ["ATLAS_GITHUB"] = "1"
+        os.environ["ADRAR_GITHUB"] = "1"
         a = self.repo("alpha", remote="git@github.com:o/alpha.git")
         self.sess(a, "a1")
         p = self.m.projects_payload()["projects"][0]
@@ -159,7 +159,7 @@ esac
         self.assertEqual(self.m.mywork_info(), {"available": False, "reason": "disabled"})
 
     def test_mywork(self):
-        os.environ["ATLAS_GITHUB"] = "1"
+        os.environ["ADRAR_GITHUB"] = "1"
         self.gh()
         first = self.m.mywork_info()
         self.assertTrue(first["loading"])
@@ -179,7 +179,7 @@ esac
         self.assertEqual(len((self.tmp / "q.log").read_text().splitlines()), n)   # cached
 
     def test_mywork_error(self):
-        os.environ["ATLAS_GITHUB"] = "1"
+        os.environ["ADRAR_GITHUB"] = "1"
         self.gh(fail=True)
         self.m.mywork_info()
         for _ in range(100):
@@ -230,7 +230,7 @@ esac
         self.assertEqual(self.m.prmap_info(), {"available": False, "reason": "disabled", "repos": {}})
 
     def test_prmap(self):
-        os.environ["ATLAS_GITHUB"] = "1"
+        os.environ["ADRAR_GITHUB"] = "1"
         a = self.repo("alpha", remote="git@github.com:o/alpha.git")
         self.sess(a, "a1")
         self.repo("nogit-remote")
@@ -369,14 +369,14 @@ esac
         self.assertEqual((f["lanes"][0]["release"], f["pr"]["number"], [x["state"] for x in f["stages"]]), (True, 20, ["done"] * 4))
 
     def test_prmap_failure_is_empty(self):
-        os.environ["ATLAS_GITHUB"] = "1"
+        os.environ["ADRAR_GITHUB"] = "1"
         self.sess(self.repo("alpha", remote="git@github.com:o/alpha.git"), "a1")
         self.gh(fail=True)
         self.m.prmap_info()
         self.assertEqual(self.prmap_settled()["repos"], {"o/alpha": {}})
 
     def test_mywork_gh_missing(self):
-        os.environ["ATLAS_GITHUB"] = "1"
+        os.environ["ADRAR_GITHUB"] = "1"
         os.environ["PATH"] = str(self.bin)
         self.m.mywork_info()
         for _ in range(100):
@@ -424,7 +424,7 @@ esac
                 c.request("GET", path)
                 self.assertEqual(c.getresponse().status, 401)
                 c = http.client.HTTPConnection("127.0.0.1", srv.server_address[1], timeout=10)
-                c.request("GET", path, headers={"X-Atlas-Token": self.m.Handler.token})
+                c.request("GET", path, headers={"X-Adrar-Token": self.m.Handler.token})
                 r = c.getresponse()
                 body = r.read()
                 self.assertEqual(r.status, 200)

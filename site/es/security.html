@@ -3,45 +3,45 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Seguridad · Atlas Command</title>
-<meta name="description" content="Cómo protege Atlas Command el acceso y cómo exponerlo con seguridad.">
+<title>Seguridad · adrar</title>
+<meta name="description" content="Cómo protege adrar el acceso y cómo exponerlo con seguridad.">
 <meta name="color-scheme" content="dark light">
 <link rel="stylesheet" href="../style.css">
 <script src="../site.js" defer data-copy="Copiar" data-copied="Copiado"></script>
 </head>
 <body>
 <a class="skip" href="#main">Saltar al contenido</a>
-<header class="top"><div class="wrap bar"><a class="brand" href="index.html">Atlas Command</a><nav aria-label="Main"><a href="index.html">Inicio</a><a href="install.html">Instalar</a><a href="configuration.html">Configuración</a><a href="security.html" aria-current="page">Seguridad</a><a href="automations.html">Automatizaciones</a><a href="extensions.html">Extensiones</a><a href="faq.html">Preguntas</a></nav><a class="lang" href="../security.html" hreflang="en" lang="en">English</a></div></header>
+<header class="top"><div class="wrap bar"><a class="brand" href="index.html">adrar</a><nav aria-label="Main"><a href="index.html">Inicio</a><a href="install.html">Instalar</a><a href="configuration.html">Configuración</a><a href="security.html" aria-current="page">Seguridad</a><a href="automations.html">Automatizaciones</a><a href="extensions.html">Extensiones</a><a href="faq.html">Preguntas</a></nav><a class="lang" href="../security.html" hreflang="en" lang="en">English</a></div></header>
 <main id="main" class="wrap">
 
 <h1>Seguridad</h1>
-<div class="note"><strong>El token es control total de tu cuenta de usuario.</strong> Quien lo tenga puede hacer que un agente ejecute comandos como tú. Trátalo como una clave SSH: no lo pegues en chats, capturas ni informes de incidencias. Se guarda en <code>~/.config/atlas-command/token</code> con modo 600; <code>./atlas-command rotate-token</code> lo sustituye.</div>
+<div class="note"><strong>El token es control total de tu cuenta de usuario.</strong> Quien lo tenga puede hacer que un agente ejecute comandos como tú. Trátalo como una clave SSH: no lo pegues en chats, capturas ni informes de incidencias. Se guarda en <code>~/.config/adrar/token</code> con modo 600; <code>./adrar rotate-token</code> lo sustituye.</div>
 <h2>Qué lo protege</h2>
 <ul><li><strong>Solo loopback por defecto.</strong> El servidor escucha en <code>127.0.0.1</code>. Escuchar en otra dirección imprime un aviso.</li>
-<li><strong>Comprobación de Host.</strong> Cada petición debe llevar un <code>Host</code> que sea <code>localhost</code>, <code>127.0.0.1</code>, <code>::1</code>, la dirección en la que escucha o un nombre de <code>ATLAS_ALLOWED_HOSTS</code>; si no, 403. Protege contra el DNS rebinding.</li>
-<li><strong>Comprobación de Origin.</strong> Las peticiones con cabecera <code>Origin</code> deben ser del mismo origen, y un POST autenticado solo por cookie debe llevarla. Los scripts pueden hacer POST sin <code>Origin</code> con la cabecera <code>X-Atlas-Token</code>. Los endpoints JSON exigen <code>Content-Type: application/json</code>.</li>
+<li><strong>Comprobación de Host.</strong> Cada petición debe llevar un <code>Host</code> que sea <code>localhost</code>, <code>127.0.0.1</code>, <code>::1</code>, la dirección en la que escucha o un nombre de <code>ADRAR_ALLOWED_HOSTS</code>; si no, 403. Protege contra el DNS rebinding.</li>
+<li><strong>Comprobación de Origin.</strong> Las peticiones con cabecera <code>Origin</code> deben ser del mismo origen, y un POST autenticado solo por cookie debe llevarla. Los scripts pueden hacer POST sin <code>Origin</code> con la cabecera <code>X-Adrar-Token</code>. Los endpoints JSON exigen <code>Content-Type: application/json</code>.</li>
 <li><strong>Cookie.</strong> <code>HttpOnly; SameSite=Strict</code>, más <code>Secure</code> sobre HTTPS.</li>
 <li><strong>Comparación del token en tiempo constante.</strong></li>
-<li><strong>Subidas</strong> solo a una carpeta <code>.atlas-command/uploads</code> por proyecto, con límite de tamaño.</li>
+<li><strong>Subidas</strong> solo a una carpeta <code>.adrar/uploads</code> por proyecto, con límite de tamaño.</li>
 <li><strong>Las extensiones</strong> solo se sirven a clientes autenticados.</li></ul>
 <h2>Lo que nunca hace</h2>
 <ul><li>Rechaza <code>--dangerously-skip-permissions</code> para Claude Code y Codex.</li>
 <li>Rechaza el modo automático de Gemini (<code>agy</code>), porque debilita las aprobaciones.</li>
 <li>No lee ni reutiliza las credenciales de las CLIs de agentes: cada CLI sigue usando su propia sesión.</li>
 <li>Usa solo la biblioteca estándar de Python y no tiene analítica ni telemetría propia.</li></ul>
-<h2>Terminales extra</h2><p>La pestana "+" del panel ejecuta una shell o un comando en un terminal tmux nuevo (<code>POST /api/run</code>). Esta tras el mismo token y las mismas comprobaciones de Host/Origin que lanzar un agente y tiene el mismo poder: ejecuta lo que escribes como tu usuario, en una carpeta que debe existir. Nunca se tratan como agentes. Con <code>ATLAS_GITHUB=1</code> las vistas de GitHub cargan ademas avatares de 20 px desde <code>github.com</code>; sin ello nunca se pide una imagen externa.</p>
-<h2>Acciones de escritura en GitHub</h2><p>Con <code>ATLAS_GITHUB=1</code> la pestaña GitHub solo lee, con tu propio inicio de sesión de <code>gh</code>. Escribir es un permiso aparte, <code>ATLAS_GITHUB_WRITE=1</code>, desactivado por defecto. Si lo activas, quien tenga el token puede comentar, crear incidencias y PR, cambiar etiquetas, revisar, fusionar y relanzar trabajos con tus permisos de <code>gh</code>: mantén el servidor en loopback o tras tu propio acceso de confianza. Cada acción exige un diálogo de confirmación explícito con el repositorio, el número y el texto exacto; cancelar no hace nada. El servidor además comprueba el indicador, el token, Host y Origin, valida cada valor de forma estricta (repositorio, números, ids), limita los tamaños (texto 65 KB, título 256 caracteres), acepta solo el repositorio de la sesión o uno de tus proyectos recientes, pasa el texto por un archivo temporal privado y nunca por una shell, y no registra el texto. Fusionar exige que la PR sea fusionable; las comprobaciones fallidas piden una segunda confirmación. Atlas Command nunca sube una rama por ti.</p><h2>Acceder desde otro dispositivo</h2>
+<h2>Terminales extra</h2><p>La pestana "+" del panel ejecuta una shell o un comando en un terminal tmux nuevo (<code>POST /api/run</code>). Esta tras el mismo token y las mismas comprobaciones de Host/Origin que lanzar un agente y tiene el mismo poder: ejecuta lo que escribes como tu usuario, en una carpeta que debe existir. Nunca se tratan como agentes. Con <code>ADRAR_GITHUB=1</code> las vistas de GitHub cargan ademas avatares de 20 px desde <code>github.com</code>; sin ello nunca se pide una imagen externa.</p>
+<h2>Acciones de escritura en GitHub</h2><p>Con <code>ADRAR_GITHUB=1</code> la pestaña GitHub solo lee, con tu propio inicio de sesión de <code>gh</code>. Escribir es un permiso aparte, <code>ADRAR_GITHUB_WRITE=1</code>, desactivado por defecto. Si lo activas, quien tenga el token puede comentar, crear incidencias y PR, cambiar etiquetas, revisar, fusionar y relanzar trabajos con tus permisos de <code>gh</code>: mantén el servidor en loopback o tras tu propio acceso de confianza. Cada acción exige un diálogo de confirmación explícito con el repositorio, el número y el texto exacto; cancelar no hace nada. El servidor además comprueba el indicador, el token, Host y Origin, valida cada valor de forma estricta (repositorio, números, ids), limita los tamaños (texto 65 KB, título 256 caracteres), acepta solo el repositorio de la sesión o uno de tus proyectos recientes, pasa el texto por un archivo temporal privado y nunca por una shell, y no registra el texto. Fusionar exige que la PR sea fusionable; las comprobaciones fallidas piden una segunda confirmación. adrar nunca sube una rama por ti.</p><h2>Acceder desde otro dispositivo</h2>
 <p>No expongas el puerto HTTP sin cifrar a internet. Prefiere una de estas opciones, en este orden:</p>
 <ol><li><strong>Túnel SSH</strong>, manteniendo loopback:<div class="code"><button class="copy" type="button" data-copy></button><pre><code>ssh -L 8790:127.0.0.1:8790 tu-usuario@tu-equipo
 # luego abre http://127.0.0.1:8790/ en tu dispositivo</code></pre></div></li>
-<li><strong>Una red privada como Tailscale.</strong> Permite el nombre con el que llegas a la máquina:<div class="code"><button class="copy" type="button" data-copy></button><pre><code>ATLAS_ALLOWED_HOSTS=mi-equipo.ejemplo-tailnet.ts.net</code></pre></div>Mantén el bind a loopback y publícalo con la función de proxy de esa red, o escucha en la dirección de la interfaz privada si entiendes la exposición.</li>
-<li><strong>Un proxy inverso con TLS.</strong> Define ambas variables para que pasen las comprobaciones de Host y la cookie se marque <code>Secure</code>:<div class="code"><button class="copy" type="button" data-copy></button><pre><code>ATLAS_ALLOWED_HOSTS=atlas.example.org
-ATLAS_TRUST_PROXY=1</code></pre></div>El proxy debe enviar <code>X-Forwarded-Proto: https</code> y conviene que añada su propia autenticación si otras personas pueden llegar a él.</li></ol>
-<p>Si sospechas que el token se filtró, ejecuta <code>./atlas-command rotate-token</code>, reinicia el servicio y abre el nuevo enlace en tus dispositivos. Rotarlo cierra la sesión en todos los dispositivos. La cookie de acceso dura 30 días y se renueva mientras usas la aplicación, así que una copia sin uso caduca.</p>
+<li><strong>Una red privada como Tailscale.</strong> Permite el nombre con el que llegas a la máquina:<div class="code"><button class="copy" type="button" data-copy></button><pre><code>ADRAR_ALLOWED_HOSTS=mi-equipo.ejemplo-tailnet.ts.net</code></pre></div>Mantén el bind a loopback y publícalo con la función de proxy de esa red, o escucha en la dirección de la interfaz privada si entiendes la exposición.</li>
+<li><strong>Un proxy inverso con TLS.</strong> Define ambas variables para que pasen las comprobaciones de Host y la cookie se marque <code>Secure</code>:<div class="code"><button class="copy" type="button" data-copy></button><pre><code>ADRAR_ALLOWED_HOSTS=adrar.example.org
+ADRAR_TRUST_PROXY=1</code></pre></div>El proxy debe enviar <code>X-Forwarded-Proto: https</code> y conviene que añada su propia autenticación si otras personas pueden llegar a él.</li></ol>
+<p>Si sospechas que el token se filtró, ejecuta <code>./adrar rotate-token</code>, reinicia el servicio y abre el nuevo enlace en tus dispositivos. Rotarlo cierra la sesión en todos los dispositivos. La cookie de acceso dura 30 días y se renueva mientras usas la aplicación, así que una copia sin uso caduca.</p>
 <h2>Las extensiones corren con todos los privilegios de la página</h2>
 <p>Un script de extensión puede usar la API autenticada con el token y controlar todas las sesiones. Instala solo archivos que hayas escrito o en los que confíes. Consulta <a href="extensions.html">Extensiones</a>.</p>
 
 </main>
-<footer class="wrap foot"><p>Atlas Command es un proyecto independiente. Claude Code, Codex y Gemini CLI son productos de sus respectivos titulares y se usan aquí solo para describir la compatibilidad.</p></footer>
+<footer class="wrap foot"><p>adrar es un proyecto independiente. Claude Code, Codex y Gemini CLI son productos de sus respectivos titulares y se usan aquí solo para describir la compatibilidad.</p></footer>
 </body>
 </html>

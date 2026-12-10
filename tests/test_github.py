@@ -31,10 +31,10 @@ class GitHub(unittest.TestCase):
         self.work = self.tmp / "w"
         self.work.mkdir()
         self.log = self.tmp / "gh.log"
-        self.env = {k: os.environ.get(k) for k in ("PATH", "ATLAS_GITHUB", "HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME")}
+        self.env = {k: os.environ.get(k) for k in ("PATH", "ADRAR_GITHUB", "HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME")}
         os.environ.update({"HOME": str(self.tmp), "XDG_CONFIG_HOME": str(self.tmp / "c"), "XDG_STATE_HOME": str(self.tmp / "s"),
-                           "PATH": f"{self.bin}:{self.env['PATH']}", "ATLAS_GITHUB": "1"})
-        spec = importlib.util.spec_from_file_location("atlas_command_gh", ROOT / "atlas_command.py")
+                           "PATH": f"{self.bin}:{self.env['PATH']}", "ADRAR_GITHUB": "1"})
+        spec = importlib.util.spec_from_file_location("adrar_gh", ROOT / "adrar.py")
         self.m = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.m)
         self.git(remote="git@github.com:o/r.git")
@@ -82,7 +82,7 @@ esac
         return self.log.read_text().splitlines() if self.log.exists() else []
 
     def test_disabled_never_calls_gh(self):
-        os.environ["ATLAS_GITHUB"] = "0"
+        os.environ["ADRAR_GITHUB"] = "0"
         self.assertEqual(self.m.github_info(str(self.work)), {"available": False, "reason": "disabled"})
         self.assertEqual(self.calls(), [])
 
