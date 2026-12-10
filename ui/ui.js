@@ -892,7 +892,7 @@
   /* swipe(row, {leading, trailing, full}): row actions [{label, icon, color: 'red'|'orange'|'tint'|'green'|'gray'|css, onTap}];
      a long swipe runs the first action of that side (full: false turns it off). Returns {el, close, open(side)}. */
   let swOpen = null, swDoc = false;
-  const swColor = c => ({ red: 'var(--k-red)', orange: 'var(--k-orange)', tint: 'var(--k-tint)', blue: 'var(--k-tint)', green: 'var(--k-green)', yellow: 'var(--k-yellow)', gray: '#8e8e93' }[c] || cssOk(c));
+  const swColor = c => ({ red: 'var(--k-red)', orange: 'var(--k-orange)', tint: 'var(--k-tint)', blue: 'var(--k-tint)', green: 'var(--k-green)', yellow: 'var(--k-yellow)', gray: 'var(--k-label2)' }[c] || cssOk(c));
   function swipe(row, o = {}) {
     const w = mk('div', 'k-swp');
     row.parentNode && row.parentNode.insertBefore(w, row);
@@ -919,7 +919,7 @@
         if (Math.abs(v) > lim && o.full === false) v = Math.sign(v) * (lim + (Math.abs(v) - lim) * 0.25);
         place(v);
         const list = v > 0 ? o.leading : o.trailing;
-        w.style.background = Math.abs(v) > lim && list ? (swColor(list[0].color) || '#8e8e93') : '';
+        w.style.background = Math.abs(v) > lim && list ? (swColor(list[0].color) || 'var(--k-label2)') : '';
       },
       end: (dx, dy, vx) => {
         w.classList.remove('k-drag');
