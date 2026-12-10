@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### App shell and Home as on the design boards (#174)
+- A **top bar** on every screen size: the symbol (it breathes while any agent works), the `adrar` wordmark, five section tabs (Agents, My work, Repositories, History, Automations; the active one is tinted), a Settings gear and live counters with state icons. On phones it sits above the root screens and the tabs scroll sideways under the logo; the bottom tab bar keeps working. The sidebar with the session list stays below the bar on desktop and tablet; History on the desktop shows the existing history list (with its search field), and Search is on Ctrl/Cmd+K. The sidebar keeps only the session list (header, filter, new session, every row action) plus back, forward and collapse: its navigation items and the Settings entry moved to the top bar. The desktop composer is one row (`+`, agent, folder with `~`, compact model and effort icons, Send); on phones model and effort sit in the agent menu.
+- **Home** follows the boards: `ⴰⵣⵓⵍ`, time-of-day greeting, summary line, large `ⵔ` watermark, composer, "Needs your attention" card with a Reply action, "Running" cards, Projects grid and, when nothing runs, the empty state (the symbol at rest as `ⴰ`). Cards use the state icons (`AdrarUI.stateIcon`). The composer keeps attachments, agent, model, effort and folder choice; the agent choice is now a menu. On phones Home also opens the Agents screen with the compact composer (the agent list stays below it, with its swipe actions and the legacy "needs your attention" block is replaced by the Home card).
+- Colours come from new tokens in `ui/ui.css` (`--k-label1`, `--k-wait-bd`, `--k-wm`, `--k-hdr-bd`); new strings are in English and Spanish. The pages My work, Repositories, Automations and Settings can now also be opened on phones from the top bar. Why: the design boards (#169) define one shell for every size.
+
 ### README redesign (#178)
 - The README opens with the animated logo, wordmark, tagline and badges, a state legend and the new Run, "Why adrar?", Documentation and Thanks sections, in GitHub's light and dark themes. Images are local SVGs under `brand/readme/` (no external badge service). Why: the README is the first thing people see and must match the repository boards.
 

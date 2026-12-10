@@ -84,15 +84,15 @@ try {
   await send("Page.navigate", { url: "about:blank" }); await sleep(200);
   await send("Page.navigate", { url: `http://127.0.0.1:${port}/` });
   await waitFor(`window.Adrar&&AdrarUI.visible!==undefined`); await ev(`Adrar.setVisibility(true)`);
-  await waitFor(`document.querySelector('.d-nav')`, 12000);
+  await waitFor(`document.querySelector('#top .tb-tabs')`, 12000);
 
   // ---- 1. navigation and empty state ----
-  const navItems = await ev(`[...document.querySelectorAll('.d-nav .d-ni')].map(b=>b.dataset.nav)`);
-  check("nav order: Home, My work, Automations, Repositories, Search", JSON.stringify(navItems) === JSON.stringify(["home", "mywork", "automations", "repos", "search"]), JSON.stringify(navItems));
-  check("nav item shows the Alt+A shortcut", /Alt\+A/.test(await ev(`document.querySelector('.d-ni.d-automations').title`)) && /Alt A/.test(await txt(".d-ni.d-automations kbd")));
+  const navItems = await ev(`[...document.querySelectorAll('#top .tb-tab')].map(b=>b.dataset.tb)`);
+  check("top bar order: Agents, My work, Repositories, History, Automations", JSON.stringify(navItems) === JSON.stringify(["agents", "mywork", "repos", "hist", "automations"]), JSON.stringify(navItems));
+  check("the Automations tab shows the Alt+A shortcut", /Alt\+A/.test(await ev(`document.querySelector('.tb-tab[data-tb=automations]').title`)));
   await ev(`document.body.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyA',key:'a',altKey:true,bubbles:true}))`);
   check("Alt+A opens the page", await waitFor(`document.querySelector('.pg-h h1')?.textContent==='Automations'`, 6000));
-  check("nav item is marked as current", await ev(`document.querySelector('.d-ni.d-automations').classList.contains('sel')`));
+  check("nav item is marked as current", await ev(`document.querySelector('.tb-tab[data-tb=automations]').classList.contains('on')`));
   check("empty state offers the ten templates", await waitFor(`document.querySelectorAll('.au-tpl').length===10`, 6000) && /No automations yet/.test(await txt(".au-empty")));
   check("header has New automation (primary) and Templates", /New automation/.test(await txt(".au-newbtn")) && await ev(`document.querySelector('.au-newbtn').classList.contains('btn-primary')`));
   await shot("templates.png");
@@ -157,9 +157,9 @@ try {
   check("the session carries the automation marks", !!sessName && spawnSync("tmux", ["-L", sock, "show-options", "-t", sessName]).stdout.toString().includes("@adrar_automation"));
   check("propose mode started the agent with plan mode only", JSON.stringify(fs.readFileSync(`${tmp}/agent.log`, "utf8").trim().split("\n").map(JSON.parse)) === JSON.stringify([["--permission-mode", "plan"]]));
   check("sidebar marks the automation session with a bolt", await waitFor(`document.querySelector('.d-row .d-auto')`, 15000));
-  check("Home status line mentions the running automation", await (async () => { await click(".d-ni.d-home"); return waitFor(`/automation/i.test(document.querySelector('.hm-head p')?.textContent||'')||document.querySelector('.hm-row .k-chip-warn')`, 15000); })());
-  check("run finishes as Done", await waitFor(`(()=>{const r=document.querySelector('.d-ni.d-automations');return true})()`) && await (async () => { for (let i = 0; i < 80; i++) { const a = (await api("/api/automations")).automations.find(x => x.name === "Nightly security review"); if (a.last_run?.status === "done") return true; await sleep(500); } return false; })());
-  await click(".d-ni.d-automations");
+  check("Home status line mentions the running automation", await (async () => { await click(".tb-tab[data-tb=agents]"); return waitFor(`/automation/i.test(document.querySelector('.hm-head p')?.textContent||'')||document.querySelector('.hm-row .k-chip-warn')`, 15000); })());
+  check("run finishes as Done", await waitFor(`(()=>{const r=document.querySelector('.tb-tab[data-tb=automations]');return true})()`) && await (async () => { for (let i = 0; i < 80; i++) { const a = (await api("/api/automations")).automations.find(x => x.name === "Nightly security review"); if (a.last_run?.status === "done") return true; await sleep(500); } return false; })());
+  await click(".tb-tab[data-tb=automations]");
   await waitFor(`document.querySelector('.au-card')`, 5000);
   await ev(`${cardOf("Nightly security review")}.querySelector('.au-more').click()`);
   await waitFor(`document.querySelector('.k-pop')`, 3000);

@@ -137,7 +137,7 @@ try {
   check("attachment uploads into the folder's uploads dir", typeof up === "string" && up.startsWith(fs.realpathSync(repos.alpha) + "/.adrar/uploads/") && fs.existsSync(up), up);
   await ev(`document.querySelector('.hm-tray .att .x').click()`); await sleep(150);
   check("removing the attachment empties the tray", await ev(`document.querySelector('.hm-tray').hidden&&HM.atts.length===0`) && await ev(`document.querySelector('.hm-go').disabled`));
-  check("Home item in sidebar selected", await ev(`document.querySelector('.d-home')?.classList.contains('sel')`));
+  check("Agents tab in the top bar selected", await ev(`document.querySelector('.tb-tab[data-tb=agents]')?.classList.contains('on')`));
   await ev(`window.scrollTo(0,0)`); await shot("home-dark.png");
   // open a session then Alt+H returns
   await ev(`document.querySelector('.hm-r').click()`); await sleep(1200);
@@ -159,7 +159,9 @@ try {
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
   await send("Page.navigate", { url: "about:blank" }); await sleep(200); await send("Page.navigate", { url: `http://127.0.0.1:${port}/` });
   await waitFor(`window.Adrar&&AdrarUI.visible!==undefined`); await ev(`Adrar.setVisibility(true)`); await waitFor(`document.querySelectorAll('#home-body .k-sec').length>0`, 15000); await sleep(500);
-  check("mobile has no Home page and shows the attention block first", await ev(`!document.documentElement.classList.contains('dsk')`) && /Necesita tu atención/.test(await ev(`document.querySelector('#home-body .k-sec')?.textContent||''`)), await ev(`document.querySelector('#home-body .k-sec')?.textContent`));
+  await waitFor(`document.querySelector('#m-home .hm-attn')`, 15000);
+  check("mobile shows the Home block with the attention card first", await ev(`!document.documentElement.classList.contains('dsk')`) && /Necesita tu atención/.test(await ev(`document.querySelector('#m-home .hm-body .hm-sec h2')?.textContent||''`)) && await ev(`document.querySelectorAll('#m-home .hm-wait').length`) === 1 && await ev(`!!document.querySelector('#m-home .hm-ta')&&!!document.querySelector('#m-home .hm-go')`), await ev(`document.querySelector('#m-home .hm-body .hm-sec h2')?.textContent`));
+  check("mobile keeps the agent list below the Home block", await ev(`document.querySelectorAll('#home-body .k-list .k-row').length`) >= 2);
   await send("Emulation.setTouchEmulationEnabled", { enabled: false });
   await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
   // GitHub off

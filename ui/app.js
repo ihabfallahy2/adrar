@@ -242,7 +242,7 @@ function popToRoot(id){const t=T[id];if(!t.views.length)return false;
   const gone=t.views.slice(0,-1);t.views=t.views.slice(-1);gone.forEach(c=>c.destroy&&c.destroy());NAV.quiet=true;try{t.st.popToRoot()}finally{NAV.quiet=false}return true}
 function showTab(id){tab=id;for(const k in T)T[k].box.hidden=k!==id;appBar.select(id);const top=topOf(id);appBar.attach((top&&top.sc)||T[id].sc);
   if(id==="hist")histTuck();after()}
-function after(){barSync();schedule();saveHash();emitAgents(lastTerms);markSel();hmShow()}
+function after(){barSync();schedule();saveHash();emitAgents(lastTerms);markSel();hmShow();topMark()}
 /* PC: marca en la lista el agente o la sesión abiertos a la derecha */
 function markSel(){const c=topOf(tab);
   for(const id in T)T[id].box.firstElementChild.querySelectorAll(".k-row[data-term],.k-row[data-sess]").forEach(r=>{
@@ -288,7 +288,7 @@ function schedule(){clearInterval(loopT);clearInterval(islT);clearInterval(rootT
 K.onVisibility(v=>{schedule();adrarEmit("visibility",v);emitAgents(lastTerms)});
 
 let cache=null,lastErr="";
-async function refresh(){const d=await api("/api/sessions");cache=d;setAgentCatalog(d.agents);emitAgents(d.terminals);dskPaint();ctxCur&&ctxCur.repaint&&ctxCur.repaint();hmShow();
+async function refresh(){const d=await api("/api/sessions");cache=d;setAgentCatalog(d.agents);emitAgents(d.terminals);dskPaint();ctxCur&&ctxCur.repaint&&ctxCur.repaint();hmShow();topPaint();
   const n=d.terminals.filter(wants).length;
   appBar.badge("home",n?String(n):"");
   document.title=(n?`(${n}) `:"")+APP;return d}
@@ -388,9 +388,6 @@ ROOT.home={kind:"home",ms:3000,sc:T.home.sc,key:"home",renderKey:"",
       d.sessions.slice(0,20).map(s=>[s.id,s.title,s.live,s.term,s.count,bgRun(s.bg),ago(s.mtime),s.preview])]);
     paintLeads();if(key===this.renderKey||busyUI())return;this.renderKey=key;
     const out=[];
-    const att=d.terminals.filter(wants);
-    if(att.length&&!dsk){out.push(el("div",{class:"k-sec"},el("span",{},tr("hm.attn"))));const al=el("div",{class:"k-list"});out.push(al);
-      att.forEach(t=>{const r=termRow(t);al.append(r)})}
     if(!d.terminals.length)out.push(K.empty({icon:"bubble",title:tr("home.none"),text:tr("home.none.t"),action:{text:tr("newchat"),onTap:()=>openLaunch()}}));
     else{out.push(el("div",{class:"k-sec"},el("span",{},tr("home.active"))));
       const list=el("div",{class:"k-list"});out.push(list);
@@ -1569,19 +1566,13 @@ function dskBuild(){
   const list=el("div",{class:"d-list",id:"d-list"});
   const bk=btn("d-ib d-hb d-back",tr("nav.back"),K.icons.back,()=>navStep(-1),{disabled:true});
   const fw=btn("d-ib d-hb d-fwd",tr("nav.fwd"),K.icons.forward,()=>navStep(1),{disabled:true});
-  const NAVS=[["home",tr("d.home"),K.icons.home,"Alt H",()=>hmGo()],["mywork",tr("nav.mywork"),IC_WORK,"Alt M",()=>pgOpen("mywork")],
-    ["automations",tr("nav.auto"),IC_BOLT,"Alt A",()=>pgOpen("automations")],["repos",tr("nav.repos"),IC_REPOS,"Alt R",()=>pgOpen("repos")],["search",tr("search"),K.icons.search,isMac?"⌘K":"Ctrl K",()=>sbSearch()]];
-  const nav=el("nav",{class:"d-nav","aria-label":tr("d.nav")},...NAVS.map(([id,label,icon,key,fn])=>
-    el("button",{class:"d-ni d-"+id,type:"button","data-nav":id,onclick:fn,title:label+" ("+key.replace("Ctrl K","Ctrl+K").replace(/^Alt /,"Alt+")+")"},el("span",{class:"d-nic",html:icon,"aria-hidden":"true"}),el("span",{class:"d-nt"},label),el("kbd",{},key))));
   const filt=btn("d-ib d-filt",tr("sb.filter"),K.icons.filter,()=>sbFilterMenu(filt),{"aria-haspopup":"menu","aria-expanded":"false"});
   const plus=btn("d-ib d-plus",tr("newchat")+" (Alt+N)",K.icons.plus,()=>openLaunch());
   const grip=sbGrip();
   const side=el("aside",{id:"dsk-side","aria-label":tr("d.convs")},
-    el("div",{class:"d-head"},el("span",{class:"d-brand"},APP),el("span",{class:"d-hbs"},bk,fw,btn("d-ib",tr("d.hidesb"),IC_SIDE,()=>dskToggleSide()))),
-    nav,
+    el("div",{class:"d-head"},el("span",{class:"d-hbs"},bk,fw,btn("d-ib",tr("d.hidesb"),IC_SIDE,()=>dskToggleSide()))),
     el("div",{class:"d-sech"},el("span",{},tr("sb.sessions")),el("span",{class:"d-sha"},filt,plus)),
-    list,grip,
-    el("div",{class:"d-foot"},el("button",{class:"d-set",type:"button",onclick:()=>pgOpen("settings"),title:tr("set.title")+" ("+(isMac?"⌘,":"Ctrl+,")+")"},el("span",{class:"d-nic",html:K.icons.gear,"aria-hidden":"true"}),el("span",{class:"d-nt"},tr("set.title")),el("kbd",{},isMac?"⌘,":"Ctrl ,"))));
+    list,grip);
   const ctxBody=el("div",{class:"cx-body",id:"dsk-ctx-body"},ctxMuted(tr("cx.pick")));
   const wbStrip=el("div",{class:"wb-strip",role:"tablist","aria-label":tr("d.ctx")});
   const wbExp=btn("d-ib wb-exp",tr("wb.expand"),IC_EXPAND,()=>wbFull());
@@ -1589,8 +1580,8 @@ function dskBuild(){
   const tgS=btn("d-fab d-fab-side",tr("d.showsb"),IC_SIDE,()=>dskToggleSide());
   const tgC=btn("d-fab d-fab-ctx",tr("d.ctxpanel"),IC_CTX,()=>dskToggleCtx());
   document.body.append(side,ctx,tgS,tgC);
-  dskEls={side,ctx,list,tgC,ctxBody,wbStrip,wbExp,nav,bk,fw,filt};
-  $("#p0-home").append(dskEmpty());
+  dskEls={side,ctx,list,tgC,ctxBody,wbStrip,wbExp,bk,fw,filt};
+  const home=dskEmpty();dskEls.home=home;$("#p0-home").append(home);
 }
 const isMac=/Mac|iPhone|iPad/.test(navigator.platform||"");
 function dskToggleSide(){
@@ -1599,7 +1590,7 @@ function dskToggleSide(){
 function dskNarrow(){const n=NARROW_MQ.matches;if(n===document.documentElement.classList.contains("narrow"))return;dskFlag("narrow",n);dskFlag("side-ov",false)}
 NARROW_MQ.addEventListener("change",dskNarrow);addEventListener("resize",dskNarrow,{passive:true});dskNarrow();
 document.addEventListener("click",e=>{const r=document.documentElement;if(!r.classList.contains("side-ov"))return;
-  if(e.target.closest("#dsk-side .d-row,#dsk-side .d-ni,#dsk-side .d-frow,#dsk-side .d-set")||!e.target.closest("#dsk-side,.d-fab-side"))r.classList.remove("side-ov")},true);
+  if(e.target.closest("#dsk-side .d-row,#dsk-side .d-frow")||!e.target.closest("#dsk-side,.d-fab-side"))r.classList.remove("side-ov")},true);
 document.addEventListener("keydown",e=>{if(e.key==="Escape")document.documentElement.classList.remove("side-ov")});
 function dskToggleCtx(){const v=dskTog("ctx","ctx-on");dskEls.tgC.setAttribute("aria-pressed",String(v));ctxSync()}
 /* El panel solo pide datos con el panel abierto, la página visible y algo seleccionado; al cambiar de selección se cancela lo anterior. */
@@ -1659,8 +1650,10 @@ function wbOpen(id){if(!dsk||!dskEls)return;
    Saludo, compositor que lanza una sesión, lo que te espera, lo que corre, proyectos recientes, tu trabajo en GitHub y sesiones recientes.
    Los datos de proyectos (/api/projects) y de GitHub (/api/mywork) solo se piden con Inicio a la vista; lo demás sale de /api/sessions. */
 const HM={proj:null,pt:0,ag:null,cwd:null,model:"",effort:"",els:null,key:"",ckey:"",busy:false,timer:0,atts:[]};
-const hmShown=()=>dsk&&tab==="home"&&!topOf("home")&&visible();
+const hmShown=()=>!!HM.els&&tab==="home"&&!topOf("home")&&visible();
 function dskEmpty(){HM.els=null;const root=el("div",{class:"hm",id:"d-empty"});hmBuild(root);return root}
+/* Phones: the same Home block opens the Agents screen (compact composer); the list below it stays */
+function phoneHome(){let root=$("#m-home");if(!root){root=el("div",{class:"hm hm-m",id:"m-home"});hmBuild(root);$("#home-body").before(root)}else if(root._els)HM.els=root._els}
 function hmGreet(){const h=new Date().getHours();return tr(h<12?"hm.morning":h<18?"hm.afternoon":"hm.evening")}
 function hmStatus(){const d=cache;if(!d)return"";const w=d.terminals.filter(t=>!wants(t)&&(t.working||bgRun(t.bg)>0)).length,a=d.terminals.filter(wants).length,au=d.terminals.filter(t=>t.automation&&(t.working||wants(t))).length;
   return[w?bgN(w,"hm.working"):"",a?bgN(a,"hm.needs"):"",au?bgN(au,"hm.autorun"):""].filter(Boolean).join(" · ")||tr("hm.idle")}
@@ -1669,26 +1662,49 @@ function hmBuild(root){
     oninput:()=>{fit();upd()},onkeydown:e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();hmSend()}}});
   const fit=()=>{ta.style.height="auto";ta.style.height=Math.min(ta.scrollHeight,240)+"px"};
   const upd=()=>{send.disabled=HM.busy||(!ta.value.trim()&&!HM.atts.length)||!AGENT_CATALOG.some(a=>a.installed)};
-  const ags=el("div",{class:"hm-seg hm-ags",role:"radiogroup","aria-label":tr("hm.agent")});
+  const ag=K.menu({className:"hm-ag",label:tr("hm.agent"),search:false,minWidth:200,
+    onChange:v=>{HM.ag=v;HM.model="";HM.effort="";store.set("agent",v);HM.ckey="";hmCtl()}});
+  const ags=el("span",{class:"hm-ags"},ag.el);
+  /* phones: model and effort live in the agent pill's menu so the composer keeps one row */
+  const phoneMenu=e=>{if(dsk)return;const a=HM.ag?agentMeta(HM.ag):null,caps=a?.capabilities||[],hasM=caps.includes("launch_model")&&a?.models?.length,hasE=caps.includes("launch_effort");
+    if(!hasM&&!hasE)return;
+    if(e.type==="keydown"&&e.key!=="ArrowDown"&&e.key!=="ArrowUp")return;
+    e.stopImmediatePropagation();e.preventDefault();
+    if(ag.el.getAttribute("aria-expanded")==="true"){ag.close(true);return}
+    const E=HM.els,agents=AGENT_CATALOG.filter(x=>x.installed);
+    const items=[{header:tr("hm.agent")},...agents.map(x=>({id:"a:"+x.id,label:x.label,icon:MARK[x.id]||MARK.claude}))];
+    if(hasM)items.push({header:tr("model")},...modelItems(a).map(m=>({...m,id:"m:"+m.id})));
+    if(hasE)items.push({header:tr("effort")},{id:"e:",label:tr("eff.auto")},...(a.efforts||[]).map(id=>({id:"e:"+id,label:EFFN[id]||id})));
+    K.popover(ag.el,{items,value:"a:"+HM.ag,label:tr("hm.agent"),search:false,minWidth:220,
+      onPick:it=>{const v=it.id.slice(2);
+        if(it.id[0]==="a"){HM.ag=v;HM.model="";HM.effort="";store.set("agent",v);HM.ckey="";hmCtl()}
+        else if(it.id[0]==="m"){HM.model=v;E.mm.setValue(v)}else{HM.effort=v;E.em.setValue(v)}}});
+    const kids=document.querySelector(".k-pop .k-pop-list")?.children||[];
+    items.forEach((it,i)=>{if(it.header||!kids[i])return;const sel=it.id==="m:"+HM.model||it.id==="e:"+HM.effort;
+      if(sel){kids[i].classList.add("k-picked");kids[i].setAttribute("aria-selected","true");const ck=kids[i].querySelector(".k-pop-ck");if(ck)ck.innerHTML=K.icons.check||""}})};
+  ag.el.addEventListener("click",phoneMenu,true);ag.el.addEventListener("keydown",phoneMenu,true);
   const fm=K.menu({className:"hm-fold",label:tr("folder"),icon:K.icons.folder,minWidth:280,
     onChange:v=>{HM.cwd=v;store.set("cwd",v)},
     onAction:()=>pickFolder(HM.cwd,v=>{HM.cwd=v;HM.ckey="";hmCtl()})});
   const mm=K.menu({className:"hm-mdl",label:tr("model"),icon:K.icons.sparkles,onChange:v=>{HM.model=v}});
   const em=K.menu({className:"hm-eff",label:tr("effort"),icon:K.icons.pulse,onChange:v=>{HM.effort=v}});
-  const send=el("button",{class:"btn-icon btn-primary btn-round btn-md hm-go",type:"button","aria-label":tr("hm.send"),title:tr("hm.send"),html:ICON.send,onclick:()=>hmSend()});
+  const send=el("button",{class:"hm-go",type:"button","aria-label":tr("hm.send"),title:tr("hm.send"),onclick:()=>hmSend()},
+    el("span",{class:"hm-go-t"},tr("hm.send")),el("span",{class:"hm-go-i","aria-hidden":"true",html:ICON.send}));
   /* adjuntos: se guardan aquí y se suben al enviar, a la carpeta elegida en ese momento (la sesión aún no existe) */
   const inFile=el("input",{type:"file",multiple:true,hidden:true,onchange:()=>{hmAddFiles([...inFile.files]);inFile.value=""}});
-  const att=el("button",{class:"btn-icon btn-ghost btn-round btn-md hm-att",type:"button","aria-label":tr("hm.attach"),title:tr("hm.attach"),html:ICON.plus,onclick:()=>inFile.click()});
+  const att=el("button",{class:"hm-att",type:"button","aria-label":tr("hm.attach"),title:tr("hm.attach"),html:ICON.plus,onclick:()=>inFile.click()});
   const tray=el("div",{class:"tray hm-tray",hidden:true});
   ta.addEventListener("paste",e=>{const f=[...(e.clipboardData?.files||[])];if(f.length){e.preventDefault();hmAddFiles(f)}});
   const card=el("div",{class:"hm-comp"},tray,ta,el("div",{class:"hm-ctl"},att,ags,fm.el,mm.el,em.el,send),inFile);
   card.addEventListener("dragover",e=>{if(e.dataTransfer?.types?.includes("Files")){e.preventDefault();card.classList.add("drop")}});
   card.addEventListener("dragleave",()=>card.classList.remove("drop"));
   card.addEventListener("drop",e=>{card.classList.remove("drop");if(e.dataTransfer?.files?.length){e.preventDefault();hmAddFiles([...e.dataTransfer.files])}});
-  const head=el("div",{class:"hm-head"},el("h1",{}),el("p",{}));
+  const head=el("div",{class:"hm-head"},hmAzul(),el("h1",{}),el("p",{}));
   const body=el("div",{class:"hm-body"});
-  root.replaceChildren(el("div",{class:"hm-in"},head,card,body));
-  HM.els={root,ta,ags,fm,mm,em,send,head,body,fit,upd,tray};hmTray()}
+  root.replaceChildren(el("div",{class:"hm-in"},el("section",{class:"hm-top"},el("div",{class:"hm-wm","aria-hidden":"true"},"ⵔ"),head,card),body));
+  HM.els=root._els={root,ta,ags,ag,fm,mm,em,send,head,body,fit,upd,tray};hmTray()}
+/* The Tifinagh greeting above the time-of-day greeting (BRAND.md: 40% of the greeting size, ocre/oro, decorative). */
+function hmAzul(){return el("span",{class:"hm-azul","aria-hidden":"true"},"ⴰⵣⵓⵍ")}
 function hmAddFiles(files){
   for(const f of files){if(f.size>100*1048576){toast(tr("att.max",{f:f.name}),true);continue}
     HM.atts.push({file:f,name:f.name||tr("att.defname"),type:f.type||"application/octet-stream",size:f.size,status:"wait",p:0,url:/^(image|video)\//.test(f.type)?URL.createObjectURL(f):null})}
@@ -1721,10 +1737,10 @@ function modelItems(a){const ms=(a.models||[]).map(m=>({id:m.id,label:srv(m.labe
   return ms.some(m=>!m.id)?ms:[{id:"",label:tr("default"),short:tr("default")},...ms]}
 function hmFolderItems(){
   const seen=new Set(),out=[],proj=[],other=[];
-  for(const p of HM.proj?.projects||[]){const c=short(p.cwd);if(seen.has(c))continue;seen.add(c);proj.push({id:c,label:p.name,short:p.name,desc:(p.branch?p.branch+" · ":"")+c,icon:K.icons.git||ICON.git})}
+  for(const p of HM.proj?.projects||[]){const c=short(p.cwd);if(seen.has(c))continue;seen.add(c);proj.push({id:c,label:p.name,short:dsk?c:p.name,desc:(p.branch?p.branch+" · ":"")+c,icon:K.icons.git||ICON.git})}
   for(const p of HM.proj?.projects||[])for(const w of p.worktrees||[])seen.add(short(w.cwd));   // worktrees live under their repository
   const more=[HM.cwd,...(cache?.sessions||[]).filter(s=>s.kind==="interactive").map(s=>short(s.cwd))].filter(Boolean);
-  for(const c of more){if(seen.has(c))continue;seen.add(c);other.push({id:c,label:base(c),short:base(c),desc:c,icon:K.icons.folder})}
+  for(const c of more){if(seen.has(c))continue;seen.add(c);other.push({id:c,label:base(c),short:dsk?c:base(c),desc:c,icon:K.icons.folder})}
   if(proj.length)out.push({header:tr("hm.recentproj")},...proj);
   if(other.length)out.push({header:tr("hm.otherfold")},...other.slice(0,12));
   out.push({id:"__browse__",action:true,label:tr("hm.browse"),icon:K.icons.folder});
@@ -1734,10 +1750,10 @@ function hmCtl(){const E=HM.els;if(!E)return;
   if(!HM.ag||!ch.some(a=>a.id===HM.ag))HM.ag=ch.some(a=>a.id===store.get("agent","claude"))?store.get("agent","claude"):ch[0]?.id||null;
   if(HM.cwd==null)HM.cwd=store.get("cwd","~/Work");
   const a=HM.ag?agentMeta(HM.ag):null,caps=a?.capabilities||[];
-  const key=JSON.stringify([ch.map(x=>x.id),HM.ag,HM.proj?.projects?.map(p=>[p.cwd,p.branch]),HM.cwd,HM.model,HM.effort,a?.models?.length,a?.efforts,(cache?.sessions||[]).length]);if(key===HM.ckey)return;HM.ckey=key;
-  E.ags.replaceChildren(...ch.map(x=>el("button",{type:"button",class:x.id===HM.ag?"on":"",role:"radio","aria-checked":String(x.id===HM.ag),title:x.label,
-    onclick:()=>{HM.ag=x.id;HM.model="";HM.effort="";store.set("agent",x.id);HM.ckey="";hmCtl()}},el("span",{class:"hm-mk "+x.id,html:MARK[x.id]||MARK.claude}),el("span",{},x.label))));
-  if(!ch.length)E.ags.replaceChildren(el("span",{class:"hm-mut"},tr("hm.noagent")));
+  const key=JSON.stringify([ch.map(x=>x.id),HM.ag,HM.proj?.projects?.map(p=>[p.cwd,p.branch]),HM.cwd,HM.model,HM.effort,a?.models?.length,a?.efforts,(cache?.sessions||[]).length,dsk]);if(key===HM.ckey)return;HM.ckey=key;
+  E.ag.set(ch.map(x=>({id:x.id,label:x.label,icon:MARK[x.id]||MARK.claude})),HM.ag);
+  E.ag.el.hidden=!ch.length;E.ags.querySelector(".hm-mut")?.remove();
+  if(!ch.length)E.ags.append(el("span",{class:"hm-mut"},tr("hm.noagent")));
   E.fm.set(hmFolderItems(),HM.cwd);
   const hasM=caps.includes("launch_model")&&a?.models?.length,hasE=caps.includes("launch_effort");
   E.mm.el.hidden=!hasM;E.em.el.hidden=!hasE;
@@ -1745,7 +1761,7 @@ function hmCtl(){const E=HM.els;if(!E)return;
   if(hasE)E.em.set([{id:"",label:tr("effort")+" · "+tr("eff.auto"),short:tr("eff.auto")},...(a.efforts||[]).map(id=>({id,label:EFFN[id]||id}))],HM.effort);
   E.upd()}
 async function hmSend(){const E=HM.els;if(!E||HM.busy)return;let text=E.ta.value.trim();if((!text&&!HM.atts.length)||!HM.ag)return;
-  HM.busy=true;E.send.title=tr("hm.sending");E.upd();
+  HM.busy=true;E.send.dataset.busy="1";E.send.title=tr("hm.sending");E.upd();
   try{if(HM.atts.length){E.send.title=tr("hm.uploading");hmTray();const cwd=HM.cwd||"~";const list=[];
       for(const a of HM.atts)list.push(await hmUpload(a,cwd));
       text=(text||(list.length===1?"I am sending you this file.":"I am sending you these files."))+attBlock(list);E.send.title=tr("hm.sending")}
@@ -1758,7 +1774,7 @@ async function hmSend(){const E=HM.els;if(!E||HM.busy)return;let text=E.ta.value
     else{toast(tr("hm.notsent"),true);setTimeout(()=>topOf(tab)?.prefill?.(text),400)}
     ROOT.home.tick()}
   catch(e){toast(e.message,true)}
-  finally{HM.busy=false;E.send.title=tr("hm.send");hmTray()}}
+  finally{HM.busy=false;delete E.send.dataset.busy;E.send.title=tr("hm.send");hmTray()}}
 /* «Nuevo chat aquí» y «Trabajar en esto»: rellenan el compositor */
 function hmFill({cwd,text}){if(topOf(tab))popToRoot(tab);const E=HM.els;if(!E)return;
   if(cwd){HM.cwd=short(cwd);HM.ckey=""}if(text!=null){E.ta.value=text;E.fit()}hmCtl();E.upd();setTimeout(()=>{E.ta.focus();E.ta.setSelectionRange(E.ta.value.length,E.ta.value.length)},60)}
@@ -1781,12 +1797,18 @@ function hmRow({tag,cls,lead,leadCls,title,href,meta,line,actions,onclick}){
     r.addEventListener("click",e=>{if(e.target.closest("a,button:not(.hm-row)"))return;onclick()})}
   return r}
 const hmMark=a=>MARK[a]||MARK.claude;
+/* attention and running cards: state symbol, name, what it asks or since when, and the reply action */
 function hmCard(t,kind){
-  const sum=agentSummary(t);
-  return hmRow({cls:"hm-"+kind,lead:hmMark(t.agent||"claude"),leadCls:"hm-mk "+(t.agent||"claude"),title:trName(t),onclick:()=>openTerm(t),
-    meta:[t.automation?K.chip(tr("au.chip"),{icon:IC_BOLT,tone:"warn",title:tr("nav.auto")}):null,K.chip(base(t.cwd),{icon:K.icons.folder}),kind==="run"?el("span",{},tr("hm.since",{t:bgDur(t.created)})):null].filter(Boolean),
-    line:sum.text?el("span",{class:"hm-line"},sum.text):null,
-    actions:[kind==="wait"?el("button",{class:"btn-primary btn-sm",type:"button",onclick:e=>{e.stopPropagation();openTerm(t)}},tr("open")):K.stateIcon("working",{size:16})]})}
+  const wait=kind==="wait",sum=agentSummary(t),title=trName(t);
+  const go=()=>openTerm(t);
+  const auto=t.automation?K.chip(tr("au.chip"),{icon:IC_BOLT,tone:"warn",title:tr("nav.auto")}):null;
+  const sub=wait?(sum.text?el("span",{class:"hm-line"},sum.text):null):el("span",{class:"hm-sub"},tr("si.working")+" · "+tr("hm.since",{t:bgDur(t.created)}));
+  const r=el("div",{class:"hm-cd hm-"+kind,role:"button",tabindex:"0",onclick:e=>{if(e.target.closest("a,button"))return;go()},
+      onkeydown:e=>{if((e.key==="Enter"||e.key===" ")&&e.target===e.currentTarget){e.preventDefault();go()}}},
+    el("span",{class:"hm-st"},K.stateIcon(wait?"waiting":"working",{size:wait?44:40})),
+    el("span",{class:"hm-main"},el("span",{class:"hm-ct"},el("span",{class:"hm-rt",title},title),wait?el("span",{class:"hm-tag"},tr("si.waiting")):null,auto),sub),
+    wait?el("button",{class:"hm-reply",type:"button",onclick:e=>{e.stopPropagation();go()}},tr("hm.reply")):null);
+  return r}
 function hmChecks(g){if(!g||!g.available)return null;
   const pr=g.pr;let st="",txt="";
   if(pr){const c=pr.checks||{};st=c.failed?"bad":c.pending?"pend":(c.passed?"ok":"");txt="#"+pr.number+(pr.draft?" · "+tr("hm.draft"):"")}
@@ -1799,20 +1821,16 @@ function hmProject(p){
   const wts=p.worktrees||[];
   const wtItems=()=>wts.map(w=>({id:w.cwd,label:w.name,desc:(w.branch?w.branch+" · ":"")+ago(w.last),icon:K.icons.git||ICON.git,wt:w}));
   const pick=(it)=>{if(it.id==="open")hmOpenSession(p.session);else if(it.id==="new")hmFill({cwd:p.cwd,text:null});else if(it.wt)hmOpenSession(it.wt.session)};
-  const more=el("button",{class:"btn-icon btn-sm",type:"button","aria-label":tr("more"),title:tr("more"),"aria-haspopup":"menu",html:K.icons.more,
-    onclick:e=>{e.stopPropagation();K.popover(more,{align:"end",minWidth:220,label:p.name,search:false,onPick:pick,
-      items:[{id:"open",label:tr("hm.last"),icon:K.icons.forward},{id:"new",label:tr("hm.newhere"),icon:K.icons.plus},
-        ...(wts.length?[{header:tr("hm.worktrees")},...wtItems()]:[])]})}});
-  const git=p.git?el("span",{class:"hm-git"},el("span",{html:K.icons.git||ICON.git}),el("span",{class:"hm-br"},p.branch||"–"),
-    el("span",{class:"hm-chg"+(p.dirty?" on":"")},p.dirty?bgN(p.dirty,"hm.changes"):tr("hm.clean"))):el("small",{},tr("hm.nogit"));
+  const st=p.git?el("span",{class:"hm-chg"+(p.dirty?" on":" ok")},p.dirty?bgN(p.dirty,"hm.changes"):tr("hm.clean")):el("span",{class:"hm-chg"},tr("hm.nogit"));
   const wtc=wts.length?el("button",{class:"k-chip hm-wtc",type:"button","aria-haspopup":"menu",title:tr("hm.worktrees"),onclick:e=>{e.stopPropagation();
     K.popover(wtc,{minWidth:240,label:tr("hm.worktrees"),search:false,onPick:pick,items:wtItems()})}},bgN(wts.length,"hm.wt")):null;
-  const card=el("div",{class:"hm-card hm-proj",role:"button",tabindex:"0",onclick:e=>{if(e.target.closest("a,button"))return;hmOpenSession(p.session)},
+  const lnk=(label,fn,title)=>el("button",{class:"hm-lnk",type:"button",title:title||null,onclick:e=>{e.stopPropagation();fn()}},label);
+  const card=el("div",{class:"hm-card hm-proj",role:"button",tabindex:"0",title:short(p.cwd),onclick:e=>{if(e.target.closest("a,button"))return;hmOpenSession(p.session)},
     onkeydown:e=>{if(e.key==="Enter"&&e.target===e.currentTarget){e.preventDefault();hmOpenSession(p.session)}}},
-    el("div",{class:"hm-ph"},el("b",{title:p.name},p.name),hmChecks(p.github)),el("small",{class:"hm-path",title:p.cwd},short(p.cwd)),
-    el("div",{class:"hm-gl"},git,wtc),
-    el("small",{class:"hm-last"},srv(p.session.title)+" · "+ago(p.last)),
-    el("div",{class:"hm-acts"},el("button",{class:"btn-ghost btn-sm hm-newhere",type:"button",onclick:e=>{e.stopPropagation();hmFill({cwd:p.cwd,text:null})}},tr("hm.newhere")),more));
+    el("div",{class:"hm-ph"},el("b",{title:p.name},p.name),hmChecks(p.github),st),
+    el("div",{class:"hm-gl"},el("span",{class:"hm-br"},p.git?(p.branch||"–"):short(p.cwd)),wtc),
+    el("div",{class:"hm-acts"},lnk(tr("hm.newhere"),()=>hmFill({cwd:p.cwd,text:null})),el("span",{class:"hm-dot","aria-hidden":"true"},"·"),
+      lnk(tr("hm.last"),()=>hmOpenSession(p.session),srv(p.session.title)+" · "+ago(p.last))));
   return card}
 function hmItem(it,kind){
   const proj=((SB.proj||HM.proj)?.projects||[]).find(p=>p.repo&&p.repo===it.repo);
@@ -1821,20 +1839,24 @@ function hmItem(it,kind){
     meta:[K.chip(it.repo,{icon:K.icons.git||ICON.git,title:it.repo}),el("span",{},"#"+it.number),it.draft?K.chip(tr("hm.draft")):null,it.updated?el("span",{},tsAgo(it.updated)):null].filter(Boolean),
     actions:[el("button",{class:"btn-icon btn-sm",type:"button","aria-label":tr("hm.workon"),title:tr("hm.workon"),html:K.icons.sparkles,
       onclick:()=>hmFill({cwd:proj?proj.cwd:null,text:tr("hm.workon.text",{repo:it.repo,n:it.number,title:it.title})})})]})}
+/* nothing running: the symbol at rest as ⴰ and what it means */
+function hmEmpty(){return el("aside",{class:"hm-sec hm-empty"},el("div",{class:"hm-sh"},el("h2",{},tr("hm.emptyh"))),
+  el("div",{class:"hm-ec"},K.stateIcon("free",{size:72}),el("span",{class:"hm-tf","aria-hidden":"true"},"ⴰ"),el("span",{class:"hm-et"},tr("hm.idle")),el("span",{class:"hm-ed"},tr("hm.empty.t"))))}
 function hmPaint(){const E=HM.els;if(!E||!cache||!hmShown())return;
   const d=cache,att=d.terminals.filter(wants),run=d.terminals.filter(t=>!wants(t)&&(t.working||bgRun(t.bg)>0));
   const recent=d.sessions.filter(s=>s.kind==="interactive").slice(0,8);
   const key=JSON.stringify([hmGreet(),hmStatus(),att.map(t=>[t.name,trName(t),agentSummary(t).text,t.automation]),run.map(t=>[t.name,trName(t),agentSummary(t).text,bgDur(t.created),t.automation]),
     HM.proj,recent.map(s=>[s.id,s.title,ago(s.mtime),s.live])]);
   if(key===HM.key)return;HM.key=key;
-  E.head.firstChild.textContent=hmGreet();E.head.lastChild.textContent=hmStatus();
+  E.head.querySelector("h1").textContent=hmGreet();E.head.querySelector("p").textContent=hmStatus();
   const out=[];
-  if(att.length)out.push(hmSec(tr("hm.attn"),el("div",{class:"hm-rows"},...att.map(t=>hmCard(t,"wait"))),"hm-attn",{n:att.length}));
-  if(run.length)out.push(hmSec(tr("hm.run"),el("div",{class:"hm-rows"},...run.map(t=>hmCard(t,"run"))),"",{n:run.length}));
+  if(att.length)out.push(hmSec(tr("hm.attn"),el("div",{class:"hm-rows hm-cards"},...att.map(t=>hmCard(t,"wait"))),"hm-attn"));
+  if(run.length)out.push(hmSec(tr("hm.run"),el("div",{class:"hm-rows hm-cards hm-runs"},...run.map(t=>hmCard(t,"run"))),"hm-runsec"));
   const pj=HM.proj?.projects||[];
-  out.push(hmSec(tr("hm.proj"),pj.length?el("div",{class:"hm-grid hm-pg"},...pj.map(hmProject)):el("p",{class:"hm-mut"},HM.proj?tr("hm.noproj"):tr("loading")),"",{n:pj.length||null}));
+  const proj=hmSec(tr("hm.proj"),pj.length?el("div",{class:"hm-grid hm-pg"},...pj.map(hmProject)):el("p",{class:"hm-mut"},HM.proj?tr("hm.noproj"):tr("loading")),"hm-projsec");
+  out.push(el("div",{class:"hm-lower"},proj,!att.length&&!run.length?hmEmpty():null));
   out.push(hmSec(tr("hm.recent"),recent.length?el("div",{class:"hm-rows hm-rec"},...recent.map(s=>hmRow({tag:"button",cls:"hm-r",lead:hmMark(s.agent),leadCls:"hm-mk "+s.agent,title:(sbPrefs().names[s.id]||srv(s.title)),onclick:()=>openAny(s),
-    meta:[K.chip(s.project||base(s.cwd),{icon:K.icons.folder}),el("span",{},ago(s.mtime))]}))):el("p",{class:"hm-mut"},tr("hm.nosess"))));
+    meta:[K.chip(s.project||base(s.cwd),{icon:K.icons.folder}),el("span",{},ago(s.mtime))]}))):el("p",{class:"hm-mut"},tr("hm.nosess")),"hm-recsec"));
   E.body.replaceChildren(...out)}
 function langRow(){const I=window.AdrarI18n;
   const m=K.menu({className:"d-lang",label:tr("set.lang"),value:I.pref,search:false,align:"end",minWidth:180,
@@ -1992,16 +2014,13 @@ function dskPaint(){
     for(const[k,arr]of g){out.push(el("div",{class:"d-sub"},k));emit(arr,0)}}
   if(!ents.length)out.push(el("p",{class:"d-none"},ag!=="all"?tr("d.nores"):tr("d.nothing")));
   const sc=dskEls.list.scrollTop;dskEls.list.replaceChildren(...out);dskEls.list.scrollTop=sc;dskMark()}
-function dskMark(){if(!dsk||!dskEls)return;ctxSync();const c=topOf(tab);
-  const nv=!c?"home":c.kind==="page"?(c.page==="mywork"||c.page==="automations"?c.page:c.page==="settings"?"":"repos"):"";
-  dskEls.nav.querySelectorAll(".d-ni").forEach(b=>{const on=b.dataset.nav===nv;b.classList.toggle("sel",on);if(on)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});
-  const gs=document.querySelector("#dsk-side .d-set"),gon=!!c&&c.kind==="page"&&c.page==="settings";if(gs){gs.classList.toggle("sel",gon);if(gon)gs.setAttribute("aria-current","page");else gs.removeAttribute("aria-current")}
+function dskMark(){if(!dsk||!dskEls)return;ctxSync();const c=topOf(tab);topMark();
   dskEls.list.querySelectorAll(".d-row").forEach(r=>{const on=!!c&&(c.kind==="term"?r.dataset.kind==="term"&&r.dataset.d===c.name:c.kind==="sess"&&r.dataset.kind==="sess"&&r.dataset.d===c.id);
     r.classList.toggle("sel",on);if(on)r.setAttribute("aria-current","true");else r.removeAttribute("aria-current")});
   if(c&&c.kind==="sess"&&cache){const s=cache.sessions.find(x=>x.id===c.id),seen=sbSeen()||{};if(s&&(seen[s.id]||0)<s.mtime){seen[s.id]=s.mtime;store.set("seen",seen);dskKey="";dskPaint()}}}
 /* datos de proyectos y de PR por rama para el árbol (solo con la página a la vista) */
 const SB={proj:null,pr:null,pt:0,rt:0,n:{}};
-async function sbFetch(){if(!dsk||!visible())return;const n=Date.now();
+async function sbFetch(){if(!visible())return;if(!dsk&&topOf(tab)?.kind!=="page")return;const n=Date.now();   /* phones: only while a page (Repositories, My work…) is open */
   if(n-SB.pt>(SB.proj&&SB.proj.loading?2500:8000)){SB.pt=n;try{SB.proj=await api("/api/projects?all=1");dskPaint()}catch{}}
   if(SB.proj&&SB.proj.github&&n-SB.rt>(SB.pr&&SB.pr.loading?2500:30000)){SB.rt=n;try{SB.pr=await api("/api/prmap");dskPaint()}catch{}}}
 setInterval(sbFetch,2500);
@@ -2021,7 +2040,7 @@ function navStep(d){const i=NAV.i+d;if(i<0||i>=NAV.h.length)return;NAV.i=i;navBt
 /* ---------- Páginas del área principal (PC): Mi trabajo, Repositorios y la página de un repositorio ---------- */
 const PG={work:null,wt:0,wseg:"prs",wrepo:""};
 const pgTitle=(page,repo)=>page==="settings"?tr("set.title"):page==="mywork"?tr("nav.mywork"):page==="automations"?tr("nav.auto"):page==="repos"?tr("nav.repos"):(((SB.proj&&SB.proj.projects)||[]).find(p=>p.cwd===repo)||{}).name||base(repo||"");
-function pgOpen(page,repo){if(!dsk)return;repo=repo||null;const c=topOf(tab);
+function pgOpen(page,repo){repo=repo||null;const c=topOf(tab);
   if(c&&c.kind==="page"&&c.page===page&&(c.repo||null)===repo)return;
   if(tab!=="home")showTab("home");replacing();
   pushView(tab,e=>PageView(e,page,repo),{title:pgTitle(page,repo)});navPush({k:"page",page,repo})}
@@ -2164,9 +2183,9 @@ function sbGrip(){const g=el("div",{class:"d-grip",role:"separator","aria-orient
   g.addEventListener("dblclick",()=>{store.set("sbW",SB_W[2]);sbWidth(SB_W[2])});
   sbWidth(store.get("sbW",SB_W[2]));return g}
 function dskSync(){const w=dskWant();if(w===dsk)return;dsk=w;dskFlag("dsk",w);
-  if(w){if(!dskEls)dskBuild();dskFlag("side-off",!store.get("side",true));dskFlag("ctx-on",!!store.get("ctx",false));
+  if(w){if(!dskEls)dskBuild();else if(dskEls.home._els)HM.els=dskEls.home._els;dskFlag("side-off",!store.get("side",true));dskFlag("ctx-on",!!store.get("ctx",false));
     dskEls.tgC.setAttribute("aria-pressed",String(!!store.get("ctx",false)));if(tab!=="home")showTab("home");dskPaint();after()}
-  else{ctxSync();after()}}
+  else{ctxSync();phoneHome();after()}}
 document.addEventListener("keydown",e=>{if(!dsk||e.defaultPrevented||e.isComposing)return;
   const mod=e.ctrlKey||e.metaKey,k=e.code;
   if(e.altKey&&!mod&&!e.shiftKey&&k==="KeyN"){e.preventDefault();document.activeElement?.blur?.();openLaunch()}
@@ -2182,13 +2201,48 @@ document.addEventListener("keydown",e=>{if(!dsk||e.defaultPrevented||e.isComposi
   else if(mod&&!e.altKey&&!e.shiftKey&&k==="Period"){e.preventDefault();dskToggleCtx()}});
 DSK_MQ.addEventListener("change",dskSync);K.onDevice&&K.onDevice(dskSync);
 
+/* ---------- Top bar (design boards): the symbol breathes while anything works, wordmark, section tabs, settings, live counters ----------
+   Same bar on every screen size. On phones it sits above the root screens (hidden inside a chat) and the tabs scroll sideways. */
+const TB={els:null};
+const TB_TABS=[["agents","tab.agents"],["mywork","nav.mywork"],["repos","nav.repos"],["hist","tab.history"],["automations","nav.auto"]];
+function topGo(id){
+  if(id==="agents"){if(dsk)hmGo();else{if(tab!=="home")showTab("home");popToRoot("home")}}
+  else if(id==="hist"){if(tab!=="hist")showTab("hist");else popToRoot("hist")}
+  else pgOpen(id==="automations"?"automations":id)}
+function topBuild(){
+  const logo=K.stateIcon("rest",{size:26});logo.classList.add("tb-logo");logo.removeAttribute("role");logo.setAttribute("aria-hidden","true");
+  const keys={agents:"Alt+H",mywork:"Alt+M",repos:"Alt+R",automations:"Alt+A"};
+  const nav=el("nav",{class:"tb-tabs","aria-label":tr("tb.sections")},...TB_TABS.map(([id,k])=>el("button",{class:"tb-tab",type:"button","data-tb":id,title:keys[id]?tr(k)+" ("+keys[id]+")":null,onclick:()=>topGo(id)},tr(k))));
+  const gear=el("button",{class:"tb-gear",type:"button","aria-label":tr("set.title"),title:tr("set.title")+" ("+(isMac?"⌘,":"Ctrl+,")+")",html:K.icons.gear,onclick:()=>pgOpen("settings")});
+  const cw=el("span",{class:"tb-c",hidden:true},K.stateIcon("working",{size:14}),el("span",{})),ca=el("span",{class:"tb-c",hidden:true},K.stateIcon("waiting",{size:14}),el("span",{}));
+  const cs=el("span",{class:"tb-cs",role:"status"},cw,ca);
+  const top=el("header",{id:"top",class:"tb"},el("div",{class:"tb-in"},el("div",{class:"tb-brand"},logo,el("span",{class:"tb-word"},APP)),nav,el("div",{class:"tb-r"},gear,cs)));
+  document.body.prepend(top);TB.els={top,logo,nav,gear,cw,ca,cs};
+  if(window.ResizeObserver)new ResizeObserver(()=>document.documentElement.style.setProperty("--tb-h",(top.hidden?0:top.offsetHeight)+"px")).observe(top);
+  topMark();topPaint()}
+function topPaint(){const E=TB.els;if(!E||!cache)return;const ts=cache.terminals;
+  const w=ts.filter(t=>!wants(t)&&(t.working||bgRun(t.bg)>0)).length,a=ts.filter(wants).length;
+  E.logo.setState(w?"working":"rest");
+  E.cw.hidden=!w;E.ca.hidden=!a;E.cs.hidden=!w&&!a;
+  if(w)E.cw.lastChild.textContent=tr("c.working",{n:w});
+  if(a)E.ca.lastChild.textContent=tr("tb.waiting",{n:a})}
+function topMark(){const E=TB.els;if(!E)return;const c=topOf(tab);
+  const id=c&&c.kind==="page"?(c.page==="mywork"||c.page==="automations"?c.page:c.page==="settings"?"":"repos"):tab==="hist"?"hist":"agents";
+  E.nav.querySelectorAll(".tb-tab").forEach(b=>{const on=b.dataset.tb===id;b.classList.toggle("on",on);if(on)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});
+  const gs=!!c&&c.kind==="page"&&c.page==="settings";E.gear.classList.toggle("on",gs);if(gs)E.gear.setAttribute("aria-current","page");else E.gear.removeAttribute("aria-current");
+  const R=document.documentElement,show=dsk||(!T[tab].views.length&&!R.classList.contains("kb"));
+  E.top.hidden=!show;R.classList.toggle("tb-on",show&&!dsk);R.style.setProperty("--tb-h",(show?E.top.offsetHeight:0)+"px");
+  const on=E.nav.querySelector(".on");if(on&&!dsk)on.scrollIntoView({inline:"nearest",block:"nearest"})}
+
 /* ---------- arranque ---------- */
 $("#home-body").append(skelRows(3));$("#hist-body").append(skelRows(4));
 let start={tab:"home",v:[]};
 try{if(location.hash){const s=JSON.parse(decodeURIComponent(location.hash.slice(1)));
   if(s.tab)start=s;else if(s.t==="hist")start={tab:"hist",v:[]};else if(s.t==="term"||s.t==="sess")start={tab:"home",v:[s]}}}catch{}
 document.documentElement.classList.add("boot");
+topBuild();
 dskSync();
+if(!dsk)phoneHome();
 if(start.tab==="hist"&&!dsk)showTab("hist");
 for(const s of (start.v||[]).slice(0,4)){if(s.t==="term"&&s.name)openTerm({name:s.name,agent:s.agent});else if(s.t==="sess"&&s.id)openSess(s.id);else if(s.t==="page"&&dsk&&/^(mywork|automations|repos|repo|settings)$/.test(s.page||""))pgOpen(s.page,typeof s.repo==="string"?s.repo:null)}
 after();
