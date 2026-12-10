@@ -1,5 +1,5 @@
 /* adrar landing page (index.html, es/index.html). Ported from the "official website" boards; tokens come from brand/BRAND.md.
-   Light and dark follow prefers-color-scheme unless <html data-theme> holds a manual choice. Docs pages use style.css. */
+   Light and dark follow prefers-color-scheme unless <html data-theme> holds a manual choice. Docs pages use docs.css. */
 .lp{--bg:#FAF6F1;--text:#1C1712;--body:#4A3D31;--muted:#6B5A4A;--brand:#B45309;--surface:#FFFFFF;--border:#E7DED3;--soft:#F3ECE3;--deep:#1C1712;
   --link:#92400E;--linkh:#78350F;--btn:#1C1712;--btnfg:#FAF6F1;--b2b:#D6C8B8;--b2bg:#FFFFFF;--band:rgba(180,83,9,.1);--tile:#1C1712}
 :root[data-theme=dark] .lp{--bg:#1C1712;--text:#F3EDE6;--body:#CDBFB0;--muted:#A8998A;--brand:#E0A84E;--surface:#231D17;--border:#3A3027;--soft:#2A221A;--deep:#14100C;

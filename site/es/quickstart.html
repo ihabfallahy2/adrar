@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Inicio rápido · adrar docs</title>
+<meta name="description" content="De un clon recién hecho a un agente que puedes seguir en el navegador, en unos pocos comandos. No hay nada que instalar: el servidor usa solo la librería estándar de Python.">
+<meta name="color-scheme" content="light dark">
+<script>try{var m=localStorage.getItem("adrar.site-theme");if(m==="light"||m==="dark")document.documentElement.dataset.theme=m}catch(e){}</script>
+<link rel="stylesheet" href="../fonts.css">
+<link rel="stylesheet" href="../docs.css">
+<script src="../search-index.js" defer></script>
+<script src="../site.js" defer data-copy="Copiar" data-copied="Copiado"></script>
+</head>
+<body class="dp">
+<a class="skip" href="#main">Saltar al contenido</a>
+<header class="dh"><div class="dh-in"><a class="brand" href="index.html"><svg width="26" height="26" viewBox="0 0 64 64" aria-hidden="true"><circle class="ring" cx="32" cy="32" r="14" fill="none" stroke-width="5.5"/><line class="axis" x1="32" y1="10" x2="32" y2="54" stroke-width="5.5" stroke-linecap="round"/></svg><span class="b1">adrar</span><span class="b2">docs</span></a><div class="sq"><label for="q">Buscar en la documentación</label><input id="q" type="search" placeholder="Buscar en la documentación" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="sr" data-none="Sin resultados"><ul id="sr" class="sr" role="listbox" hidden></ul></div><nav class="dl" aria-label="Enlaces"><a class="web" href="index.html">Web</a><a href="https://github.com/example/adrar">GitHub</a><button type="button" class="theme" aria-label="Cambiar entre tema claro y oscuro"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"/></svg></button><a class="lang" href="../quickstart.html" hreflang="en" lang="en">EN</a></nav></div></header>
+<div class="dw"><nav class="chap" aria-label="Capítulos"><p class="lab">Guía</p><a href="quickstart.html" class="nv" aria-current="page"><span aria-hidden="true">ⴰ</span>Inicio rápido</a><a href="install.html" class="nv"><span aria-hidden="true">ⴱ</span>Instalación</a><a href="configuration.html" class="nv"><span aria-hidden="true">ⴳ</span>Configuración</a><a href="automations.html" class="nv"><span aria-hidden="true">ⴷ</span>Automatizaciones</a><a href="extensions.html" class="nv"><span aria-hidden="true">ⴻ</span>Extensiones</a><a href="security.html" class="nv"><span aria-hidden="true">ⴼ</span>Seguridad</a><a href="faq.html" class="nv"><span aria-hidden="true">ⴽ</span>Preguntas frecuentes</a><p class="tnote">Cada capítulo lleva una letra del alfabeto tifinagh, en su orden: ⴰ, ⴱ, ⴳ, ⴷ…</p></nav>
+<main id="main"><p class="crumb">Guía / Inicio rápido</p><div class="ttl"><span class="badge" aria-hidden="true">ⴰ</span><h1>Inicio rápido</h1></div><p class="lead">De un clon recién hecho a un agente que puedes seguir en el navegador, en unos pocos comandos. No hay nada que instalar: el servidor usa solo la librería estándar de Python.</p><h2 id="lo-que-necesitas">Lo que necesitas</h2>
+<ul><li>Linux con Python 3.10 o posterior</li><li><code>tmux</code></li><li>Los agentes que uses, con sesión iniciada con tu propia cuenta: <code>claude</code>, <code>codex</code> o <code>agy</code></li></ul>
+<p>La lista completa de requisitos está en <a href="install.html">Instalación</a>.</p>
+<h2 id="arrancar-el-servidor">Arrancar el servidor</h2>
+<div class="cb"><div class="cbh"><span>terminal</span><button class="copy" type="button" data-copy></button></div><pre><code><span class="pr"></span>git clone &lt;repository-url&gt; adrar
+<span class="pr"></span>cd adrar
+<span class="pr"></span><span class="cm">./adrar</span> serve</code></pre></div>
+<p>En otra terminal, imprime el enlace con tu token de acceso:</p><div class="cb"><div class="cbh"><span>terminal</span><button class="copy" type="button" data-copy></button></div><pre><code><span class="pr"></span><span class="cm">./adrar</span> url <span class="cc"># imprime el enlace con tu token</span></code></pre></div>
+<p>Abre el enlace una vez por navegador: guarda una cookie que dura 30 días y se renueva cada vez que vuelves a la página. Por defecto el servidor escucha en <code>127.0.0.1:8790</code>.</p>
+<h2 id="lanzar-un-agente">Lanzar un agente</h2>
+<p>Elige un agente en la página para empezar un chat, o lanza uno desde una terminal y sigue manejándolo desde el navegador:</p>
+<div class="cb"><div class="cbh"><span>terminal</span><button class="copy" type="button" data-copy></button></div><pre><code><span class="pr"></span><span class="cm">./adrar-run</span> claude <span class="cc"># o codex, gemini</span></code></pre></div>
+<div class="co tip"><svg width="28" height="28" viewBox="0 0 64 64" aria-hidden="true"><circle class="r" cx="32" cy="32" r="14" fill="none" stroke-width="6"/><line class="a" x1="32" y1="10" x2="32" y2="54" stroke-width="6" stroke-linecap="round"/></svg><div><strong>Aparece como una sesión más</strong><span>Un agente lanzado con <code>./adrar-run</code> aparece en la web como cualquier otro: puedes leerlo, responderle y lanzar el siguiente desde el navegador.</span></div></div>
+<div class="co warn"><svg width="28" height="28" viewBox="0 0 64 64" aria-hidden="true"><circle class="r" cx="32" cy="32" r="14" fill="none" stroke-width="6"/><line class="a s1" x1="32" y1="10" x2="32" y2="19.5" stroke-width="6" stroke-linecap="round"/><line class="a s2" x1="32" y1="27.5" x2="32" y2="36.5" stroke-width="6" stroke-linecap="round"/><line class="a s3" x1="32" y1="44.5" x2="32" y2="54" stroke-width="6" stroke-linecap="round"/></svg><div><strong>Antes de abrirlo a otras máquinas</strong><span>Por defecto solo escucha en local. Lee el capítulo de <a href="security.html">Seguridad</a> antes de cambiarlo.</span></div></div>
+<h2 id="siguientes-pasos">Siguientes pasos</h2>
+<ul><li><a href="install.html">Instalación</a>: como servicio, actualizar y desinstalar.</li><li><a href="configuration.html">Configuración</a>: variables de entorno, reglas y atajos.</li><li><a href="automations.html">Automatizaciones</a>: horarios y eventos de GitHub que arrancan agentes solos.</li><li><a href="security.html">Seguridad</a>: qué protege el token y cómo acceder desde otro dispositivo.</li></ul><div class="pnav"><span></span><a href="install.html" class="pn next"><span class="pl">Siguiente →</span><span class="pt"><span class="tf" aria-hidden="true">ⴱ</span>Instalación</span></a></div></main><aside class="otp" aria-label="En esta página"><p class="lab">En esta página</p><a href="#lo-que-necesitas" class="on">Lo que necesitas</a><a href="#arrancar-el-servidor">Arrancar el servidor</a><a href="#lanzar-un-agente">Lanzar un agente</a><a href="#siguientes-pasos">Siguientes pasos</a></aside></div>
+<footer class="df"><p>adrar es un proyecto independiente. Claude Code, Codex y Gemini CLI son productos de sus respectivos titulares y se usan aquí solo para describir la compatibilidad.</p></footer>
+</body>
+</html>

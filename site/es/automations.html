@@ -3,32 +3,31 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Automatizaciones · adrar</title>
-<meta name="description" content="Horarios y eventos de GitHub que arrancan agentes solos: disparadores, modos, límites y seguridad.">
-<meta name="color-scheme" content="dark light">
+<title>Automatizaciones · adrar docs</title>
+<meta name="description" content="Las automatizaciones arrancan un agente solas, en la máquina donde corre adrar: una revisión de seguridad nocturna, un resumen de cada pull request nuevo, un intento de arreglo cuando falla el CI. Abre Automatizaciones en la navegación izquierda (Alt+A), empieza con una plantilla o crea una desde cero. Cada automatización está apagada hasta que la actives.">
+<meta name="color-scheme" content="light dark">
+<script>try{var m=localStorage.getItem("adrar.site-theme");if(m==="light"||m==="dark")document.documentElement.dataset.theme=m}catch(e){}</script>
 <link rel="stylesheet" href="../fonts.css">
-<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="../docs.css">
+<script src="../search-index.js" defer></script>
 <script src="../site.js" defer data-copy="Copiar" data-copied="Copiado"></script>
 </head>
-<body>
+<body class="dp">
 <a class="skip" href="#main">Saltar al contenido</a>
-<header class="top"><div class="wrap bar"><a class="brand" href="index.html">adrar</a><nav aria-label="Main"><a href="index.html">Inicio</a><a href="install.html">Instalar</a><a href="configuration.html">Configuración</a><a href="security.html">Seguridad</a><a href="automations.html" aria-current="page">Automatizaciones</a><a href="extensions.html">Extensiones</a><a href="faq.html">Preguntas</a></nav><a class="lang" href="../automations.html" hreflang="en" lang="en">English</a></div></header>
-<main id="main" class="wrap">
-
-<h1>Automatizaciones</h1>
-<p>Las automatizaciones arrancan un agente solas, en la máquina donde corre adrar: una revisión de seguridad nocturna, un resumen de cada pull request nuevo, un intento de arreglo cuando falla el CI. Abre <strong>Automatizaciones</strong> en la navegación izquierda (Alt+A), empieza con una plantilla o crea una desde cero. Cada automatización está <strong>apagada hasta que la actives</strong>.</p>
-<h2>Disparadores</h2>
+<header class="dh"><div class="dh-in"><a class="brand" href="index.html"><svg width="26" height="26" viewBox="0 0 64 64" aria-hidden="true"><circle class="ring" cx="32" cy="32" r="14" fill="none" stroke-width="5.5"/><line class="axis" x1="32" y1="10" x2="32" y2="54" stroke-width="5.5" stroke-linecap="round"/></svg><span class="b1">adrar</span><span class="b2">docs</span></a><div class="sq"><label for="q">Buscar en la documentación</label><input id="q" type="search" placeholder="Buscar en la documentación" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="sr" data-none="Sin resultados"><ul id="sr" class="sr" role="listbox" hidden></ul></div><nav class="dl" aria-label="Enlaces"><a class="web" href="index.html">Web</a><a href="https://github.com/example/adrar">GitHub</a><button type="button" class="theme" aria-label="Cambiar entre tema claro y oscuro"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"/></svg></button><a class="lang" href="../automations.html" hreflang="en" lang="en">EN</a></nav></div></header>
+<div class="dw"><nav class="chap" aria-label="Capítulos"><p class="lab">Guía</p><a href="quickstart.html" class="nv"><span aria-hidden="true">ⴰ</span>Inicio rápido</a><a href="install.html" class="nv"><span aria-hidden="true">ⴱ</span>Instalación</a><a href="configuration.html" class="nv"><span aria-hidden="true">ⴳ</span>Configuración</a><a href="automations.html" class="nv" aria-current="page"><span aria-hidden="true">ⴷ</span>Automatizaciones</a><a href="extensions.html" class="nv"><span aria-hidden="true">ⴻ</span>Extensiones</a><a href="security.html" class="nv"><span aria-hidden="true">ⴼ</span>Seguridad</a><a href="faq.html" class="nv"><span aria-hidden="true">ⴽ</span>Preguntas frecuentes</a><p class="tnote">Cada capítulo lleva una letra del alfabeto tifinagh, en su orden: ⴰ, ⴱ, ⴳ, ⴷ…</p></nav>
+<main id="main"><p class="crumb">Guía / Automatizaciones</p><div class="ttl"><span class="badge" aria-hidden="true">ⴷ</span><h1>Automatizaciones</h1></div><p class="lead">Las automatizaciones arrancan un agente solas, en la máquina donde corre adrar: una revisión de seguridad nocturna, un resumen de cada pull request nuevo, un intento de arreglo cuando falla el CI. Abre <strong>Automatizaciones</strong> en la navegación izquierda (Alt+A), empieza con una plantilla o crea una desde cero. Cada automatización está <strong>apagada hasta que la actives</strong>.</p><h2 id="disparadores">Disparadores</h2>
 <ul>
 <li><strong>Horario.</strong> Una expresión cron de 5 campos (<code>minuto hora día-del-mes mes día-de-la-semana</code>) en la zona horaria local del servidor. Admite <code>*</code>, listas, rangos, pasos y nombres de meses y días. El editor tiene preajustes (cada hora, cada día, de lunes a viernes, cada semana) y muestra las tres próximas ejecuciones.</li>
 <li><strong>GitHub.</strong> Un pull request nuevo, una ejecución de workflow fallida, una incidencia nueva, una incidencia que recibe una etiqueta o una revisión que te piden; los PR y las ejecuciones se pueden filtrar por rama. adrar consulta cada <code>ADRAR_AUTOMATIONS_POLL</code> segundos con tu propio inicio de sesión de <code>gh</code>, con comandos de solo lectura, y necesita <code>ADRAR_GITHUB=1</code>. La primera consulta solo anota lo que ya existe, así que lo antiguo nunca se dispara. Cada evento nuevo inicia una ejecución y su número, título y enlace se añaden a la instrucción.</li>
 </ul>
-<h2>Modos</h2>
+<h2 id="modos">Modos</h2>
 <div class="tw"><table><thead><tr><th>Modo</th><th>Qué ocurre</th></tr></thead><tbody>
 <tr><td>Proponer</td><td>El agente arranca en solo lectura y escribe un informe: Claude con <code>--permission-mode plan</code>, Codex con <code>--sandbox read-only --ask-for-approval on-request</code>, Gemini (agy) con <code>--mode plan</code>. Un agente sin modo de solo lectura no se puede usar en este modo.</td></tr>
 <tr><td>Actuar</td><td>Una sesión normal con aprobaciones. Las ediciones y comandos te siguen preguntando y las aprobaciones pendientes salen en «Te esperan» con la etiqueta Automatización.</td></tr>
 </tbody></table></div>
 <p>Nunca se añaden opciones peligrosas que se salten los permisos.</p>
-<h2>Comandos y herramientas incluidas (sin IA)</h2>
+<h2 id="comandos-y-herramientas-incluidas-sin-ia">Comandos y herramientas incluidas (sin IA)</h2>
 <p>Una automatización también puede ser un <strong>comando</strong> o una <strong>herramienta incluida</strong>; elige primero el tipo en el editor. Aquí no arranca ningún agente.</p>
 <ul>
 <li><strong>Comando.</strong> Un script de hasta 4096 bytes (se admiten varias líneas), ejecutado en la carpeta por tu shell de inicio de sesión, así que tiene tu <code>PATH</code>. Siempre en modo Actuar.</li>
@@ -38,7 +37,7 @@
 <li><strong>Seguridad.</strong> Los comandos y <code>run-tests</code> se ejecutan con tus permisos y sin preguntar. Con un disparador de GitHub hay que confirmar al guardar y solo los autores con acceso de escritura inician una ejecución.</li>
 <li><strong>Si falla, pasar la salida a un agente.</strong> Un comando o herramienta puede tener un seguimiento opcional: cuando termina con un código de salida distinto de cero, arranca un agente (Proponer o Actuar, con su propia instrucción) con la salida (hasta 200 líneas) como texto no fiable entre marcadores <code>COMMAND OUTPUT</code>. El seguimiento es una ejecución propia, enlazada con la fallida en el historial, no cuenta para el límite diario y respeta el límite global de ejecuciones simultáneas. No se lanza tras un tiempo agotado ni una sesión cerrada.</li>
 </ul>
-<h2>Límites</h2>
+<h2 id="limites">Límites</h2>
 <ul>
 <li>Como máximo <code>ADRAR_AUTOMATIONS_MAX</code> ejecuciones a la vez (por defecto 2).</li>
 <li>Una automatización nunca se solapa consigo misma: si la ejecución anterior sigue en marcha, la nueva se anota como omitida.</li>
@@ -46,11 +45,11 @@
 <li>Si el servidor estaba apagado: omitir lo perdido o ejecutar una vez al arrancar.</li>
 <li>Una ejecución que supera <code>ADRAR_AUTOMATIONS_TIMEOUT</code> (por defecto 2 horas) se marca como agotada; su sesión se deja abierta.</li>
 </ul>
-<h2>Ejecuciones e historial</h2>
+<h2 id="ejecuciones-e-historial">Ejecuciones e historial</h2>
 <p>Una ejecución es una sesión tmux normal del agente en la carpeta elegida, marcada con las opciones de tmux <code>@adrar_automation</code> y <code>@adrar_run</code>; la barra lateral muestra un pequeño rayo en ella. Estados: en marcha, esperando (el agente pide algo), hecha, fallida, omitida, agotada. El informe es el último mensaje del asistente en la sesión. Cada automatización tiene un historial (disparador, horas, enlace a la sesión, informe) en «...» &gt; Historial. Al pulsar la tarjeta de una automatización se despliegan debajo sus tres últimas ejecuciones, con un enlace al historial completo.</p>
-<h2>Dónde se guarda</h2>
+<h2 id="donde-se-guarda">Dónde se guarda</h2>
 <p>Definiciones: <code>$XDG_CONFIG_HOME/adrar/automations.json</code> (privado, validado, como máximo 100, instrucciones de hasta 20 KB). Ejecuciones: <code>$XDG_STATE_HOME/adrar/automation-runs.jsonl</code> (las últimas 2000). Memoria del planificador: <code>automation-state.json</code> en el mismo directorio.</p>
-<h2>Variables</h2>
+<h2 id="variables">Variables</h2>
 <div class="tw"><table><thead><tr><th>Variable</th><th>Por defecto</th><th>Significado</th></tr></thead><tbody>
 <tr><td><code>ADRAR_AUTOMATIONS</code></td><td>activo</td><td><code>0</code> no arranca el planificador.</td></tr>
 <tr><td><code>ADRAR_AUTOMATIONS_POLL</code></td><td><code>300</code></td><td>Segundos entre consultas a GitHub por repositorio y evento (mínimo 60).</td></tr>
@@ -73,10 +72,8 @@
 <li>TLS siempre se verifica; para una CA privada pon <code>ADRAR_RUNNER_CA</code> con el archivo de la CA. Las llamadas caducan a los 8 segundos y las respuestas se limitan a 2 MB.</li>
 <li>Quien tenga el token del ejecutor puede ejecutar agentes en el servidor: mantenlo en una red privada.</li>
 </ul>
-<h2>Seguridad</h2>
-<div class="note">Una automatización ejecuta un agente sin supervisión con los permisos de tu cuenta. Por eso nacen apagadas, por eso existe el modo Proponer y por eso la parte de GitHub solo lee. Revisa la instrucción antes de activar una, prefiere Proponer y pon <code>ADRAR_AUTOMATIONS=0</code> para apagar el planificador.</div>
-
-</main>
-<footer class="wrap foot"><p>adrar es un proyecto independiente. Claude Code, Codex y Gemini CLI son productos de sus respectivos titulares y se usan aquí solo para describir la compatibilidad.</p></footer>
+<h2 id="seguridad">Seguridad</h2>
+<div class="co warn"><svg width="28" height="28" viewBox="0 0 64 64" aria-hidden="true"><circle class="r" cx="32" cy="32" r="14" fill="none" stroke-width="6"/><line class="a s1" x1="32" y1="10" x2="32" y2="19.5" stroke-width="6" stroke-linecap="round"/><line class="a s2" x1="32" y1="27.5" x2="32" y2="36.5" stroke-width="6" stroke-linecap="round"/><line class="a s3" x1="32" y1="44.5" x2="32" y2="54" stroke-width="6" stroke-linecap="round"/></svg><div><span>Una automatización ejecuta un agente sin supervisión con los permisos de tu cuenta. Por eso nacen apagadas, por eso existe el modo Proponer y por eso la parte de GitHub solo lee. Revisa la instrucción antes de activar una, prefiere Proponer y pon <code>ADRAR_AUTOMATIONS=0</code> para apagar el planificador.</span></div></div><div class="pnav"><a href="configuration.html" class="pn prev"><span class="pl">← Anterior</span><span class="pt"><span class="tf" aria-hidden="true">ⴳ</span>Configuración</span></a><a href="extensions.html" class="pn next"><span class="pl">Siguiente →</span><span class="pt"><span class="tf" aria-hidden="true">ⴻ</span>Extensiones</span></a></div></main><aside class="otp" aria-label="En esta página"><p class="lab">En esta página</p><a href="#disparadores" class="on">Disparadores</a><a href="#modos">Modos</a><a href="#comandos-y-herramientas-incluidas-sin-ia">Comandos y herramientas incluidas (sin IA)</a><a href="#limites">Límites</a><a href="#ejecuciones-e-historial">Ejecuciones e historial</a><a href="#donde-se-guarda">Dónde se guarda</a><a href="#variables">Variables</a><a href="#server">Ejecutar automatizaciones en un servidor</a><a href="#seguridad">Seguridad</a></aside></div>
+<footer class="df"><p>adrar es un proyecto independiente. Claude Code, Codex y Gemini CLI son productos de sus respectivos titulares y se usan aquí solo para describir la compatibilidad.</p></footer>
 </body>
 </html>

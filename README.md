@@ -61,7 +61,7 @@ A user service is provided in `adrar.service` (edit `ExecStart` to point at your
 
 ## Documentation
 
-Installation, configuration, automations, extensions and security, in English and Spanish: [adrar docs](site/index.html) (plain HTML and CSS, no build step). Preview it locally with:
+Quick start, installation, configuration, automations, extensions, security and FAQ, in English and Spanish, with a search field: [adrar docs](site/index.html) (plain HTML and CSS, no build step). Preview it locally with:
 
 ```sh
 python3 -m http.server -d site
