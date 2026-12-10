@@ -297,6 +297,23 @@ class Http(unittest.TestCase):
             self.assertTrue(r.getheader("Content-Type").startswith(ctype), name)
             self.assertEqual(body, (ROOT / "ui" / name).read_bytes())
 
+    def test_font_assets(self):
+        r, body = self.req("GET", "/ui/fonts.css")
+        self.assertEqual(r.status, 200)
+        self.assertTrue(r.getheader("Content-Type").startswith("text/css"))
+        self.assertIsNone(r.getheader("Cache-Control"))   # changes with the UI: never cached for long
+        files = sorted((ROOT / "ui" / "vendor" / "fonts").glob("*.woff2"))
+        self.assertEqual(len(files), 6)
+        for f in files:
+            self.assertIn(("/ui/vendor/fonts/" + f.name).encode(), body)
+            r, data = self.req("GET", "/ui/vendor/fonts/" + f.name)   # public, like the other static files: no auth header
+            self.assertEqual(r.status, 200, f.name)
+            self.assertEqual(r.getheader("Content-Type"), "font/woff2")
+            self.assertEqual(r.getheader("Cache-Control"), "public, max-age=31536000, immutable")
+            self.assertEqual(data, f.read_bytes())
+        r, _ = self.req("GET", "/ui/vendor/fonts/missing.woff2")
+        self.assertEqual(r.status, 401)
+
 
 if __name__ == "__main__":
     unittest.main()
