@@ -69,7 +69,8 @@ class Http(unittest.TestCase):
         self.assertNotIn(self.token, text)
         # the cookie name equals the app name and appears inside directory paths, so check keys and values
         self.assertNotIn("cookie", set(k.lower() for k in self._keys(d)))
-        self.assertNotIn(self.m.COOKIE, set(self._values(d)))
+        self.assertEqual(d["name"], self.m.APP_NAME)
+        self.assertNotIn(self.m.COOKIE, set(self._values({k: v for k, v in d.items() if k != "name"})))
         self.assertNotIn(f"{self.m.COOKIE}=", text)
         self.assertNotIn("token", set(k.lower() for k in self._keys(d)))
 
