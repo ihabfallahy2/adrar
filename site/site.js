@@ -16,3 +16,13 @@
     });
   });
 })();
+/* Landing page: manual light/dark choice (remembered locally) and the phone menu. Only runs where these controls exist. */
+(function () {
+  var t = document.querySelector(".lp .theme"), m = document.querySelector(".lp .menu"), n = document.getElementById("nav");
+  if (t) t.addEventListener("click", function () {
+    var root = document.documentElement, dark = root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+    var next = dark ? "light" : "dark"; root.dataset.theme = next;
+    try { localStorage.setItem("adrar.site-theme", next); } catch (e) {}
+  });
+  if (m && n) m.addEventListener("click", function () { m.setAttribute("aria-expanded", String(n.classList.toggle("open"))); });
+})();
