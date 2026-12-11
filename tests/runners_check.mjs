@@ -135,11 +135,18 @@ try {
 
   // ---- 3. run now through the runner ----
   await click(".au-card .au-runbtn");
-  check("Run now starts a session on the runner", await waitFor(`/Running|Waiting/.test(document.querySelector('.au-card .au-last')?.textContent||'')`, 12000));
-  const bruns = await (await fetch(`http://127.0.0.1:${portB}/api/automations/runs?id=${bl[0].id}`, { headers: { "X-Adrar-Token": tokB } })).json();
+  check("Run now starts a session on the runner", await waitFor(`/Running|Waiting/.test(document.querySelector('.au-card .au-last')?.textContent||'')`, 30000));
+  // Starting the run goes through the runner and a tmux session: on a busy machine it can take a while, so wait
+  // for the history entry instead of reading it once (#207).
+  let bruns = { runs: [] };
+  for (let t = 0; t < 30000 && bruns.runs.length === 0; t += 500) {
+    try { bruns = await (await fetch(`http://127.0.0.1:${portB}/api/automations/runs?id=${bl[0].id}`, { headers: { "X-Adrar-Token": tokB } })).json(); } catch {}
+    if (bruns.runs.length === 0) await sleep(500);
+  }
   check("the run is in the runner's history", bruns.runs.length === 1);
+  await waitFor(`document.querySelector('.au-lastb')`, 15000);
   await ev(`document.querySelector('.au-lastb').click()`);
-  check("history opens a button to open the runner instance", await waitFor(`/Open on Home server/.test(document.querySelector('.au-open')?.textContent||'')`, 8000));
+  check("history opens a button to open the runner instance", await waitFor(`/Open on Home server/.test(document.querySelector('.au-open')?.textContent||'')`, 15000));
   await click(".au-back");
   await waitFor(`document.querySelector('.au-card')`, 4000);
   await clickText(".au-filter button", "This computer");
