@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Repositories list and detail as on the boards (#239)
+- The Repositories page is a title, a filter and a card grid (name, changes or clean, branch, worktrees, GitHub slug, open pull requests, last activity); on the phone it is rows with the repository initial and a chevron. The old page strip is gone.
+- The repository page has a back link, name, branch and changes, "New chat here", "Open on GitHub", the search, open pull requests (with checks state) and issues, and the sessions in that repository (including its worktrees), followed by the existing worktrees and GitHub summary. On the phone it has PR / Issues / Sessions tabs and a fixed new-chat button, with a single top bar. Pull requests and issues listed are your own (from `/api/mywork`), as the repository data has no per-repository open list; the search still finds any. No API change.
+
 ### My work screen as on the boards (#238)
 - My work is laid out as on the boards: big title, filter chips and three sections (My pull requests, Review requested, Assigned issues) of rows with a state symbol, repository, number, age, a draft tag, "Work on this" and an open-on-GitHub button. The old page strip under the top bar is gone.
 - Each of your own pull requests shows its checks state (passed, running or failed) with the matching symbol; `/api/mywork` gains a `checks` map for it (one extra `gh pr view` per pull request, read-only). Review requests and issues have no checks data and show a neutral symbol or dot.
