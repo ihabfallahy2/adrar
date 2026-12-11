@@ -1,0 +1,175 @@
+// Headless Chromium check of the chat screen on the design boards (#236): PC (sidebar + details panel), tablet (details as an overlay),
+// phone (back button, chips, options above the composer, details bottom sheet, no sideways scroll).
+// Not part of `unittest` (needs Chromium, tmux and Node >= 22). Usage: node tests/chat_check.mjs [outdir]
+// With outdir it also writes screenshots of the chat at 1440, 834 and 390 px, light and dark (SHOTS=1 is implied).
+// Own server (temporary HOME/XDG, ephemeral port), a private tmux socket whose pane prints a synthetic question, a temporary git
+// repository with changes, a transcript with tool calls and the fake `gh` of tests/fake_gh.py (it never touches GitHub).
+import { spawn, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { devtoolsPages } from "./lib/devtools.mjs";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const out = process.argv[2] || "";
+if (out) fs.mkdirSync(out, { recursive: true });
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "adrar-chat-"));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const port = +spawnSync("python3", ["-c", "import socket;s=socket.socket();s.bind(('127.0.0.1',0));print(s.getsockname()[1])"]).stdout;
+const sh = (cwd, ...a) => spawnSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...a], { cwd });
+const j = o => JSON.stringify(o);
+// repository on a feature branch with uncommitted changes
+const repo = `${tmp}/proj/api`; fs.mkdirSync(`${repo}/signup`, { recursive: true });
+sh(repo, "init", "-q", "-b", "main");
+for (const f of ["validate.ts", "form.tsx"]) fs.writeFileSync(`${repo}/signup/${f}`, "a\nb\nc\n");
+sh(repo, "add", "."); sh(repo, "commit", "-qm", "init");
+sh(repo, "checkout", "-qb", "feature/42-validacion"); sh(repo, "remote", "add", "origin", "git@github.com:o/r.git");
+fs.writeFileSync(`${repo}/signup/validate.ts`, "a\nB\nc\nd\ne\nf\n"); fs.writeFileSync(`${repo}/signup/form.tsx`, "a\nb\nC\n");
+fs.writeFileSync(`${repo}/signup/validate.test.ts`, "t1\nt2\nt3\n");
+// fake gh with the shared fixtures
+const fx = `${tmp}/fx`;
+spawnSync("python3", ["-c", "import sys;sys.path.insert(0, sys.argv[1]);import gh_fixtures;gh_fixtures.write_fixtures(sys.argv[2])", path.join(root, "tests"), fx]);
+// transcript: a request, three tool calls (two edits and a test run), the answer with a question
+const use = (id, name, input) => ({ type: "assistant", timestamp: "2026-01-01T10:00:0" + id + "Z", cwd: repo, entrypoint: "cli", message: { id: "m" + id, role: "assistant", model: "claude-test", content: [{ type: "tool_use", id: "t" + id, name, input }] } });
+const res = (id, text) => ({ type: "user", timestamp: "2026-01-01T10:00:0" + id + "Z", cwd: repo, entrypoint: "cli", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "t" + id, content: text }] } });
+const rows = [
+  { type: "ai-title", aiTitle: "Sign-up form validation" },
+  { type: "user", timestamp: "2026-01-01T10:00:00Z", cwd: repo, entrypoint: "cli", message: { role: "user", content: "Validate the email and the phone in the sign-up form and add tests." } },
+  { type: "assistant", timestamp: "2026-01-01T10:00:01Z", cwd: repo, entrypoint: "cli", message: { id: "m0", role: "assistant", model: "claude-test", content: [{ type: "text", text: "I added the validation in `signup/validate.ts` and twelve new tests." }] } },
+  use(2, "Edit", { file_path: `${repo}/signup/validate.ts`, old_string: "b", new_string: "B" }), res(2, "ok"),
+  use(3, "Write", { file_path: `${repo}/signup/validate.test.ts`, content: "t1" }), res(3, "ok"),
+  use(4, "Bash", { command: "npm test", description: "Run the tests" }), res(4, "12 passed"),
+  { type: "assistant", timestamp: "2026-01-01T10:00:09Z", cwd: repo, entrypoint: "cli", message: { id: "m9", role: "assistant", model: "claude-test", content: [{ type: "text", text: "The tests of this part pass. Shall I run the complete suite before opening the pull request?" }] } }];
+fs.mkdirSync(`${tmp}/.claude/projects/p`, { recursive: true });
+const SCREEN = "  Shall I run the complete suite before opening the pull request?\n\n ╭──────────────────────────────────────────────╮\n │ Run the complete suite first?\n │ ❯ 1. Yes, run it\n │   2. No, open the pull request\n │   3. Type something.\n ╰──────────────────────────────────────────────╯\n Esc to cancel\n";
+fs.writeFileSync(`${tmp}/menu.txt`, SCREEN);
+const sock = `ch${process.pid}`;
+const env = { ...process.env, HOME: tmp, XDG_CONFIG_HOME: `${tmp}/c`, XDG_STATE_HOME: `${tmp}/s`, ADRAR_TMUX_SOCKET: sock, ADRAR_GITHUB: "1", FAKE_GH_DIR: fx, PATH: `${fx}:${process.env.PATH}` };
+spawnSync("tmux", ["-L", sock, "new-session", "-d", "-s", "adrar-claude-chat", "-c", repo, "-x", "100", "-y", "30", "sh", "-c", `cat ${tmp}/menu.txt; sleep 600`], { env });
+fs.writeFileSync(`${tmp}/.claude/projects/p/abc.jsonl`, rows.map(j).join("\n") + "\n");
+const panePid = spawnSync("tmux", ["-L", sock, "display-message", "-p", "-t", "adrar-claude-chat", "#{pane_pid}"], { env }).stdout.toString().trim();
+fs.mkdirSync(`${tmp}/.claude/sessions`, { recursive: true });
+fs.writeFileSync(`${tmp}/.claude/sessions/${panePid}.json`, j({ sessionId: "abc" }));
+const srv = spawn("/usr/bin/python3", [path.join(root, "adrar.py"), "serve", "--port", String(port)], { env, stdio: "ignore" });
+let ch, ws;
+const check = (name, ok, extra = "") => { console.log(`${ok ? "PASS" : "FAIL"} ${name} ${extra}`); if (!ok) process.exitCode = 1; };
+function done() { try { ch && process.kill(-ch.pid, "SIGKILL"); spawnSync("sleep", ["0.3"]); } catch {} srv.kill(); spawnSync("tmux", ["-L", sock, "kill-server"]); try { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch (e) { console.error(`warning: could not remove ${e.path || "a temporary directory"}: ${e.code}`); } process.exit(process.exitCode || 0); }
+try {
+  let tok = "";
+  for (let i = 0; i < 50 && !tok; i++) { await sleep(200); try { tok = fs.readFileSync(`${tmp}/c/adrar/token`, "utf8").trim(); } catch {} }
+  ch = spawn("/usr/bin/chromium", ["--headless=new", "--no-sandbox", "--disable-gpu", `--remote-debugging-port=0`, `--user-data-dir=${tmp}/prof`, "about:blank"], { stdio: "ignore", detached: true });
+  const list = await devtoolsPages(`${tmp}/prof`);
+  ws = new WebSocket(list.find(x => x.type === "page").webSocketDebuggerUrl); await new Promise(r => (ws.onopen = r));
+  let id = 0; const pend = new Map(); const errs = [];
+  ws.onmessage = m => { const d = JSON.parse(m.data);
+    if (d.id && pend.has(d.id)) { pend.get(d.id)(d); pend.delete(d.id); }
+    else if (d.method === "Runtime.exceptionThrown") errs.push(d.params.exceptionDetails.text + " " + (d.params.exceptionDetails.exception?.description || ""));
+    else if (d.method === "Runtime.consoleAPICalled" && d.params.type === "error") errs.push("console.error " + d.params.args.map(a => a.value || a.description).join(" "));
+    else if (d.method === "Log.entryAdded" && d.params.entry.level === "error" && !/favicon/.test(d.params.entry.url || "")) errs.push("log " + d.params.entry.text); };
+  const send = (method, params = {}) => new Promise(r => { const i = ++id; pend.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
+  const ev = async expr => { const r = await send("Runtime.evaluate", { expression: expr, returnByValue: true, awaitPromise: true }); if (r.result.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails)); return r.result.result.value; };
+  const shot = async n => { if (out) fs.writeFileSync(path.join(out, n + ".png"), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).result.data, "base64")); };
+  const waitFor = async (expr, ms = 12000) => { for (let t = 0; t < ms; t += 250) { try { if (await ev(expr)) return true; } catch {} await sleep(250); } return false; };
+  await send("Runtime.enable"); await send("Page.enable"); await send("Log.enable");
+  await send("Emulation.setFocusEmulationEnabled", { enabled: true });   // a headless page otherwise turns hidden after a while, which pauses animations
+  await send("Network.enable"); await send("Network.setExtraHTTPHeaders", { headers: { "X-Adrar-Token": tok } });
+  const base = `http://127.0.0.1:${port}/`;
+  await send("Page.navigate", { url: base }); await sleep(1500);
+  await ev(`localStorage.setItem("adrar.lang","en");localStorage.setItem("adrar.welcomed","1")`);
+  // size: [width, height, touch]; tag; scheme
+  const open = async (w, h, touch, scheme) => {
+    await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: touch });
+    await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }] });
+    await ev(`localStorage.removeItem("adrar.ctx")`);
+    await send("Page.navigate", { url: "about:blank" }); await sleep(200);
+    await send("Page.navigate", { url: base + `#${encodeURIComponent(j({ tab: "home", v: [{ t: "term", name: "adrar-claude-chat", agent: "claude" }] }))}` });
+    await waitFor(`window.Adrar&&AdrarUI.visible!==undefined`); await ev(`Adrar.setVisibility(true)`);
+    await waitFor(`document.querySelector('.ask .opt')`, 15000); await sleep(1800); };
+  const q = s => ev(`document.querySelector(${j(s)})`);
+  const vis = s => ev(`(()=>{const e=document.querySelector(${j(s)});if(!e)return false;const r=e.getBoundingClientRect();const c=getComputedStyle(e);return r.width>0&&r.height>0&&c.visibility!=="hidden"&&c.display!=="none"})()`);
+  const rect = s => ev(`(()=>{const e=document.querySelector(${j(s)});if(!e)return null;const r=e.getBoundingClientRect();return{x:r.x,y:r.y,w:r.width,h:r.height,b:r.bottom,r:r.right}})()`);
+  const noScroll = async () => await ev(`document.documentElement.scrollWidth <= innerWidth`);
+
+  // ---- PC, 1440 px
+  for (const scheme of ["light", "dark"]) {
+    await open(1440, 900, false, scheme);
+    await waitFor(`document.querySelector('.cb-ck')`, 20000); await sleep(400);
+    const tag = `PC ${scheme}`;
+    check(`${tag}: chat opens with the session sidebar next to it`, await ev(`document.documentElement.classList.contains('in-chat')`) && await vis("#dsk-side") && (await rect("#dsk-side")).w >= 200);
+    check(`${tag}: details side panel is open, 360 px wide by default`, await vis("#dsk-ctx") && Math.abs((await rect("#dsk-ctx")).w - 360) <= 4, JSON.stringify(await rect("#dsk-ctx")));
+    check(`${tag}: header has the title, agent and folder, branch, Chat/Terminal switch and the details toggle`,
+      /Sign-up form validation/.test(await ev(`document.querySelector('.sessv .h-t')?.textContent||''`)) && /feature\/42-validacion/.test(await ev(`document.querySelector('.sessv .h-br')?.textContent||''`))
+      && await ev(`[...document.querySelectorAll('.sessv .ch-seg button')].map(b=>b.textContent).join('|')`) === "Chat|Terminal" && await vis(".sessv .ch-det"));
+    check(`${tag}: panel sections Branch, Pull request with checks, Changes`,
+      await ev(`[...document.querySelectorAll('#dsk-ctx .cb-sec h3')].map(h=>h.textContent).slice(0,3).join('|')`) === "Branch|Pull request|Changes"
+      && await ev(`document.querySelectorAll('#dsk-ctx .cb-ck').length`) === 2 && /#4705/.test(await ev(`document.querySelector('#dsk-ctx .cb-prl')?.textContent||''`))
+      && await ev(`document.querySelectorAll('#dsk-ctx .cb-f').length`) === 3 && /\+3/.test(await ev(`document.querySelector('#dsk-ctx .cb-f:nth-of-type(2)')?.textContent||''`)));
+    check(`${tag}: transcript is centred up to 760 px`, (await rect(".sessv .chat")).w <= 761 && (await rect(".sessv .chat")).w >= 600);
+    check(`${tag}: tool calls are compact rows`, await ev(`document.querySelectorAll('.sessv details.tool').length`) === 3 && (await rect(".sessv details.tool")).h <= 40);
+    check(`${tag}: the question is a card in the transcript with numbered options and an "other answer" field`,
+      await ev(`!!document.querySelector('.sessv .k-vsc .ask')`) && await ev(`document.querySelectorAll('.ask .opt').length`) === 2 && await vis(".ask .oth") && /Waiting for you/.test(await ev(`document.querySelector('.ask .ask-h')?.textContent||''`)));
+    check(`${tag}: no sideways scroll`, await noScroll());
+    await shot(`pc-${scheme}-chat`);
+  }
+  await open(1440, 900, false, "light");
+  await ev(`document.querySelector('.sessv .ch-det').click()`); await sleep(500);
+  check("PC: the toggle hides the details panel", !(await vis("#dsk-ctx")) && await ev(`document.querySelector('.sessv .ch-det').getAttribute('aria-pressed')`) === "false");
+  await ev(`document.querySelector('.sessv .ch-det').click()`); await sleep(500);
+  check("PC: the toggle shows it again", await vis("#dsk-ctx"));
+  await ev(`document.querySelector('.sessv .ch-seg [data-m=term]').click()`); await sleep(1200);
+  check("PC: the Terminal side of the switch shows the terminal", await ev(`document.querySelector('.sessv').classList.contains('tmode')&&document.querySelector('.sessv .ch-seg .on').dataset.m==='term'`));
+  await ev(`document.querySelector('.sessv .ch-seg [data-m=chat]').click()`); await sleep(1200);
+  check("PC: and back to the chat", await ev(`!document.querySelector('.sessv').classList.contains('tmode')&&!!document.querySelector('.sessv .k-vsc .ask')`));
+
+  // ---- tablet, 834 px: the sidebar stays, the details open over the chat
+  for (const scheme of ["light", "dark"]) {
+    await open(834, 1100, false, scheme);
+    const tag = `Tablet ${scheme}`;
+    check(`${tag}: sidebar is a column next to the chat, no permanent side panel`, await ev(`getComputedStyle(document.querySelector('#dsk-side')).position==='relative'`) && await vis("#dsk-side") && !(await vis("#dsk-ctx")), JSON.stringify(await rect("#dsk-side")));
+    await shot(`tab-${scheme}-chat`);
+    await ev(`document.querySelector('.sessv .ch-det').click()`); await waitFor(`document.querySelector('#dsk-ctx .cb-top')`, 15000); await sleep(600);
+    check(`${tag}: the details toggle opens the panel as an overlay`, await vis("#dsk-ctx") && await ev(`getComputedStyle(document.querySelector('#dsk-ctx')).position==='fixed'`) && /Branch/.test(await ev(`document.querySelector('#dsk-ctx .cb-sec h3')?.textContent||''`)));
+    await shot(`tab-${scheme}-details`);
+    await ev(`document.querySelector('#dsk-ctx .wb-x').click()`); await sleep(500);
+    check(`${tag}: the close button hides it`, !(await vis("#dsk-ctx")));
+    check(`${tag}: no sideways scroll`, await noScroll());
+  }
+
+  // ---- phone, 390 px
+  for (const scheme of ["light", "dark"]) {
+    await open(390, 844, true, scheme);
+    await waitFor(`document.querySelectorAll('.ch-chip').length>=3`, 20000); await sleep(400);
+    const tag = `Phone ${scheme}`;
+    check(`${tag}: back button and the title with its state`, await vis(".sessv .k-nav [data-k=back]") && /Sign-up form validation/.test(await ev(`document.querySelector('.sessv .k-ttl .h-t')?.textContent||''`)) && await vis(".sessv .k-ttl .k-si") && /Claude · api · waiting for you/.test(await ev(`document.querySelector('.sessv .k-ttl small')?.textContent||''`)), await ev(`document.querySelector('.sessv .k-ttl')?.textContent`));
+    check(`${tag}: no tab bar and no permanent sidebar or panel`, !(await vis(".k-tabbar")) && !(await vis("#dsk-side")) && !(await vis("#dsk-ctx")));
+    check(`${tag}: chips under the header: branch, pull request with checks, terminal`, await ev(`[...document.querySelectorAll('.ch-chips .ch-chip')].map(c=>c.textContent).join('|')`) === "feature/42-validacion|#4705 · checks failed|Terminal", await ev(`[...document.querySelectorAll('.ch-chips .ch-chip')].map(c=>c.textContent).join('|')`));
+    const nav = await rect(".sessv .k-nav"), chips = await rect(".ch-chips"), first = await rect(".sessv .k-vsc .msg");
+    check(`${tag}: chip row sits right under the header and above the transcript`, Math.abs(chips.y - nav.b) <= 2 && first.y >= chips.b - 1, JSON.stringify({ nav, chips, first }));
+    check(`${tag}: tool calls are folded into one line`, await ev(`document.querySelector('.sessv .tools .lbl')?.textContent`) === "3 actions · 2 files · tests pass" && await ev(`document.querySelectorAll('.sessv details.tools').length`) === 1);
+    const live = await rect(".composer .ask"), opt = await rect(".composer .ask .opt"), crow = await rect(".composer .crow");
+    check(`${tag}: the question is above the composer with large full-width options`, !!live && live.b <= crow.y + 1 && opt.w >= 340 && opt.h >= 44 && await ev(`document.querySelectorAll('.composer .ask .opt').length`) === 2 && !(await ev(`!!document.querySelector('.sessv .k-vsc .ask')`)), JSON.stringify({ live, opt, crow }));
+    check(`${tag}: the composer reads "Or type another answer"`, await ev(`document.querySelector('.composer textarea').placeholder`) === "Or type another answer");
+    check(`${tag}: no sideways scroll`, await noScroll());
+    await shot(`mob-${scheme}-chat`);
+    await ev(`document.querySelector('.ch-chip.pr').click()`); await waitFor(`document.querySelector('.cd .cb-ck')`, 15000); await sleep(900);
+    const sh = await rect(".k-sheet");
+    check(`${tag}: details open as a bottom sheet with Checks / Changes / Branch and the terminal button`, !!sh && sh.b >= 843 && sh.y > 100 && await ev(`[...document.querySelectorAll('.cd .k-seg button')].map(b=>b.textContent).join('|')`) === "Checks|Changes|Branch" && await vis(".cd-term") && /#4705/.test(await ev(`document.querySelector('.cd-pr')?.textContent||''`)), JSON.stringify(sh));
+    check(`${tag}: the sheet lists the checks and the changes`, await ev(`document.querySelectorAll('.cd .cb-ck').length`) === 2 && await ev(`document.querySelectorAll('.cd .cb-f').length`) === 3);
+    await shot(`mob-${scheme}-details`);
+    await ev(`[...document.querySelectorAll('.cd .k-seg button')].find(b=>b.textContent==='Branch').click()`); await sleep(300);
+    check(`${tag}: the Branch tab shows the branch`, /feature\/42-validacion/.test(await ev(`document.querySelector('.cd-list')?.textContent||''`)));
+    check(`${tag}: no sideways scroll with the sheet open`, await noScroll());
+    await ev(`document.querySelector('.k-scrim').click()`); await sleep(900);
+    check(`${tag}: tapping outside closes the sheet`, await ev(`!document.querySelector('.k-sheet')`));
+  }
+  // the terminal chip switches to the terminal, and the Chat chip comes back
+  await open(390, 844, true, "light");
+  await waitFor(`document.querySelectorAll('.ch-chip').length>=3`, 20000);
+  await ev(`document.querySelector('.ch-chip.md').click()`); await sleep(1500);
+  check("Phone: the Terminal chip opens the terminal view and turns into Chat", await ev(`document.querySelector('.sessv').classList.contains('tmode')&&document.querySelector('.ch-chip.md').textContent==='Chat'`));
+  await ev(`document.querySelector('.ch-chip.md').click()`); await sleep(1200);
+  check("Phone: Chat brings the conversation back", await ev(`!document.querySelector('.sessv').classList.contains('tmode')&&!!document.querySelector('.sessv .k-vsc .msg')`));
+  check("no console errors", errs.length === 0, errs.join(" | "));
+} catch (e) { console.log("ERROR", e); process.exitCode = 1; }
+done();

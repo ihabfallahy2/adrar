@@ -262,10 +262,32 @@ document.addEventListener("keydown",e=>{if(e.key!=="Escape"||e.defaultPrevented)
   const x=[...document.querySelectorAll(".k-sheet .k-sclose")].pop();if(x){x.click();e.preventDefault();return}
   if(!document.querySelector(".k-sheet,.k-cmenu,.lb")&&T[tab].views.length)T[tab].st.pop()});
 /* título en línea con una segunda línea (agente · carpeta), como Mensajes */
-function navSet(ent,patch){if(patch)ent.nav.set(patch);const t=ent.nav.el.querySelector(".k-ttl");if(!t)return;
+function navSet(ent,patch){if(patch)ent.nav.set(patch);const nav=ent.nav.el,t=nav.querySelector(".k-ttl");if(!t)return;
+  const d=ent._d;
+  if(d){chatHead(ent,t,nav);return}
   if(dsk){const p=(ent._s||"").split(" · ").filter(Boolean);
     t.replaceChildren(el("span",{class:"h-t"},ent._t||""),...(p.length?[el("span",{class:"h-b"},p[0]),el("small",{},p.slice(1).join(" · "))]:[]));return}
   t.replaceChildren(el("span",{},ent._t||""),el("small",{},ent._s||""))}
+/* Chat header as on the boards. PC and tablet: state icon, title, "agent · folder" and branch, a Chat/Terminal switch, the more menu and the
+   details toggle. Phone: back, state icon with the title, "agent · project · state" and the more menu (the chips under it hold branch, PR and terminal). */
+function chatHead(ent,t,nav){
+  const d=ent._d,st=d.st||"free";
+  const si=ent._si||(ent._si=K.stateIcon(st,{size:26}));si.setState(st);si.style.width=si.style.height=(dsk?26:16)+"px";
+  if(dsk){
+    t.replaceChildren(si,el("span",{class:"h-col"},el("span",{class:"h-t"},ent._t||""),
+      el("span",{class:"h-sub"},el("span",{class:"h-s"},ent._s||""),d.branch?el("span",{class:"h-br",title:d.branch},el("span",{html:ICON.git}),el("span",{class:"h-bn"},d.branch)):null)));
+    if(d.mode){
+      const sw=ent._sw||(ent._sw=el("div",{class:"ch-seg",role:"tablist","aria-label":tr("ch.view")},
+        ...[["chat",tr("ch.chat")],["term",tr("terminal")]].map(([id,l])=>el("button",{type:"button",role:"tab","data-m":id,onclick:()=>d.setMode(id)},l))));
+      sw.querySelectorAll("button").forEach(b=>{const on=b.dataset.m===d.mode();b.classList.toggle("on",on);b.setAttribute("aria-selected",String(on))});
+      nav.append(sw)}
+    if(d.details){
+      const b=ent._det||(ent._det=el("button",{type:"button",class:"ch-det k-press",html:IC_CTX,onclick:()=>dskToggleCtx()}));
+      nav.append(b);detSync()}}
+  else{
+    t.replaceChildren(el("span",{class:"h-l"},si,el("span",{class:"h-t"},ent._t||"")),el("small",{},d.psub||""))}}
+function detSync(){const on=document.documentElement.classList.contains("ctx-on");
+  document.querySelectorAll(".ch-det").forEach(b=>{b.setAttribute("aria-pressed",String(on));const l=tr(on?"ch.det.hide":"ch.det.show");b.setAttribute("aria-label",l);b.title=l})}
 function navTitle(ent,title,sub){if(ent._t===title&&ent._s===sub)return;const ch=ent._t!==title;ent._t=title;ent._s=sub;
   if(ch)ent.nav.set({title});navSet(ent)}
 /* el botón «…» de la barra abre un menú junto a él */
@@ -537,16 +559,20 @@ function md(src){
   fp();fl();return out.join("")}
 
 /* ---------- renderizador de la conversación (compartido) ---------- */
-function Chat(agent){
+function Chat(agent,cwdOf){
   const node=el("div",{class:"chat"});
   let group=null,lastTool=null,lastTurn=0,lastKind=null,count=0;
   const showTools=()=>store.get("tools",true);
+  const rel=t=>{const c=cwdOf&&cwdOf();return c&&t.startsWith(c.replace(/\/$/,"")+"/")?t.slice(c.replace(/\/$/,"").length+1):t};   // paths inside the project folder are shown relative to it
   function toolGroup(){
     if(group&&lastKind==="tool")return group;
-    const list=el("div",{class:"list"}),label=el("span",{class:"lbl"},""),spin=el("span",{class:"spin"});
-    const d=el("details",{class:"tools"},el("summary",{},el("span",{class:"ic",html:ICON.wrench}),label,spin,el("span",{class:"chev",html:ICON.chev})),list);
-    group={d,list,label,spin,n:0,errs:0,names:[],first:null};node.append(d);return group}
-  function updGroup(g){g.label.textContent=(g.n===1?`${g.first.name} · ${(g.first.text||"").split("\n")[0].replace(/^\/home\/[^/]+/,"~").slice(0,60)}`:tr("tools.n",{n:g.n})+" · "+[...new Set(g.names)].slice(0,3).join(", "))+(g.errs?" · "+tr("tools.err",{n:g.errs}):"");}
+    const list=el("div",{class:"list"}),label=el("span",{class:"lbl"},""),spin=el("span",{class:"spin"}),icon=K.stateIcon("free",{size:18});
+    const d=el("details",{class:"tools"},el("summary",{},el("span",{class:"ic"},icon),label,spin,el("span",{class:"chev",html:ICON.chev})),list);
+    group={d,list,label,spin,icon,n:0,errs:0,names:[],first:null,files:new Set(),test:""};if(dsk)d.open=true;node.append(d);return group}
+  /* «3 actions · 2 files · tests pass»: files are the paths of the edit and write calls, tests the last command that looks like a test run */
+  function updGroup(g){const more=g.files.size||g.test?[g.files.size?tr("tools.files",{n:g.files.size}):"",g.test?tr(g.test==="ok"?"tools.testok":"tools.testbad"):""].filter(Boolean).join(" · "):[...new Set(g.names)].slice(0,3).join(", ");
+    g.icon.setState(g.errs?"error":"free");
+    g.label.textContent=(g.n===1?`${g.first.name} · ${rel((g.first.text||"").split("\n")[0]).replace(/^\/home\/[^/]+/,"~").slice(0,60)}`:tr("tools.n",{n:g.n})+" · "+more)+(g.errs?" · "+tr("tools.err",{n:g.errs}):"");}
   function add(e){count++;
     if(e.k==="user"){const t=Date.parse(e.ts)||0;if(t-lastTurn>10*60e3)node.append(el("div",{class:"turn-time"},hm(e.ts)));lastTurn=t;
       node.querySelectorAll(".umsg.pending").forEach(n=>n.remove());onUser?.(e);
@@ -556,13 +582,17 @@ function Chat(agent){
       node.append(el("div",{class:"msg agent md k-select",html:md(e.text)}),el("div",{class:"acts"},el("button",{"aria-label":tr("copy"),title:tr("copy"),html:ICON.copy,onclick:ev=>{copyText(e.text);const b=ev.currentTarget;b.innerHTML=ICON.check;setTimeout(()=>b.innerHTML=ICON.copy,1500)}})));
       lastKind="agent";group=null;lastTool=null}
     else if(e.k==="tool"){
-      const g=toolGroup();g.n++;g.first=g.first||e;g.names.push(e.name);updGroup(g);const txt=e.text||"";
-      const d=el("details",{class:"tool"},el("summary",{},el("span",{class:"tn"},e.name),el("span",{class:"ta"},txt.split("\n")[0]),el("span",{class:"tst wait"},"…")));
+      const g=toolGroup();g.n++;g.first=g.first||e;g.names.push(e.name);const txt=e.text||"";
+      if(/^(Edit|Write|MultiEdit|NotebookEdit|apply_patch)$/.test(e.name)&&txt.trim())g.files.add(rel(txt.split("\n")[0].trim()));
+      updGroup(g);
+      const d=el("details",{class:"tool"+(/^(Bash|shell|run_command|exec)$/.test(e.name)&&/\b(test|tests|pytest|jest|vitest|unittest|tox)\b/.test(txt)?" tst-cmd":"")},el("summary",{},el("span",{class:"ic2","aria-hidden":"true",html:/^(Edit|Write|MultiEdit|NotebookEdit|apply_patch|Read)$/.test(e.name)?ICON.file:/^(Bash|shell|run_command|exec)$/.test(e.name)?ICON.term:ICON.wrench}),el("span",{class:"tn"},e.name),el("span",{class:"ta"},rel(txt.split("\n")[0])),el("span",{class:"tst wait"},"…")));
       if(txt.includes("\n")||txt.length>60)d.append(el("pre",{class:"k-select"},txt));g.list.append(d);lastTool=d;lastKind="tool";
       g.d.hidden=!showTools()}
     else if(e.k==="result"){
       if(lastTool&&!lastTool.dataset.done){lastTool.dataset.done=1;const st=lastTool.querySelector(".tst");st.classList.remove("wait");st.innerHTML=e.error?ICON.x:ICON.check;
-        if(e.error){lastTool.classList.add("err");group.errs++;updGroup(group)}if(e.text)lastTool.append(el("pre",{class:"k-select"},e.text))}
+        if(e.error){lastTool.classList.add("err");group.errs++}
+        if(lastTool.classList.contains("tst-cmd"))group.test=e.error?"bad":"ok";
+        updGroup(group);if(e.text)lastTool.append(el("pre",{class:"k-select"},e.text))}
       else if(e.error){node.append(el("div",{class:"notice err k-select"},e.text));lastKind="notice"}}
     else if(e.k==="compact"){if(group)group.spin.remove();
       const btn=el("button",{class:"k-btn k-sm k-press",onclick:()=>handoff(sid,btn)},tr("cont.btn"));
@@ -663,6 +693,7 @@ function TermView(ent,name,agent0,mode0){
   const v=ent.el,sc=ent.sc;
   let mode=mode0||store.get("mode","chat"),fs=store.get("fs",12),fitted=false,lastScreen="",sid=null,since=0,state={},liveKey="",dead=false;
   const ctl={kind:"term",name,ms:1300,key:{t:"term",name,agent},setMode:m=>setMode(m),prefill:t=>prefill(t)};
+  ent._d={st:"free",branch:"",psub:"",details:true,mode:()=>mode,setMode:m=>setMode(m)};
   navTitle(ent,"",agentLabel(agent));
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec=null;
   // compositor
@@ -691,17 +722,34 @@ function TermView(ent,name,agent0,mode0){
   const ro=new ResizeObserver(()=>v.style.setProperty("--fh",footer.offsetHeight+"px"));ro.observe(footer);
   // texto preparado por el banco de trabajo: se deja en el campo, nunca se envía solo
   function prefill(t){if(mode==="term"&&xtHost)setMode("chat");ta.value=t;autoH();updSend();ta.focus()}
-  // fichas «Cambios +a −d» y «#N» sobre el compositor del escritorio
-  let chipT=0;
-  async function chips(){clearTimeout(chipT);if(dead||!v.isConnected)return;
-    if(dsk&&K.visible!==false){
+  // fichas «Cambios +a −d» y «#N» sobre el compositor del escritorio; en el móvil, la fila de rama, PR y terminal bajo la cabecera
+  let chipT=0;const cx={ch:null,x:null};
+  async function chips(){clearTimeout(chipT);if(dead||!v.isConnected)return;let again=12000;
+    if(K.visible!==false){
       try{const [c,x]=await Promise.allSettled([fetch("/api/changes?term="+encodeURIComponent(name),{cache:"no-store"}).then(r=>r.ok?r.json():null),
           fetch("/api/context?term="+encodeURIComponent(name),{cache:"no-store"}).then(r=>r.ok?r.json():null)]);
         const ch=c.value&&c.value.available?c.value:null,p=x.value&&x.value.github&&x.value.github.pr;
-        wbch.replaceChildren(...[ch&&(ch.add||ch.del||ch.files.length)?el("button",{type:"button",class:"wbchip",onclick:()=>wbOpen("changes")},tr("wb.changes")+" ",el("span",{class:"wb-a"},"+"+ch.add)," ",el("span",{class:"wb-d"},"−"+ch.del)):null,
+        cx.ch=ch;cx.x=x.value||null;if(x.value&&x.value.github&&x.value.github.loading)again=3000;
+        if(dsk){wbch.replaceChildren(...[ch&&(ch.add||ch.del||ch.files.length)?el("button",{type:"button",class:"wbchip",onclick:()=>wbOpen("changes")},tr("wb.changes")+" ",el("span",{class:"wb-a"},"+"+ch.add)," ",el("span",{class:"wb-d"},"−"+ch.del)):null,
           p?el("button",{type:"button",class:"wbchip",onclick:()=>wbOpen("pr")},"#"+p.number):null].filter(Boolean));
-        wbch.hidden=!wbch.firstChild}catch{}}
-    chipT=setTimeout(chips,12000)}
+        wbch.hidden=!wbch.firstChild}
+        setHead({branch:cbBranchName(cx.x,cx.ch)});drawRow()}catch{}}
+    chipT=setTimeout(chips,again)}
+  // chip row (phone): branch, pull request with its checks, terminal
+  const row=el("div",{class:"ch-chips",role:"group","aria-label":tr("ch.chips"),hidden:true});
+  const prState=pr=>{const it=pr.check_items||[];return it.some(c=>c.group==="failed")?"bad":it.some(c=>c.group==="pending")?"run":it.length?"ok":""};
+  function drawRow(){
+    row.hidden=dsk;v.classList.toggle("has-chips",!dsk);if(dsk)return;
+    const b=cbBranchName(cx.x,cx.ch),pr=cx.x&&cx.x.github&&cx.x.github.pr,tgt={kind:"term",name},onTerm=()=>setMode("term"),ps=pr?prState(pr):"";
+    const chip=(cls,kids,fn,label)=>el("button",{type:"button",class:"ch-chip k-press "+cls,onclick:fn,"aria-label":label||null},...kids);
+    row.replaceChildren(...[
+      b?chip("br",[el("span",{html:ICON.git,class:"ci"}),el("span",{class:"cn"},b)],()=>openDetails(tgt,{tab:"branch",onTerm}),tr("cx.branch")+" "+b):null,
+      pr?chip("pr",[K.stateIcon(ps==="bad"?"error":ps==="run"?"working":ps==="ok"?"done":"rest",{size:14}),el("span",{class:"cn"},"#"+pr.number+(ps?" · "+tr("ch.prc."+ps):""))],()=>openDetails(tgt,{tab:"checks",onTerm}),tr("ch.pr")+" #"+pr.number):null,
+      mode==="term"?chip("md",[el("span",{html:ICON.chat,class:"ci"}),el("span",{class:"cn"},tr("ch.chat"))],()=>setMode("chat")):chip("md",[el("span",{html:ICON.term,class:"ci"}),el("span",{class:"cn"},tr("terminal"))],onTerm)
+    ].filter(Boolean))}
+  /* the header follows the state of the agent, its branch and the phone subtitle */
+  function setHead(p){const d=ent._d,k=JSON.stringify(d.st+"|"+d.branch+"|"+d.psub);Object.assign(d,p);if(JSON.stringify(d.st+"|"+d.branch+"|"+d.psub)!==k)navSet(ent)}
+  v.append(row);
   setTimeout(chips,600);
   const autoH=()=>{if(dsk){ta.style.height="0";ta.style.height=Math.min(ta.scrollHeight,Math.round(innerHeight*.4))+"px"}   // escritorio: crece hasta el 40 % de la altura
     else{ta.style.height="44px";ta.style.height=Math.min(ta.scrollHeight,160)+"px"}};
@@ -880,10 +928,9 @@ const srcL=x=>SRCL[x]?tr(SRCL[x]):x;
   const tail=el("div",{class:"tail"},bgp.node,typing.node);
   jumpButton(ent);
   const modeIcon=()=>mode==="term"?ICON.chat:ICON.term;
-  const navActs=()=>[{id:"mode",icon:modeIcon(),label:mode==="term"?tr("m.chat"):tr("m.term"),onTap:()=>setMode(mode==="term"?"chat":"term")},
-    {id:"more",icon:"more",label:tr("more"),onTap:()=>navMenu(ent,"more",moreItems())}];
+  const navActs=()=>[{id:"more",icon:"more",label:tr("more"),onTap:()=>navMenu(ent,"more",moreItems())}];
   function moreItems(){const tools=store.get("tools",true);
-    const common=[{label:tr("cx.details"),icon:ICON.lines,onTap:()=>openDetails({kind:"term",name})},{label:tr("mdl.title"),icon:ICON.spark,onTap:openModel},{label:tr("rl.menu"),icon:ICON.shield,onTap:()=>rulesChatSheet({term:name})},agent==="claude"?{label:tr("m.perm"),icon:ICON.shield,onTap:()=>key("BTab")}:null,
+    const common=[{label:tr("cx.details"),icon:ICON.lines,onTap:()=>dsk?dskDetails():openDetails({kind:"term",name},{onTerm:()=>setMode("term")})},{label:tr("mdl.title"),icon:ICON.spark,onTap:openModel},{label:tr("rl.menu"),icon:ICON.shield,onTap:()=>rulesChatSheet({term:name})},agent==="claude"?{label:tr("m.perm"),icon:ICON.shield,onTap:()=>key("BTab")}:null,
       {label:tr("m.copycmd"),icon:ICON.pc,onTap:()=>copyAttach(name)},"-",{label:tr("m.kill"),icon:ICON.power,destructive:true,onTap:kill}];
     return (mode==="term"&&xtHost?[]:mode==="term"?[{label:tr("m.bigger"),icon:ICON.textUp,onTap:()=>zoom(1)},{label:tr("m.smaller"),icon:ICON.textDn,onTap:()=>zoom(-1)},
       {label:fitted?tr("m.orig"):tr("m.fit"),icon:ICON.fit,onTap:()=>fit(!fitted)}]:
@@ -896,10 +943,14 @@ const srcL=x=>SRCL[x]?tr(SRCL[x]):x;
     if(m==="term"&&dsk)openXterm();
     else if(m==="term"){pre=el("pre",{class:"tpane k-select",style:`--fs:${fs}px`},tr("c.connecting"));v.insertBefore(pre,footer)}
     else{chat=newChat();sc.append(chat.node,tail);showPending()}
+    placeLive();drawRow();
     tick();
   }
+  /* PC and tablet: the waiting question sits in the transcript, after the last message (as on the boards); on the phone it stays above the composer, within thumb reach */
+  const inFlow=()=>dsk&&mode==="chat";
+  function placeLive(){if(inFlow()){if(live.parentNode!==sc)sc.insertBefore(live,tail)}else if(live.parentNode!==footer)footer.prepend(live)}
   const pend=pendingBy[name]||(pendingBy[name]=[]);
-  function newChat(){const c=Chat(agent);
+  function newChat(){const c=Chat(agent,()=>state.cwd);
     // al llegar a la transcripción un mensaje enviado desde aquí, deja de estar pendiente
     c.onUser=e=>{const t=Date.parse(e.ts)||0;const i=pend.findIndex(p=>t>=p.at-15e3);if(i>=0)pend.splice(i,1)};return c}
   function showPending(){if(!chat)return;
@@ -909,6 +960,7 @@ const srcL=x=>SRCL[x]?tr(SRCL[x]):x;
     if(atts.some(a=>a.status==="up"||a.status==="prep"))return toast(tr("att.wait"));
     const ready=atts.filter(a=>a.status==="ok");
     if(!t.trim()&&!ready.length)return key("Enter");
+    if(!dsk&&!ready.length&&state.attention&&state.prompt?.options?.some(o=>o.other)&&!state.prompt.multi){otherIn.value=t;ta.value="";autoH();updSend();return sendOther()}
     if(ready.length)t=(t.trim()||(ready.length===1?"I am sending you this file.":"I am sending you these files."))+attBlock(ready.map(a=>a.info));
     try{await api("/api/send",{name,text:t});ta.value="";autoH();pend.push({text:t,at:Date.now()});vibe();
       atts.length=0;renderTray();if(mode==="chat"&&chat){showPending();sc.scrollTop=sc.scrollHeight}updSend();setTimeout(tick,300)}catch(e){toast(e.message,true)}}
@@ -923,7 +975,7 @@ const srcL=x=>SRCL[x]?tr(SRCL[x]):x;
       if(mode==="chat"&&chat){showPending();sc.scrollTop=sc.scrollHeight}emitAgents(lastTerms);setTimeout(tick,300)}catch(e){toast(e.message,true)}}
   // respuesta libre («Type something»): un campo en la tarjeta; al enviar, flechas hasta esa línea y se escribe en ella
   let otherOpen=false;
-  const otherIn=el("textarea",{class:"k-field oth",rows:1,placeholder:tr("ask.typeph"),"aria-label":tr("ask.typeph"),
+  const otherIn=el("textarea",{class:"k-field oth",rows:1,placeholder:tr("ch.otherph"),"aria-label":tr("ch.otherph"),
     onkeydown:e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();sendOther()}else if(e.key==="Escape"){e.preventDefault();otherOpen=false;liveKey="";renderLive()}}});
   async function sendOther(){
     const p=state.prompt,o=p?.options?.find(x=>x.other),t=otherIn.value.trim();
@@ -977,21 +1029,26 @@ const srcL=x=>SRCL[x]?tr(SRCL[x]):x;
     const out=[];
     if(dead)out.push(el("div",{class:"gone k-glass"},tr("gone")));
     else if(state.attention&&p){
-      if(!p.options?.some(o=>o.other))otherOpen=false;
+      const hasOther=!!p.options?.some(o=>o.other);
+      if(!hasOther)otherOpen=false;
       const q=p.question||[];
       const card=el("div",{class:"ask k-glass",role:"group","aria-label":tr("ask.needs",{a:agentLabel(agent)})});
+      // header: PC and tablet "Waiting for you", phone "<agent> asks you"
+      card.append(el("div",{class:"ask-h"},K.stateIcon("waiting",{size:dsk?22:16}),el("span",{},dsk?tr("ch.waits"):tr("ch.asks",{a:agentLabel(agent)}))));
       if(q.length)card.append(el("div",{class:"q k-select"},q.map(l=>/\?\s*$/.test(l)?el("b",{},l):el("div",{},l))));
       else card.append(el("div",{class:"q"},el("b",{},tr("ask.needs",{a:agentLabel(agent)}))));
       if(p.options?.length){
         // Selección múltiple: el número marca o desmarca la casilla; «Enviar» baja hasta «Submit» y pulsa Enter.
-        card.append(el("div",{class:"opts"},p.options.map((o,i)=>{const box="checked" in o;
+        // the free answer is a field on the PC and tablet; on the phone the composer takes it ("Or type another answer")
+        const fixed=hasOther&&!p.multi;
+        card.append(el("div",{class:"opts"},p.options.map((o,i)=>({o,i})).filter(({o})=>!(fixed&&o.other)).map(({o,i})=>{const box="checked" in o;
           return el("button",{class:"opt"+(p.multi?(o.checked?" on":""):(o.selected?" first":"")),"aria-pressed":box?String(o.checked):null,onclick:()=>choose(o)},
             box?el("span",{class:"n box",html:o.checked?ICON.check:""}):el("span",{class:"n"},o.key||(i+1)),
             el("span",{class:"l"},o.label,o.desc?el("small",{},o.desc):null))})));
-        const oth=otherOpen&&p.options.some(o=>o.other);
+        const perm=fixed&&dsk,oth=perm||(otherOpen&&hasOther),back=oth&&!perm;card.classList.toggle("perm",perm);
         if(oth)card.append(el("div",{class:"othrow"},otherIn,el("button",{class:"k-btn k-sm k-press",onclick:sendOther},tr("ask.typesend"))));
         card.append(el("div",{class:"row2"},p.submit?el("button",{class:"k-btn k-sm k-press",onclick:()=>choose(p.submit)},p.submit.label==="Next"?tr("ask.next"):tr("ask.submit")):null,
-          el("button",{class:"k-btn k-gray k-sm k-press",onclick:()=>oth?(otherOpen=false,liveKey="",renderLive()):key("Escape")},oth?tr("ask.typeback"):tr("ask.cancel"))))}
+          el("button",{class:"k-btn k-gray k-sm k-press",onclick:()=>back?(otherOpen=false,liveKey="",renderLive()):key("Escape")},back?tr("ask.typeback"):tr("ask.cancel"))))}
       else{if(p.snippet?.length)card.append(el("pre",{class:"k-select"},p.snippet.join("\n")));
         card.append(el("div",{class:"row2"},[["Up","↑"],["Down","↓"],["Enter",tr("ask.accept")],["Escape","Esc"]].map(([kk,l])=>el("button",{class:"k-btn k-gray k-sm k-press",onclick:()=>key(kk)},l))))}
       out.push(card);
@@ -1012,6 +1069,10 @@ const srcL=x=>SRCL[x]?tr(SRCL[x]):x;
           el("button",{class:"k-btn k-gray k-sm k-press",onclick:()=>{blkHide(b.id);liveKey="";renderLive();emitAgents(lastTerms)}},tr("blk.hide")))));
     }
     live.replaceChildren(...out);live.hidden=!out.length;
+    // phone: with a question that has a free answer, the composer is where it is typed
+    const phoneOther=!dsk&&!!(state.attention&&state.prompt?.options?.some(o=>o.other)&&!state.prompt.multi);
+    ta.placeholder=phoneOther?tr("ch.other"):tr("c.msgto",{a:agentLabel(agent)});
+    if(inFlow()&&!live.hidden&&nearBottom(sc))requestAnimationFrame(()=>{sc.scrollTop=sc.scrollHeight});
   }
   async function loadChat(){
     if(!sid){if(!chat.count&&!chat.node.querySelector(".hello,.pending"))chat.node.replaceChildren(hello());return}
@@ -1038,6 +1099,8 @@ const srcL=x=>SRCL[x]?tr(SRCL[x]):x;
     state=r;bgp.set(r.bg);
     // segunda línea del título: agente, modo de permisos (Claude) y carpeta; en la terminal, su tamaño
     const ml=agent==="claude"?(MODES[r.mode||""]??r.mode):"";
+    {const st=wants(r)?"waiting":(r.working||bgRun(r.bg)>0)?"working":"free";
+      setHead({st,psub:[agentLabel(agent),base(r.cwd),tr(st==="waiting"?"st.waiting":st==="working"?"st.working":"st.free").toLowerCase()].filter(Boolean).join(" · ")})}
     navTitle(ent,r.title||tr("newchat"),mode==="term"?`${r.cols}×${r.rows}`+(r.attached?" · "+tr("st.openpc"):"")+" · "+base(r.cwd):[modelLbl(r)||agentLabel(agent),ml&&ml!==MODES[""]?ml:"",short(r.cwd)].filter(Boolean).join(" · "));
     renderLive();updSend();if(modelChip)modelChip.textContent=modelLbl(r)||agentLabel(agent);
     typing.set(!!r.working&&!r.attention&&mode!=="chat"&&!r.live?.working,statusText(r.status)||tr("working"));
@@ -1056,22 +1119,25 @@ function SessView(ent,id){
   const v=ent.el,sc=ent.sc;v.classList.add("ro");
   let since=0,chat=null,term=null,agent="claude";
   const ctl={kind:"sess",id,ms:2500,key:{t:"sess",id}};
+  ent._d={st:"free",branch:"",psub:"",details:true,mode:null};
   const meta=el("div",{class:"meta"}),holder=el("div"),bgp=BgPanel();
   sc.append(el("div",{class:"chat",style:"padding-bottom:0"},meta),holder,el("div",{class:"tail"},bgp.node));
   holder.append(el("div",{class:"chat"},el("div",{class:"k-skel",style:"width:58%;height:40px;border-radius:20px;margin:14px 0 8px auto"}),el("div",{class:"k-skel",style:"width:82%;height:96px;border-radius:20px"})));
   jumpButton(ent);
   const acts=()=>(term?[{id:"ctrl",text:tr("sv.control"),prom:true,onTap:()=>openTerm({name:term,agent,title:ent._t})}]:[]).concat([{id:"more",icon:"more",label:tr("more"),onTap:()=>navMenu(ent,"more",[
     {label:store.get("tools",true)?tr("m.hidetools"):tr("m.showtools"),icon:ICON.wrench,onTap:()=>chat&&chat.setTools(!store.get("tools",true))},
-    {label:tr("cx.details"),icon:ICON.lines,onTap:()=>openDetails({kind:"sess",id})},
+    {label:tr("cx.details"),icon:ICON.lines,onTap:()=>dsk?dskDetails():openDetails({kind:"sess",id},term?{onTerm:()=>openTerm({name:term,agent,title:ent._t})}:{})},
     {label:tr("rl.menu"),icon:ICON.shield,onTap:()=>rulesChatSheet({session:id})},
     term?{label:tr("sv.controlthis"),icon:ICON.hand,onTap:()=>openTerm({name:term,agent,title:ent._t})}:null].filter(Boolean))}]);
   navSet(ent,{actions:acts()});
   ctl.tick=guarded(async()=>{let r;
     try{r=await api("/api/session?id="+encodeURIComponent(id)+"&since="+since)}
     catch(e){if(!chat)holder.replaceChildren(e.status===404?K.empty({icon:"clock",title:tr("sv.nf"),text:tr("sv.nf.t")}):errState(e.message,()=>ctl.tick()));return}
-    if(!chat){chat=Chat(r.agent);chat.sid=id;holder.replaceChildren(chat.node)}
+    if(!chat){chat=Chat(r.agent,()=>r.cwd);chat.sid=id;holder.replaceChildren(chat.node)}
     agent=r.agent;
     const live=Date.now()/1000-r.mtime<120;
+    {const d=ent._d,st=live?"working":"free",ps=[agentLabel(r.agent),base(r.cwd),live?tr("f.live").toLowerCase():""].filter(Boolean).join(" · ");
+      if(d.st!==st||d.psub!==ps){d.st=st;d.psub=ps;navSet(ent)}}
     navTitle(ent,srv(r.title)||tr("session"),[agentLabel(r.agent),short(r.cwd),live?tr("f.live"):""].filter(Boolean).join(" · "));
     if((r.term||null)!==term){term=r.term||null;navSet(ent,{actions:acts()})}
     meta.textContent=bgN(r.total,"c.event")+" · "+(live?tr("sv.updating"):tr("sv.last",{t:ago(r.mtime)}));
@@ -1391,8 +1457,8 @@ function Workbench(box,target,opt){
   const OLD_TABS={changes:"work",pr:"work",github:"work"},norm=id=>OLD_TABS[id]||id;   // pestañas de versiones anteriores
   const saved=()=>norm(store.get("wbTabs",{})[skey]);
   function select(id){id=norm(id);const m=store.get("wbTabs",{});m[skey]=id;const ks=Object.keys(m);if(ks.length>40)delete m[ks[0]];store.set("wbTabs",m);tabId=id;diff=null;all=false;paint();if(id==="work"&&!timer)go()}
-  function drawStrip(){if(!strip)return;const tabs=avail();
-    strip.replaceChildren(...tabs.map(id=>{
+  function drawStrip(){if(!strip||document.querySelector(".k-pop"))return;const tabs=avail(),sl=strip.scrollLeft;   // with a menu open the strip stays as it is: scrolling it would close the menu
+    const kids=[...tabs.map(id=>{
       const x=shOf(id);
       if(x)return el("span",{class:"wb-tabw"+(id===tabId?" on":"")},
         el("button",{type:"button",role:"tab",class:"wb-tab"+(id===tabId?" on":""),"aria-selected":String(id===tabId),onclick:()=>select(id),title:x.label||""},
@@ -1401,7 +1467,10 @@ function Workbench(box,target,opt){
         el("button",{type:"button",class:"wb-tx","aria-label":tr("run.close"),title:tr("run.close"),onclick:()=>closeSh(x)},"×"));
       const lab=id==="overview"?[wbTi(IC_TAB.sum),tr("wb.overview")]:id==="work"?workLabel():[wbTi(IC_TAB.term),tr("terminal")];
       return el("button",{type:"button",role:"tab",class:"wb-tab"+(id===tabId?" on":""),"aria-selected":String(id===tabId),onclick:()=>select(id)},lab)}),
-      ...(mobile?[]:[el("button",{type:"button",class:"wb-tab wb-plus","aria-label":tr("run.new"),title:tr("run.new"),"aria-haspopup":"menu",onclick:plusMenu},"+")]))
+      ...(mobile?[]:[el("button",{type:"button",class:"wb-tab wb-plus","aria-label":tr("run.new"),title:tr("run.new"),"aria-haspopup":"menu",onclick:plusMenu},"+")])];
+    /* an unchanged strip is left alone: replacing it resets its scroll position, and a scroll event closes an open menu */
+    const sig=el("div",{},...kids).innerHTML;if(strip.dataset.sig===sig&&strip.firstChild)return;strip.dataset.sig=sig;
+    strip.replaceChildren(...kids);strip.scrollLeft=sl;
     const on=strip.querySelector(".wb-tab.on");if(on){const w=on.closest(".wb-tabw")||on,r=w.getBoundingClientRect(),q=strip.getBoundingClientRect();
       if(r.right>q.right)strip.scrollLeft+=r.right-q.right+8;else if(r.left<q.left)strip.scrollLeft-=q.left-r.left+8}}
   const wbTi=h=>el("span",{class:"wb-ti","aria-hidden":"true",html:h});
@@ -1412,6 +1481,7 @@ function Workbench(box,target,opt){
   function overview(){
     const d=ctx,out=[],u=d.usage||{},tl=d.tools||{};
     if(d.pending_approval)out.push(el("div",{class:"cx-warn"},tr("cx.pending")));
+    if(!mobile)out.push(cbTop(d,chg,()=>select("work")));
     const kv=[ctxKV(tr("cx.model"),d.model?srv(d.model):"–"),d.effort?ctxKV(tr("cx.effort"),d.effort):null,ctxKV(tr("cx.cwd"),d.cwd?short(d.cwd):"–","cx-path"),
       d.git?el("div",{class:"cx-kv"},el("span",{class:"cx-k"},tr("cx.branch")),el("span",{class:"cx-v"},el("span",{class:"cx-br",html:ICON.git}),d.git.branch||"–",
         el("span",{class:"cx-chip "+(d.git.dirty?"warn":"")},d.git.dirty?tr("cx.changed",{n:d.git.dirty}):tr("cx.clean")))):ctxKV(tr("cx.branch"),tr("cx.nogit"),"cx-dim"),
@@ -1452,10 +1522,7 @@ function Workbench(box,target,opt){
     if(mobile)return;paint()}
   function openFile(f){
     if(!mobile){loadDiff(f.path,f.add+"/"+f.del);paint();return}
-    const body=el("div",{class:"cx-body wb-sheet"},el("div",{class:"k-skel",style:"height:120px;border-radius:12px"}));
-    K.sheet({title:f.path.split("/").pop(),detents:["large"],content:body});
-    fetch("/api/diff?"+qs+"&path="+encodeURIComponent(f.path),{cache:"no-store"}).then(r=>r.json()).then(j=>{if(j.error)throw new Error(j.error);
-      body.replaceChildren(el("div",{class:"wb-dh"},el("code",{},f.path)),wbDiffNode(j,true))}).catch(()=>body.replaceChildren(ctxMuted(tr("cx.err"))))}
+    diffSheet(qs,f)}
   function fileRow(f){
     const i=f.path.lastIndexOf("/"),mx=Math.max(1,f.add+f.del);
     const sq=n=>Math.round(n*5/mx);const na=f.binary?0:sq(f.add),nd=f.binary?0:Math.min(5-na,sq(f.del));
@@ -1538,13 +1605,84 @@ function checkGroup(items,kind,open){
     el("ul",{class:"cx-tl"},...items.map(c=>el("li",{},ghLink(c.url,[el("span",{class:"cx-gi gi-"+(kind==="passed"?"ok":kind==="failed"?"bad":"na")},kind==="passed"?"✓":kind==="failed"?"✕":"…"),
       el("span",{class:"cx-tb"},el("b",{},c.name||"?"))],"cx-ghrow",true)))))}
 const ctxLive=t=>t.kind==="term"||!!(cache&&cache.sessions&&cache.sessions.some(s=>s.id===t.id&&s.live));
-/* Móvil: hoja con las mismas secciones (menú «más» de la vista de sesión o terminal) */
-function openDetails(target){
+/* Móvil: hoja con todas las secciones del banco de trabajo (la hoja de detalles enlaza aquí con «Todos los detalles») */
+function openDetailsFull(target){
   const box=el("div",{class:"cx-body"});
   let wb=null;
   const s=K.sheet({title:tr("cx.details"),detents:["large"],content:box,onClose:()=>{wb&&wb.stop()}});
   wb=Workbench(box,target,{mobile:true,live:ctxLive(target)});return s}
-
+/* ---------- Details as on the design boards: Branch, Pull request with its checks, Changes, Background ----------
+   One set of sections for the top of the PC panel and the phone sheet. Data: /api/context (git, github, background) and /api/changes. */
+const IC_EXT=SVG('<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',1.8);
+const CK_ST={failed:["error","ch.k.bad",0],pending:["working","ch.k.run",1],passed:["done","ch.k.ok",2]};
+const cbSec=(title,...kids)=>el("section",{class:"cb-sec"},el("h3",{},title),...kids);
+const cbBranchName=(ctx,chg)=>(chg&&chg.available&&chg.branch)||(ctx&&ctx.git&&ctx.git.branch)||"";
+function cbBranchBody(ctx,chg){
+  const b=cbBranchName(ctx,chg);if(!b)return[ctxMuted(tr("ch.nobranch"))];
+  const dirty=chg&&chg.available?chg.files.length:ctx&&ctx.git?ctx.git.dirty||0:0;
+  const sub=[chg&&chg.available&&chg.ahead&&chg.base?tr("ch.ahead",{n:chg.ahead,b:chg.base}):"",dirty?tr("ch.dirty",{n:dirty}):""].filter(Boolean).join(" · ");
+  return[el("span",{class:"cb-br"},el("span",{html:ICON.git}),el("span",{class:"cb-bn"},b)),sub?el("span",{class:"cb-sub"},sub):null].filter(Boolean)}
+function cbChecks(pr){
+  const items=(pr&&pr.check_items||[]).slice().sort((a,b)=>(CK_ST[a.group]||CK_ST.passed)[2]-(CK_ST[b.group]||CK_ST.passed)[2]);
+  return items.slice(0,12).map(c=>{const [si,lbl]=CK_ST[c.group]||CK_ST.passed;
+    return el("div",{class:"cb-ck "+c.group},K.stateIcon(si,{size:16,label:tr(lbl)}),ghLink(c.url,[c.name||"?"],"cb-ckn",true),el("span",{class:"cb-cs"},tr(lbl)))})
+    .concat(items.length>12?[ctxMuted("+"+(items.length-12))]:[])}
+function cbPrBody(ctx){
+  const pr=ctx&&ctx.github&&ctx.github.pr;
+  if(!pr)return[ctxMuted(ctx&&ctx.github&&ctx.github.loading?tr("loading"):tr("ch.nopr"))];
+  const ck=cbChecks(pr);
+  return[ghLink(pr.url,[el("span",{class:"cb-pi",html:IC_TAB.pr}),el("b",{},"#"+pr.number+" "+(pr.title||""))],"cb-prl"),...(ck.length?ck:[ctxMuted(tr("ch.nochk"))])]}
+function cbFile(f,onFile){const i=f.path.lastIndexOf("/");
+  return el("button",{type:"button",class:"cb-f",title:f.path,onclick:()=>onFile&&onFile(f)},el("span",{class:"cb-fp"},f.path),f.binary?el("span",{class:"cb-fn"},tr("wb.bin")):el("span",{class:"cb-fn"},...sgn(f.add,f.del)))}
+function cbChangesBody(chg,onFile,max){
+  if(!chg||!chg.available)return[ctxMuted(chg?tr("cx.nogit"):tr("cx.err"))];
+  if(!chg.files.length)return[ctxMuted(tr("ch.nochg"))];
+  const rows=chg.files.slice(0,max||chg.files.length).map(f=>cbFile(f,onFile));
+  if(max&&chg.files.length>max)rows.push(el("button",{type:"button",class:"cb-more",onclick:()=>onFile&&onFile(null)},tr("wb.showall",{n:chg.files.length})));
+  return rows}
+function cbBgBody(ctx){const bg=ctx&&ctx.background||[];if(!bg.length)return null;
+  return bg.map(b=>el("div",{class:"cb-bg bg-"+b.state},K.stateIcon(b.state==="running"?"working":b.state==="error"?"error":"done",{size:16,label:tr(b.state==="running"?"cx.run":b.state==="error"?"cx.error":"cx.done")}),
+    el("span",{class:"cb-bgt"},b.title),el("span",{class:"cb-cs"},tr(b.state==="running"?"cx.run":b.state==="error"?"cx.error":"cx.done"))))}
+function cbTop(ctx,chg,onFile){
+  const bg=cbBgBody(ctx);
+  return el("div",{class:"cb-top"},cbSec(tr("cx.branch"),...cbBranchBody(ctx,chg)),cbSec(tr("ch.pr"),...cbPrBody(ctx)),
+    cbSec(tr("wb.changes"),...cbChangesBody(chg,onFile,8)),bg?cbSec(tr("cx.bg"),...bg):null)}
+/* a file's diff in a sheet (phone) */
+function diffSheet(qs,f){
+  const body=el("div",{class:"cx-body wb-sheet"},el("div",{class:"k-skel",style:"height:120px;border-radius:12px"}));
+  K.sheet({title:f.path.split("/").pop(),detents:["large"],content:body});
+  fetch("/api/diff?"+qs+"&path="+encodeURIComponent(f.path),{cache:"no-store"}).then(r=>r.json()).then(j=>{if(j.error)throw new Error(j.error);
+    body.replaceChildren(el("div",{class:"wb-dh"},el("code",{},f.path)),wbDiffNode(j,true))}).catch(()=>body.replaceChildren(ctxMuted(tr("cx.err"))))}
+/* Phone and tablet details sheet: Checks / Changes / Branch and "Open the terminal"; "All details" opens the full sheet with every section */
+function openDetails(target,opt){
+  opt=opt||{};
+  const qs=ctxQuery(target);let ctx=null,chg=null,tab=opt.tab||"checks",dead=false,timer=0,ac=null,sh=null;
+  const seg=K.seg({items:[{id:"checks",label:tr("ch.t.checks")},{id:"changes",label:tr("wb.changes")},{id:"branch",label:tr("cx.branch")}],selected:tab,onChange:t=>{tab=t;paint()}});
+  const head=el("div",{class:"cd-head"}),list=el("div",{class:"cd-list"});
+  const foot=el("div",{class:"cd-foot"},opt.onTerm?el("button",{type:"button",class:"cd-term k-press",onclick:()=>{sh&&sh.close();opt.onTerm()}},el("span",{html:ICON.term,style:"display:contents"}),tr("ch.openterm")):null,
+    el("button",{type:"button",class:"cd-all",onclick:()=>{sh&&sh.close();openDetailsFull(target)}},tr("ch.alldet")));
+  const wrap=el("div",{class:"cd"},head,seg.el,list,foot);
+  function paint(){
+    const pr=ctx&&ctx.github&&ctx.github.pr;
+    head.replaceChildren(...[el("h2",{},tr("cx.details")),pr?ghLink(pr.url,[el("span",{class:"cd-x",html:IC_EXT}),"#"+pr.number],"cd-pr"):null].filter(Boolean));
+    if(!ctx&&!chg){list.replaceChildren(el("div",{class:"k-skel",style:"height:120px;border-radius:12px"}));return}
+    if(tab==="checks")list.replaceChildren(...(pr?(cbChecks(pr).length?cbChecks(pr):[ctxMuted(tr("ch.nochk"))]):[ctxMuted(ctx&&ctx.github&&ctx.github.loading?tr("loading"):tr("ch.nopr"))]),
+      ...(chg&&chg.available&&chg.files.length?[el("h3",{class:"cd-h"},tr("ch.chn",{n:chg.files.length})),...cbChangesBody(chg,f=>{if(f)diffSheet(qs,f);else{tab="changes";seg.select("changes");paint()}},5)]:[]));
+    else if(tab==="changes")list.replaceChildren(el("h3",{class:"cd-h"},tr("ch.chn",{n:chg&&chg.available?chg.files.length:0})),...cbChangesBody(chg,f=>f&&diffSheet(qs,f)));
+    else list.replaceChildren(...cbBranchBody(ctx,chg),...(chg&&chg.available&&chg.commits.length?[el("h3",{class:"cd-h"},tr("wb.commits",{n:chg.ahead||chg.commits.length,b:chg.base||""})),
+      ...chg.commits.map(c=>el("div",{class:"cb-cm"},el("code",{},c.hash),el("span",{},c.subject),el("span",{class:"cb-fn"},...sgn(c.add,c.del))))]:[]))}
+  async function go(){
+    if(dead||document.hidden){timer=0;return}
+    ac&&ac.abort();ac=new AbortController();const sig=ac.signal;
+    const get=async u=>{const r=await fetch(u,{cache:"no-store",signal:sig});if(r.status===401){location.reload();throw new Error("auth")}const j=await r.json().catch(()=>({}));if(!r.ok||j.error)throw new Error(j.error||"");return j};
+    const [c,h]=await Promise.allSettled([get("/api/context?"+qs),get("/api/changes?"+qs)]);
+    if(dead)return;
+    if(c.status==="fulfilled")ctx=c.value;if(h.status==="fulfilled")chg=h.value;
+    if(!ctx&&!chg)ctx=chg={available:false,files:[],commits:[]};
+    paint();timer=setTimeout(go,5000)}
+  paint();go();
+  sh=K.sheet({detents:[0.72,1],detent:0,close:false,content:wrap,onClose:()=>{dead=true;clearTimeout(timer);ac&&ac.abort()}});
+  return sh}
 /* ---------- PC: panel derecho vacío y cambio de tamaño ---------- */
 $("#p0-home").append(K.empty({icon:"bubble",title:tr("p0.none"),text:tr("p0.none.t"),action:{text:tr("newchat"),onTap:()=>openLaunch()}}));
 $("#p0-hist").append(K.empty({icon:"clock",title:tr("p0.nosess"),text:tr("p0.nosess.t")}));
@@ -1557,7 +1695,9 @@ const DSK_MQ=matchMedia("(min-width:480px)"),NARROW_MQ=matchMedia("(max-width:10
 let dsk=false,dskEls=null,dskKey="";
 const dskWant=()=>DSK_MQ.matches&&!!K.device&&K.device.kind==="pc";
 const dskFlag=(cls,on)=>document.documentElement.classList.toggle(cls,on);
-const dskTog=(k,cls)=>{const v=!store.get(k,k==="side");store.set(k,v);dskFlag(cls,v);return v};
+/* The details panel is open by default where it fits next to the chat (>= 1100 px); a choice made with the toggle is remembered */
+const ctxOn=()=>store.get("ctx",innerWidth>=1100);
+const dskTog=(k,cls)=>{const v=!(k==="ctx"?ctxOn():store.get(k,k==="side"));store.set(k,v);dskFlag(cls,v);return v};
 const PANEL=(a)=>SVG('<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="'+a+'"/>',1.8);
 const IC_SIDE=PANEL("M9.5 4.5v15"),IC_CTX=PANEL("M14.5 4.5v15");
 const IC_EXPAND=SVG('<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>',1.8);
@@ -1576,7 +1716,8 @@ function dskBuild(){
   const ctxBody=el("div",{class:"cx-body",id:"dsk-ctx-body"},ctxMuted(tr("cx.pick")));
   const wbStrip=el("div",{class:"wb-strip",role:"tablist","aria-label":tr("d.ctx")});
   const wbExp=btn("d-ib wb-exp",tr("wb.expand"),IC_EXPAND,()=>wbFull());
-  const ctx=el("aside",{id:"dsk-ctx","aria-label":tr("d.ctx")},wbGrip(),el("div",{class:"d-head wb-head"},wbStrip,wbExp),ctxBody);
+  const wbX=btn("d-ib wb-x",tr("ch.det.hide"),K.icons.close||SVG('<path d="M6 6l12 12M18 6L6 18"/>',2),()=>dskToggleCtx());
+  const ctx=el("aside",{id:"dsk-ctx","aria-label":tr("d.ctx")},wbGrip(),el("div",{class:"d-head wb-head"},wbStrip,wbExp,wbX),ctxBody);
   const tgS=btn("d-fab d-fab-side",tr("d.showsb"),IC_SIDE,()=>dskToggleSide());
   const tgC=btn("d-fab d-fab-ctx",tr("d.ctxpanel"),IC_CTX,()=>dskToggleCtx());
   document.body.append(side,ctx,tgS,tgC);
@@ -1584,28 +1725,35 @@ function dskBuild(){
   const home=dskEmpty();dskEls.home=home;$("#p0-home").append(home);
 }
 const isMac=/Mac|iPhone|iPad/.test(navigator.platform||"");
+/* tablet widths: next to an open chat the session list is a column, as on the boards */
+const sideDocked=()=>innerWidth>=700&&document.documentElement.classList.contains("in-chat");
 function dskToggleSide(){
-  if(NARROW_MQ.matches){dskFlag("side-ov",!document.documentElement.classList.contains("side-ov"));return}   // narrow: an overlay, not remembered
+  if(NARROW_MQ.matches&&!sideDocked()){dskFlag("side-ov",!document.documentElement.classList.contains("side-ov"));return}   // narrow: an overlay, not remembered
   dskTog("side","side-off");const on=store.get("side",true);dskFlag("side-off",!on)}
-function dskNarrow(){const n=NARROW_MQ.matches;if(n===document.documentElement.classList.contains("narrow"))return;dskFlag("narrow",n);dskFlag("side-ov",false)}
+function dskNarrow(){const n=NARROW_MQ.matches;if(n===document.documentElement.classList.contains("narrow"))return;dskFlag("narrow",n);dskFlag("side-ov",false);
+  if(dskEls&&store.get("ctx",null)===null){dskFlag("ctx-on",ctxOn());dskEls.tgC.setAttribute("aria-pressed",String(ctxOn()));ctxSync();detSync()}}   // no choice made yet: the default follows the width
 NARROW_MQ.addEventListener("change",dskNarrow);addEventListener("resize",dskNarrow,{passive:true});dskNarrow();
 document.addEventListener("click",e=>{const r=document.documentElement;if(!r.classList.contains("side-ov"))return;
   if(e.target.closest("#dsk-side .d-row,#dsk-side .d-frow")||!e.target.closest("#dsk-side,.d-fab-side"))r.classList.remove("side-ov")},true);
 document.addEventListener("keydown",e=>{if(e.key==="Escape")document.documentElement.classList.remove("side-ov")});
-function dskToggleCtx(){const v=dskTog("ctx","ctx-on");dskEls.tgC.setAttribute("aria-pressed",String(v));ctxSync()}
+/* narrow windows: the details panel is an overlay, a click on the page outside it closes it */
+document.addEventListener("click",e=>{const r=document.documentElement;if(!r.classList.contains("narrow")||!r.classList.contains("ctx-on")||r.classList.contains("ctx-idle")||!dskEls)return;
+  if(e.target.closest("#dsk-ctx,.ch-det,.d-fab-ctx,.k-sheet,.k-pop,.k-cmenu,.k-scrim"))return;dskToggleCtx()},true);
+function dskDetails(){if(!ctxOn())dskToggleCtx()}
+function dskToggleCtx(){const v=dskTog("ctx","ctx-on");dskEls.tgC.setAttribute("aria-pressed",String(v));ctxSync();detSync()}
 /* El panel solo pide datos con el panel abierto, la página visible y algo seleccionado; al cambiar de selección se cancela lo anterior. */
 let ctxCur=null,ctxKey="";
 function ctxSync(){
   const c=dsk&&dskEls?topOf(tab):null,rp=c&&c.kind==="page"&&c.page==="repo"&&RP&&RP.root===c.repo?RP:null;
   const subj=c&&(c.kind==="term"||c.kind==="sess"||rp);
   if(dsk&&dskEls)dskFlag("ctx-idle",!subj);   // Home and the other pages have no panel: it belongs to a chat
-  const want=dsk&&dskEls&&store.get("ctx",false)&&K.visible!==false&&subj;
+  const want=dsk&&dskEls&&ctxOn()&&K.visible!==false&&subj;
   const key=want?(rp?"r:"+rp.root+":"+rp.kind+rp.n:c.kind==="term"?"t:"+c.name:"s:"+c.id):"";
   if(key===ctxKey)return;
   ctxCur&&ctxCur.stop();ctxCur=null;ctxKey=key;
   if(!dsk||!dskEls)return;
   dskEls.wbStrip.replaceChildren();
-  if(!key){if(!(dsk&&store.get("ctx",false)&&K.visible!==false))return;dskEls.ctxBody.replaceChildren(ctxMuted(tr("cx.pick")));return}
+  if(!key){if(!(dsk&&ctxOn()&&K.visible!==false))return;dskEls.ctxBody.replaceChildren(ctxMuted(tr("cx.pick")));return}
   if(rp){ctxCur=RepoPanel(dskEls.ctxBody,rp);return}
   const t=c.kind==="term"?{kind:"term",name:c.name}:{kind:"sess",id:c.id};
   ctxCur=Workbench(dskEls.ctxBody,t,{strip:dskEls.wbStrip,live:ctxLive(t)})}
@@ -1625,10 +1773,10 @@ function RepoPanel(box,rp){
   return{stop(){dead=true;clearTimeout(tm);document.removeEventListener("visibilitychange",onVis);gw.stop()},select(){}}}
 function pgOpenItem(slug,root,kind,n){if(!dsk||!dskEls||!slug)return;
   RP={slug,root,kind:kind==="issue"?"issue":"pr",n};
-  if(!store.get("ctx",false)){store.set("ctx",true);dskFlag("ctx-on",true);dskEls.tgC.setAttribute("aria-pressed","true")}
+  if(!ctxOn()){store.set("ctx",true);dskFlag("ctx-on",true);dskEls.tgC.setAttribute("aria-pressed","true")}
   ctxSync()}
 /* Ancho del banco de trabajo: arrastrar el borde izquierdo (320 px – 70 % de la ventana); «expandir» lo pone a pantalla completa y Esc vuelve */
-const WB_W=[320,.7,480];
+const WB_W=[320,.7,360];
 function wbWidth(w){w=Math.max(WB_W[0],Math.min(Math.round(innerWidth*WB_W[1]),Math.round(w)));document.documentElement.style.setProperty("--wbw",w+"px");return w}
 function wbGrip(){const g=el("div",{class:"wb-grip",role:"separator","aria-orientation":"vertical","aria-label":tr("wb.resize"),title:tr("wb.resize")});
   g.addEventListener("pointerdown",e=>{e.preventDefault();g.setPointerCapture(e.pointerId);dskFlag("d-drag",true);
@@ -1643,7 +1791,7 @@ document.addEventListener("keydown",e=>{if(e.key==="Escape"&&document.documentEl
 /* Abre el panel en una pestaña (lo usan las fichas sobre el compositor) */
 function wbOpen(id){if(!dsk||!dskEls)return;
   const c=topOf(tab);if(!c||(c.kind!=="term"&&c.kind!=="sess"))return;
-  if(!store.get("ctx",false)){store.set("ctx",true);dskFlag("ctx-on",true);dskEls.tgC.setAttribute("aria-pressed","true")}
+  if(!ctxOn()){store.set("ctx",true);dskFlag("ctx-on",true);dskEls.tgC.setAttribute("aria-pressed","true")}
   const key=c.kind==="term"?"t:"+c.name:"s:"+c.id,m=store.get("wbTabs",{});m[c.kind==="term"?"term="+encodeURIComponent(c.name):"session="+encodeURIComponent(c.id)]=id;store.set("wbTabs",m);
   ctxSync();if(ctxKey===key&&ctxCur)ctxCur.select(id)}
 /* ---------- Inicio (PC, área principal sin nada abierto) ----------
@@ -2200,8 +2348,8 @@ function sbGrip(){const g=el("div",{class:"d-grip",role:"separator","aria-orient
   g.addEventListener("dblclick",()=>{store.set("sbW",SB_W[2]);sbWidth(SB_W[2])});
   sbWidth(store.get("sbW",SB_W[2]));return g}
 function dskSync(){const w=dskWant();if(w===dsk)return;dsk=w;dskFlag("dsk",w);
-  if(w){if(!dskEls)dskBuild();else if(dskEls.home._els)hmUse(dskEls.home._els);dskFlag("side-off",!store.get("side",true));dskFlag("ctx-on",!!store.get("ctx",false));
-    dskEls.tgC.setAttribute("aria-pressed",String(!!store.get("ctx",false)));if(tab!=="home")showTab("home");dskPaint();after()}
+  if(w){if(!dskEls)dskBuild();else if(dskEls.home._els)hmUse(dskEls.home._els);dskFlag("side-off",!store.get("side",true));dskFlag("ctx-on",ctxOn());
+    dskEls.tgC.setAttribute("aria-pressed",String(ctxOn()));if(tab!=="home")showTab("home");dskPaint();after()}
   else{ctxSync();phoneHome();after()}}
 document.addEventListener("keydown",e=>{if(!dsk||e.defaultPrevented||e.isComposing)return;
   const mod=e.ctrlKey||e.metaKey,k=e.code;
