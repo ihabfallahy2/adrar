@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Settings screen as on the boards (#241)
+- Settings has the boards' layout on PC and tablet: title, a search field over the category column on the left, and the selected category's sections as titled cards on the right. The category selector is gone.
+- On the phone Settings is a grouped list (Appearance, Work, System) with coloured icons and the current value (language, installed agents, GitHub access); tapping a row opens the category with a back link and hides the top bar, which stays on the list. Extension sections join the System group.
+- No settings added or changed. The boards' Theme and Animations rows and the separate About entry have no setting behind them and are not drawn; About stays under General.
+
 ### Automations screen as on the boards (#240)
 - The Automations page has the boards' layout: title and lead, All / Active / With failures filters with counts, and one card per automation with schedule, kind, mode tag, on/off switch, the state icons of its last runs, Run now and the more menu. The expanded card lists its last runs under a heading, with Investigate on failed runs (opens its session, or the history). The old Active / Inactive sections are replaced by the filter; the old page strip is hidden on this page.
 - On the phone each automation is a row (name, schedule, last-run icons, kind and mode, switch); tapping opens it with its runs and Run now, a floating button creates a new one, and the top bar with the section tabs stays visible. Templates stay reachable below the hint.

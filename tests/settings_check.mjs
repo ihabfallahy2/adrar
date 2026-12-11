@@ -165,10 +165,38 @@ try {
   await ev(`window.__h.unregister()`);
   check("unregister removes it", await cnt(".st-cat") === 7 && await ev(`document.querySelector('.st-cat.on')?.dataset.cat==="general"`));
 
-  // ---- narrow layout: the category list becomes a selector ----
-  await send("Emulation.setDeviceMetricsOverride", { width: 820, height: 900, deviceScaleFactor: 1, mobile: false }); await sleep(500);
-  check("on narrow windows a selector replaces the category list", await ev(`getComputedStyle(document.querySelector('.st-sel')).display!=="none"&&getComputedStyle(document.querySelector('.st-cats')).display==="none"`));
+  // ---- PC layout: category column with search on the left, sections in cards on the right ----
+  await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  check("PC: the search field sits above the categories in the left column", await waitFor(`(()=>{const q=document.querySelector('.st-sb').getBoundingClientRect(),c=document.querySelector('.st-cats').getBoundingClientRect(),m=document.querySelector('.st-main').getBoundingClientRect();return q.bottom<=c.top+1&&c.right<=m.left+1&&Math.abs(q.left-c.left)<2})()`, 4000));
+  await click(".st-cat[data-cat=github]");
+  check("PC: switching category shows its card with a title", await waitFor(`document.querySelector('.st-main .st-sec[data-cat=github] .st-ct')&&document.querySelector('.st-cat.on')?.dataset.cat==='github'&&document.querySelectorAll('.st-sec').length===1`, 3000));
+  check("PC: the phone list is not shown", await ev(`document.querySelector('.st-pl').hidden||getComputedStyle(document.querySelector('.st-pl')).display==='none'`));
+  await send("Emulation.setDeviceMetricsOverride", { width: 834, height: 1100, deviceScaleFactor: 1, mobile: false });
+  check("tablet: the category column stays beside the sections", await waitFor(`getComputedStyle(document.querySelector('.st-cats')).display!=="none"&&document.querySelector('.st-cats').getBoundingClientRect().right<=document.querySelector('.st-main').getBoundingClientRect().left+1`, 3000));
   await shot("settings-narrow.png");
+
+  // ---- phone layout: grouped list, open a category, back, nothing scrolls sideways ----
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await send("Page.navigate", { url: `http://127.0.0.1:${port}/` });   // a fresh load: the phone layout is chosen at start
+  await waitFor(`window.Adrar&&document.querySelector('.tb-gear')`, 12000); await ev(`Adrar.setVisibility(true)`);
+  await click(".tb-gear"); await waitFor(`document.querySelector('.st-pr')`, 6000);
+  check("phone: the grouped list replaces the category column", await waitFor(`document.querySelectorAll('.st-grp').length===3&&document.querySelectorAll('.st-pr').length===7&&getComputedStyle(document.querySelector('.st-cats')).display==='none'`, 4000));
+  check("phone: the groups are Appearance, Work and System", await ev(`[...document.querySelectorAll('.st-gh')].map(e=>e.textContent).join()`) === "Appearance,Work,System");
+  check("phone: rows show the current value", await waitFor(`/of/.test(document.querySelector('.st-pr[data-cat=agents] .st-pv')?.textContent||'')&&/Read/.test(document.querySelector('.st-pr[data-cat=github] .st-pv')?.textContent||'')`, 6000));
+  check("phone: the top bar shows on the list", await ev(`getComputedStyle(document.querySelector('#top')).display!=='none'`));
+  check("phone: nothing scrolls sideways on the list", await ev(`document.documentElement.scrollWidth<=innerWidth`));
+  await shot("settings-phone-list.png");
+  await click(".st-pr[data-cat=server]");
+  check("phone: tapping a row opens the category with a back link", await waitFor(`document.querySelector('.st-back')&&document.querySelector('.st-sec[data-cat=server]')&&document.querySelector('.st-ph')?.textContent==='Server & security'`, 3000) && await ev(`document.querySelector(".st-pl").hidden`), await ev(`[!!document.querySelector(".st-back"),document.querySelector(".st-ph")?.textContent,document.querySelectorAll(".st-sec").length].join()`));
+  check("phone: the top bar hides inside a category", await ev(`getComputedStyle(document.querySelector('#top')).display==='none'`));
+  check("phone: nothing scrolls sideways in a category", await ev(`document.documentElement.scrollWidth<=innerWidth`));
+  await shot("settings-phone-category.png");
+  await click(".st-back");
+  check("phone: back returns to the list and shows the top bar", await waitFor(`document.querySelectorAll('.st-pr').length===7&&getComputedStyle(document.querySelector('#top')).display!=='none'`, 3000));
+  await setInput(".st-q", "language");
+  check("phone: search shows matching sections instead of the list", await waitFor(`document.querySelectorAll('.st-pr').length===0||document.querySelector('.st-pl').hidden`, 3000) && await cnt(".st-block") === 1);
+  await setInput(".st-q", "");
+
   check("no console errors", errs.length === 0, JSON.stringify(errs));
 } catch (e) { check("script ran to the end", false, String(e).slice(0, 300)); try { await globalThis.__shot("failure.png"); } catch {} console.log("page errors:", JSON.stringify(errs)); }
 fs.writeFileSync(path.join(out, "settings-check.json"), JSON.stringify(results, null, 1));
