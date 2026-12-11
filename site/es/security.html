@@ -22,6 +22,7 @@
 <li><strong>Comprobación de Host.</strong> Cada petición debe llevar un <code>Host</code> que sea <code>localhost</code>, <code>127.0.0.1</code>, <code>::1</code>, la dirección en la que escucha o un nombre de <code>ADRAR_ALLOWED_HOSTS</code>; si no, 403. Protege contra el DNS rebinding.</li>
 <li><strong>Comprobación de Origin.</strong> Las peticiones con cabecera <code>Origin</code> deben ser del mismo origen, y un POST autenticado solo por cookie debe llevarla. Los scripts pueden hacer POST sin <code>Origin</code> con la cabecera <code>X-Adrar-Token</code>. Los endpoints JSON exigen <code>Content-Type: application/json</code>.</li>
 <li><strong>Cookie.</strong> <code>HttpOnly; SameSite=Strict</code>, más <code>Secure</code> sobre HTTPS.</li>
+<li><strong>Relé TLS.</strong> Con <code>ADRAR_TLS_RELAY=1</code>, un relé TLS de esta máquina puede reenviar bytes ya descifrados desde loopback sin <code>X-Forwarded-Proto</code>: entonces se acepta también un <code>Origin</code> de <code>https://&lt;Host&gt;</code>. Solo vale para pares en loopback, y la cookie no se marca <code>Secure</code>.</li>
 <li><strong>Comparación del token en tiempo constante.</strong></li>
 <li><strong>Subidas</strong> solo a una carpeta <code>.adrar/uploads</code> por proyecto, con límite de tamaño.</li>
 <li><strong>Las extensiones</strong> solo se sirven a clientes autenticados.</li></ul>

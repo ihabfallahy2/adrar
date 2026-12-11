@@ -131,6 +131,7 @@
  .dp h1{font-size:38px}
  .dp .lead,.dp main p,.dp main li{font-size:17px;line-height:1.6}
  .dp pre{padding:16px;font-size:13px}
+ .dp td:first-child{white-space:normal}
  .dp .co{gap:12px;padding:16px}
  .dp .pnav{gap:10px}
  .dp .pn{padding:14px}.dp .pt{font-size:15px}
