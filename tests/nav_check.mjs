@@ -199,6 +199,25 @@ try {
   check("back returns to Repositories", await ev(`topOf(tab)?.page`) === "repos");
   await ev(`document.querySelector('.d-fwd').click()`); await sleep(900);
   check("forward returns to the repository page", await ev(`topOf(tab)?.page`) === "repo");
+  // phone: the Repositories list as rows with an initial, the repository detail with PR / Issues / Sessions tabs, nothing scrolling sideways
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true }); await ev(`dispatchEvent(new Event("resize"))`); await sleep(800);
+  await ev(`window.Adrar&&Adrar.setVisibility(true);pgOpen("repos")`); await waitFor(`document.querySelectorAll('.pg-repo-row').length>=4`, 6000);
+  check("phone: Repositories rows show the repository initial", await ev(`getComputedStyle(document.querySelector('.pg-repo-row .rp-ini')).display !== 'none' && document.querySelector('.pg-repo-row .rp-ini').textContent`) === "a");
+  // a phone starts from Home with nothing stacked (the PC steps above left the repository page open): reload, then tap the tab
+  await ev(`location.reload()`); await sleep(1500); await waitFor(`!!document.querySelector('.tb-tab[data-tb=repos]')`, 8000); await ev(`window.Adrar&&Adrar.setVisibility(true)`);
+  await ev(`document.querySelector('.tb-tab[data-tb=repos]').click()`); await waitFor(`document.querySelectorAll('.pg-repo-row').length>=4`, 6000); await sleep(300);
+  check("phone: Repositories list keeps the top bar with the section tabs", await ev(`!document.querySelector('#top').hidden && getComputedStyle(document.querySelector('#top')).display !== 'none' && document.querySelector('.tb-tab[data-tb=repos]').classList.contains('on')`));
+  check("phone: Repositories list does not scroll sideways", await ev(`document.documentElement.scrollWidth <= innerWidth`));
+  await ev(`document.querySelector('.pg-repo-row').click()`); await waitFor(`document.querySelector('.rd-tabs')&&document.querySelectorAll('.rd-tabs button').length===3`, 8000);
+  check("phone: detail has a back link, one top bar and a fixed new-chat button", await ev(`!!document.querySelector('.rd-back') && getComputedStyle(document.querySelector('#top')).display === 'none' && getComputedStyle(document.querySelector('.rd-fab').parentElement).position === 'fixed'`));
+  const vis = `[...[...document.querySelectorAll('.rd-main')].pop().querySelectorAll('.rd-sec')].filter(e=>getComputedStyle(e).display!=='none').map(e=>e.dataset.t).join()`;
+  check("phone: the PR tab is shown first", (await ev(vis)).startsWith("prs"), await ev(vis));
+  await ev(`[...document.querySelectorAll('.rd-tabs')].pop().querySelectorAll('button')[1].click()`); await sleep(300);
+  check("phone: the Issues tab switches the list", (await ev(vis)).startsWith("issues") && /Bug in sidebar/.test(await ev(`[...document.querySelectorAll('.rd-sec.cur')].pop().textContent`)), await ev(vis));
+  await ev(`[...document.querySelectorAll('.rd-tabs')].pop().querySelectorAll('button')[2].click()`); await sleep(300);
+  check("phone: the Sessions tab switches the list", (await ev(vis)).startsWith("sess"), await ev(vis));
+  check("phone: repository detail does not scroll sideways", await ev(`document.documentElement.scrollWidth <= innerWidth`));
+  await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false }); await ev(`dispatchEvent(new Event("resize"))`); await sleep(800);
   await ev(`document.querySelector('.tb-tab[data-tb=agents]').click()`); await sleep(900);
   check("Home item returns to Home", await ev(`!topOf(tab)`) && await ev(`document.querySelector('.tb-tab[data-tb=agents]').classList.contains('on')`));
   // closing a chat with Esc is recorded in the history, so Back returns to it

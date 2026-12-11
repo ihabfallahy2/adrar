@@ -2293,36 +2293,49 @@ function PgWork(body,ent){
   return{tick:async()=>{const n=Date.now();
     if(n-PG.wt>(PG.work&&PG.work.loading?2500:60000)){PG.wt=n;try{PG.work=await api("/api/mywork")}catch{}}
     paint()}}}
-/* Repositorios: los repositorios locales (con sus árboles de trabajo) y, con GitHub activo, su dirección y PR abiertos */
-function PgRepos(body){
+/* Repositorios: los repositorios locales (con sus árboles de trabajo) y, con GitHub activo, su dirección y PR abiertos; tarjetas en PC y tableta, filas con inicial en el móvil */
+const pgSearchBox=(ph,onInput,onEnter)=>{const inp=el("input",{class:"pg-q",type:"search",placeholder:ph,"aria-label":ph,maxlength:"200",autocomplete:"off",spellcheck:"false",oninput:()=>onInput&&onInput(inp.value),
+    onkeydown:e=>{if(onEnter&&e.key==="Enter"&&!e.isComposing){e.preventDefault();onEnter(inp.value.trim())}}});
+  return{inp,el:el("label",{class:"rp-sb"},el("span",{class:"rp-si","aria-hidden":"true",html:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>'}),inp)}};
+const pgChev='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>';
+function PgRepos(body,ent){
   let key="",q="";
-  const inp=el("input",{class:"pg-q",type:"search",placeholder:tr("rp.filter"),"aria-label":tr("rp.filter"),autocomplete:"off",spellcheck:"false",oninput:()=>{q=inp.value;key="";paint()}});
-  const list=el("div",{class:"pg-list"});
-  body.append(pgHead(tr("nav.repos"),null),el("div",{class:"pg-bar"},inp),list);
+  if(ent&&ent.el)ent.el.classList.add("pg-repos");
+  body.classList.add("pg-rp");
+  const sb=pgSearchBox(tr("rp.filter"),v=>{q=v;key="";paint()});
+  const list=el("div",{class:"rp-grid"});
+  body.append(el("div",{class:"wk-head"},el("h1",{},tr("nav.repos")),el("p",{class:"wk-lead"},tr("pg.rplead"))),el("div",{class:"pg-bar wk-bar"},sb.el),list);
   const paint=()=>{const d=SB.proj;
     const k=JSON.stringify([q,d,SB.pr&&SB.pr.repos]);if(k===key)return;key=k;
     if(!d){list.replaceChildren(pgSkel(),pgSkel());return}
     const ql=q.trim().toLowerCase(),ps=d.projects.filter(p=>!ql||[p.name,p.cwd,p.repo||"",p.branch||""].join(" ").toLowerCase().includes(ql));
     if(!ps.length){list.replaceChildren(el("p",{class:"hm-mut"},d.projects.length?tr("d.nores"):tr("rp.none")));return}
-    list.replaceChildren(el("div",{class:"hm-rows pg-rows"},...ps.map(p=>{const wts=p.worktrees||[],n=p.repo?pgPrs(p.repo):0;
-      return hmRow({tag:"button",cls:"hm-r pg-repo-row","data-repo":p.cwd,lead:K.icons.folder,title:p.name,onclick:()=>pgOpen("repo",p.cwd),
-        meta:[p.branch?K.chip(p.branch,{icon:ICON.git}):null,p.dirty?el("span",{},bgN(p.dirty,"hm.changes")):null,wts.length?el("span",{},bgN(wts.length,"hm.wt")):null,
-          p.repo?K.chip(p.repo,{icon:K.icons.globe||ICON.git}):null,n?el("span",{},tr("rp.prs",{n})):null,el("span",{},ago(p.last))].filter(Boolean)})})))};
+    list.replaceChildren(...ps.map(p=>{const wts=p.worktrees||[],n=p.repo?pgPrs(p.repo):0;
+      const st=p.git?el("span",{class:"rp-st"+(p.dirty?" on":" ok")},p.dirty?bgN(p.dirty,"hm.changes"):tr("hm.clean")):el("span",{class:"rp-st"},tr("hm.nogit"));
+      return el("button",{type:"button",class:"rp-card pg-repo-row","data-repo":p.cwd,onclick:()=>pgOpen("repo",p.cwd)},
+        el("span",{class:"rp-ini","aria-hidden":"true"},(p.name||"?").charAt(0).toLowerCase()),
+        el("span",{class:"rp-main"},el("span",{class:"rp-top"},el("span",{class:"hm-rt rp-nm",title:p.cwd},p.name),st),
+          p.branch?el("span",{class:"rp-br"},el("span",{class:"rp-gi",html:ICON.git}),p.branch):null,
+          el("span",{class:"rp-ex"},...[wts.length?el("span",{class:"rp-w"},bgN(wts.length,"hm.wt")):null,p.repo?el("span",{class:"rp-slug"},p.repo):null,
+            n?el("span",{class:"rp-pr"},tr("rp.prs",{n})):null,el("span",{class:"rp-ago"},ago(p.last))].filter(Boolean))),
+        el("span",{class:"wk-chev",html:pgChev,"aria-hidden":"true"}))}))};
   paint();
   return{tick:async()=>{paint()}}}
 /* Página de un repositorio: lo local (rama, árboles de trabajo, nuevo chat) y, con GitHub, el mismo resumen del panel (ramas, versiones, hitos, actividad) más la búsqueda de PR e incidencias */
 function PgRepo(body,ent,root){
-  let key="",gh=null,ght=0,busy=false;
+  let key="",gh=null,ght=0,busy=false,rtab="prs";
+  if(ent&&ent.el)ent.el.classList.add("pg-repopage");
+  body.classList.add("pg-rd");
   const f={kind:"pr",state:"open",q:"",res:null,seq:0};
   const proj=()=>((SB.proj&&SB.proj.projects)||[]).find(p=>p.cwd===root);
-  const main=el("div",{class:"pg-main"}),srch=el("div",{class:"pg-srch"});
+  const main=el("div",{class:"pg-main rd-main"}),srch=el("div",{class:"pg-srch"});
   body.append(main);
   async function load(slug){if(busy)return;busy=true;ght=Date.now();
     try{gh={data:await ghFetch("/api/gh/repo",{repo:slug})}}catch(e){gh={err:e.message}}busy=false;paint()}
   async function find(slug){const me=++f.seq;f.res={loading:true};paintRes();
     try{const r=await ghFetch("/api/gh/list",{repo:slug,kind:f.kind,state:f.state,q:f.q});if(me!==f.seq)return;f.res={data:r}}catch(e){if(me!==f.seq)return;f.res={err:e.message}}paintRes()}
   let resBox=el("div",{class:"pg-res"}),slugNow="";
-  function paintRes(){const r=f.res;
+  function paintRes(){const r=f.res;resBox.hidden=!f.q;
     resBox.replaceChildren(!r?el("p",{class:"hm-mut"},tr("rp.searchhint")):r.loading?pgSkel():r.err?el("p",{class:"hm-mut"},r.err):
       r.data.items.length?el("div",{class:"hm-rows pg-rows"},...r.data.items.map(i=>hmRow({cls:"hm-it",lead:f.kind==="issue"?K.icons.info:K.icons.merge,leadCls:i.draft?"draft":f.kind==="issue"?"iss":"ok",title:i.title,onclick:()=>pgOpenItem(slugNow,root,f.kind,i.number),
         actions:[ghLink(i.url,[el("span",{html:K.icons.external})],"btn-icon btn-sm gh-ext")].map(a=>{a.title=tr("wb.opengh");a.setAttribute("aria-label",tr("wb.opengh"));return a}),
@@ -2331,33 +2344,64 @@ function PgRepo(body,ent,root){
     const kinds=[["pr","rp.t.prs"],["issue","rp.t.issues"]];
     const seg=el("div",{class:"hm-seg",role:"tablist"},...kinds.map(([id,l])=>el("button",{type:"button",role:"tab",class:id===f.kind?"on":"","aria-selected":String(id===f.kind),
       onclick:()=>{f.kind=id;seg.querySelectorAll("button").forEach((b,i)=>{const on=kinds[i][0]===id;b.classList.toggle("on",on);b.setAttribute("aria-selected",String(on))});go()}},tr(l))));
-    const inp=el("input",{class:"pg-q",type:"search",placeholder:tr("gh2.search"),"aria-label":tr("gh2.search"),maxlength:"200",autocomplete:"off",spellcheck:"false",
-      onkeydown:e=>{if(e.key==="Enter"&&!e.isComposing){e.preventDefault();f.q=inp.value.trim();go()}}});
+    const sbx=pgSearchBox(tr("gh2.search"),null,v=>{f.q=v;go()}),inp=sbx.inp;
     const sm=K.menu({className:"pg-state",label:tr("gh2.state"),value:f.state,search:false,minWidth:140,items:["open","closed","all"].map(s=>({id:s,label:tr("gh2.st."+s)})),onChange:v=>{f.state=v;go()}});
     const go=()=>find(slug);
-    srch.replaceChildren(el("h2",{class:"pg-sh"},tr("rp.search")),el("div",{class:"pg-bar"},seg,inp,sm.el),resBox);
+    srch.replaceChildren(sbx.el,el("div",{class:"pg-bar rd-sf"},seg,sm.el),resBox);
     go()}
+  const sessOf=p=>{const roots=[p.cwd,...(p.worktrees||[]).map(w=>w.cwd)],inR=c=>c&&roots.some(r=>c===r||c.startsWith(r+"/"));
+    return[...(cache?cache.terminals:[]).filter(t=>inR(t.cwd)).map(t=>({t:trName(t),live:true,at:null,go:()=>openTerm(t)})),
+      ...(cache?cache.sessions:[]).filter(x=>!x.term&&inR(x.cwd)).sort((x,y)=>y.mtime-x.mtime).map(x=>({t:srv(x.title),live:!!x.live,at:x.mtime,go:()=>openAny(x)}))]};
   function paint(){const d=SB.proj,p=proj();
-    const k=JSON.stringify([d&&d.projects.map(x=>[x.cwd,x.branch,x.dirty,x.repo,(x.worktrees||[]).map(w=>[w.cwd,w.branch,w.last])]),gh,SB.pr&&SB.pr.repos]);if(k===key)return;key=k;
+    const w=PG.work;
+    const k=JSON.stringify([rtab,d&&d.projects.map(x=>[x.cwd,x.branch,x.dirty,x.repo,(x.worktrees||[]).map(w=>[w.cwd,w.branch,w.last])]),gh,SB.pr&&SB.pr.repos,w,cache&&cache.sessions&&cache.sessions.map(x=>[x.id,x.live,x.mtime])]);if(k===key)return;key=k;
     if(!d){main.replaceChildren(pgSkel(),pgSkel());return}
     if(!p){main.replaceChildren(el("p",{class:"hm-mut"},tr("rp.nf")));return}
     const wts=p.worktrees||[],slug=p.repo||null,out=[];
-    const gl=slug?ghLink("https://github.com/"+slug,[tr("rp.opengh")],"k-btn k-gray k-sm"):null;
-    out.push(pgHead(p.name,short(p.cwd),el("div",{class:"pg-acts"},el("button",{class:"btn-primary btn-sm",type:"button",onclick:()=>{hmGo();hmFill({cwd:p.cwd,text:null})}},tr("hm.newhere")),gl)));
-    out.push(el("div",{class:"pg-meta"},p.branch?K.chip(p.branch,{icon:ICON.git}):null,p.git?el("span",{class:"hm-chg"+(p.dirty?" on":"")},p.dirty?bgN(p.dirty,"hm.changes"):tr("hm.clean")):el("span",{},tr("hm.nogit")),
-      slug&&pgPrs(slug)?el("span",{},tr("rp.prs",{n:pgPrs(slug)})):null));
-    if(wts.length)out.push(el("section",{class:"hm-sec"},el("div",{class:"hm-sh"},el("h2",{},tr("hm.worktrees")),el("span",{class:"hm-n"},String(wts.length))),
+    const mkGl=c=>{const a=ghLink("https://github.com/"+slug,[el("span",{class:"rd-gx",html:K.icons.external}),el("span",{class:"rd-gt"},tr("rp.opengh"))],c);a.setAttribute("aria-label",tr("rp.opengh"));return a},
+      gl=slug?mkGl("k-btn k-gray k-sm rd-gh"):null;
+    const chg=p.git?el("span",{class:"hm-chg"+(p.dirty?" on":"")},p.dirty?bgN(p.dirty,"hm.changes"):tr("hm.clean")):el("span",{},tr("hm.nogit"));
+    out.push(el("div",{class:"rd-bar"},el("button",{class:"rd-back",type:"button",onclick:()=>pgOpen("repos")},el("span",{class:"rd-bi",html:pgChev.replace('m9 6 6 6-6 6','m15 6-6 6 6 6')}),el("span",{},tr("rd.back"))),slug&&el("span",{class:"rd-ghp"},mkGl("rd-gi2"))));
+    out.push(el("div",{class:"pg-h rd-h"},el("div",{class:"rd-t"},el("h1",{},p.name),
+      el("p",{class:"pg-meta rd-meta",title:short(p.cwd)},p.branch?el("span",{class:"rd-br"},el("span",{html:ICON.git}),p.branch):null,chg,
+        slug&&pgPrs(slug)?el("span",{},tr("rp.prs",{n:pgPrs(slug)})):null)),
+      el("div",{class:"pg-acts rd-acts"},el("button",{class:"btn-primary btn-sm rd-new",type:"button",onclick:()=>{hmGo();hmFill({cwd:p.cwd,text:null})}},tr("hm.newhere")),gl)));
+    const gha=!!(d.github&&slug);
+    if(gha){if(slugNow!==slug)buildSearch(slug);out.push(srch)}
+    const mine=gha&&w&&w.available&&!w.loading,lc=slug?slug.toLowerCase():"";
+    const prs=mine?(w.prs||[]).filter(i=>(i.repo||"").toLowerCase()===lc):[],iss=mine?(w.issues||[]).filter(i=>(i.repo||"").toLowerCase()===lc):[],ses=sessOf(p);
+    const item=(kind,i)=>{const ck=kind==="pr"?(w.checks||{})[i.repo+"#"+i.number]:null,cs=!ck||!(ck.passed+ck.failed+ck.pending)?"":ck.failed?"bad":ck.pending?"run":"ok";
+      const r=el("button",{type:"button",class:"rd-row",onclick:()=>{if(dsk)pgOpenItem(slug,root,kind,i.number);else{const u=ghUrl(i.url);if(u)window.open(u,"_blank","noopener,noreferrer")}}},
+        el("span",{class:"rd-ic"},kind==="pr"?K.stateIcon(cs==="ok"?"done":cs==="bad"?"error":cs==="run"?"working":"rest",{size:24}):el("span",{class:"wk-dot","aria-hidden":"true"})),
+        el("span",{class:"rd-m"},el("b",{},i.title),el("small",{},"#"+i.number+(cs?" · "+tr("ch.prc."+cs):"")+(i.updated?" · "+tsAgo(i.updated):""))),
+        el("span",{class:"wk-chev",html:pgChev,"aria-hidden":"true"}));return r};
+    const sec=(id,h,n,rows,empty)=>el("section",{class:"rd-sec"+(rtab===id?" cur":""),"data-t":id},el("h2",{class:"wk-sh"},h),
+      rows.length?el("div",{class:"wk-list rd-list"},...rows):el("p",{class:"hm-mut"},empty));
+    const tabs=[["prs","rd.pr",prs.length],["issues","rd.iss",iss.length],["sess","rd.ses",ses.length]];
+    if(gha)out.push(el("div",{class:"hm-seg pg-seg rd-tabs",role:"tablist"},...tabs.map(([id,l,n])=>el("button",{type:"button",role:"tab",class:"wk-sb"+(rtab===id?" on":""),"aria-selected":String(rtab===id),
+      onclick:()=>{rtab=id;key="";paint()}},tr(l)+" · "+n))));
+    const emp=!d.github?tr("gh.off"):!slug?tr("rp.nogh"):!w||w.loading?"…":tr("hm.none");
+    const cols=[];
+    if(gha)cols.push(sec("prs",tr("rd.hpr"),prs.length,prs.map(i=>item("pr",i)),emp),sec("issues",tr("rd.hiss"),iss.length,iss.map(i=>item("issue",i)),emp));
+    const sesRows=ses.map(x=>el("button",{type:"button",class:"rd-row rd-ses",onclick:x.go},el("span",{class:"rd-ic"},K.stateIcon(x.live?"working":"rest",{size:24})),
+      el("span",{class:"rd-m"},el("b",{},x.t)),x.at?el("span",{class:"rd-ago"},ago(x.at)):null));
+    out.push(el("div",{class:"rd-cols"},...cols));
+    out.push(sec("sess",tr("rd.hses"),ses.length,sesRows,tr("hm.none")));
+    const rest=[];
+    if(wts.length)rest.push(el("section",{class:"hm-sec"},el("div",{class:"hm-sh"},el("h2",{},tr("hm.worktrees")),el("span",{class:"hm-n"},String(wts.length))),
       el("div",{class:"hm-rows pg-rows"},...wts.map(w=>hmRow({tag:"button",cls:"hm-r",lead:ICON.git,title:w.name,onclick:()=>hmOpenSession(w.session),
         meta:[w.branch?K.chip(w.branch,{icon:ICON.git}):null,w.dirty?el("span",{},bgN(w.dirty,"hm.changes")):null,el("span",{},ago(w.last))].filter(Boolean)})))));
-    if(!d.github||!slug)out.push(el("p",{class:"hm-mut"},!d.github?tr("gh.off"):tr("rp.nogh")));
-    else if(!gh)out.push(pgSkel());
-    else if(gh.err)out.push(el("p",{class:"hm-mut"},gh.err));
-    else{out.push(...ghRepoCards(gh.data,(n,b)=>{const u=ghUrl(b&&b.pr_url);if(u)window.open(u,"_blank","noopener,noreferrer")}));
-      if(slugNow!==slug)buildSearch(slug);out.push(srch)}
+    if(!d.github||!slug)rest.push(el("p",{class:"hm-mut"},!d.github?tr("gh.off"):tr("rp.nogh")));
+    else if(!gh)rest.push(pgSkel());
+    else if(gh.err)rest.push(el("p",{class:"hm-mut"},gh.err));
+    else rest.push(...ghRepoCards(gh.data,(n,b)=>{const u=ghUrl(b&&b.pr_url);if(u)window.open(u,"_blank","noopener,noreferrer")}));
+    out.push(el("div",{class:"rd-rest rd-sec"+(rtab==="sess"?" cur":""),"data-t":"sess"},...rest));
+    out.push(el("div",{class:"rd-fabw"},el("button",{class:"rd-fab",type:"button",onclick:()=>{hmGo();hmFill({cwd:p.cwd,text:null})}},el("span",{"aria-hidden":"true"},"+"),tr("rd.newin",{repo:p.name}))));
     main.replaceChildren(...out)}
   paint();
-  return{tick:async()=>{const p=proj();
-    if(p&&p.repo&&SB.proj.github&&Date.now()-ght>60000)await load(p.repo);else paint()},destroy(){f.seq++}}}
+  return{tick:async()=>{const p=proj(),n=Date.now();
+    if(p&&p.repo&&SB.proj.github&&n-PG.wt>(PG.work&&PG.work.loading?2500:60000)){PG.wt=n;try{PG.work=await api("/api/mywork")}catch{}}
+    if(p&&p.repo&&SB.proj.github&&n-ght>60000)await load(p.repo);else paint()},destroy(){f.seq++}}}
 /* Búsqueda (Ctrl/Cmd K): paleta sobre sesiones, proyectos, páginas y, con GitHub, tu trabajo */
 function sbSearch(){
   const inp=el("input",{class:"sp-in",type:"search",placeholder:tr("sp.ph"),"aria-label":tr("sp.ph"),autocomplete:"off",spellcheck:"false"});
@@ -2447,7 +2491,7 @@ function topMark(){const E=TB.els;if(!E)return;const c=topOf(tab);
   const id=c&&c.kind==="page"?(c.page==="mywork"||c.page==="automations"?c.page:c.page==="settings"?"":"repos"):tab==="hist"?"hist":"agents";
   E.nav.querySelectorAll(".tb-tab").forEach(b=>{const on=b.dataset.tb===id;b.classList.toggle("on",on);if(on)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});
   const gs=!!c&&c.kind==="page"&&c.page==="settings";E.gear.classList.toggle("on",gs);if(gs)E.gear.setAttribute("aria-current","page");else E.gear.removeAttribute("aria-current");
-  const R=document.documentElement,show=dsk||((!T[tab].views.length||(!!c&&c.kind==="page"&&c.page==="mywork"&&T[tab].views.length===1))&&!R.classList.contains("kb"));
+  const R=document.documentElement,show=dsk||((!T[tab].views.length||(!!c&&c.kind==="page"&&["mywork","repos","automations"].includes(c.page)&&T[tab].views.length===1))&&!R.classList.contains("kb"));
   R.classList.toggle("in-chat",dsk&&!!c&&(c.kind==="term"||c.kind==="sess"));
   E.top.hidden=!show;R.classList.toggle("tb-on",show&&!dsk);R.style.setProperty("--tb-h",(show?E.top.offsetHeight:0)+"px");
   const on=E.nav.querySelector(".on");if(on&&!dsk)on.scrollIntoView({inline:"nearest",block:"nearest"})}
