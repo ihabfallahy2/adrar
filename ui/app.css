@@ -1472,7 +1472,6 @@ html:not(.dsk) .hist-fab{display:grid;position:fixed;right:20px;bottom:calc(24px
 html:not(.dsk) .hist-bar{flex-direction:column;align-items:stretch}
 html:not(.dsk) .hist-bar .srch{max-width:none;flex:none}
 html:not(.dsk) .hist-chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 calc(-1 * var(--k-margin,16px));padding:0 var(--k-margin,16px)}
-html:not(.dsk) .hist-grp{margin-left:0}
 html:not(.dsk) #pg-hist .k-list{border-radius:0;border-width:1px 0;background:none}
 html:not(.dsk) #pg-hist .k-sec{margin-left:0}
 @media (max-width:699px){.hrow{padding:12px 4px}html:not(.dsk) #pg-hist .k-list{margin:0 calc(-1 * var(--k-margin,16px))}.hrow{padding:12px var(--k-margin,16px)}}
