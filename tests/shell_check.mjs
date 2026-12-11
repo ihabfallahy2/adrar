@@ -1,5 +1,5 @@
 // Headless Chromium check of the app shell (#233): top bar only on PC Home, the session sidebar only beside an open chat, History as a
-// full-width list, a single navigation on phones, the greeting, and the agent menu. Not part of `unittest`
+// page with search, filters and groups, a single navigation on phones, the greeting, and the agent menu. Not part of `unittest`
 // (needs Chromium, tmux and Node >= 22). Usage: node tests/shell_check.mjs [outdir]
 // Own server (temporary HOME/XDG, ephemeral port, private tmux socket) and stand-in agent CLIs.
 import { spawn, spawnSync } from "node:child_process";
@@ -19,6 +19,12 @@ const j = o => JSON.stringify(o);
 fs.mkdirSync(`${tmp}/bin`); fs.mkdirSync(`${tmp}/api`);
 spawnSync("git", ["init", "-q", `${tmp}/api`]);
 for (const a of ["claude", "codex", "gemini", "agy"]) fs.writeFileSync(`${tmp}/bin/${a}`, "#!/bin/sh\nexec sleep 300\n", { mode: 0o755 });
+fs.mkdirSync(`${tmp}/.claude/projects/p`, { recursive: true }); fs.mkdirSync(`${tmp}/web`);
+for (const [n, t, d, h] of [["a", "Fix the parser", "api", 0.1], ["b", "Add dark mode", "web", 2], ["c", "Update the docs", "api", 30]]) {
+  const f = `${tmp}/.claude/projects/p/${n}.jsonl`, cwd = `${tmp}/${d}`, ts = new Date(Date.now() - h * 3600e3).toISOString();
+  fs.writeFileSync(f, [{ type: "ai-title", aiTitle: t }, { type: "user", timestamp: ts, cwd, entrypoint: "cli", message: { role: "user", content: t } }, { type: "assistant", timestamp: ts, cwd, entrypoint: "cli", message: { id: "m" + n, role: "assistant", model: "claude-test", content: [{ type: "text", text: "Done." }] } }].map(j).join("\n") + "\n");
+  const when = new Date(Date.now() - h * 3600e3); fs.utimesSync(f, when, when);
+}
 const sock = `sh${process.pid}`;
 spawnSync("tmux", ["-L", sock, "new-session", "-d", "-s", "adrar-claude-work", "-c", `${tmp}/api`, "-x", "100", "-y", "30", "sh", "-c", "printf '%s\\n' '✻ Refactoring the parser… (12s · esc to interrupt)'; sleep 600"]);
 const env = { ...process.env, GIT_CEILING_DIRECTORIES: tmp, HOME: tmp, XDG_CONFIG_HOME: `${tmp}/c`, XDG_STATE_HOME: `${tmp}/s`, ADRAR_TMUX_SOCKET: sock, PATH: `${tmp}/bin:${process.env.PATH}` };
@@ -86,9 +92,17 @@ try {
   await ev(`document.querySelector('.tb-tab[data-tb=agents]').click()`); await sleep(300);
   // History
   await ev(`document.querySelector('.tb-tab[data-tb=hist]').click()`); await sleep(800);
-  check("PC History: full-width list, no phone column", await ev(vis("#dsk-side .d-list")) && await ev(`document.querySelector('#dsk-side').getBoundingClientRect().width`) > 1000 && !await ev(vis("#tv-hist")));
+  await waitFor(`document.querySelectorAll('#hist-body .hrow').length>=3`);
+  check("PC History: full-width page, no sidebar", await ev(vis("#tv-hist")) && !await ev(vis("#dsk-side")) && await ev(`document.querySelector('#pg-hist').getBoundingClientRect().width`) > 1000);
+  check("PC History: title, search, agent filters and date/project switch", await ev(`document.querySelector('#t-hist').textContent`) === "History" && await ev(vis("#hist-search input")) && await ev(`document.querySelectorAll('#hist-chips .hist-chip').length`) >= 3 && await ev(`document.querySelectorAll('#hist-grp .hist-chip').length`) === 2);
+  check("PC History: grouped rows by date", await ev(`[...document.querySelectorAll('#hist-body .k-sec span:first-child')].map(e=>e.textContent).join()`).then(v => /Today/.test(v) && v.split(",").length >= 2));
+  await ev(`document.querySelectorAll('#hist-grp .hist-chip')[1].click()`); await sleep(300);
+  check("PC History: by project groups the sessions by folder", await ev(`[...document.querySelectorAll('#hist-body .k-sec span:first-child')].map(e=>e.textContent).sort().join()`) === "api,web");
+  await ev(`document.querySelectorAll('#hist-grp .hist-chip')[0].click()`); await sleep(200);
   check("PC History: the top bar marks History", await ev(`document.querySelector('.tb-tab.on').dataset.tb`) === "hist");
   await shot("pc-history.png");
+  await ev(`document.querySelector('#hist-body .hrow').click()`); await sleep(1500);
+  check("PC History: opening a row opens the chat with the sidebar", await ev(`document.documentElement.classList.contains('in-chat')`) && await ev(vis("#dsk-side")));
   // a chat: the sidebar appears
   await ev(`document.querySelector('.tb-tab[data-tb=agents]').click()`); await sleep(400);
   await ev(`document.querySelector('.hm-wait .hm-btn, .hm-run, .hm-wait').click()`); await sleep(1500);
@@ -105,6 +119,10 @@ try {
   check("phone: greeting and filled pickers", /^Good/.test(await ev(`document.querySelector('#m-home .hm-head h1').textContent`)) && (await ev(`document.querySelector('#m-home .hm-ag').textContent`)).trim().length > 0 && (await ev(`document.querySelector('#m-home .hm-fold').textContent`)).trim().length > 0);
   check("phone: no sideways scroll", await ev(`document.documentElement.scrollWidth<=innerWidth`));
   await shot("phone-home.png");
+  await ev(`document.querySelector('.tb-tab[data-tb=hist]').click()`); await waitFor(`document.querySelectorAll('#hist-body .hrow').length>=3`);
+  check("phone History: grouped list, floating new-session button, one navigation", await ev(vis("#hist-body .hrow")) && await ev(vis("#hist-fab")) && await ev(`document.querySelectorAll('#hist-body .k-sec').length`) >= 2 && await ev(vis("#top .tb-tabs")) && !await ev(`(()=>{const b=document.querySelector('.k-tabbar');return !!b&&getComputedStyle(b).display!=="none"})()`));
+  check("phone History: no sideways scroll", await ev(`document.documentElement.scrollWidth<=innerWidth`));
+  await shot("phone-history.png");
   // ---- tablet (touch)
   await load(834, 1100, true);
   check("tablet: top bar tabs on one row and no bottom bar", await ev(`document.querySelector('.tb-tabs').getBoundingClientRect().top<document.querySelector('.tb-brand').getBoundingClientRect().bottom`) && !await ev(`(()=>{const b=document.querySelector('.k-tabbar');return !!b&&getComputedStyle(b).display!=="none"})()`));
