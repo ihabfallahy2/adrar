@@ -10,6 +10,9 @@
 - New browser check `tests/shell_check.mjs`.
 Why: 0.13.0 added the new top bar on top of the old sidebar and bottom tab bar instead of replacing them.
 
+### Design boards for the rest of the app (#234)
+- `brand/reference/` gains 44 approved boards for the screens that had none: chat (with its details sheet on phone), History, My work, Repositories (list and detail), Automations and Settings, at 1440, 834 and 390 px, light and dark, mapped in its README. On PC the session sidebar appears only inside a chat; the phone has its own patterns (bottom sheets, answers within thumb reach, full-width lists, segmented controls, floating action button). Why: these screens were improvised during #174 and came out inconsistent between PC and phone; they are now designed and approved before being implemented.
+
 ## 0.13.0 - 2026-12-11
 
 The project is now **adrar** (Amazigh for *mountain*, ⴰⴷⵔⴰⵔ), with its own brand: the ⵔ symbol, an ocre palette, self-hosted typefaces, animated state icons, a new app shell and Home, a new website and documentation, and a few Tifinagh greetings.
