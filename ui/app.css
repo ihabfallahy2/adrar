@@ -1271,7 +1271,7 @@ html.dsk.hist-page #dsk-side .d-list{overflow:visible;flex:none}
 html.dsk.hist-page #dsk-side .d-grip{display:none}
 html:not(.dsk) .k-tabbar{display:none}
 .tb-in{max-width:1272px;margin:0 auto;box-sizing:border-box}
-html:not(.dsk) .tb-in{max-width:none}
+html:not(.dsk) .tb-in,html.dsk.in-chat .tb-in{max-width:none}
 @media (min-width:700px) and (max-width:1099px){html .tb-in{padding:12px 24px;gap:16px;flex-wrap:nowrap}html .tb-in .tb-tabs{order:0;flex:1 1 auto;min-width:0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}html .tb-in .tb-tabs::-webkit-scrollbar{display:none}html .tb-in .tb-tab{flex-shrink:0}html .tb-in .tb-r{margin-left:auto;flex:none}}
 .hm-m .hm-recsec{display:none}
 @media (min-width:600px){html:not(.dsk) #tv-home .pg{max-width:none;padding-left:24px;padding-right:24px}}
