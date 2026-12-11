@@ -164,13 +164,14 @@ try {
   check("back and forward start disabled", await ev(`document.querySelector('.d-back').disabled&&document.querySelector('.d-fwd').disabled`));
   await keyEv("KeyM", { alt: true }); await sleep(900);
   check("Alt+M opens My work", await ev(`topOf(tab)?.page`) === "mywork" && await ev(`document.querySelector('.tb-tab[data-tb=mywork]').classList.contains('on')&&!document.querySelector('.tb-tab[data-tb=agents]').classList.contains('on')`));
-  await waitFor(`document.querySelectorAll('.hm-it').length>0`);
-  const wk = []; for (let i = 0; i < 3; i++) { await ev(`document.querySelectorAll('.pg-seg button')[${i}].click()`); await sleep(200); wk.push(await ev(`document.querySelectorAll('.pg-rows .hm-it').length`)); }
-  check("My work page: three segments with their lists", wk.join() === "2,1,1", wk.join());
+  await waitFor(`document.querySelectorAll('.wk-row').length>0`);
+  // since #238 the PC page shows the three segments as sections at once; the segmented control scrolls to them
+  const wk = await ev(`[...document.querySelectorAll('.wk-sec')].map(s=>s.querySelectorAll('.wk-row').length).join()`);
+  check("My work page: three segments with their lists", wk === "2,1,1", wk);
   await ev(`document.querySelectorAll('.pg-seg button')[0].click()`); await sleep(200);
   await ev(`document.querySelector('.pg-repo').click()`); await sleep(250);
   await ev(`[...document.querySelectorAll('.k-pop-i')].find(e=>e.textContent.includes('o/other')).click()`); await sleep(300);
-  check("My work page: filter by repository", await ev(`document.querySelectorAll('.pg-rows .hm-it').length`) === 1 && /Draft idea/.test(await ev(`document.querySelector('.pg-rows').textContent`)));
+  check("My work page: filter by repository", await ev(`document.querySelectorAll('.wk-row').length`) === 1 && /Draft idea/.test(await ev(`document.querySelector('.wk-row').textContent`)), await ev(`[...document.querySelectorAll('.wk-row')].map(r=>r.textContent).join('|')`));
   await ev(`PG.wrepo="";document.querySelectorAll('.pg-seg button')[0].click()`); await sleep(300);
   await shot("mywork-page.png");
   await keyEv("KeyR", { alt: true }); await sleep(900);
