@@ -49,12 +49,12 @@ const srv = spawn("/usr/bin/python3", [path.join(root, "adrar.py"), "serve", "--
 let ch, ws;
 const results = [];
 const check = (name, ok, extra = "") => { results.push({ name, ok: !!ok, extra }); console.log(`${ok ? "PASS" : "FAIL"} ${name} ${extra}`); };
-function done(code) { try { ch && ch.kill(); } catch {} srv.kill("SIGKILL"); spawnSync("sleep", ["0.3"]); spawnSync("tmux", ["-L", sock, "kill-server"]); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); process.exit(code); }
+function done(code) { try { ch && process.kill(-ch.pid, "SIGKILL"); spawnSync("sleep", ["0.3"]); } catch {} srv.kill("SIGKILL"); spawnSync("sleep", ["0.3"]); spawnSync("tmux", ["-L", sock, "kill-server"]); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); process.exit(code); }
 const errs = [];
 try {
   let tok = "";
   for (let i = 0; i < 50 && !tok; i++) { await sleep(200); try { tok = fs.readFileSync(`${tmp}/c/adrar/token`, "utf8").trim(); } catch {} }
-  ch = spawn("/usr/bin/chromium", ["--headless=new", "--no-sandbox", "--disable-gpu", `--remote-debugging-port=0`, `--user-data-dir=${tmp}/prof`, "about:blank"], { stdio: "ignore" });
+  ch = spawn("/usr/bin/chromium", ["--headless=new", "--no-sandbox", "--disable-gpu", `--remote-debugging-port=0`, `--user-data-dir=${tmp}/prof`, "about:blank"], { stdio: "ignore", detached: true });
   const list = await devtoolsPages(`${tmp}/prof`);
   ws = new WebSocket(list.find(x => x.type === "page").webSocketDebuggerUrl); await new Promise(r => (ws.onopen = r));
   let id = 0; const pend = new Map();

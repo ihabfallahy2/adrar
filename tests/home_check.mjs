@@ -65,12 +65,12 @@ function start(github) {
   port = freePort(); const env = { ...base }; if (github) env.ADRAR_GITHUB = "1"; else delete env.ADRAR_GITHUB;
   srv = spawn("/usr/bin/python3", [path.join(root, "adrar.py"), "serve", "--port", String(port)], { env, stdio: "ignore" });
 }
-function done(code) { try { ch && ch.kill(); } catch {} try { srv && srv.kill(); } catch {} spawnSync("tmux", ["-L", sock, "kill-server"]); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); fs.rmSync(tmpWork, { recursive: true, force: true }); process.exit(code); }
+function done(code) { try { ch && process.kill(-ch.pid, "SIGKILL"); spawnSync("sleep", ["0.3"]); } catch {} try { srv && srv.kill(); } catch {} spawnSync("tmux", ["-L", sock, "kill-server"]); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); fs.rmSync(tmpWork, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); process.exit(code); }
 let errs = [];
 try {
   start(true);
   let tok = ""; for (let i = 0; i < 50 && !tok; i++) { await sleep(200); try { tok = fs.readFileSync(`${tmp}/c/adrar/token`, "utf8").trim(); } catch {} }
-  ch = spawn("/usr/bin/chromium", ["--headless=new", "--no-sandbox", "--disable-gpu", `--remote-debugging-port=0`, `--user-data-dir=${tmp}/prof`, "about:blank"], { stdio: "ignore" });
+  ch = spawn("/usr/bin/chromium", ["--headless=new", "--no-sandbox", "--disable-gpu", `--remote-debugging-port=0`, `--user-data-dir=${tmp}/prof`, "about:blank"], { stdio: "ignore", detached: true });
   const list = await devtoolsPages(`${tmp}/prof`);
   const ws = new WebSocket(list.find(x => x.type === "page").webSocketDebuggerUrl); await new Promise(r => (ws.onopen = r));
   let id = 0; const pend = new Map();
@@ -131,7 +131,7 @@ try {
   // attachments before the session exists: tray, paste-free add, upload into the chosen folder, remove
   await ev(`hmAddFiles([new File([new Uint8Array([137,80,78,71])],"shot.png",{type:"image/png"})])`); await sleep(150);
   check("attach button present", await ev(`!!document.querySelector('.hm-comp .hm-att')`));
-  check("attachment shows in the Home tray and enables Send", await ev(`!document.querySelector('.hm-tray').hidden&&document.querySelectorAll('.hm-tray .att img').length===1`) && await ev(`!document.querySelector('.hm-go').disabled`));
+  check("attachment shows in the Home tray and enables Send", await waitFor(`!document.querySelector('.hm-tray').hidden&&document.querySelectorAll('.hm-tray .att img').length===1&&!document.querySelector('.hm-go').disabled`, 5000));
   await shot("home-attach.png");
   const up = await ev(`hmUpload(HM.atts[0],${j(repos.alpha)}).then(r=>r.path)`);
   check("attachment uploads into the folder's uploads dir", typeof up === "string" && up.startsWith(fs.realpathSync(repos.alpha) + "/.adrar/uploads/") && fs.existsSync(up), up);
