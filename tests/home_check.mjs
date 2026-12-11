@@ -32,6 +32,9 @@ repos.alphaWt = `${tmp}/work/alpha-wt-1`; sh(repos.alpha, "worktree", "add", "-q
 repos.alphaWt2 = `${tmp}/work/alpha-wt-2`; sh(repos.alpha, "worktree", "add", "-q", "-b", "feat/wt2", repos.alphaWt2);
 repos.plain = `${tmp}/work/plain`; fs.mkdirSync(repos.plain);
 fs.mkdirSync(`${tmp}/bin`);
+// A stand-in agent CLI, so the composer behaves the same whether or not the machine has a real one installed
+// (the check never sends; without it, CI runners show "No agent is installed" and Send stays disabled).
+fs.writeFileSync(`${tmp}/bin/claude`, "#!/bin/sh\nexec sleep 300\n", { mode: 0o755 });
 const pr = { number: 12, title: "Home", state: "OPEN", isDraft: false, url: "https://github.com/o/alpha/pull/12", reviewDecision: "", mergeable: "MERGEABLE",
   statusCheckRollup: [{ status: "COMPLETED", conclusion: "SUCCESS" }, { status: "COMPLETED", conclusion: "FAILURE" }], closingIssuesReferences: [], body: "", author: { login: "me" }, createdAt: ago(600), comments: [], changedFiles: 1, additions: 1, deletions: 0, baseRefName: "main" };
 const runs = [{ databaseId: 1, name: "CI", status: "completed", conclusion: "success", url: "https://github.com/o/beta/actions/runs/1", createdAt: ago(900), event: "push", headBranch: "feat/home" }];
