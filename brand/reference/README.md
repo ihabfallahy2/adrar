@@ -1,6 +1,6 @@
 # adrar design reference boards
 
-This directory contains the 31 approved design board screenshots (copied unchanged from the design export) across desktop (`1440 px`), tablet (`834 px`) and mobile (`390 px`) viewports in light and dark themes.
+This directory contains the approved design board screenshots: the 31 boards of the brand export and the 44 app-screen boards added in `#234` (copied unchanged from the design canvas) across desktop (`1440 px`), tablet (`834 px`) and mobile (`390 px`) viewports in light and dark themes.
 
 All visual implementation pull requests are reviewed directly against these screenshots and [BRAND.md](../BRAND.md).
 
@@ -61,3 +61,54 @@ All visual implementation pull requests are reviewed directly against these scre
 | [Adrar-repo-tablet-oscuro.png](./Adrar-repo-tablet-oscuro.png) | 834 px | Dark | Repository README & metadata (tablet, dark mode) | `#178` |
 | [Adrar-repo-movil.png](./Adrar-repo-movil.png) | 390 px | Light | Repository README & metadata (mobile, light mode) | `#178` |
 | [Adrar-repo-movil-oscuro.png](./Adrar-repo-movil-oscuro.png) | 390 px | Dark | Repository README & metadata (mobile, dark mode) | `#178` |
+
+### App screens (`#234`)
+
+The screens without a board in the brand export. On PC the session sidebar appears only inside a chat; the phone uses its own patterns (sheets, full-width lists, segmented controls, floating action) rather than the PC layout scaled down.
+
+| Screenshot | Viewport | Theme | Subject | Issue(s) |
+| --- | --- | --- | --- | --- |
+| [Adrar-app-ajustes-movil-oscuro.png](./Adrar-app-ajustes-movil-oscuro.png) | 390 px | Dark | Settings: categories and sections (PC and tablet), grouped list (phone) | `#234` |
+| [Adrar-app-ajustes-movil.png](./Adrar-app-ajustes-movil.png) | 390 px | Light | Settings: categories and sections (PC and tablet), grouped list (phone) | `#234` |
+| [Adrar-app-ajustes-oscuro.png](./Adrar-app-ajustes-oscuro.png) | 1440 px | Dark | Settings: categories and sections (PC and tablet), grouped list (phone) | `#234` |
+| [Adrar-app-ajustes-tablet-oscuro.png](./Adrar-app-ajustes-tablet-oscuro.png) | 834 px | Dark | Settings: categories and sections (PC and tablet), grouped list (phone) | `#234` |
+| [Adrar-app-ajustes-tablet.png](./Adrar-app-ajustes-tablet.png) | 834 px | Light | Settings: categories and sections (PC and tablet), grouped list (phone) | `#234` |
+| [Adrar-app-ajustes.png](./Adrar-app-ajustes.png) | 1440 px | Light | Settings: categories and sections (PC and tablet), grouped list (phone) | `#234` |
+| [Adrar-app-auto-movil-oscuro.png](./Adrar-app-auto-movil-oscuro.png) | 390 px | Dark | Automations: schedule, kind, mode, on/off, last runs, run now | `#234` |
+| [Adrar-app-auto-movil.png](./Adrar-app-auto-movil.png) | 390 px | Light | Automations: schedule, kind, mode, on/off, last runs, run now | `#234` |
+| [Adrar-app-auto-oscuro.png](./Adrar-app-auto-oscuro.png) | 1440 px | Dark | Automations: schedule, kind, mode, on/off, last runs, run now | `#234` |
+| [Adrar-app-auto-tablet-oscuro.png](./Adrar-app-auto-tablet-oscuro.png) | 834 px | Dark | Automations: schedule, kind, mode, on/off, last runs, run now | `#234` |
+| [Adrar-app-auto-tablet.png](./Adrar-app-auto-tablet.png) | 834 px | Light | Automations: schedule, kind, mode, on/off, last runs, run now | `#234` |
+| [Adrar-app-auto.png](./Adrar-app-auto.png) | 1440 px | Light | Automations: schedule, kind, mode, on/off, last runs, run now | `#234` |
+| [Adrar-app-chat-detalles-movil-oscuro.png](./Adrar-app-chat-detalles-movil-oscuro.png) | 390 px | Dark | Chat details as a bottom sheet: checks, changes, branch, open terminal | `#234` |
+| [Adrar-app-chat-detalles-movil.png](./Adrar-app-chat-detalles-movil.png) | 390 px | Light | Chat details as a bottom sheet: checks, changes, branch, open terminal | `#234` |
+| [Adrar-app-chat-movil-oscuro.png](./Adrar-app-chat-movil-oscuro.png) | 390 px | Dark | Chat: session sidebar (PC and tablet only), transcript, waiting question with options, details (side panel on PC, sheet on tablet and phone) | `#234` |
+| [Adrar-app-chat-movil.png](./Adrar-app-chat-movil.png) | 390 px | Light | Chat: session sidebar (PC and tablet only), transcript, waiting question with options, details (side panel on PC, sheet on tablet and phone) | `#234` |
+| [Adrar-app-chat-oscuro.png](./Adrar-app-chat-oscuro.png) | 1440 px | Dark | Chat: session sidebar (PC and tablet only), transcript, waiting question with options, details (side panel on PC, sheet on tablet and phone) | `#234` |
+| [Adrar-app-chat-tablet-oscuro.png](./Adrar-app-chat-tablet-oscuro.png) | 834 px | Dark | Chat: session sidebar (PC and tablet only), transcript, waiting question with options, details (side panel on PC, sheet on tablet and phone) | `#234` |
+| [Adrar-app-chat-tablet.png](./Adrar-app-chat-tablet.png) | 834 px | Light | Chat: session sidebar (PC and tablet only), transcript, waiting question with options, details (side panel on PC, sheet on tablet and phone) | `#234` |
+| [Adrar-app-chat.png](./Adrar-app-chat.png) | 1440 px | Light | Chat: session sidebar (PC and tablet only), transcript, waiting question with options, details (side panel on PC, sheet on tablet and phone) | `#234` |
+| [Adrar-app-historial-movil-oscuro.png](./Adrar-app-historial-movil-oscuro.png) | 390 px | Dark | History: search, agent filters, grouped by date; on phone swipe to pin or hide and a floating new-session button | `#234` |
+| [Adrar-app-historial-movil.png](./Adrar-app-historial-movil.png) | 390 px | Light | History: search, agent filters, grouped by date; on phone swipe to pin or hide and a floating new-session button | `#234` |
+| [Adrar-app-historial-oscuro.png](./Adrar-app-historial-oscuro.png) | 1440 px | Dark | History: search, agent filters, grouped by date; on phone swipe to pin or hide and a floating new-session button | `#234` |
+| [Adrar-app-historial-tablet-oscuro.png](./Adrar-app-historial-tablet-oscuro.png) | 834 px | Dark | History: search, agent filters, grouped by date; on phone swipe to pin or hide and a floating new-session button | `#234` |
+| [Adrar-app-historial-tablet.png](./Adrar-app-historial-tablet.png) | 834 px | Light | History: search, agent filters, grouped by date; on phone swipe to pin or hide and a floating new-session button | `#234` |
+| [Adrar-app-historial.png](./Adrar-app-historial.png) | 1440 px | Light | History: search, agent filters, grouped by date; on phone swipe to pin or hide and a floating new-session button | `#234` |
+| [Adrar-app-repo-movil-oscuro.png](./Adrar-app-repo-movil-oscuro.png) | 390 px | Dark | Repository detail: pull requests, issues, sessions, new chat here | `#234` |
+| [Adrar-app-repo-movil.png](./Adrar-app-repo-movil.png) | 390 px | Light | Repository detail: pull requests, issues, sessions, new chat here | `#234` |
+| [Adrar-app-repo-oscuro.png](./Adrar-app-repo-oscuro.png) | 1440 px | Dark | Repository detail: pull requests, issues, sessions, new chat here | `#234` |
+| [Adrar-app-repo-tablet-oscuro.png](./Adrar-app-repo-tablet-oscuro.png) | 834 px | Dark | Repository detail: pull requests, issues, sessions, new chat here | `#234` |
+| [Adrar-app-repo-tablet.png](./Adrar-app-repo-tablet.png) | 834 px | Light | Repository detail: pull requests, issues, sessions, new chat here | `#234` |
+| [Adrar-app-repo.png](./Adrar-app-repo.png) | 1440 px | Light | Repository detail: pull requests, issues, sessions, new chat here | `#234` |
+| [Adrar-app-repos-movil-oscuro.png](./Adrar-app-repos-movil-oscuro.png) | 390 px | Dark | Repositories list | `#234` |
+| [Adrar-app-repos-movil.png](./Adrar-app-repos-movil.png) | 390 px | Light | Repositories list | `#234` |
+| [Adrar-app-repos-oscuro.png](./Adrar-app-repos-oscuro.png) | 1440 px | Dark | Repositories list | `#234` |
+| [Adrar-app-repos-tablet-oscuro.png](./Adrar-app-repos-tablet-oscuro.png) | 834 px | Dark | Repositories list | `#234` |
+| [Adrar-app-repos-tablet.png](./Adrar-app-repos-tablet.png) | 834 px | Light | Repositories list | `#234` |
+| [Adrar-app-repos.png](./Adrar-app-repos.png) | 1440 px | Light | Repositories list | `#234` |
+| [Adrar-app-trabajo-movil-oscuro.png](./Adrar-app-trabajo-movil-oscuro.png) | 390 px | Dark | My work: my pull requests with checks and status, review requested, assigned issues | `#234` |
+| [Adrar-app-trabajo-movil.png](./Adrar-app-trabajo-movil.png) | 390 px | Light | My work: my pull requests with checks and status, review requested, assigned issues | `#234` |
+| [Adrar-app-trabajo-oscuro.png](./Adrar-app-trabajo-oscuro.png) | 1440 px | Dark | My work: my pull requests with checks and status, review requested, assigned issues | `#234` |
+| [Adrar-app-trabajo-tablet-oscuro.png](./Adrar-app-trabajo-tablet-oscuro.png) | 834 px | Dark | My work: my pull requests with checks and status, review requested, assigned issues | `#234` |
+| [Adrar-app-trabajo-tablet.png](./Adrar-app-trabajo-tablet.png) | 834 px | Light | My work: my pull requests with checks and status, review requested, assigned issues | `#234` |
+| [Adrar-app-trabajo.png](./Adrar-app-trabajo.png) | 1440 px | Light | My work: my pull requests with checks and status, review requested, assigned issues | `#234` |
