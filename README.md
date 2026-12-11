@@ -57,7 +57,7 @@ Open the printed link once per browser. Running it as a service, updating and ro
 
 ## Documentation
 
-The documentation is a small website in `site/` (plain HTML and CSS, no build step), in English and Spanish, with a search field. Open [`site/index.html`](site/index.html) or preview it with `python3 -m http.server -d site`. It is not published yet; [`.github/workflows/pages.yml`](.github/workflows/pages.yml) can deploy it manually once the project is public.
+The documentation is the website at **https://ihabfallahy2.github.io/atlas-command/** ([en español](https://ihabfallahy2.github.io/atlas-command/es/)), in English and Spanish, with a search field. Its source is in `site/` (plain HTML and CSS, no build step); preview it locally with `python3 -m http.server -d site`.
 
 | Chapter | English | Español | What it covers |
 | --- | --- | --- | --- |
@@ -74,15 +74,11 @@ Release notes are in [`CHANGELOG.md`](CHANGELOG.md).
 ## Tests
 
 ```sh
-python3 -m unittest discover -s tests
-for f in tests/*.mjs; do node "$f"; done   # browser checks, one at a time
-```
+python3 -m unittest discover ## Contributing
 
-Tests use temporary HOME/XDG directories and a private tmux socket; they never start a real agent. Some are skipped if `tmux` is missing.
+Questions and ideas go to [Discussions](../../discussions); bugs and focused proposals to issues. [`CONTRIBUTING.md`](CONTRIBUTING.md) explains the workflow, the project rules and how to run the tests. Report vulnerabilities privately as described in [`SECURITY.md`](SECURITY.md).
 
-## Third-party software
-
-`ui/vendor/xterm/` contains unmodified copies of [xterm.js](https://github.com/xtermjs/xterm.js) 6.0.0 and its fit
+ontains unmodified copies of [xterm.js](https://github.com/xtermjs/xterm.js) 6.0.0 and its fit
 addon 0.11.0 (MIT licence, copyright The xterm.js authors; licence texts next to the files). Versions and the
 registry integrity hashes are in `ui/vendor/xterm/VERSIONS`. They are served locally; nothing is loaded from a CDN.
 
