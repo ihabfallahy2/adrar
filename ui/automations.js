@@ -193,7 +193,10 @@ function PgAuto(body, ent) {
   const loadTpl = async () => { if (!AU.tpl) try { AU.tpl = (await api("/api/automations/templates")).templates; } catch { AU.tpl = []; } };
   const loadRuns = async () => { if (!AU.hist) return; try { AU.runs = (await api(auRunsUrl(AU.hist))).runs; } catch (e) { AU.runs = AU.runs || []; } };
   const openAuto = () => AU.open && ((AU.list && AU.list.automations) || []).find(a => a.id === AU.open);
-  const loadPrev = async only => { for (const a of only ? [only] : (d0().automations || [])) {
+  // the list's last-runs icons come from this computer only: a remote automation shows the last run the list already carries,
+  // and its full history loads when it is opened (no extra request to a runner per automation and refresh)
+  const remote = a => a.runner && a.runner !== "local";
+  const loadPrev = async only => { for (const a of only ? [only] : (d0().automations || []).filter(a => !remote(a))) {
     try { const rs = (await api(auRunsUrl(a))).runs || []; AU.prev[a.id] = { runs: rs.slice(0, AU_PREVIEW), all: rs.slice(0, 5), n: rs.length }; } catch (e) { AU.prev[a.id] = AU.prev[a.id] || { runs: [], all: [], n: 0, error: e.message }; } } };
   const expand = a => { AU.open = AU.open === a.id ? null : a.id; key = ""; paint(); if (AU.open) loadPrev(a).then(() => { key = ""; paint(); }); };
   const go = (view, extra) => { Object.assign(AU, { view }, extra || {}); key = ""; paint(); if (view === "history") loadRuns().then(() => { key = ""; paint(); }); };
@@ -241,7 +244,7 @@ function PgAuto(body, ent) {
     const ag = agentMeta(a.agent || "claude"), open = AU.open === a.id;
     const chev = el("button", { class: "btn-icon btn-sm au-exp", type: "button", "aria-expanded": String(open), "aria-controls": "au-kids-" + a.id, "aria-label": tr("au.runs.show"), title: tr("au.runs.show"), html: AU_CHEV,
       onclick: e => { e.stopPropagation(); expand(a); } });
-    const pv = AU.prev[a.id], dots = el("span", { class: "au-dots", role: "img", "aria-label": tr("au.lastruns") }, ...((pv && pv.all) || []).slice().reverse().map(r => el("span", { class: "au-dot au-st-" + r.status, title: tr("au.s." + r.status) }, auSti(r.status, 18))));
+    const pv = AU.prev[a.id], dots = el("span", { class: "au-dots", role: "img", "aria-label": tr("au.lastruns") }, ...((pv && pv.all) || (a.last_run ? [a.last_run] : [])).slice().reverse().map(r => el("span", { class: "au-dot au-st-" + r.status, title: tr("au.s." + r.status) }, auSti(r.status, 18))));
     const mode = tr(a.mode === "act" ? "au.mode.act" : "au.mode.propose");
     const art = el("article", { class: "au-card" + (a.enabled ? "" : " off") + (open ? " open" : ""), "data-auto": a.id,
       onclick: e => { if (!e.target.closest("button, a, input, summary") && !String(getSelection() || "")) expand(a); } },
