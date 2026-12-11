@@ -5,7 +5,7 @@
    Adrar.registerSettingsSection({id, title, icon?, render(container)}). */
 (function () {
 
-  const ST = { cat: "general", q: "", info: null, infoErr: false, ctl: null };
+  const ST = { cat: "general", pcat: null, q: "", info: null, infoErr: false, ctl: null };
   const ext = new Map();                       // sections registered by extensions: id -> {id, title, icon, render}
   const BUILTIN = ["general", "agents", "rules", "automations", "github", "server", "shortcuts"];
   const ICON = d => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
@@ -67,36 +67,71 @@
   const norm = s => String(s || "").toLowerCase();
   const matches = (c, b, q) => !q || [c.title, b.title, ...(b.keys || [])].some(x => norm(x).includes(q));
 
-  function PgSettings(body) {
-    ST.q = ""; ST.info = null;
+  /* phone list: groups with a coloured icon and the current value of each category */
+  const GROUPS = [["set.g.look", ["general"]], ["set.g.work", ["agents", "rules", "automations", "github"]], ["set.g.sys", ["server", "shortcuts"]]];
+  const SEARCH_ICON = ICON('<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/>');
+  const CHEV = ICON('<path d="m9 6 6 6-6 6"/>');
+  const phoneMq = () => matchMedia("(max-width:699px)");
+  function catValue(id) {
+    if (id === "general") { const p = window.AdrarI18n && window.AdrarI18n.pref; return p ? ((window.AdrarI18n.list.find(x => x[0] === p) || [])[1] || p) : tr("set.auto0"); }
+    if (id === "agents") return AGENT_CATALOG.length ? tr("set.ag.count", { n: AGENT_CATALOG.filter(a => a.installed).length, m: AGENT_CATALOG.length }) : "";
+    if (id === "github" && ST.info) return ST.info.github.write ? tr("set.gh.rw") : ST.info.github.enabled ? tr("set.gh.rd") : tr("set.off");
+    return "";
+  }
+
+  function PgSettings(body, ent) {
+    ST.q = ""; ST.info = null; ST.pcat = null;
+    if (ent && ent.el) ent.el.classList.add("pg-settings");
+    body.classList.add("pg-st");
+    const mq = phoneMq(), isPhone = () => mq.matches;
     const q0 = () => norm(ST.q.trim());
     const search = el("input", { class: "pg-q st-q", type: "search", placeholder: tr("set.search"), "aria-label": tr("set.search"), autocomplete: "off", spellcheck: "false", value: ST.q });
-    const list = el("nav", { class: "st-cats", "aria-label": tr("set.cats") }), sel = el("select", { class: "au-in st-sel", "aria-label": tr("set.cat") }), main = el("div", { class: "st-main" });
+    const list = el("nav", { class: "st-cats", "aria-label": tr("set.cats") }), main = el("div", { class: "st-main" }), pl = el("div", { class: "st-pl" });
+    const head = el("div", { class: "pg-h st-head" }, el("div", {}, el("h1", {}, tr("set.title"))));
     let cats = [], dead = false;
+    const inCat = () => isPhone() && !!ST.pcat && !q0();
     const paint = () => {
       if (dead) return;
-      cats = categories(); const q = q0();
+      cats = categories(); const q = q0(), phone = isPhone();
+      if (ST.pcat && !cats.some(c => c.id === ST.pcat)) ST.pcat = null;
       const shown = cats.filter(c => c.blocks.some(b => matches(c, b, q)));
       if (!shown.some(c => c.id === ST.cat) && shown.length && !q) ST.cat = shown[0].id;
+      if (ent && ent.el) ent.el.classList.toggle("pg-settings-in", inCat());
+      body.classList.toggle("st-incat", inCat());
       list.replaceChildren(...shown.map(c => el("button", { class: "st-cat" + (c.id === ST.cat && !q ? " on" : ""), type: "button", "data-cat": c.id, "aria-current": c.id === ST.cat && !q ? "true" : null,
         onclick: () => { ST.cat = c.id; search.value = ST.q = ""; paint(); } }, el("span", { class: "st-ci", html: c.icon || (c.ext ? ICONS.ext : ICONS[c.id]) || ICONS.ext, "aria-hidden": "true" }), el("span", {}, c.title))));
-      sel.replaceChildren(...shown.map(c => el("option", { value: c.id }, c.title))); sel.value = shown.some(c => c.id === ST.cat) ? ST.cat : "";
-      sel.hidden = false;
+      /* phone, no query, no category open: the grouped list */
+      if (phone && !q && !ST.pcat) {
+        const known = new Set(GROUPS.flatMap(g => g[1])), grp = GROUPS.map(([k, ids]) => [tr(k), ids]);
+        grp[2][1] = [...grp[2][1], ...cats.filter(c => !known.has(c.id)).map(c => c.id)];
+        pl.replaceChildren(...grp.map(([title, ids]) => { const cs = ids.map(id => cats.find(c => c.id === id)).filter(Boolean); if (!cs.length) return null;
+          return el("section", { class: "st-grp" }, el("h2", { class: "st-gh" }, title), el("div", { class: "st-gl" }, ...cs.map(c => { const v = catValue(c.id);
+            return el("button", { class: "st-pr", type: "button", "data-cat": c.id, onclick: () => { ST.pcat = ST.cat = c.id; paint(); scrollTo(0, 0); } },
+              el("span", { class: "st-pi", "data-ic": c.id, html: c.icon || (c.ext ? ICONS.ext : ICONS[c.id]) || ICONS.ext, "aria-hidden": "true" }),
+              el("span", { class: "st-pl1" }, el("b", {}, c.title), v ? el("span", { class: "st-pv" }, v) : null), el("span", { class: "st-pc", html: CHEV, "aria-hidden": "true" })); }))); }));
+        if (!ST.info) info().then(() => { if (!dead && isPhone() && !ST.pcat && !q0()) paint(); }).catch(() => {});
+        main.replaceChildren(); main.hidden = true; pl.hidden = false; return;
+      }
+      pl.hidden = true; main.hidden = false;
       const out = [];
-      for (const c of (q ? shown : cats.filter(c => c.id === ST.cat))) {
+      if (inCat()) { const c = cats.find(x => x.id === ST.pcat);
+        out.push(el("div", { class: "st-bar" }, el("button", { class: "st-back", type: "button", onclick: () => { ST.pcat = null; paint(); scrollTo(0, 0); } },
+          el("span", { class: "st-bi", html: CHEV.replace('m9 6 6 6-6 6', 'm15 6-6 6 6 6'), "aria-hidden": "true" }), el("span", {}, tr("set.title")))), el("h1", { class: "st-ph" }, c.title)); }
+      for (const c of (q ? shown : cats.filter(c => c.id === (inCat() ? ST.pcat : ST.cat)))) {
         const bs = c.blocks.filter(b => matches(c, b, q)); if (!bs.length) continue;
-        out.push(el("section", { class: "st-sec", "data-cat": c.id }, el("h2", {}, c.title), !q && c.intro ? el("p", { class: "st-p st-intro" }, c.intro) : null,
-          ...bs.map(b => el("div", { class: "st-block", "data-block": b.id }, bs.length > 1 || q ? el("h3", {}, b.title) : null, b.render()))));
+        out.push(el("section", { class: "st-sec", "data-cat": c.id }, !q && c.intro ? el("p", { class: "st-p st-intro" }, c.intro) : null,
+          ...bs.map(b => el("div", { class: "st-block", "data-block": b.id }, el("h2", { class: "st-ct" }, bs.length > 1 || q || !c.title ? b.title : c.title), b.render()))));
       }
       if (!out.length) out.push(el("p", { class: "st-empty", role: "status" }, tr("set.none", { q: ST.q.trim() })));
       main.replaceChildren(...out);
     };
     search.addEventListener("input", () => { ST.q = search.value; paint(); });
     search.addEventListener("keydown", e => { if (e.key === "Escape" && search.value) { e.preventDefault(); e.stopPropagation(); search.value = ST.q = ""; paint(); } });
-    sel.addEventListener("change", () => { ST.cat = sel.value; search.value = ST.q = ""; paint(); });
-    body.append(el("div", { class: "pg-h" }, el("div", {}, el("h1", {}, tr("set.title")))), el("div", { class: "pg-bar" }, search, sel), el("div", { class: "st-grid" }, list, main));
+    const onMq = () => { if (!isPhone()) ST.pcat = null; paint(); };
+    mq.addEventListener("change", onMq);
+    body.append(head, el("div", { class: "st-grid" }, el("div", { class: "st-side" }, el("div", { class: "st-sb" }, el("span", { class: "st-si", html: SEARCH_ICON, "aria-hidden": "true" }), search), list), pl, main));
     ST.ctl = { repaint: paint }; paint();
-    return { tick() {}, destroy() { dead = true; if (ST.ctl && ST.ctl.repaint === paint) ST.ctl = null; } };
+    return { tick() {}, destroy() { dead = true; mq.removeEventListener("change", onMq); if (ST.ctl && ST.ctl.repaint === paint) ST.ctl = null; } };
   }
 
   /* ---------- floating shortcuts window ---------- */
