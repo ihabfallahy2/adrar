@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### App shell and Home match the boards (#233)
+- PC: Home and the other pages use the full width under the top bar. The session sidebar (with back, forward and collapse) now appears only while a chat or terminal is open, to switch sessions. History on the PC is the full-width session list instead of the phone list squeezed into a narrow column, until its own board exists (#234).
+- Phones and tablets: the bottom tab bar is no longer shown, so navigation is only the top bar with its scrolling tabs. Tablets (touch, 600 px and wider) use the wider Home layout and a one-row top bar.
+- Home: the greeting, summary line and the agent and folder pickers are filled as soon as the block is built and after switching between the desktop and phone blocks (they could stay empty with stale state).
+- Pickers: the agent menu also closes with Escape when focus is outside it, and is closed whenever Home is hidden, so it can no longer stay mounted on screen.
+- New browser check `tests/shell_check.mjs`.
+Why: 0.13.0 added the new top bar on top of the old sidebar and bottom tab bar instead of replacing them.
+
 ## 0.13.0 - 2026-12-11
 
 The project is now **adrar** (Amazigh for *mountain*, ⴰⴷⵔⴰⵔ), with its own brand: the ⵔ symbol, an ocre palette, self-hosted typefaces, animated state icons, a new app shell and Home, a new website and documentation, and a few Tifinagh greetings.

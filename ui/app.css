@@ -1216,6 +1216,7 @@ html.dsk #pg-hist{max-width:880px}
   .hm-in .hm-runs{grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}}
 @media (prefers-reduced-motion:reduce){.tb-tab,.tb-gear{transition:none}}
 /* phones: the compact composer (text above one row: round +, agent and folder pills, round send) */
+@media (max-width:599px){
 .hm-m{padding:24px 0 12px}
 .hm-m .hm-in,.hm-m .hm-in .hm-body{gap:32px}
 .hm-m .hm-wm{top:-20px;font-size:150px}
@@ -1234,7 +1235,8 @@ html.dsk #pg-hist{max-width:880px}
 .hm-m .hm-in .hm-runs{grid-template-columns:minmax(0,1fr)}
 .hm-m .hm-wait .hm-main{flex-basis:220px}
 .hm-m .hm-in .hm-grid{grid-template-columns:minmax(0,1fr)}
-.hm-m .hm-recsec{display:none}
+}
+@media (min-width:600px){.hm-m{padding:36px 0 12px}.hm-m .hm-in{max-width:none}.hm-m .hm-in .hm-body{gap:36px}}
 html:not(.dsk) #t-home,html:not(.dsk) #home-lead:not(.off){display:none}
 html.dsk #m-home{display:none}
 .hm-in .hm-cd,.hm-in .hm-card,.hm-in .hm-ec,.hm-in .hm-comp,.hm-in .hm-head p{line-height:normal}
@@ -1249,3 +1251,27 @@ html:not(.dsk) .pg-acts{flex-wrap:wrap}
 /* recent sessions (desktop): the same card as the boards' sections */
 .hm-in .hm-rec{border:1px solid var(--k-sep);border-radius:16px;background:var(--k-bg2);overflow:hidden}
 html:not(.dsk) .pg-seg{max-width:100%;overflow-x:auto;scrollbar-width:none}
+
+/* ---------- Shell as on the design boards (#233) ----------
+   PC: the session sidebar only exists next to an open chat or terminal (html.in-chat); Home and the other pages use the full width under the top bar.
+   History on the PC is the session list of the sidebar shown as the page (html.hist-page) until its own board exists.
+   Phones and tablets: the top bar carries the section tabs, so the bottom tab bar is not shown. */
+html.dsk:not(.in-chat):not(.hist-page) #dsk-side,html.dsk:not(.in-chat):not(.hist-page) .d-fab-side{display:none}
+html.dsk:not(.in-chat):not(.hist-page){--sw:0px}
+html.dsk:not(.in-chat) .tabv>.k-pv .k-nav,html.dsk:not(.in-chat) .pane0{padding-left:16px}
+html.dsk:not(.in-chat) .pane0{padding-left:0}
+html.dsk.hist-page{--sw:0px}
+html.dsk.hist-page #tv-hist{display:none}
+html.dsk.hist-page #dsk-side{grid-column:2;grid-row:2;position:relative;transform:none;visibility:visible;width:auto;max-width:none;border-right:0;box-shadow:none;background:var(--d-bg);align-items:stretch;overflow-y:auto}
+html.dsk.hist-page .d-fab-side{display:none}
+html.dsk.hist-page #dsk-side{padding-top:24px}
+html.dsk.hist-page #dsk-side>*{width:100%;max-width:1240px;margin-left:auto;margin-right:auto;padding-left:28px;padding-right:28px;box-sizing:border-box}
+html.dsk.hist-page #dsk-side .d-head{display:none}
+html.dsk.hist-page #dsk-side .d-list{overflow:visible;flex:none}
+html.dsk.hist-page #dsk-side .d-grip{display:none}
+html:not(.dsk) .k-tabbar{display:none}
+.tb-in{max-width:1272px;margin:0 auto;box-sizing:border-box}
+html:not(.dsk) .tb-in{max-width:none}
+@media (min-width:700px) and (max-width:1099px){html .tb-in{padding:12px 24px;gap:16px;flex-wrap:nowrap}html .tb-in .tb-tabs{order:0;flex:1 1 auto;min-width:0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}html .tb-in .tb-tabs::-webkit-scrollbar{display:none}html .tb-in .tb-tab{flex-shrink:0}html .tb-in .tb-r{margin-left:auto;flex:none}}
+.hm-m .hm-recsec{display:none}
+@media (min-width:600px){html:not(.dsk) #tv-home .pg{max-width:none;padding-left:24px;padding-right:24px}}

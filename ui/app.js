@@ -1650,10 +1650,12 @@ function wbOpen(id){if(!dsk||!dskEls)return;
    Saludo, compositor que lanza una sesión, lo que te espera, lo que corre, proyectos recientes, tu trabajo en GitHub y sesiones recientes.
    Los datos de proyectos (/api/projects) y de GitHub (/api/mywork) solo se piden con Inicio a la vista; lo demás sale de /api/sessions. */
 const HM={proj:null,pt:0,ag:null,cwd:null,model:"",effort:"",els:null,key:"",ckey:"",busy:false,timer:0,atts:[]};
+/* The desktop and the phone blocks are separate DOM trees sharing one state: switching trees must repaint (greeting, sections, pickers) */
+function hmUse(els){HM.els=els;HM.key=HM.ckey=""}
 const hmShown=()=>!!HM.els&&tab==="home"&&!topOf("home")&&visible();
 function dskEmpty(){HM.els=null;const root=el("div",{class:"hm",id:"d-empty"});hmBuild(root);return root}
 /* Phones: the same Home block opens the Agents screen (compact composer); the list below it stays */
-function phoneHome(){let root=$("#m-home");if(!root){root=el("div",{class:"hm hm-m",id:"m-home"});hmBuild(root);$("#home-body").before(root)}else if(root._els)HM.els=root._els}
+function phoneHome(){let root=$("#m-home");if(!root){root=el("div",{class:"hm hm-m",id:"m-home"});hmBuild(root);$("#home-body").before(root)}else if(root._els)hmUse(root._els)}
 function hmGreet(){const h=new Date().getHours();return tr(h<12?"hm.morning":h<18?"hm.afternoon":"hm.evening")}
 function hmStatus(){const d=cache;if(!d)return"";const w=d.terminals.filter(t=>!wants(t)&&(t.working||bgRun(t.bg)>0)).length,a=d.terminals.filter(wants).length,au=d.terminals.filter(t=>t.automation&&(t.working||wants(t))).length;
   return[w?bgN(w,"hm.working"):"",a?bgN(a,"hm.needs"):"",au?bgN(au,"hm.autorun"):""].filter(Boolean).join(" · ")||tr("hm.idle")}
@@ -1699,10 +1701,10 @@ function hmBuild(root){
   card.addEventListener("dragover",e=>{if(e.dataTransfer?.types?.includes("Files")){e.preventDefault();card.classList.add("drop")}});
   card.addEventListener("dragleave",()=>card.classList.remove("drop"));
   card.addEventListener("drop",e=>{card.classList.remove("drop");if(e.dataTransfer?.files?.length){e.preventDefault();hmAddFiles([...e.dataTransfer.files])}});
-  const head=el("div",{class:"hm-head"},hmAzul(),el("h1",{}),el("p",{}));
+  const head=el("div",{class:"hm-head"},hmAzul(),el("h1",{},hmGreet()),el("p",{},hmStatus()));
   const body=el("div",{class:"hm-body"});
   root.replaceChildren(el("div",{class:"hm-in"},el("section",{class:"hm-top"},el("div",{class:"hm-wm","aria-hidden":"true"},"ⵔ"),head,card),body));
-  HM.els=root._els={root,ta,ags,ag,fm,mm,em,send,head,body,fit,upd,tray};hmTray()}
+  HM.els=root._els={root,ta,ags,ag,fm,mm,em,send,head,body,fit,upd,tray};HM.key=HM.ckey="";hmTray()}
 /* The Tifinagh greeting above the time-of-day greeting (BRAND.md: 40% of the greeting size, ocre/oro, decorative). */
 function tfngGreeting(word,px){const s=el("span",{class:"tfng-g","aria-hidden":"true"},word);if(px)s.style.setProperty("--tg",px+"px");return s}
 function hmAzul(){return tfngGreeting("ⴰⵣⵓⵍ")}
@@ -1792,7 +1794,9 @@ async function hmSend(){const E=HM.els;if(!E||HM.busy)return;let text=E.ta.value
 function hmFill({cwd,text}){if(topOf(tab))popToRoot(tab);const E=HM.els;if(!E)return;
   if(cwd){HM.cwd=short(cwd);HM.ckey=""}if(text!=null){E.ta.value=text;E.fit()}hmCtl();E.upd();setTimeout(()=>{E.ta.focus();E.ta.setSelectionRange(E.ta.value.length,E.ta.value.length)},60)}
 function hmGo(){if(!dsk)return;if(tab!=="home")showTab("home");if(topOf("home"))popToRoot("home");hmShow();navPush({k:"home"});setTimeout(()=>HM.els?.ta.focus(),80)}
-function hmShow(){if(!hmShown())return;hmCtl();hmPaint();hmFetch()}
+function hmShow(){if(!hmShown()){hmClosePickers();return}hmCtl();hmPaint();hmFetch()}
+/* a picker menu is only meaningful while Home is on screen: never leave one mounted when it is hidden */
+function hmClosePickers(){const E=HM.els;if(!E)return;for(const m of[E.ag,E.fm,E.mm,E.em])if(m.el.getAttribute("aria-expanded")==="true"){m.close(false);break}}
 async function hmFetch(){if(!hmShown())return;const n=Date.now();
   if(n-HM.pt>(HM.proj?.loading?2500:9000)){HM.pt=n;try{HM.proj=await api("/api/projects");hmCtl();hmPaint()}catch{}}
 }
@@ -2196,7 +2200,7 @@ function sbGrip(){const g=el("div",{class:"d-grip",role:"separator","aria-orient
   g.addEventListener("dblclick",()=>{store.set("sbW",SB_W[2]);sbWidth(SB_W[2])});
   sbWidth(store.get("sbW",SB_W[2]));return g}
 function dskSync(){const w=dskWant();if(w===dsk)return;dsk=w;dskFlag("dsk",w);
-  if(w){if(!dskEls)dskBuild();else if(dskEls.home._els)HM.els=dskEls.home._els;dskFlag("side-off",!store.get("side",true));dskFlag("ctx-on",!!store.get("ctx",false));
+  if(w){if(!dskEls)dskBuild();else if(dskEls.home._els)hmUse(dskEls.home._els);dskFlag("side-off",!store.get("side",true));dskFlag("ctx-on",!!store.get("ctx",false));
     dskEls.tgC.setAttribute("aria-pressed",String(!!store.get("ctx",false)));if(tab!=="home")showTab("home");dskPaint();after()}
   else{ctxSync();phoneHome();after()}}
 document.addEventListener("keydown",e=>{if(!dsk||e.defaultPrevented||e.isComposing)return;
@@ -2244,6 +2248,7 @@ function topMark(){const E=TB.els;if(!E)return;const c=topOf(tab);
   E.nav.querySelectorAll(".tb-tab").forEach(b=>{const on=b.dataset.tb===id;b.classList.toggle("on",on);if(on)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});
   const gs=!!c&&c.kind==="page"&&c.page==="settings";E.gear.classList.toggle("on",gs);if(gs)E.gear.setAttribute("aria-current","page");else E.gear.removeAttribute("aria-current");
   const R=document.documentElement,show=dsk||(!T[tab].views.length&&!R.classList.contains("kb"));
+  R.classList.toggle("in-chat",dsk&&!!c&&(c.kind==="term"||c.kind==="sess"));R.classList.toggle("hist-page",dsk&&tab==="hist"&&!c);
   E.top.hidden=!show;R.classList.toggle("tb-on",show&&!dsk);R.style.setProperty("--tb-h",(show?E.top.offsetHeight:0)+"px");
   const on=E.nav.querySelector(".on");if(on&&!dsk)on.scrollIntoView({inline:"nearest",block:"nearest"})}
 
