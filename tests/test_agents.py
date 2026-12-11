@@ -30,7 +30,7 @@ class AgentRegistry(unittest.TestCase):
             "XDG_STATE_HOME": str(self.tmp / "state"),
             "PATH": f"{bindir}:{self.old['PATH'] or ''}",
         })
-        spec = importlib.util.spec_from_file_location("atlas_command_agents", ROOT / "atlas_command.py")
+        spec = importlib.util.spec_from_file_location("adrar_agents", ROOT / "adrar.py")
         self.m = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.m)
 
@@ -69,11 +69,11 @@ class AgentRegistry(unittest.TestCase):
     def test_continue_new_sends_marked_handoff(self):
         sent = []
         self.m.last_compact = lambda sid: ("/tmp", "/tmp/s.jsonl", "The summary")
-        self.m.launch = lambda *a, **k: "atlas-claude-test"
+        self.m.launch = lambda *a, **k: "adrar-claude-test"
         self.m.claude_ready = lambda name: True
         self.m.send_text = lambda name, text: sent.append((name, text))
-        self.assertEqual(self.m.continue_new("claude:abc"), {"name": "atlas-claude-test", "sent": True})
-        self.assertEqual(sent[0][0], "atlas-claude-test")
+        self.assertEqual(self.m.continue_new("claude:abc"), {"name": "adrar-claude-test", "sent": True})
+        self.assertEqual(sent[0][0], "adrar-claude-test")
         self.assertTrue(sent[0][1].startswith(self.m.HANDOFF_MARK))
         self.assertIn("The summary", sent[0][1])
 
@@ -316,14 +316,14 @@ class AgentRegistry(unittest.TestCase):
         os.environ["XDG_STATE_HOME"] = ""
         os.chdir(work)
         try:
-            spec = importlib.util.spec_from_file_location("atlas_command_empty_xdg", ROOT / "atlas_command.py")
+            spec = importlib.util.spec_from_file_location("adrar_empty_xdg", ROOT / "adrar.py")
             module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(module)
-            self.assertEqual(module.CONF_DIR, self.tmp / ".config" / "atlas-command")
-            self.assertEqual(module.STATE_DIR, self.tmp / ".local" / "state" / "atlas-command")
+            self.assertEqual(module.CONF_DIR, self.tmp / ".config" / "adrar")
+            self.assertEqual(module.STATE_DIR, self.tmp / ".local" / "state" / "adrar")
             module.get_token()
             self.assertTrue(module.TOKEN_FILE.exists())
-            self.assertFalse((work / "atlas-command" / "token").exists())
+            self.assertFalse((work / "adrar" / "token").exists())
         finally:
             os.chdir(old_cwd)
             os.environ["XDG_CONFIG_HOME"] = old_config
@@ -348,7 +348,7 @@ class AgentRegistry(unittest.TestCase):
             name = self.m.launch("gemini", str(self.tmp), "", "gemini-4-hydrogen-high", "high")
         finally:
             self.m.tmux = original_tmux
-        self.assertTrue(name.startswith("atlas-gemini-"))
+        self.assertTrue(name.startswith("adrar-gemini-"))
         command = calls[0][-1]
         self.assertIn("agy --mode accept-edits --model gemini-4-hydrogen-high --effort high", command)
         self.assertNotIn("dangerously", command)

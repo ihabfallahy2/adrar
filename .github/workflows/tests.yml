@@ -1,0 +1,62 @@
+# The full test suite on every pull request, so a green pull request means tested.
+# Each browser check runs as its own job on its own runner: no check competes with another for memory or CPU,
+# and a failure names the check and keeps its screenshots and log.
+name: Tests
+
+on:
+  pull_request:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install tmux
+        run: sudo apt-get update -q && sudo apt-get install -yq tmux
+      - name: Unit tests (first run)
+        run: python3 -m unittest discover -s tests
+      - name: Unit tests (second run, catches flaky tests)
+        run: python3 -m unittest discover -s tests
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [automations, embed, flow, github, home, live_card, nav, rules, runners, settings, welcome, workbench, work]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install tmux and point /usr/bin/chromium at the runner's Chrome
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq tmux
+          if [ ! -x /usr/bin/chromium ]; then sudo ln -s "$(command -v google-chrome || command -v chromium-browser)" /usr/bin/chromium; fi
+          /usr/bin/chromium --version
+      - name: ${{ matrix.check }}_check
+        run: node tests/${{ matrix.check }}_check.mjs "$RUNNER_TEMP/out"
+      - name: Keep screenshots and logs of a failed check
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.check }}_check
+          path: ${{ runner.temp }}/out
+          if-no-files-found: ignore
+          retention-days: 7

@@ -3,47 +3,49 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Instalar · Atlas Command</title>
-<meta name="description" content="Requisitos y pasos para instalar, actualizar y quitar Atlas Command.">
-<meta name="color-scheme" content="dark light">
-<link rel="stylesheet" href="../style.css">
+<title>Instalación · adrar docs</title>
+<meta name="description" content="adrar no necesita instalar paquetes: el servidor usa solo la librería estándar de Python. Basta con clonar el repositorio, arrancarlo y abrir el enlace con tu token.">
+<meta name="color-scheme" content="light dark">
+<script>try{var m=localStorage.getItem("adrar.site-theme");if(m==="light"||m==="dark")document.documentElement.dataset.theme=m}catch(e){}</script>
+<link rel="stylesheet" href="../fonts.css">
+<link rel="stylesheet" href="../docs.css">
+<script src="../search-index.js" defer></script>
 <script src="../site.js" defer data-copy="Copiar" data-copied="Copiado"></script>
 </head>
-<body>
+<body class="dp">
 <a class="skip" href="#main">Saltar al contenido</a>
-<header class="top"><div class="wrap bar"><a class="brand" href="index.html">Atlas Command</a><nav aria-label="Main"><a href="index.html">Inicio</a><a href="install.html" aria-current="page">Instalar</a><a href="configuration.html">Configuración</a><a href="security.html">Seguridad</a><a href="automations.html">Automatizaciones</a><a href="extensions.html">Extensiones</a><a href="faq.html">Preguntas</a></nav><a class="lang" href="../install.html" hreflang="en" lang="en">English</a></div></header>
-<main id="main" class="wrap">
-
-<h1>Instalar</h1>
-<h2>Requisitos</h2>
+<header class="dh"><div class="dh-in"><a class="brand" href="index.html"><svg width="26" height="26" viewBox="0 0 64 64" aria-hidden="true"><circle class="ring" cx="32" cy="32" r="14" fill="none" stroke-width="5.5"/><line class="axis" x1="32" y1="10" x2="32" y2="54" stroke-width="5.5" stroke-linecap="round"/></svg><span class="b1">adrar</span><span class="b2">docs</span></a><div class="sq"><label for="q">Buscar en la documentación</label><input id="q" type="search" placeholder="Buscar en la documentación" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="sr" data-none="Sin resultados"><ul id="sr" class="sr" role="listbox" hidden></ul></div><nav class="dl" aria-label="Enlaces"><a class="web" href="index.html">Web</a><a href="https://github.com/ihabfallahy2/adrar">GitHub</a><button type="button" class="theme" aria-label="Cambiar entre tema claro y oscuro"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"/></svg></button><a class="lang" href="../install.html" hreflang="en" lang="en">EN</a></nav></div></header>
+<div class="dw"><nav class="chap" aria-label="Capítulos"><p class="lab">Guía</p><a href="quickstart.html" class="nv"><span aria-hidden="true">ⴰ</span>Inicio rápido</a><a href="install.html" class="nv" aria-current="page"><span aria-hidden="true">ⴱ</span>Instalación</a><a href="configuration.html" class="nv"><span aria-hidden="true">ⴳ</span>Configuración</a><a href="automations.html" class="nv"><span aria-hidden="true">ⴷ</span>Automatizaciones</a><a href="extensions.html" class="nv"><span aria-hidden="true">ⴻ</span>Extensiones</a><a href="security.html" class="nv"><span aria-hidden="true">ⴼ</span>Seguridad</a><a href="faq.html" class="nv"><span aria-hidden="true">ⴽ</span>Preguntas frecuentes</a><p class="tnote">Cada capítulo lleva una letra del alfabeto tifinagh, en su orden: ⴰ, ⴱ, ⴳ, ⴷ…</p></nav>
+<main id="main"><p class="crumb">Guía / Instalación</p><div class="ttl"><span class="badge" aria-hidden="true">ⴱ</span><h1>Instalación</h1></div><p class="lead">adrar no necesita instalar paquetes: el servidor usa solo la librería estándar de Python. Basta con clonar el repositorio, arrancarlo y abrir el enlace con tu token.</p><h2 id="requisitos">Requisitos</h2>
 <ul><li>Linux (la aplicación lee <code>/proc</code> y maneja <code>tmux</code>; otros sistemas no están soportados todavía).</li>
 <li>Python 3.10 o superior. No hay nada más que instalar: solo usa la biblioteca estándar.</li>
 <li><code>tmux</code>.</li>
 <li>Al menos una CLI de agente, instalada y con sesión iniciada con tu propia cuenta: <code>claude</code> (Claude Code), <code>codex</code> (Codex) o <code>agy</code> (Gemini CLI).</li></ul>
-<h2>Pasos</h2>
-<ol class="steps"><li><p>Clona el repositorio y arranca el servidor:</p><div class="code"><button class="copy" type="button" data-copy></button><pre><code>git clone &lt;repository-url&gt; atlas-command
-cd atlas-command
-python3 atlas_command.py serve</code></pre></div></li>
-<li><p>En otra terminal, imprime el enlace con tu token de acceso:</p><div class="code"><button class="copy" type="button" data-copy></button><pre><code>./atlas-command url</code></pre></div><p>Ábrelo una vez por navegador. El navegador guarda una cookie, así que después no necesitas el token en la dirección. La cookie dura 30 días y se renueva cada vez que abres la página. Por defecto el servidor escucha en <code>127.0.0.1:8790</code>.</p></li>
-<li><p>Elige un agente en la página para empezar un chat, o lanza uno desde una terminal y sigue manejándolo desde el navegador:</p><div class="code"><button class="copy" type="button" data-copy></button><pre><code>./atlas-command-run claude    # o codex, gemini</code></pre></div></li></ol>
-<h2>Como servicio de usuario de systemd</h2>
-<p>El repositorio incluye <code>atlas-command.service</code>. Edita <code>ExecStart</code> para que apunte a tu clon y después:</p><div class="code"><button class="copy" type="button" data-copy></button><pre><code>mkdir -p ~/.config/systemd/user
-cp atlas-command.service ~/.config/systemd/user/
+<h2 id="arrancar">Arrancar</h2>
+<p>Clona el repositorio y arranca el servidor:</p><div class="cb"><div class="cbh"><span>terminal</span><button class="copy" type="button" data-copy></button></div><pre><code><span class="pr"></span>git clone &lt;repository-url&gt; adrar
+<span class="pr"></span>cd adrar
+<span class="pr"></span><span class="cm">./adrar</span> serve</code></pre></div>
+<p>En otra terminal, imprime el enlace con tu token de acceso:</p><div class="cb"><div class="cbh"><span>terminal</span><button class="copy" type="button" data-copy></button></div><pre><code><span class="pr"></span><span class="cm">./adrar</span> url <span class="cc"># imprime el enlace con tu token</span></code></pre></div>
+<p>Ábrelo una vez por navegador. El navegador guarda una cookie, así que después no necesitas el token en la dirección. La cookie dura 30 días y se renueva cada vez que abres la página. Por defecto el servidor escucha en <code>127.0.0.1:8790</code>. También puedes arrancarlo con <code>python3 adrar.py serve</code>.</p>
+<p>Elige un agente en la página para empezar un chat.</p>
+<div class="co tip"><svg width="28" height="28" viewBox="0 0 64 64" aria-hidden="true"><circle class="r" cx="32" cy="32" r="14" fill="none" stroke-width="6"/><line class="a" x1="32" y1="10" x2="32" y2="54" stroke-width="6" stroke-linecap="round"/></svg><div><strong>Seguir un agente lanzado desde el terminal</strong><span>Usa <code>./adrar-run claude</code> (o <code>codex</code>, <code>gemini</code>) y aparecerá en la web como una sesión más; puedes seguir manejándolo desde el navegador.</span></div></div>
+<div class="co warn"><svg width="28" height="28" viewBox="0 0 64 64" aria-hidden="true"><circle class="r" cx="32" cy="32" r="14" fill="none" stroke-width="6"/><line class="a s1" x1="32" y1="10" x2="32" y2="19.5" stroke-width="6" stroke-linecap="round"/><line class="a s2" x1="32" y1="27.5" x2="32" y2="36.5" stroke-width="6" stroke-linecap="round"/><line class="a s3" x1="32" y1="44.5" x2="32" y2="54" stroke-width="6" stroke-linecap="round"/></svg><div><strong>Antes de abrirlo a otras máquinas</strong><span>Por defecto solo escucha en local. Lee el capítulo de <a href="security.html">Seguridad</a> antes de cambiarlo.</span></div></div>
+<h2 id="arrancarlo-con-el-sistema">Arrancarlo con el sistema</h2>
+<p>El repositorio incluye <code>adrar.service</code>. Edita <code>ExecStart</code> para que apunte a tu clon y después:</p><div class="cb"><div class="cbh"><span>terminal</span><button class="copy" type="button" data-copy></button></div><pre><code>mkdir -p ~/.config/systemd/user
+cp adrar.service ~/.config/systemd/user/
 systemctl --user daemon-reload
-systemctl --user enable --now atlas-command</code></pre></div>
-<p>La unidad usa <code>%h</code>, así que con el clon en <code>~/atlas-command</code> funciona sin cambios. Para que siga activo sin tener la sesión abierta, ejecuta <code>loginctl enable-linger</code>.</p>
-<h2>Actualizar</h2>
-<p>Descarga la nueva versión. Un servidor en marcha vigila su propio archivo y se reinicia solo cuando cambia <code>atlas_command.py</code> (conserva la versión anterior si el archivo nuevo tiene un error de sintaxis). Los cambios en los archivos de <code>ui/</code> se sirven en la siguiente carga de la página.</p><div class="code"><button class="copy" type="button" data-copy></button><pre><code>cd atlas-command
+systemctl --user enable --now adrar</code></pre></div>
+<p>La unidad usa <code>%h</code>, así que con el clon en <code>~/adrar</code> funciona sin cambios. Para que siga activo sin tener la sesión abierta, ejecuta <code>loginctl enable-linger</code>.</p>
+<h2 id="actualizar">Actualizar</h2>
+<p>Descarga la nueva versión. Un servidor en marcha vigila su propio archivo y se reinicia solo cuando cambia <code>adrar.py</code> (conserva la versión anterior si el archivo nuevo tiene un error de sintaxis). Los cambios en los archivos de <code>ui/</code> se sirven en la siguiente carga de la página.</p><div class="cb"><div class="cbh"><span>terminal</span><button class="copy" type="button" data-copy></button></div><pre><code>cd adrar
 git pull</code></pre></div>
-<p>Revisa el <code>CHANGELOG.md</code> del repositorio antes de actualizar. Para cambiar tu token de acceso usa <code>./atlas-command rotate-token</code> y reinicia el servicio.</p>
-<h2>Desinstalar</h2>
-<div class="code"><button class="copy" type="button" data-copy></button><pre><code>systemctl --user disable --now atlas-command
-rm ~/.config/systemd/user/atlas-command.service
-rm -r ~/.config/atlas-command ~/.local/state/atlas-command
-rm -r atlas-command            # el clon</code></pre></div>
-<p>Las dos primeras líneas solo aplican si instalaste el servicio. Los dos directorios guardan tu token, las extensiones y la lista de sesiones abiertas; las rutas siguen las <a href="configuration.html">variables XDG</a> si las defines. Las carpetas de proyecto pueden contener un directorio <code>.atlas-command/uploads</code> con los archivos que adjuntaste; bórralo si ya no lo necesitas. Las sesiones tmux <code>atlas-*</code> en marcha no se eliminan solas: ciérralas desde la aplicación o con <code>tmux kill-session</code>.</p>
-
-</main>
-<footer class="wrap foot"><p>Atlas Command es un proyecto independiente. Claude Code, Codex y Gemini CLI son productos de sus respectivos titulares y se usan aquí solo para describir la compatibilidad.</p></footer>
+<p>Revisa el <code>CHANGELOG.md</code> del repositorio antes de actualizar. Para cambiar tu token de acceso usa <code>./adrar rotate-token</code> y reinicia el servicio.</p>
+<h2 id="desinstalar">Desinstalar</h2>
+<div class="cb"><div class="cbh"><span>terminal</span><button class="copy" type="button" data-copy></button></div><pre><code>systemctl --user disable --now adrar
+rm ~/.config/systemd/user/adrar.service
+rm -r ~/.config/adrar ~/.local/state/adrar
+rm -r adrar            # el clon</code></pre></div>
+<p>Las dos primeras líneas solo aplican si instalaste el servicio. Los dos directorios guardan tu token, las extensiones y la lista de sesiones abiertas; las rutas siguen las <a href="configuration.html">variables XDG</a> si las defines. Las carpetas de proyecto pueden contener un directorio <code>.adrar/uploads</code> con los archivos que adjuntaste; bórralo si ya no lo necesitas. Las sesiones tmux <code>adrar-*</code> en marcha no se eliminan solas: ciérralas desde la aplicación o con <code>tmux kill-session</code>.</p><div class="pnav"><a href="quickstart.html" class="pn prev"><span class="pl">← Anterior</span><span class="pt"><span class="tf" aria-hidden="true">ⴰ</span>Inicio rápido</span></a><a href="configuration.html" class="pn next"><span class="pl">Siguiente →</span><span class="pt"><span class="tf" aria-hidden="true">ⴳ</span>Configuración</span></a></div></main><aside class="otp" aria-label="En esta página"><p class="lab">En esta página</p><a href="#requisitos" class="on">Requisitos</a><a href="#arrancar">Arrancar</a><a href="#arrancarlo-con-el-sistema">Arrancarlo con el sistema</a><a href="#actualizar">Actualizar</a><a href="#desinstalar">Desinstalar</a></aside></div>
+<footer class="df"><p>adrar es un proyecto independiente. Claude Code, Codex y Gemini CLI son productos de sus respectivos titulares y se usan aquí solo para describir la compatibilidad.</p></footer>
 </body>
 </html>

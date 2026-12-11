@@ -23,11 +23,11 @@ class Work(unittest.TestCase):
         self.work.mkdir()
         self.n = self.tmp / "n"
         self.n.write_text("1")
-        self.keys = ("PATH", "ATLAS_GITHUB", "HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME")
+        self.keys = ("PATH", "ADRAR_GITHUB", "HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME")
         self.env = {k: os.environ.get(k) for k in self.keys}
         os.environ.update({"HOME": str(self.tmp), "XDG_CONFIG_HOME": str(self.tmp / "c"), "XDG_STATE_HOME": str(self.tmp / "s"),
-                           "PATH": f"{self.bin}:{self.env['PATH']}", "ATLAS_GITHUB": "1"})
-        spec = importlib.util.spec_from_file_location("atlas_command_work", ROOT / "atlas_command.py")
+                           "PATH": f"{self.bin}:{self.env['PATH']}", "ADRAR_GITHUB": "1"})
+        spec = importlib.util.spec_from_file_location("adrar_work", ROOT / "adrar.py")
         self.m = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.m)
         self.git()
@@ -87,7 +87,7 @@ esac
 
     # ---- link store ----
     def test_links_roundtrip_and_validation(self):
-        good = {"claude:abc": {"repo": "o/r", "number": 4}, "atlas-1": {"repo": "o/r", "number": 9}}
+        good = {"claude:abc": {"repo": "o/r", "number": 4}, "adrar-1": {"repo": "o/r", "number": 9}}
         self.assertEqual(self.m.save_sidebar({"links": good})["links"], good)
         self.assertEqual(self.m.read_sidebar()["links"], good)
         self.m.save_sidebar({"pinned": []})   # other keys leave the links alone

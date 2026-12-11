@@ -2,7 +2,7 @@
 /* Settings page (desktop): categories on the left, settings on the right, a search box over the names, and the floating
    keyboard-shortcuts window. Loaded before app.js and uses its globals when it paints (el, tr, api, toast, K, langRow, …).
    Server facts come from GET /api/settings (read-only, never a secret). Extensions add categories through
-   Atlas.registerSettingsSection({id, title, icon?, render(container)}). */
+   Adrar.registerSettingsSection({id, title, icon?, render(container)}). */
 (function () {
 
   const ST = { cat: "general", q: "", info: null, infoErr: false, ctl: null };
@@ -33,7 +33,7 @@
     const cats = [
       { id: "general", title: T("set.c.general"), blocks: [
         { id: "language", title: T("set.lang"), keys: [T("set.auto")], render: () => card(langRow()) },
-        { id: "about", title: T("set.about.t"), keys: [T("set.version"), "Atlas Command"], render: () => card(el("p", { class: "st-p" }, T("set.about")), withInfo(d => row(T("set.version"), d.version, "st-version"))) }] },
+        { id: "about", title: T("set.about.t"), keys: [T("set.version"), "adrar"], render: () => card(el("p", { class: "st-p" }, T("set.about")), withInfo(d => row(T("set.version"), d.version, "st-version"))) }] },
       { id: "agents", title: T("set.c.agents"), blocks: [
         { id: "installed", title: T("set.ag.t"), keys: [T("set.ag.cmd"), T("set.ag.inst"), ...AGENT_CATALOG.flatMap(a => [a.label, a.command])], render: () => {
           const box = el("div", { class: "st-ags" });
@@ -47,10 +47,10 @@
           paint(AGENT_CATALOG); refreshAgents().then(paint); return card(el("p", { class: "st-p" }, T("set.ag.rules.t")), box); } }] },
       { id: "rules", title: T("set.c.rules"), intro: T("rl.sec.sub"), blocks: window.rulesSettingsBlocks ? window.rulesSettingsBlocks() : [] },
       { id: "automations", title: T("set.c.auto"), blocks: [{ id: "runners", title: T("rn.title"), keys: [T("rn.add"), T("rn.url"), T("rn.token")], render: () => card(auRunnersSection()) }] },
-      { id: "github", title: T("set.c.github"), blocks: [{ id: "github", title: T("set.gh.t"), keys: ["ATLAS_GITHUB", "ATLAS_GITHUB_WRITE", "gh"], render: () => card(withInfo(d => el("div", {},
+      { id: "github", title: T("set.c.github"), blocks: [{ id: "github", title: T("set.gh.t"), keys: ["ADRAR_GITHUB", "ADRAR_GITHUB_WRITE", "gh"], render: () => card(withInfo(d => el("div", {},
         row(T("set.gh.read"), yn(d.github.enabled), "st-gh-read"), row(T("set.gh.write"), yn(d.github.write), "st-gh-write"), el("p", { class: "st-p st-note" }, T("set.gh.how"))))) }] },
       { id: "server", title: T("set.c.server"), blocks: [
-        { id: "server", title: T("set.sv.t"), keys: [T("set.sv.host"), T("set.sv.port"), T("set.sv.hosts"), "ATLAS_ALLOWED_HOSTS", "ATLAS_TRUST_PROXY", "token", "cookie"], render: () => card(withInfo(d => { const s = d.server; return el("div", {},
+        { id: "server", title: T("set.sv.t"), keys: [T("set.sv.host"), T("set.sv.port"), T("set.sv.hosts"), "ADRAR_ALLOWED_HOSTS", "ADRAR_TRUST_PROXY", "token", "cookie"], render: () => card(withInfo(d => { const s = d.server; return el("div", {},
           row(T("set.sv.host"), s.host, "st-host"), row(T("set.sv.port"), String(s.port), "st-port"), row(T("set.sv.loop"), T(s.loopback ? "set.yes" : "set.no")),
           row(T("set.sv.hosts"), s.allowedHosts.join(", "), "st-hosts"), row(T("set.sv.extra"), s.extraAllowedHosts.join(", ") || T("set.sv.none")),
           row(T("set.sv.proxy"), T(s.trustProxy ? "set.yes" : "set.no")), el("p", { class: "st-p st-note" }, T("set.sv.note"))); })) },
@@ -60,7 +60,7 @@
         el("button", { class: "k-btn k-press st-keys", type: "button", onclick: () => shortcutsToggle(true) }, T("set.keys.open"))) }] }];
     for (const x of ext.values()) cats.push({ id: x.id, title: x.title, icon: x.icon, ext: true, blocks: [{ id: x.id, title: x.title, keys: [], render: () => {
       const box = el("div", { class: "st-ext", "data-ext": x.id });
-      try { x.render(box); } catch (e) { console.error("Atlas settings section", e); box.replaceChildren(el("p", { class: "wk-mut" }, tr("set.ext.failed"))); }
+      try { x.render(box); } catch (e) { console.error("adrar settings section", e); box.replaceChildren(el("p", { class: "wk-mut" }, tr("set.ext.failed"))); }
       return card(box); } }] });
     return cats;
   }
@@ -117,13 +117,13 @@
 
   /* ---------- extension API ---------- */
   function registerSection(s) {
-    if (!s || typeof s !== "object" || typeof s.render !== "function") { console.warn("Atlas.registerSettingsSection: expected {id, title, render(container)}"); return null; }
+    if (!s || typeof s !== "object" || typeof s.render !== "function") { console.warn("Adrar.registerSettingsSection: expected {id, title, render(container)}"); return null; }
     const id = String(s.id == null ? "" : s.id), title = typeof s.title === "string" ? s.title.trim().slice(0, 60) : "";
-    if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,40}$/.test(id) || BUILTIN.includes(id) || !title) { console.warn("Atlas.registerSettingsSection: invalid or reserved id, or missing title"); return null; }
+    if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,40}$/.test(id) || BUILTIN.includes(id) || !title) { console.warn("Adrar.registerSettingsSection: invalid or reserved id, or missing title"); return null; }
     const x = { id, title, icon: typeof s.icon === "string" && /^\s*<svg[\s>]/i.test(s.icon) ? s.icon : null, render: s.render };
     ext.set(id, x); if (ST.ctl) ST.ctl.repaint();
     return { unregister() { if (ext.get(id) === x) { ext.delete(id); if (ST.cat === id) ST.cat = "general"; if (ST.ctl) ST.ctl.repaint(); } } };
   }
 
-  window.AtlasSettings = { PgSettings, shortcutsToggle, registerSection, icon: ICONS.general, keysIcon: ICONS.shortcuts };
+  window.AdrarSettings = { PgSettings, shortcutsToggle, registerSection, icon: ICONS.general, keysIcon: ICONS.shortcuts };
 })();

@@ -1,5 +1,5 @@
 // Headless Chromium check of the Settings page: gear and Ctrl/Cmd+, open it, categories, search, the Rules page, runners, read-only GitHub and
-// server sections (no secrets), the floating shortcuts window (?, Ctrl/Cmd+/, Esc, focus), the Ctrl+K entries and Atlas.registerSettingsSection.
+// server sections (no secrets), the floating shortcuts window (?, Ctrl/Cmd+/, Esc, focus), the Ctrl+K entries and Adrar.registerSettingsSection.
 // Not part of `unittest` (needs Chromium and Node >= 22). Usage: node tests/settings_check.mjs [outdir]
 // Own server (temporary HOME/XDG, ephemeral port, private tmux socket): it never touches a running installation.
 import { spawn, spawnSync } from "node:child_process";
@@ -12,22 +12,22 @@ import { devtoolsPages } from "./lib/devtools.mjs";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), "settings-"));
 fs.mkdirSync(out, { recursive: true });
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "atlas-st-"));
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "adrar-st-"));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const port = +spawnSync("python3", ["-c", "import socket;s=socket.socket();s.bind(('127.0.0.1',0));print(s.getsockname()[1])"]).stdout;
 const sock = `st${process.pid}`;
-const env = { ...process.env, HOME: tmp, XDG_CONFIG_HOME: `${tmp}/c`, XDG_STATE_HOME: `${tmp}/s`, ATLAS_TMUX_SOCKET: sock, ATLAS_GITHUB: "1", ATLAS_ALLOWED_HOSTS: "runner.example.ts.net" };
-delete env.ATLAS_GITHUB_WRITE; delete env.ATLAS_TRUST_PROXY;
-const srv = spawn("/usr/bin/python3", [path.join(root, "atlas_command.py"), "serve", "--port", String(port)], { env, stdio: "ignore" });
+const env = { ...process.env, HOME: tmp, XDG_CONFIG_HOME: `${tmp}/c`, XDG_STATE_HOME: `${tmp}/s`, ADRAR_TMUX_SOCKET: sock, ADRAR_GITHUB: "1", ADRAR_ALLOWED_HOSTS: "runner.example.ts.net" };
+delete env.ADRAR_GITHUB_WRITE; delete env.ADRAR_TRUST_PROXY;
+const srv = spawn("/usr/bin/python3", [path.join(root, "adrar.py"), "serve", "--port", String(port)], { env, stdio: "ignore" });
 let ch, ws;
 const results = [];
 const check = (name, ok, extra = "") => { results.push({ name, ok: !!ok, extra }); console.log(`${ok ? "PASS" : "FAIL"} ${name} ${extra}`); };
-function done(code) { try { ch && ch.kill(); } catch {} srv.kill("SIGKILL"); spawnSync("sleep", ["0.3"]); spawnSync("tmux", ["-L", sock, "kill-server"]); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); process.exit(code); }
+function done(code) { try { ch && process.kill(-ch.pid, "SIGKILL"); spawnSync("sleep", ["0.3"]); } catch {} srv.kill("SIGKILL"); spawnSync("sleep", ["0.3"]); spawnSync("tmux", ["-L", sock, "kill-server"]); try { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch (e) { console.error(`warning: could not remove ${e.path || "a temporary directory"}: ${e.code}`); } process.exit(code); }
 const errs = [];
 try {
   let tok = "";
-  for (let i = 0; i < 50 && !tok; i++) { await sleep(200); try { tok = fs.readFileSync(`${tmp}/c/atlas-command/token`, "utf8").trim(); } catch {} }
-  ch = spawn("/usr/bin/chromium", ["--headless=new", "--no-sandbox", "--disable-gpu", `--remote-debugging-port=0`, `--user-data-dir=${tmp}/prof`, "about:blank"], { stdio: "ignore" });
+  for (let i = 0; i < 50 && !tok; i++) { await sleep(200); try { tok = fs.readFileSync(`${tmp}/c/adrar/token`, "utf8").trim(); } catch {} }
+  ch = spawn("/usr/bin/chromium", ["--headless=new", "--no-sandbox", "--disable-gpu", `--remote-debugging-port=0`, `--user-data-dir=${tmp}/prof`, "about:blank"], { stdio: "ignore", detached: true });
   const list = await devtoolsPages(`${tmp}/prof`);
   ws = new WebSocket(list.find(x => x.type === "page").webSocketDebuggerUrl); await new Promise(r => (ws.onopen = r));
   let id = 0; const pend = new Map();
@@ -49,26 +49,26 @@ try {
   const cats = () => ev(`[...document.querySelectorAll('.st-cat')].map(b=>b.dataset.cat).join()`);
   await send("Runtime.enable"); await send("Page.enable"); await send("Log.enable");
   await send("Emulation.setFocusEmulationEnabled", { enabled: true });
-  await send("Network.enable"); await send("Network.setExtraHTTPHeaders", { headers: { "X-Atlas-Token": tok } });
+  await send("Network.enable"); await send("Network.setExtraHTTPHeaders", { headers: { "X-Adrar-Token": tok } });
   await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   await send("Page.navigate", { url: `http://127.0.0.1:${port}/` }); await sleep(1500);
-  await ev(`localStorage.setItem("atlas.lang","en")`);
+  await ev(`localStorage.setItem("adrar.lang","en")`);
   await send("Page.navigate", { url: "about:blank" }); await sleep(200);
   await send("Page.navigate", { url: `http://127.0.0.1:${port}/` });
-  await waitFor(`window.Atlas&&AtlasUI.visible!==undefined`); await ev(`Atlas.setVisibility(true)`);
-  await waitFor(`document.querySelector('.d-nav')`, 12000);
+  await waitFor(`window.Adrar&&AdrarUI.visible!==undefined`); await ev(`Adrar.setVisibility(true)`);
+  await waitFor(`document.querySelector('#dsk-side .d-list')`, 12000);
 
   // ---- open: gear, Ctrl+, ----
   check("the old Settings & shortcuts sheet is gone", await ev(`typeof dskAbout==="undefined"`));
-  check("the gear sits at the bottom of the sidebar", await ev(`!!document.querySelector('#dsk-side .d-foot .d-set svg')&&/Settings/.test(document.querySelector('.d-set').textContent)`));
-  await click(".d-set");
+  check("the gear sits at the right end of the top bar, not in the sidebar", await ev(`!!document.querySelector('#top .tb-gear svg')&&/Settings/.test(document.querySelector('.tb-gear').getAttribute('aria-label'))&&!document.querySelector('#dsk-side .d-set')`));
+  await click(".tb-gear");
   check("the gear opens the Settings page (no sheet)", await waitFor(`document.querySelector('.st-cat')`, 6000) && await cnt(".k-sheet.k-on") === 0 && await txt(".pg-h h1") === "Settings");
-  check("the gear is marked as current", await ev(`document.querySelector('.d-set').classList.contains('sel')`));
-  check("no main nav item is marked while in Settings", await cnt("#dsk-side .d-ni.sel") === 0);
-  check("the gear icon has a size", await ev(`(()=>{const r=document.querySelector('.d-set svg').getBoundingClientRect();return r.width>=12&&r.height>=12})()`));
+  check("the gear is marked as current", await ev(`document.querySelector('.tb-gear').classList.contains('on')`));
+  check("no section tab is marked while in Settings", await cnt("#top .tb-tab.on") === 0);
+  check("the gear icon has a size", await ev(`(()=>{const r=document.querySelector('.tb-gear svg').getBoundingClientRect();return r.width>=12&&r.height>=12})()`));
   check("categories", await cats() === "general,agents,rules,automations,github,server,shortcuts", await cats());
   await shot("settings-general.png");
-  const home = async () => { await click(".d-ni.d-home"); return waitFor(`!document.querySelector('.st-cat')`, 5000); };   // the closed page leaves the DOM after its transition
+  const home = async () => { await click(".tb-tab[data-tb=agents]"); return waitFor(`!document.querySelector('.st-cat')`, 5000); };   // the closed page leaves the DOM after its transition
   check("home is shown again", await home());
   await key(",", { code: "Comma", ctrlKey: true });
   check("Ctrl+, opens Settings", await waitFor(`document.querySelector('.st-cat')`, 4000));
@@ -88,7 +88,7 @@ try {
   await ev(`(()=>{const t=document.querySelector('.rl-layer .rl-ta');t.value='Settings page rule';t.dispatchEvent(new Event('input'))})()`);
   check("the preview updates while typing", await waitFor(`document.querySelector('.rl-pa[data-agent=claude] .rl-pre').textContent.includes('Settings page rule')`, 3000));
   await click(".rl-host .rl-save"); await sleep(800);
-  let saved = ""; try { saved = JSON.parse(fs.readFileSync(`${tmp}/c/atlas-command/rules.json`, "utf8")).global.rules; } catch {}
+  let saved = ""; try { saved = JSON.parse(fs.readFileSync(`${tmp}/c/adrar/rules.json`, "utf8")).global.rules; } catch {}
   check("saving the global rules from the page stores them", saved === "Settings page rule", saved);
 
   // ---- Runners ----
@@ -103,7 +103,7 @@ try {
   // ---- Server: read-only, no secrets ----
   await click(".st-cat[data-cat=server]");
   check("Server shows host, port and allowed hosts", await waitFor(`/127\\.0\\.0\\.1/.test(document.querySelector('.st-host')?.textContent||'')`, 4000) && await txt(".st-port .st-rv") === String(port) && /runner\.example\.ts\.net/.test(await txt(".st-hosts")));
-  check("Server shows the directories", /atlas-command/.test(await txt("[data-block=dirs]")));
+  check("Server shows the directories", /adrar/.test(await txt("[data-block=dirs]")));
   const page = await ev(`document.documentElement.outerHTML+JSON.stringify(localStorage)`);
   check("Server section is read-only and the token is nowhere in the page", await ev(`!document.querySelector('.st-sec[data-cat=server] input,.st-sec[data-cat=server] button')`) && !page.includes(tok));
   await shot("settings-server.png");
@@ -111,7 +111,7 @@ try {
   // ---- search ----
   await setInput(".st-q", "language");
   check("search filters to the matching setting", await cats() === "general" && await cnt(".st-block") === 1 && await ev(`!!document.querySelector('.st-block .d-langrow')`), await cats());
-  await setInput(".st-q", "ATLAS_TRUST_PROXY");
+  await setInput(".st-q", "ADRAR_TRUST_PROXY");
   check("search also matches option names", await cats() === "server", await cats());
   await setInput(".st-q", "zzzz-nothing");
   check("search with no match shows an empty state", await cnt(".st-empty") === 1 && await cnt(".st-cat") === 0);
@@ -153,9 +153,9 @@ try {
   check("the palette entry opens Settings", await waitFor(`document.querySelector('.st-cat')`, 4000));
 
   // ---- extension API ----
-  const bad = await ev(`[Atlas.registerSettingsSection(), Atlas.registerSettingsSection({id:"x"}), Atlas.registerSettingsSection({id:"rules",title:"T",render(){}}), Atlas.registerSettingsSection({id:"bad id",title:"T",render(){}}), Atlas.registerSettingsSection({id:"nt",render(){}})]`);
+  const bad = await ev(`[Adrar.registerSettingsSection(), Adrar.registerSettingsSection({id:"x"}), Adrar.registerSettingsSection({id:"rules",title:"T",render(){}}), Adrar.registerSettingsSection({id:"bad id",title:"T",render(){}}), Adrar.registerSettingsSection({id:"nt",render(){}})]`);
   check("invalid sections are rejected without throwing", bad.every(x => x === null) && await cnt(".st-cat") === 7, JSON.stringify(bad));
-  await ev(`window.__h=Atlas.registerSettingsSection({id:"acme",title:"Acme tools",render(c){c.textContent="hello from acme"}})`);
+  await ev(`window.__h=Adrar.registerSettingsSection({id:"acme",title:"Acme tools",render(c){c.textContent="hello from acme"}})`);
   check("a registered section appears as a category", await cats() === "general,agents,rules,automations,github,server,shortcuts,acme");
   await click(".st-cat[data-cat=acme]");
   check("its render() fills the content area", await txt(".st-ext[data-ext=acme]") === "hello from acme");

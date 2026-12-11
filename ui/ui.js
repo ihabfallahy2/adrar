@@ -1,6 +1,6 @@
-/* Atlas UI — iOS 26 style navigation bar + tab bar and components (pairs with ui.css).
-   window.AtlasUI = { icons, chev, navBar(opts), tabBar(opts), appBar(opts), visible, onVisibility(cb), setVisibility(v|null), registerBarHost(host), getBarState(), perf, onPerf(cb), perfAllows(tier),
-                      stack(o), sheet(o), seg(o), search(o), contextMenu(el, items), swipe(row, o), empty(o), hero(o), … }
+/* adrar UI — iOS 26 style navigation bar + tab bar and components (pairs with ui.css).
+   window.AdrarUI = { icons, chev, navBar(opts), tabBar(opts), appBar(opts), visible, onVisibility(cb), setVisibility(v|null), registerBarHost(host), getBarState(), perf, onPerf(cb), perfAllows(tier),
+                      stack(o), sheet(o), seg(o), search(o), contextMenu(el, items), swipe(row, o), empty(o), hero(o), stateIcon(state, o), … }
    Behaviour follows the HIG:
    - Tab bar floats in Liquid Glass; scrolling down minimises it to the selected tab, scrolling up
      (or reaching the top, or tapping it) expands it again.
@@ -251,7 +251,7 @@
       const b = st.back, acts = st.actions || [];
       const plain = acts.filter(a => !a.prom), prom = acts.filter(a => a.prom);
       el.innerHTML =
-        (b ? `<button class="k-nbtn k-back k-glass k-press ${b.label ? '' : 'k-circle'}" data-k="back" aria-label="${esc(b.label || window.AtlasI18n.t('ui.back'))}">${icons.back}${b.label ? `<span>${esc(b.label)}</span>` : ''}</button>` : '') +
+        (b ? `<button class="k-nbtn k-back k-glass k-press ${b.label ? '' : 'k-circle'}" data-k="back" aria-label="${esc(b.label || window.AdrarI18n.t('ui.back'))}">${icons.back}${b.label ? `<span>${esc(b.label)}</span>` : ''}</button>` : '') +
         '<span class="k-sp"></span>' +
         (plain.length > 1 ? `<div class="k-ngrp k-glass">${plain.map(a => btn(a, true)).join('')}</div>` : plain.map(a => btn(a)).join('')) +
         prom.map(a => btn(a)).join('') +
@@ -508,7 +508,7 @@
   const perfAllows = tier => LEVELS.indexOf(perf.level) >= LEVELS.indexOf(tier) && LEVELS.includes(tier);
 
   /* ------------------------------------------------------------- device: PC or phone
-     AtlasUI.device = { kind: 'phone'|'tablet'|'pc', touch, standalone }, also on <html data-k-device=kind>
+     AdrarUI.device = { kind: 'phone'|'tablet'|'pc', touch, standalone }, also on <html data-k-device=kind>
      and data-k-touch. It is decided by capabilities (width, pointer), never by user-agent, so a narrow
      window on the PC lays out like a phone and an iPad like a tablet. onDevice(cb) fires when it changes
      (rotation, resizing). It changes no styles by itself; pages opt in to it. */
@@ -699,7 +699,7 @@
   /* sheet({content, title, detents: ['medium','large'] | fractions | px, detent, close, dismissible, onClose}):
      slides up over everything (the tab bar does not move); drag the grabber between detents or down to close. */
   function sheet(o = {}) {
-    const bg = mk('div', 'k-scrim'), sh = mk('div', 'k-sheet', `<div class="k-shd">${o.title ? `<b class="k-sttl">${esc(o.title)}</b>` : ''}${o.close !== false ? `<button class="k-sclose" aria-label="${esc(window.AtlasI18n.t('ui.close'))}">${icons.close}</button>` : ''}</div><div class="k-sbody"></div>`);
+    const bg = mk('div', 'k-scrim'), sh = mk('div', 'k-sheet', `<div class="k-shd">${o.title ? `<b class="k-sttl">${esc(o.title)}</b>` : ''}${o.close !== false ? `<button class="k-sclose" aria-label="${esc(window.AdrarI18n.t('ui.close'))}">${icons.close}</button>` : ''}</div><div class="k-sbody"></div>`);
     sh.setAttribute('role', 'dialog'); sh.setAttribute('aria-modal', 'true'); if (o.title) sh.setAttribute('aria-label', o.title);
     const body = sh.querySelector('.k-sbody'), hd = sh.querySelector('.k-shd'), dismiss = o.dismissible !== false;
     const dets = (o.detents || ['large']).map(d => d === 'medium' ? 0.5 : d === 'large' ? 1 : +d).filter(d => d > 0).sort((a, b) => a - b);
@@ -774,7 +774,7 @@
      capsule field; on focus a Cancel button slides in. With scroller it fades as it scrolls under the bar (nav);
      tuck: starts scrolled out of sight above the content, a pull down brings it back. */
   function search(o = {}) {
-    const el = mk('div', 'k-search', `${icons.search}<input type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="${esc(o.placeholder || window.AtlasI18n.t('ui.search'))}" aria-label="${esc(o.placeholder || window.AtlasI18n.t('ui.search'))}"><button class="k-sx" aria-label="Borrar" hidden>${icons['x-circle.fill']}</button><button class="k-scancel">${esc(o.cancel || 'Cancelar')}</button>`);
+    const el = mk('div', 'k-search', `${icons.search}<input type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="${esc(o.placeholder || window.AdrarI18n.t('ui.search'))}" aria-label="${esc(o.placeholder || window.AdrarI18n.t('ui.search'))}"><button class="k-sx" aria-label="Borrar" hidden>${icons['x-circle.fill']}</button><button class="k-scancel">${esc(o.cancel || 'Cancelar')}</button>`);
     el.setAttribute('role', 'search');
     const inp = el.querySelector('input'), x = el.querySelector('.k-sx'), cancel = el.querySelector('.k-scancel');
     const emit = () => { x.hidden = !inp.value; o.onInput && o.onInput(inp.value); };
@@ -892,7 +892,7 @@
   /* swipe(row, {leading, trailing, full}): row actions [{label, icon, color: 'red'|'orange'|'tint'|'green'|'gray'|css, onTap}];
      a long swipe runs the first action of that side (full: false turns it off). Returns {el, close, open(side)}. */
   let swOpen = null, swDoc = false;
-  const swColor = c => ({ red: 'var(--k-red)', orange: 'var(--k-orange)', tint: 'var(--k-tint)', blue: 'var(--k-tint)', green: 'var(--k-green)', yellow: 'var(--k-yellow)', gray: '#8e8e93' }[c] || cssOk(c));
+  const swColor = c => ({ red: 'var(--k-red)', orange: 'var(--k-orange)', tint: 'var(--k-tint)', blue: 'var(--k-tint)', green: 'var(--k-green)', yellow: 'var(--k-yellow)', gray: 'var(--k-label2)' }[c] || cssOk(c));
   function swipe(row, o = {}) {
     const w = mk('div', 'k-swp');
     row.parentNode && row.parentNode.insertBefore(w, row);
@@ -919,7 +919,7 @@
         if (Math.abs(v) > lim && o.full === false) v = Math.sign(v) * (lim + (Math.abs(v) - lim) * 0.25);
         place(v);
         const list = v > 0 ? o.leading : o.trailing;
-        w.style.background = Math.abs(v) > lim && list ? (swColor(list[0].color) || '#8e8e93') : '';
+        w.style.background = Math.abs(v) > lim && list ? (swColor(list[0].color) || 'var(--k-label2)') : '';
       },
       end: (dx, dy, vx) => {
         w.classList.remove('k-drag');
@@ -988,7 +988,7 @@
   function closePop(back) { if (openPop) openPop.close(back); }
   function popover(anchor, o) {
     closePop();
-    const t = (k) => window.AtlasI18n ? window.AtlasI18n.t(k) : k;
+    const t = (k) => window.AdrarI18n ? window.AdrarI18n.t(k) : k;
     const items = (o.items || []).slice();
     const opts = items.filter(x => !x.header);
     const wantSearch = o.search === undefined ? opts.length > 8 : !!o.search;
@@ -1104,9 +1104,80 @@
   }
 
 
-  window.AtlasUI = { icons, chev, esc, navBar, tabBar, appBar, cssOk, version: 1, onVisibility, setVisibility, registerBarHost, getBarState,
+  /* ------------------------------------------------------------- state symbol (pairs with states.css)
+     AdrarUI.stateIcon(state, {size, animate, label}) -> <span class="k-si"> holding the adrar symbol (ring + axis).
+     state: working | waiting | permission | unread | free | paused | scheduled | uploading | openOnPC |
+            reconnecting | offline | done | error | closed | loading | rest (default, the static symbol).
+     It starts in `state` right away (animate:true makes it move in from the rest symbol instead). To change
+     it in place call el.setState(newState) or AdrarUI.stateIcon.set(el, newState): the new variant is
+     mounted at rest and then moves into the state (CSS transitions, 0.7-1 s); setState('rest') moves back.
+     el.dataset.state always holds the current state. Accessible label: i18n keys si.<state>.
+     Loops stop under prefers-reduced-motion and html[data-k-perf=low] (CSS), and while the icon is off screen. */
+  const SI = (() => {
+    const R = c => `<circle class="si-r ${c || ''}" cx="32" cy="32" r="14"/>`;
+    const A = (c, y2) => `<line class="si-a ${c || ''}" x1="32" y1="10" x2="32" y2="${y2 || 54}"/>`;
+    const sg = `<line class="si-a si-x si-stk" x1="32" y1="10" x2="32" y2="19.5" style="transform-origin:32px 14.75px"/><line class="si-a si-x si-stk" x1="32" y1="27.5" x2="32" y2="36.5" style="transform-origin:32px 32px;animation-delay:.18s"/><line class="si-a si-x si-stk" x1="32" y1="44.5" x2="32" y2="54" style="transform-origin:32px 49.25px;animation-delay:.36s"/>`;
+    return {
+      rest: R() + A(),
+      working: R('si-bre') + A(),
+      waiting: R('si-cw') + A('si-h') + sg,
+      permission: R('si-cw') + `<circle class="si-fx si-x" cx="32" cy="28" r="4"/>` + A('si-kh'),
+      unread: R() + A() + `<circle class="si-bdg si-bd" cx="50" cy="14" r="7"/>`,
+      free: R('si-cf si-sa') + A('si-lf si-ta'),
+      paused: R('si-cs') + A('si-z1') + A('si-z2'),
+      scheduled: R() + `<g class="si-tick">${A('si-hd')}</g>`,
+      uploading: R() + A('si-dl') + `<circle class="si-fx si-x si-clm" cx="32" cy="50" r="3.6"/>`,
+      openOnPC: `<g class="si-mirg"><circle class="si-gh" cx="32" cy="32" r="14"/><line class="si-gh" x1="32" y1="10" x2="32" y2="54"/></g>` + R() + A(),
+      reconnecting: R('si-h') + `<circle class="si-sig si-x si-rot2" cx="32" cy="32" r="14"/>` + A(),
+      offline: `<g class="si-dg">${R('si-co')}${A('si-lf si-u1', 32).replace('y2="54"', 'y2="32"')}<line class="si-a si-lf si-u2" x1="32" y1="32" x2="32" y2="54"/></g>`,
+      done: R('si-cd') + A() + `<g class="si-fl"><path class="si-flag si-flg" d="M33 9 L46 13.5 L33 18 Z"/></g>`,
+      error: `<g class="si-shk">${R('si-ce')}${A()}</g>`,
+      closed: `<g class="si-cl">${R('si-cf si-sa')}${A('si-lf si-ta')}</g>`,
+      loading: R('si-h') + `<circle class="si-r si-x si-md si-arc" cx="32" cy="32" r="14" style="stroke-linecap:round"/>` + A(),
+    };
+  })();
+  const siObs = typeof IntersectionObserver === 'function' ? new IntersectionObserver(es => es.forEach(e => {
+    const el = e.target;
+    if (!el.isConnected) { siObs.unobserve(el); return; }
+    el.classList.toggle('si-off', !e.isIntersecting);
+  })) : null;
+  function siMount(el, state) { el.innerHTML = `<svg viewBox="0 0 64 64" aria-hidden="true" focusable="false">${SI[state]}</svg>`; }
+  function siSet(el, state, instant) {
+    if (!SI[state]) state = 'rest';
+    const cur = el.dataset.state;
+    if (cur === state) return el;
+    el.dataset.state = state;
+    el.setAttribute('aria-label', el._siLabel || window.AdrarI18n.t('si.' + state));
+    clearTimeout(el._siT); el._siRaf && cancelAnimationFrame(el._siRaf);
+    if (state === 'rest' && cur) {                      // move back into the rest symbol, then drop the variant
+      el.classList.remove('on');
+      el._siT = setTimeout(() => { if (el.dataset.state === 'rest') siMount(el, 'rest'); }, 1100);
+      return el;
+    }
+    siMount(el, state);
+    if (state === 'rest') { el.classList.remove('on'); return el; }
+    if (instant) { el.classList.add('on'); return el; }
+    el.classList.remove('on');
+    el._siRaf = requestAnimationFrame(() => { el._siRaf = requestAnimationFrame(() => { if (el.dataset.state === state) el.classList.add('on'); }); });
+    return el;
+  }
+  function stateIcon(state, o) {
+    o = o || {};
+    const el = document.createElement('span');
+    el.className = 'k-si'; el.setAttribute('role', 'img');
+    const px = o.size || 16; el.style.width = el.style.height = px + 'px';
+    if (o.label) el._siLabel = o.label;
+    el.setState = s => siSet(el, s);
+    siSet(el, state || 'rest', !o.animate);
+    if (siObs) siObs.observe(el);
+    return el;
+  }
+  stateIcon.set = (el, state) => siSet(el, state);
+  stateIcon.states = Object.keys(SI);
+
+  window.AdrarUI = { icons, chev, esc, navBar, tabBar, appBar, cssOk, version: 1, onVisibility, setVisibility, registerBarHost, getBarState,
     stack, sheet, seg, search, contextMenu, swipe, empty, hero, menu, popover, chip,
     get visible() { return visibleNow(); }, onPerf, perfAllows, setPerf, levels: LEVELS.slice(),
     get perf() { return perf.level; },
-    device, onDevice };
+    device, onDevice, stateIcon };
 })();

@@ -44,17 +44,17 @@ for line in sys.stdin:
 `, { mode: 0o755 });
 fs.writeFileSync(`${tmp}/bin/gh`, `#!/bin/sh\\necho '[]'\\n`, { mode: 0o755 });
 const sock = `au${process.pid}`;
-const env = { ...process.env, HOME: tmp, XDG_CONFIG_HOME: `${tmp}/c`, XDG_STATE_HOME: `${tmp}/s`, ATLAS_TMUX_SOCKET: sock, ATLAS_GITHUB: "1", ATLAS_AUTOMATIONS_TICK: "1", SHELL: "/bin/sh", PATH: `${tmp}/bin:${process.env.PATH}` };
-const srv = spawn("/usr/bin/python3", [path.join(root, "atlas_command.py"), "serve", "--port", String(port)], { env, stdio: "ignore" });
+const env = { ...process.env, HOME: tmp, XDG_CONFIG_HOME: `${tmp}/c`, XDG_STATE_HOME: `${tmp}/s`, ADRAR_TMUX_SOCKET: sock, ADRAR_GITHUB: "1", ADRAR_AUTOMATIONS_TICK: "1", SHELL: "/bin/sh", PATH: `${tmp}/bin:${process.env.PATH}` };
+const srv = spawn("/usr/bin/python3", [path.join(root, "adrar.py"), "serve", "--port", String(port)], { env, stdio: "ignore" });
 let ch, ws;
 const results = [];
 const check = (name, ok, extra = "") => { results.push({ name, ok: !!ok, extra }); console.log(`${ok ? "PASS" : "FAIL"} ${name} ${extra}`); };
-function done(code) { try { ch && ch.kill(); } catch {} srv.kill("SIGKILL"); spawnSync("sleep", ["0.3"]); spawnSync("tmux", ["-L", sock, "kill-server"]); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); process.exit(code); }
+function done(code) { try { ch && process.kill(-ch.pid, "SIGKILL"); spawnSync("sleep", ["0.3"]); } catch {} srv.kill("SIGKILL"); spawnSync("sleep", ["0.3"]); spawnSync("tmux", ["-L", sock, "kill-server"]); try { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch (e) { console.error(`warning: could not remove ${e.path || "a temporary directory"}: ${e.code}`); } process.exit(code); }
 const errs = [];
 try {
   let tok = "";
-  for (let i = 0; i < 50 && !tok; i++) { await sleep(200); try { tok = fs.readFileSync(`${tmp}/c/atlas-command/token`, "utf8").trim(); } catch {} }
-  ch = spawn("/usr/bin/chromium", ["--headless=new", "--no-sandbox", "--disable-gpu", `--remote-debugging-port=0`, `--user-data-dir=${tmp}/prof`, "about:blank"], { stdio: "ignore" });
+  for (let i = 0; i < 50 && !tok; i++) { await sleep(200); try { tok = fs.readFileSync(`${tmp}/c/adrar/token`, "utf8").trim(); } catch {} }
+  ch = spawn("/usr/bin/chromium", ["--headless=new", "--no-sandbox", "--disable-gpu", `--remote-debugging-port=0`, `--user-data-dir=${tmp}/prof`, "about:blank"], { stdio: "ignore", detached: true });
   const list = await devtoolsPages(`${tmp}/prof`);
   ws = new WebSocket(list.find(x => x.type === "page").webSocketDebuggerUrl); await new Promise(r => (ws.onopen = r));
   let id = 0; const pend = new Map();
@@ -74,25 +74,25 @@ try {
   const waitFor = async (expr, ms = 12000) => { for (let t = 0; t < ms; t += 250) { try { if (await ev(expr)) return true; } catch {} await sleep(250); } return false; };
   const setVal = (sel, v) => ev(`(()=>{const e=document.querySelector(${JSON.stringify(sel)});e.focus();e.value=${JSON.stringify(v)};e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
   const pickMenu = async (sel, label) => { await click(sel); await waitFor(`document.querySelector('.k-pop')`, 3000); const ok = await clickText(".k-pop .k-pop-i", label); await sleep(250); return ok; };
-  const api = (p, body) => ev(`fetch(${JSON.stringify(p)},{method:${body ? '"POST"' : '"GET"'},headers:{"Content-Type":"application/json","X-Atlas-Token":${JSON.stringify(tok)}},body:${body ? JSON.stringify(JSON.stringify(body)) : "undefined"}}).then(r=>r.json())`);
+  const api = (p, body) => ev(`fetch(${JSON.stringify(p)},{method:${body ? '"POST"' : '"GET"'},headers:{"Content-Type":"application/json","X-Adrar-Token":${JSON.stringify(tok)}},body:${body ? JSON.stringify(JSON.stringify(body)) : "undefined"}}).then(r=>r.json())`);
   await send("Runtime.enable"); await send("Page.enable"); await send("Log.enable");
   await send("Emulation.setFocusEmulationEnabled", { enabled: true });
-  await send("Network.enable"); await send("Network.setExtraHTTPHeaders", { headers: { "X-Atlas-Token": tok } });
+  await send("Network.enable"); await send("Network.setExtraHTTPHeaders", { headers: { "X-Adrar-Token": tok } });
   await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   await send("Page.navigate", { url: `http://127.0.0.1:${port}/` }); await sleep(1500);
-  await ev(`localStorage.setItem("atlas.lang","en")`);
+  await ev(`localStorage.setItem("adrar.lang","en")`);
   await send("Page.navigate", { url: "about:blank" }); await sleep(200);
   await send("Page.navigate", { url: `http://127.0.0.1:${port}/` });
-  await waitFor(`window.Atlas&&AtlasUI.visible!==undefined`); await ev(`Atlas.setVisibility(true)`);
-  await waitFor(`document.querySelector('.d-nav')`, 12000);
+  await waitFor(`window.Adrar&&AdrarUI.visible!==undefined`); await ev(`Adrar.setVisibility(true)`);
+  await waitFor(`document.querySelector('#top .tb-tabs')`, 12000);
 
   // ---- 1. navigation and empty state ----
-  const navItems = await ev(`[...document.querySelectorAll('.d-nav .d-ni')].map(b=>b.dataset.nav)`);
-  check("nav order: Home, My work, Automations, Repositories, Search", JSON.stringify(navItems) === JSON.stringify(["home", "mywork", "automations", "repos", "search"]), JSON.stringify(navItems));
-  check("nav item shows the Alt+A shortcut", /Alt\+A/.test(await ev(`document.querySelector('.d-ni.d-automations').title`)) && /Alt A/.test(await txt(".d-ni.d-automations kbd")));
+  const navItems = await ev(`[...document.querySelectorAll('#top .tb-tab')].map(b=>b.dataset.tb)`);
+  check("top bar order: Agents, My work, Repositories, History, Automations", JSON.stringify(navItems) === JSON.stringify(["agents", "mywork", "repos", "hist", "automations"]), JSON.stringify(navItems));
+  check("the Automations tab shows the Alt+A shortcut", /Alt\+A/.test(await ev(`document.querySelector('.tb-tab[data-tb=automations]').title`)));
   await ev(`document.body.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyA',key:'a',altKey:true,bubbles:true}))`);
   check("Alt+A opens the page", await waitFor(`document.querySelector('.pg-h h1')?.textContent==='Automations'`, 6000));
-  check("nav item is marked as current", await ev(`document.querySelector('.d-ni.d-automations').classList.contains('sel')`));
+  check("nav item is marked as current", await ev(`document.querySelector('.tb-tab[data-tb=automations]').classList.contains('on')`));
   check("empty state offers the ten templates", await waitFor(`document.querySelectorAll('.au-tpl').length===10`, 6000) && /No automations yet/.test(await txt(".au-empty")));
   check("header has New automation (primary) and Templates", /New automation/.test(await txt(".au-newbtn")) && await ev(`document.querySelector('.au-newbtn').classList.contains('btn-primary')`));
   await shot("templates.png");
@@ -123,7 +123,7 @@ try {
   check("card shows trigger text, folder, mode", /Weekly|Monday at 09:00|Cron/.test(await txt(".au-card .au-meta")) && /proj/.test(await txt(".au-card .au-meta")) && /Propose/.test(await txt(".au-card .au-meta")));
   const stored = await api("/api/automations");
   check("stored on the server, disabled, cron kept", stored.automations.length === 1 && stored.automations[0].enabled === false && stored.automations[0].trigger.cron === "0 9 * * 1");
-  const cfg = fs.statSync(`${tmp}/c/atlas-command/automations.json`).mode & 0o777;
+  const cfg = fs.statSync(`${tmp}/c/adrar/automations.json`).mode & 0o777;
   check("automations.json is private (0600)", cfg === 0o600, cfg.toString(8));
 
   // ---- 3. GitHub trigger from a template ----
@@ -154,12 +154,12 @@ try {
   check("Run now starts a run (status chip: Running)", await waitFor(`/Running|Waiting/.test(${cardOf("Nightly security review")}.querySelector('.au-lastb').textContent)`, 20000));
   const runs1 = await api("/api/automations");
   const sessName = runs1.automations.find(a => a.name === "Nightly security review").last_run?.session;
-  check("the session carries the automation marks", !!sessName && spawnSync("tmux", ["-L", sock, "show-options", "-t", sessName]).stdout.toString().includes("@atlas_automation"));
+  check("the session carries the automation marks", !!sessName && spawnSync("tmux", ["-L", sock, "show-options", "-t", sessName]).stdout.toString().includes("@adrar_automation"));
   check("propose mode started the agent with plan mode only", JSON.stringify(fs.readFileSync(`${tmp}/agent.log`, "utf8").trim().split("\n").map(JSON.parse)) === JSON.stringify([["--permission-mode", "plan"]]));
   check("sidebar marks the automation session with a bolt", await waitFor(`document.querySelector('.d-row .d-auto')`, 15000));
-  check("Home status line mentions the running automation", await (async () => { await click(".d-ni.d-home"); return waitFor(`/automation/i.test(document.querySelector('.hm-head p')?.textContent||'')||document.querySelector('.hm-row .k-chip-warn')`, 15000); })());
-  check("run finishes as Done", await waitFor(`(()=>{const r=document.querySelector('.d-ni.d-automations');return true})()`) && await (async () => { for (let i = 0; i < 80; i++) { const a = (await api("/api/automations")).automations.find(x => x.name === "Nightly security review"); if (a.last_run?.status === "done") return true; await sleep(500); } return false; })());
-  await click(".d-ni.d-automations");
+  check("Home status line mentions the running automation", await (async () => { await click(".tb-tab[data-tb=agents]"); return waitFor(`/automation/i.test(document.querySelector('.hm-head p')?.textContent||'')||document.querySelector('.hm-row .k-chip-warn')`, 15000); })());
+  check("run finishes as Done", await waitFor(`(()=>{const r=document.querySelector('.tb-tab[data-tb=automations]');return true})()`) && await (async () => { for (let i = 0; i < 80; i++) { const a = (await api("/api/automations")).automations.find(x => x.name === "Nightly security review"); if (a.last_run?.status === "done") return true; await sleep(500); } return false; })());
+  await click(".tb-tab[data-tb=automations]");
   await waitFor(`document.querySelector('.au-card')`, 5000);
   await ev(`${cardOf("Nightly security review")}.querySelector('.au-more').click()`);
   await waitFor(`document.querySelector('.k-pop')`, 3000);
@@ -181,7 +181,7 @@ try {
   check("a child run offers Open session", /Open session/.test(await txt(".au-kid .au-open")));
   // four older finished runs written straight into the state file: the preview keeps the 3 newest and links to the history
   const nid = (await api("/api/automations")).automations.find(a => a.name === "Nightly security review").id, t0 = Math.floor(Date.now() / 1000) - 86400 * 3;
-  fs.appendFileSync(`${tmp}/s/atlas-command/automation-runs.jsonl`, [1, 2, 3, 4].map(i => JSON.stringify({ id: `old${i}`, automation: nid, status: i === 4 ? "failed" : "done", mode: "propose", trigger: { type: "schedule" }, started: t0 + i * 60, ended: t0 + i * 60 + 30, error: i === 4 ? "boom" : "" })).join("\n") + "\n");
+  fs.appendFileSync(`${tmp}/s/adrar/automation-runs.jsonl`, [1, 2, 3, 4].map(i => JSON.stringify({ id: `old${i}`, automation: nid, status: i === 4 ? "failed" : "done", mode: "propose", trigger: { type: "schedule" }, started: t0 + i * 60, ended: t0 + i * 60 + 30, error: i === 4 ? "boom" : "" })).join("\n") + "\n");
   check("at most 3 child runs, newest first, with a link to all of them", await waitFor(`document.querySelectorAll('.au-kid[data-run]').length===3&&/See all 5 runs/.test(document.querySelector('.au-kid-all')?.textContent||'')`, 9000)
     && JSON.stringify(await ev(`[...document.querySelectorAll('.au-kid[data-run]')].map(k=>k.dataset.run).slice(1)`)) === JSON.stringify(["old4", "old3"]));
   check("a failed child run shows its error", /boom/.test(await txt('.au-kid[data-run="old4"] .au-err')));
@@ -213,7 +213,7 @@ try {
   check("editor offers the three kinds", await waitFor(`document.querySelectorAll('.au-kindsel button').length===3`, 4000));
   await click('.au-kindsel button[data-kind="command"]');
   check("command kind hides agent and prompt, shows the script box", await waitFor(`document.querySelector('.au-cmd')&&!document.querySelector('.au-cmd').closest('.au-f').hidden&&document.querySelector('.au-agm').closest('.au-f').hidden&&document.querySelector('.au-ta:not(.au-cmd):not(.au-ofprompt)').closest('.au-f').hidden`, 3000)
-    && /ATLAS_AUTOMATION_ID/.test(await txt(".au-cmd + .au-hint")));
+    && /ADRAR_AUTOMATION_ID/.test(await txt(".au-cmd + .au-hint")));
   await setVal(".au-name-in", "Say hello");
   await pickMenu(".au-fold", "proj");
   await setVal(".au-cmd", "echo hello-from-command; exit 0");

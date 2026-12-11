@@ -48,11 +48,11 @@ class Context(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = Path(tempfile.mkdtemp())
-        cls.keys = ("HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "ATLAS_TMUX_SOCKET")
+        cls.keys = ("HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "ADRAR_TMUX_SOCKET")
         cls.old = {k: os.environ.get(k) for k in cls.keys}
         os.environ.update({"HOME": str(cls.tmp), "XDG_CONFIG_HOME": str(cls.tmp / "c"),
-                           "XDG_STATE_HOME": str(cls.tmp / "s"), "ATLAS_TMUX_SOCKET": f"ctx{os.getpid()}"})
-        spec = importlib.util.spec_from_file_location("atlas_command_ctx", ROOT / "atlas_command.py")
+                           "XDG_STATE_HOME": str(cls.tmp / "s"), "ADRAR_TMUX_SOCKET": f"ctx{os.getpid()}"})
+        spec = importlib.util.spec_from_file_location("adrar_ctx", ROOT / "adrar.py")
         cls.m = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(cls.m)
         cls.token = cls.m.get_token()
@@ -94,7 +94,7 @@ class Context(unittest.TestCase):
 
     def get(self, path, token=True):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
-        c.request("GET", path, headers={"X-Atlas-Token": self.token} if token else {})
+        c.request("GET", path, headers={"X-Adrar-Token": self.token} if token else {})
         r = c.getresponse()
         data = r.read()
         c.close()
@@ -243,11 +243,11 @@ class Context(unittest.TestCase):
 
     def test_endpoint_auth_params_and_ok(self):
         self.assertEqual(self.get("/api/context?session=claude:abc", token=False)[0], 401)
-        for bad in ("/api/context", "/api/context?term=atlas-x&session=claude:abc", "/api/context?term=bad%20name",
+        for bad in ("/api/context", "/api/context?term=adrar-x&session=claude:abc", "/api/context?term=bad%20name",
                     "/api/context?session=..%2Fetc", "/api/context?session=nocolon"):
             self.assertEqual(self.get(bad)[0], 400, bad)
         self.assertEqual(self.get("/api/context?session=claude:nope")[0], 404)
-        self.assertEqual(self.get("/api/context?term=atlas-nope")[0], 404)
+        self.assertEqual(self.get("/api/context?term=adrar-nope")[0], 404)
         st, d = self.get("/api/context?session=claude:abc")
         self.assertEqual(st, 200)
         self.assertEqual(d["agent"], "claude")

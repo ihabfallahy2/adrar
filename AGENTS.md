@@ -9,14 +9,20 @@ constraint or destructive step is unclear, stop and ask.
 ## Workflow
 
 1. Every change starts with a focused GitHub issue and a branch from `develop` named
-   `feature/N-…`, `fix/N-…` or `chore/N-…`, where `N` is the issue number.
-2. Work in a separate worktree (`../atlas-command-wt-N`). The main checkout stays on an up-to-date `develop` and
+   `feature/N-…`, `fix/N-…` or `chore/N-…`, where `N` is the issue number. Create the branch from the issue
+   (`gh issue develop N --base develop --name feature/N-…`, or "Create a branch" in the issue) so GitHub links
+   the branch and its pull request to the issue from the start; pull requests into `develop` are not linked
+   otherwise, because it is not the default branch.
+2. Work in a separate worktree (`../adrar-wt-N`) on that branch (`git fetch` first, then
+   `git worktree add ../adrar-wt-N <branch>`). The main checkout stays on an up-to-date `develop` and
    is only read, never edited: sessions that coordinate work run there.
 3. Open the pull request into `develop` with `Closes #N` in its body. Merge it only after every required check
    has been run and its result observed (see below). Never chain a merge after a check without gating on the
-   result. Every issue has exactly one branch and one pull request (ISSUE -> BRANCH -> PR); the `pr-flow` workflow
-   checks the branch name and the `Closes #N` line, and when the pull request merges it closes the issue and
-   deletes the branch.
+   result: once the local checks have passed and the diff is reviewed, merge with `gh pr merge --auto --merge`, so
+   GitHub merges only when the required CI checks pass. Rulesets on `main` and `develop` enforce this: changes only
+   through pull requests, required status checks, no force push and no deletion. Every issue has exactly one branch
+   and one pull request (ISSUE -> BRANCH -> PR); the `pr-flow` workflow checks the branch name and the `Closes #N`
+   line, and when the pull request merges it closes the issue and deletes the branch.
 4. `main` is release-ready. Promote `develop` to `main` through a release pull request with a Semantic
    Versioning increment of `VERSION` and a `CHANGELOG.md` update. The release pull request has no issue of its
    own to close; the issues of its changes were already closed when their pull requests merged into `develop`.
@@ -32,10 +38,10 @@ before starting one, check that no other session is already working on that issu
 - The server uses only the Python standard library. The UI is plain JavaScript and CSS. Vendored third-party
   code (`ui/vendor/`) is added only with explicit approval.
 - No new network access, telemetry or background behavior unless requested. GitHub access stays opt-in
-  (`ATLAS_GITHUB`, `ATLAS_GITHUB_WRITE`) and goes through the user's own `gh`.
+  (`ADRAR_GITHUB`, `ADRAR_GITHUB_WRITE`) and goes through the user's own `gh`.
 - Do not weaken security checks (token and cookie, Host/Origin checks, JSON content type, loopback default,
   confirmation for write actions) to make something pass.
-- Keep the extension API (`window.Atlas`) and environment options backward compatible: new hooks are optional,
+- Keep the extension API (`window.Adrar`) and environment options backward compatible: new hooks are optional,
   existing ones keep their meaning. Embedding products depend on them.
 - Every new UI string goes into `ui/i18n.js` in English and Spanish.
 - The repository is meant to become public. It must not contain references to downstream or private
@@ -46,7 +52,9 @@ before starting one, check that no other session is already working on that issu
 
 ## Required checks
 
-Run them in the branch's worktree before merging:
+The `Tests` workflow runs them on every pull request (`unit`, and one `browser (…)` job per browser check) and the
+rulesets require them, so auto-merge only merges what passed there. Run them in the branch's worktree as well before
+pushing for review, so failures show up early:
 
 ```sh
 python3 -m unittest discover -s tests     # twice: a test that passes once and fails once is flaky, fix it

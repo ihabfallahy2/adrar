@@ -3,79 +3,93 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Automations · Atlas Command</title>
-<meta name="description" content="Schedules and GitHub events that start agents by themselves: triggers, modes, limits and safety.">
-<meta name="color-scheme" content="dark light">
-<link rel="stylesheet" href="style.css">
+<title>Automations · adrar docs</title>
+<meta name="description" content="Automations start an agent by themselves, on the machine where adrar runs: a nightly security review, a digest of every new pull request, a fix attempt when CI fails. Open Automations in the left navigation (Alt+A), start from a template or create one from scratch. Every automation is off until you turn it on.">
+<meta name="color-scheme" content="light dark">
+<script>try{var m=localStorage.getItem("adrar.site-theme");if(m==="light"||m==="dark")document.documentElement.dataset.theme=m}catch(e){}</script>
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="docs.css">
+<script src="search-index.js" defer></script>
 <script src="site.js" defer data-copy="Copy" data-copied="Copied"></script>
 </head>
-<body>
+<body class="dp">
 <a class="skip" href="#main">Skip to content</a>
-<header class="top"><div class="wrap bar"><a class="brand" href="index.html">Atlas Command</a><nav aria-label="Main"><a href="index.html">Home</a><a href="install.html">Install</a><a href="configuration.html">Configuration</a><a href="security.html">Security</a><a href="automations.html" aria-current="page">Automations</a><a href="extensions.html">Extensions</a><a href="faq.html">FAQ</a></nav><a class="lang" href="es/automations.html" hreflang="es" lang="es">Español</a></div></header>
-<main id="main" class="wrap">
-
-<h1>Automations</h1>
-<p>Automations start an agent by themselves, on the machine where Atlas Command runs: a nightly security review, a digest of every new pull request, a fix attempt when CI fails. Open <strong>Automations</strong> in the left navigation (Alt+A), start from a template or create one from scratch. Every automation is <strong>off until you turn it on</strong>.</p>
-<h2>Triggers</h2>
+<header class="dh"><div class="dh-in"><a class="brand" href="index.html"><svg width="26" height="26" viewBox="0 0 64 64" aria-hidden="true"><circle class="ring" cx="32" cy="32" r="14" fill="none" stroke-width="5.5"/><line class="axis" x1="32" y1="10" x2="32" y2="54" stroke-width="5.5" stroke-linecap="round"/></svg><span class="b1">adrar</span><span class="b2">docs</span></a><div class="sq"><label for="q">Search the documentation</label><input id="q" type="search" placeholder="Search the documentation" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="sr" data-none="No results"><ul id="sr" class="sr" role="listbox" hidden></ul></div><nav class="dl" aria-label="Links"><a class="web" href="index.html">Web</a><a href="https://github.com/ihabfallahy2/adrar">GitHub</a><button type="button" class="theme" aria-label="Switch between light and dark theme"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"/></svg></button><a class="lang" href="es/automations.html" hreflang="es" lang="es">ES</a></nav></div></header>
+<div class="dw"><nav class="chap" aria-label="Chapters"><p class="lab">Guide</p><a href="quickstart.html" class="nv"><span aria-hidden="true">ⴰ</span>Quick start</a><a href="install.html" class="nv"><span aria-hidden="true">ⴱ</span>Installation</a><a href="configuration.html" class="nv"><span aria-hidden="true">ⴳ</span>Configuration</a><a href="automations.html" class="nv" aria-current="page"><span aria-hidden="true">ⴷ</span>Automations</a><a href="extensions.html" class="nv"><span aria-hidden="true">ⴻ</span>Extensions</a><a href="security.html" class="nv"><span aria-hidden="true">ⴼ</span>Security</a><a href="faq.html" class="nv"><span aria-hidden="true">ⴽ</span>FAQ</a><p class="tnote">Each chapter carries a letter of the Tifinagh alphabet, in its order: ⴰ, ⴱ, ⴳ, ⴷ…</p></nav>
+<main id="main"><p class="crumb">Guide / Automations</p><div class="ttl"><span class="badge" aria-hidden="true">ⴷ</span><h1>Automations</h1></div><p class="lead">Automations start an agent by themselves, on the machine where adrar runs: a nightly security review, a digest of every new pull request, a fix attempt when CI fails. Open <strong>Automations</strong> in the left navigation (Alt+A), start from a template or create one from scratch. Every automation is <strong>off until you turn it on</strong>.</p><h2 id="triggers">Triggers</h2>
 <ul>
 <li><strong>Schedule.</strong> A 5-field cron expression (<code>minute hour day-of-month month day-of-week</code>) in the server's local time zone. It accepts <code>*</code>, lists, ranges, steps and month and day names. The editor has presets (hourly, daily, weekdays, weekly) and previews the next three runs.</li>
-<li><strong>GitHub.</strong> A new pull request, a failed workflow run, a new issue, an issue that gets a label, or a review requested from you; pull requests and runs can be filtered by branch. Atlas Command polls every <code>ATLAS_AUTOMATIONS_POLL</code> seconds through your own <code>gh</code> login with read-only commands, and needs <code>ATLAS_GITHUB=1</code>. The first poll only records what already exists, so old items never fire. Each new event starts one run and its number, title and link are added to the prompt.</li>
+<li><strong>GitHub.</strong> A new pull request, a failed workflow run, a new issue, an issue that gets a label, or a review requested from you; pull requests and runs can be filtered by branch. adrar polls every <code>ADRAR_AUTOMATIONS_POLL</code> seconds through your own <code>gh</code> login with read-only commands, and needs <code>ADRAR_GITHUB=1</code>. The first poll only records what already exists, so old items never fire. Each new event starts one run and its number, title and link are added to the prompt.</li>
 </ul>
-<h2>Modes</h2>
+<h2 id="modes">Modes</h2>
 <div class="tw"><table><thead><tr><th>Mode</th><th>What happens</th></tr></thead><tbody>
 <tr><td>Propose</td><td>The agent starts read-only and writes a report: Claude with <code>--permission-mode plan</code>, Codex with <code>--sandbox read-only --ask-for-approval on-request</code>, Gemini (agy) with <code>--mode plan</code>. An agent with no read-only mode cannot be used in this mode.</td></tr>
 <tr><td>Act</td><td>A normal session with approvals on. Edits and commands still ask you, and waiting approvals appear in "Needs your attention" with an Automation chip. Saving Act with a GitHub trigger asks for confirmation, and only events from authors with write access to the repository start a run; others are skipped.</td></tr>
 </tbody></table></div>
 <p>Dangerous bypass flags are never added.</p>
-<h2>Commands and built-in tools (no AI)</h2>
+<h2 id="commands-and-built-in-tools-no-ai">Commands and built-in tools (no AI)</h2>
 <p>An automation can also be a <strong>command</strong> or a <strong>built-in tool</strong>; choose the type first in the editor. Nothing here starts an agent.</p>
 <ul>
 <li><strong>Command.</strong> A script of up to 4096 bytes (several lines are fine), run in the folder by your login shell, so it has your <code>PATH</code>. Always Act mode.</li>
-<li><strong>Built-in tools</strong> (the <code>tools/</code> folder, Python standard library only, no arguments): <code>git-hygiene</code> (uncommitted changes, unpushed and already merged branches, missing worktrees), <code>gh-review</code> (pull requests without a review or with failing checks, issues without labels; read-only <code>gh</code>, needs <code>ATLAS_GITHUB=1</code>), <code>deps-outdated</code> (npm, a project virtualenv, Go, Cargo) and <code>run-tests</code> (npm, pytest, unittest, cargo, go or make). The first three only read (Propose); <code>run-tests</code> runs project code (Act).</li>
+<li><strong>Built-in tools</strong> (the <code>tools/</code> folder, Python standard library only, no arguments): <code>git-hygiene</code> (uncommitted changes, unpushed and already merged branches, missing worktrees), <code>gh-review</code> (pull requests without a review or with failing checks, issues without labels; read-only <code>gh</code>, needs <code>ADRAR_GITHUB=1</code>), <code>deps-outdated</code> (npm, a project virtualenv, Go, Cargo) and <code>run-tests</code> (npm, pytest, unittest, cargo, go or make). The first three only read (Propose); <code>run-tests</code> runs project code (Act).</li>
 <li><strong>Exit codes.</strong> 0 nothing to report or success (run done), 1 findings or failed tests, 2 could not run. Any non-zero exit marks the run failed with <code>exit code N</code>. The history shows the exit code and the last 200 lines of output.</li>
-<li><strong>Environment.</strong> <code>ATLAS_AUTOMATION_ID</code>, <code>ATLAS_RUN_ID</code>, <code>ATLAS_TRIGGER</code> (manual, schedule or github), <code>ATLAS_GITHUB_ENABLED</code> and, for GitHub events, <code>ATLAS_REPO</code>, <code>ATLAS_EVENT</code>, <code>ATLAS_EVENT_NUMBER</code>, <code>ATLAS_EVENT_TITLE</code>, <code>ATLAS_EVENT_URL</code>, <code>ATLAS_EVENT_BRANCH</code>. Event data is written by other people: quote it and never run it as code.</li>
+<li><strong>Environment.</strong> <code>ADRAR_AUTOMATION_ID</code>, <code>ADRAR_RUN_ID</code>, <code>ADRAR_TRIGGER</code> (manual, schedule or github), <code>ADRAR_GITHUB_ENABLED</code> and, for GitHub events, <code>ADRAR_REPO</code>, <code>ADRAR_EVENT</code>, <code>ADRAR_EVENT_NUMBER</code>, <code>ADRAR_EVENT_TITLE</code>, <code>ADRAR_EVENT_URL</code>, <code>ADRAR_EVENT_BRANCH</code>. Event data is written by other people: quote it and never run it as code.</li>
 <li><strong>Safety.</strong> Commands and <code>run-tests</code> run with your permissions and without asking. With a GitHub trigger they need a confirmation to save, and only authors with write access start a run.</li>
 <li><strong>If it fails, hand the output to an agent.</strong> A command or tool can have an optional follow-up: when it ends with a non-zero exit code, an agent (Propose or Act, with its own prompt) starts with the output (up to 200 lines) as untrusted text between <code>COMMAND OUTPUT</code> markers. The follow-up is its own run, linked to the failed one in the history, it does not count against the daily limit, and it respects the global concurrency limit. Not started after a timeout or a closed session.</li>
 </ul>
-<h2>Limits</h2>
+<h2 id="limits">Limits</h2>
 <ul>
-<li>At most <code>ATLAS_AUTOMATIONS_MAX</code> runs at once (default 2).</li>
+<li>At most <code>ADRAR_AUTOMATIONS_MAX</code> runs at once (default 2).</li>
 <li>An automation never overlaps itself: if the previous run is still going, the new one is recorded as skipped.</li>
 <li>A daily cap per automation (default 10).</li>
 <li>If the server was off: skip what was missed, or run once at start-up.</li>
-<li>A run that exceeds <code>ATLAS_AUTOMATIONS_TIMEOUT</code> (default 2 hours) is marked timed out; its session is left open.</li>
+<li>A run that exceeds <code>ADRAR_AUTOMATIONS_TIMEOUT</code> (default 2 hours) is marked timed out; its session is left open.</li>
 </ul>
-<h2>Runs and history</h2>
-<p>A run is an ordinary tmux session of the agent in the chosen folder, marked with the tmux options <code>@atlas_automation</code> and <code>@atlas_run</code>; the sidebar shows a small bolt on it. Statuses: running, waiting (the agent asks for something), done, failed, skipped, timeout. The report is the last assistant message of the session. Each automation has a history (trigger, times, link to the session, report) under "..." &gt; History. Clicking an automation's card expands it and shows its last three runs underneath, with a link to the full history.</p>
-<h2>Where things are stored</h2>
-<p>Definitions: <code>$XDG_CONFIG_HOME/atlas-command/automations.json</code> (private, validated, at most 100, prompts up to 20 KB). Runs: <code>$XDG_STATE_HOME/atlas-command/automation-runs.jsonl</code> (the last 2000). Scheduler memory: <code>automation-state.json</code> next to it.</p>
-<h2>Variables</h2>
+<h2 id="runs-and-history">Runs and history</h2>
+<p>A run is an ordinary tmux session of the agent in the chosen folder, marked with the tmux options <code>@adrar_automation</code> and <code>@adrar_run</code>; the sidebar shows a small bolt on it. Statuses: running, waiting (the agent asks for something), done, failed, skipped, timeout. The report is the last assistant message of the session. Each automation has a history (trigger, times, link to the session, report) under "..." &gt; History. Clicking an automation's card expands it and shows its last three runs underneath, with a link to the full history.</p>
+<h2 id="where-things-are-stored">Where things are stored</h2>
+<p>Definitions: <code>$XDG_CONFIG_HOME/adrar/automations.json</code> (private, validated, at most 100, prompts up to 20 KB). Runs: <code>$XDG_STATE_HOME/adrar/automation-runs.jsonl</code> (the last 2000). Scheduler memory: <code>automation-state.json</code> next to it.</p>
+<h2 id="api-and-details">API and details</h2>
+<p>Templates: PR triage digest, Nightly security review, Fix failing CI, Issue triage and Weekly dependency check. An automation is a name, a folder, an agent (with optional model and effort), a prompt, a mode, a trigger and limits. The endpoints need the token, like the rest.</p>
+<ul>
+<li><strong>GitHub triggers.</strong> The repository must be the folder's repository or a project you work in. The commands used are <code>gh pr list</code>, <code>gh run list --status failure</code>, <code>gh issue list</code> and <code>gh search prs --review-requested=@me</code>. With a "once" catch-up policy, a GitHub trigger runs one catch-up for the newest event.</li>
+<li><strong>Kinds.</strong> The API field <code>kind</code> is <code>agent</code> (the default), <code>command</code> or <code>tool</code>. <code>GET /api/automations</code> and <code>GET /api/info</code> list <code>kinds</code> and <code>tools</code>; a runner that does not report them only offers agents. A command or tool run is a tmux session like a shell started from the app, so the session stays open at the end; the history shows the exit code and the last 200 lines (8 KB) of the output. Titles of GitHub events are cleaned to one line, and the URL and branch are only set when they are valid.</li>
+<li><strong>Failure hand-off.</strong> A command or tool automation may have <code>on_failure</code> (<code>{agent, model?, effort?, mode, prompt}</code>, validated like an agent automation). When a run ends <code>failed</code> with a non-zero exit code (not after a timeout, a closed session or a skip), a separate agent run starts (<code>kind: agent</code>, <code>parent</code>, trigger <code>{type: "followup", run}</code>) with the prompt, the GitHub event data if any and the command output (200 lines, 8 KB, control characters removed, runs of <code>&lt;</code> and <code>&gt;</code> collapsed) between <code>COMMAND OUTPUT</code> markers as untrusted text. If the global concurrency limit leaves no room, the failed run gets <code>followup_error</code>; the parent run gets <code>followup</code> otherwise. An Act follow-up with a GitHub trigger needs <code>confirm_act</code>, and for a read-only tool the author is checked again. <code>GET /api/automations</code> reports <code>followup: true</code> when supported.</li>
+<li><strong>Modes.</strong> In Propose mode, a menu shown after the work (the agent offering its plan) counts as done. Saving an Act automation with a GitHub trigger asks for confirmation (<code>confirm_act</code> in the API); its runs only start for events whose author has write, maintain or admin access to the repository, checked read-only through <code>gh</code>. Run history shows a Propose or Act badge.</li>
+<li><strong>Status.</strong> A run is <em>done</em> when the agent went idle after working or the session ended.</li>
+<li><strong>Endpoints.</strong> <code>GET /api/automations</code> (list with <code>next_run</code>, <code>last_run</code>, <code>running</code>), <code>POST /api/automations</code> (create, or update with <code>id</code>), <code>POST /api/automations/delete|toggle|run</code> (<code>{id}</code>), <code>GET /api/automations/runs?id=</code>, <code>GET /api/automations/templates</code> and <code>GET /api/automations/preview?cron=&amp;n=</code>.</li>
+</ul>
+<h2 id="variables">Variables</h2>
 <div class="tw"><table><thead><tr><th>Variable</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
-<tr><td><code>ATLAS_AUTOMATIONS</code></td><td>on</td><td><code>0</code> does not start the scheduler.</td></tr>
-<tr><td><code>ATLAS_AUTOMATIONS_POLL</code></td><td><code>300</code></td><td>Seconds between GitHub checks per repository and event (at least 60).</td></tr>
-<tr><td><code>ATLAS_AUTOMATIONS_MAX</code></td><td><code>2</code></td><td>Runs allowed at the same time.</td></tr>
-<tr><td><code>ATLAS_AUTOMATIONS_TIMEOUT</code></td><td><code>7200</code></td><td>Seconds before a run is marked timed out.</td></tr>
-<tr><td><code>ATLAS_AUTOMATIONS_TICK</code></td><td><code>20</code></td><td>Seconds between scheduler steps.</td></tr>
+<tr><td><code>ADRAR_AUTOMATIONS</code></td><td>on</td><td><code>0</code> does not start the scheduler.</td></tr>
+<tr><td><code>ADRAR_AUTOMATIONS_POLL</code></td><td><code>300</code></td><td>Seconds between GitHub checks per repository and event (at least 60).</td></tr>
+<tr><td><code>ADRAR_AUTOMATIONS_MAX</code></td><td><code>2</code></td><td>Runs allowed at the same time.</td></tr>
+<tr><td><code>ADRAR_AUTOMATIONS_TIMEOUT</code></td><td><code>7200</code></td><td>Seconds before a run is marked timed out.</td></tr>
+<tr><td><code>ADRAR_AUTOMATIONS_TICK</code></td><td><code>20</code></td><td>Seconds between scheduler steps.</td></tr>
 </tbody></table></div>
 <h2 id="server">Run automations on a server</h2>
-<p>Automations run on this computer by default. To run them on an always-on server, install Atlas Command there and connect it as a <em>runner</em>. The runner owns the scheduler, the sessions and the run history; this instance only proxies the list and the editor.</p>
+<p>Automations run on this computer by default. To run them on an always-on server, install adrar there and connect it as a <em>runner</em>. The runner owns the scheduler, the sessions and the run history; this instance only proxies the list and the editor.</p>
 <ol>
-<li><strong>On the server.</strong> Install <code>python3</code>, <code>tmux</code>, <code>git</code> and the agent CLIs you want, log each in as the account that runs Atlas Command, and run <code>gh auth login</code> for GitHub triggers (<code>ATLAS_GITHUB=1</code>). Run it as a systemd user unit (<code>atlas-command.service</code>) and enable lingering: <code>loginctl enable-linger $USER</code>.</li>
-<li><strong>Bind it privately.</strong> Set <code>ATLAS_HOST</code> to a private or tailnet address and put the name clients use in <code>ATLAS_ALLOWED_HOSTS</code>, or keep it on loopback behind a TLS reverse proxy with <code>ATLAS_TRUST_PROXY=1</code>. <code>atlas-command url</code> on the server prints the access token.</li>
+<li><strong>On the server.</strong> Install <code>python3</code>, <code>tmux</code>, <code>git</code> and the agent CLIs you want, log each in as the account that runs adrar, and run <code>gh auth login</code> for GitHub triggers (<code>ADRAR_GITHUB=1</code>). Run it as a systemd user unit (<code>adrar.service</code>) and enable lingering: <code>loginctl enable-linger $USER</code>.</li>
+<li><strong>Bind it privately.</strong> Set <code>ADRAR_HOST</code> to a private or tailnet address and put the name clients use in <code>ADRAR_ALLOWED_HOSTS</code>, or keep it on loopback behind a TLS reverse proxy with <code>ADRAR_TRUST_PROXY=1</code>. <code>adrar url</code> on the server prints the access token.</li>
 <li><strong>Connect it.</strong> Settings, Automations &amp; runners, Add a runner: name, URL and token, then Test connection to see its version and agents. Automations then show where they run, can be filtered by runner, and the editor has a Runs on menu (folders and agents come from the runner).</li>
 </ol>
 <h3>Security notes</h3>
 <ul>
 <li>The URL must be <code>https://</code>, except <code>http://</code> for localhost, private (RFC 1918) and tailnet addresses and <code>*.ts.net</code> / <code>*.local</code> names. No credentials, path, query or fragment. At most 10 runners.</li>
 <li>The name is resolved when you save and on every connection, and the connection goes to the address that was checked. Link-local (including cloud metadata), unspecified, multicast and reserved addresses are never allowed; with <code>http://</code> the name must resolve only to loopback, private, tailnet or IPv6 ULA addresses. The app warns about <code>http://</code> runners that are not on loopback: the token is sent unencrypted.</li>
-<li>The token is stored in <code>runners.json</code> (mode 0600) and sent only to its runner in the <code>X-Atlas-Token</code> header. It is never returned by the API, never logged, and not sent to another URL: changing the URL needs the token again. Redirects are not followed.</li>
-<li>TLS is always verified; for a private CA set <code>ATLAS_RUNNER_CA</code> to the CA file. Calls time out after 8 seconds and answers are limited to 2 MB.</li>
+<li>The token is stored in <code>runners.json</code> (mode 0600) and sent only to its runner in the <code>X-Adrar-Token</code> header. It is never returned by the API, never logged, and not sent to another URL: changing the URL needs the token again. Redirects are not followed.</li>
+<li>TLS is always verified; for a private CA set <code>ADRAR_RUNNER_CA</code> to the CA file. Calls time out after 8 seconds and answers are limited to 2 MB.</li>
 <li>Anyone with the runner's token can run agents on the server: keep it on a private network.</li>
 </ul>
-<h2>Safety</h2>
-<div class="note">An automation runs an agent unattended with your account's permissions. That is why they start disabled, why Propose mode exists, and why the GitHub side only reads. Review the prompt before turning one on, prefer Propose, and set <code>ATLAS_AUTOMATIONS=0</code> to turn the scheduler off.</div>
-
-</main>
-<footer class="wrap foot"><p>Atlas Command is an independent project. Claude Code, Codex and Gemini CLI are products of their respective owners and are used here only to describe compatibility.</p></footer>
+<h3 id="runner-api">Runner API and limits</h3>
+<ul>
+<li><code>GET /api/info</code> (version, agents, read-only agents, GitHub, scheduler), <code>GET /api/runners</code>, <code>POST /api/runners</code> (add, or update with <code>id</code>; the token is optional on update), <code>POST /api/runners/delete|test</code> and <code>GET /api/runners/data?id=</code> (folders and agents of a runner). Automation calls take <code>runner</code> in the query or the body.</li>
+<li>A runner that is down shows as offline without slowing the local list; runner lists are cached for 15 seconds.</li>
+<li>Give the server account only what its automations need, and rotate the runner's token by deleting its <code>token</code> file and restarting.</li>
+</ul>
+<h2 id="safety">Safety</h2>
+<div class="co warn"><svg width="28" height="28" viewBox="0 0 64 64" aria-hidden="true"><circle class="r" cx="32" cy="32" r="14" fill="none" stroke-width="6"/><line class="a s1" x1="32" y1="10" x2="32" y2="19.5" stroke-width="6" stroke-linecap="round"/><line class="a s2" x1="32" y1="27.5" x2="32" y2="36.5" stroke-width="6" stroke-linecap="round"/><line class="a s3" x1="32" y1="44.5" x2="32" y2="54" stroke-width="6" stroke-linecap="round"/></svg><div><span>An automation runs an agent unattended with your account's permissions. That is why they start disabled, why Propose mode exists, and why the GitHub side only reads. Review the prompt before turning one on, prefer Propose, and set <code>ADRAR_AUTOMATIONS=0</code> to turn the scheduler off.</span></div></div><div class="pnav"><a href="configuration.html" class="pn prev"><span class="pl">← Previous</span><span class="pt"><span class="tf" aria-hidden="true">ⴳ</span>Configuration</span></a><a href="extensions.html" class="pn next"><span class="pl">Next →</span><span class="pt"><span class="tf" aria-hidden="true">ⴻ</span>Extensions</span></a></div></main><aside class="otp" aria-label="On this page"><p class="lab">On this page</p><a href="#triggers" class="on">Triggers</a><a href="#modes">Modes</a><a href="#commands-and-built-in-tools-no-ai">Commands and built-in tools (no AI)</a><a href="#limits">Limits</a><a href="#runs-and-history">Runs and history</a><a href="#where-things-are-stored">Where things are stored</a><a href="#api-and-details">API and details</a><a href="#variables">Variables</a><a href="#server">Run automations on a server</a><a href="#safety">Safety</a></aside></div>
+<footer class="df"><p>adrar is an independent project. Claude Code, Codex and Gemini CLI are products of their respective owners and are used here only to describe compatibility.</p></footer>
 </body>
 </html>

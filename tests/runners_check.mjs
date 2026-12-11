@@ -44,24 +44,24 @@ for line in sys.stdin:
 `, { mode: 0o755 });
 fs.writeFileSync(`${tmp}/bin/gh`, `#!/bin/sh\\necho '[]'\\n`, { mode: 0o755 });
 const sock = `au${process.pid}`;
-const env = { ...process.env, HOME: tmp, XDG_CONFIG_HOME: `${tmp}/c`, XDG_STATE_HOME: `${tmp}/s`, ATLAS_TMUX_SOCKET: sock, ATLAS_GITHUB: "1", ATLAS_AUTOMATIONS_TICK: "1", SHELL: "/bin/sh", PATH: `${tmp}/bin:${process.env.PATH}` };
+const env = { ...process.env, HOME: tmp, XDG_CONFIG_HOME: `${tmp}/c`, XDG_STATE_HOME: `${tmp}/s`, ADRAR_TMUX_SOCKET: sock, ADRAR_GITHUB: "1", ADRAR_AUTOMATIONS_TICK: "1", SHELL: "/bin/sh", PATH: `${tmp}/bin:${process.env.PATH}` };
 // the runner: a second instance on loopback with its own HOME / config / state / tmux socket and port
 const bhome = `${tmp}/bhome`; fs.mkdirSync(`${bhome}/.claude/projects/p`, { recursive: true });
 fs.copyFileSync(`${tmp}/.claude/projects/p/seed.jsonl`, `${bhome}/.claude/projects/p/seed.jsonl`);
 const portB = +spawnSync("python3", ["-c", "import socket;s=socket.socket();s.bind(('127.0.0.1',0));print(s.getsockname()[1])"]).stdout;
 const sockB = `rb${process.pid}`;
-const envB = { ...env, HOME: bhome, XDG_CONFIG_HOME: `${bhome}/c`, XDG_STATE_HOME: `${bhome}/s`, ATLAS_TMUX_SOCKET: sockB };
-const srvB = spawn("/usr/bin/python3", [path.join(root, "atlas_command.py"), "serve", "--port", String(portB)], { env: envB, stdio: "ignore" });
-const srv = spawn("/usr/bin/python3", [path.join(root, "atlas_command.py"), "serve", "--port", String(port)], { env, stdio: "ignore" });
+const envB = { ...env, HOME: bhome, XDG_CONFIG_HOME: `${bhome}/c`, XDG_STATE_HOME: `${bhome}/s`, ADRAR_TMUX_SOCKET: sockB };
+const srvB = spawn("/usr/bin/python3", [path.join(root, "adrar.py"), "serve", "--port", String(portB)], { env: envB, stdio: "ignore" });
+const srv = spawn("/usr/bin/python3", [path.join(root, "adrar.py"), "serve", "--port", String(port)], { env, stdio: "ignore" });
 let ch, ws;
 const results = [];
 const check = (name, ok, extra = "") => { results.push({ name, ok: !!ok, extra }); console.log(`${ok ? "PASS" : "FAIL"} ${name} ${extra}`); };
-function done(code) { try { ch && ch.kill(); } catch {} srv.kill("SIGKILL"); try { srvB.kill("SIGKILL"); } catch {} spawnSync("sleep", ["0.3"]); spawnSync("tmux", ["-L", sock, "kill-server"]); spawnSync("tmux", ["-L", sockB, "kill-server"]); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); process.exit(code); }
+function done(code) { try { ch && process.kill(-ch.pid, "SIGKILL"); spawnSync("sleep", ["0.3"]); } catch {} srv.kill("SIGKILL"); try { srvB.kill("SIGKILL"); } catch {} spawnSync("sleep", ["0.3"]); spawnSync("tmux", ["-L", sock, "kill-server"]); spawnSync("tmux", ["-L", sockB, "kill-server"]); try { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch (e) { console.error(`warning: could not remove ${e.path || "a temporary directory"}: ${e.code}`); } process.exit(code); }
 const errs = [];
 try {
   let tok = "", tokB = "";
-  for (let i = 0; i < 50 && !(tok && tokB); i++) { await sleep(200); try { tok = fs.readFileSync(`${tmp}/c/atlas-command/token`, "utf8").trim(); tokB = fs.readFileSync(`${bhome}/c/atlas-command/token`, "utf8").trim(); } catch {} }
-  ch = spawn("/usr/bin/chromium", ["--headless=new", "--no-sandbox", "--disable-gpu", `--remote-debugging-port=0`, `--user-data-dir=${tmp}/prof`, "about:blank"], { stdio: "ignore" });
+  for (let i = 0; i < 50 && !(tok && tokB); i++) { await sleep(200); try { tok = fs.readFileSync(`${tmp}/c/adrar/token`, "utf8").trim(); tokB = fs.readFileSync(`${bhome}/c/adrar/token`, "utf8").trim(); } catch {} }
+  ch = spawn("/usr/bin/chromium", ["--headless=new", "--no-sandbox", "--disable-gpu", `--remote-debugging-port=0`, `--user-data-dir=${tmp}/prof`, "about:blank"], { stdio: "ignore", detached: true });
   const list = await devtoolsPages(`${tmp}/prof`);
   ws = new WebSocket(list.find(x => x.type === "page").webSocketDebuggerUrl); await new Promise(r => (ws.onopen = r));
   let id = 0; const pend = new Map();
@@ -80,20 +80,20 @@ try {
   const waitFor = async (expr, ms = 12000) => { for (let t = 0; t < ms; t += 250) { try { if (await ev(expr)) return true; } catch {} await sleep(250); } return false; };
   const setVal = (sel, v) => ev(`(()=>{const e=document.querySelector(${JSON.stringify(sel)});e.focus();e.value=${JSON.stringify(v)};e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
   const pickMenu = async (sel, label) => { await click(sel); await waitFor(`document.querySelector('.k-pop')`, 3000); const ok = await clickText(".k-pop .k-pop-i", label); await sleep(250); return ok; };
-  const api = (p, body) => ev(`fetch(${JSON.stringify(p)},{method:${body ? '"POST"' : '"GET"'},headers:{"Content-Type":"application/json","X-Atlas-Token":${JSON.stringify(tok)}},body:${body ? JSON.stringify(JSON.stringify(body)) : "undefined"}}).then(r=>r.json())`);
+  const api = (p, body) => ev(`fetch(${JSON.stringify(p)},{method:${body ? '"POST"' : '"GET"'},headers:{"Content-Type":"application/json","X-Adrar-Token":${JSON.stringify(tok)}},body:${body ? JSON.stringify(JSON.stringify(body)) : "undefined"}}).then(r=>r.json())`);
   await send("Runtime.enable"); await send("Page.enable"); await send("Log.enable");
   await send("Emulation.setFocusEmulationEnabled", { enabled: true });
-  await send("Network.enable"); await send("Network.setExtraHTTPHeaders", { headers: { "X-Atlas-Token": tok } });
+  await send("Network.enable"); await send("Network.setExtraHTTPHeaders", { headers: { "X-Adrar-Token": tok } });
   await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   await send("Page.navigate", { url: `http://127.0.0.1:${port}/` }); await sleep(1500);
-  await ev(`localStorage.setItem("atlas.lang","en")`);
+  await ev(`localStorage.setItem("adrar.lang","en")`);
   await send("Page.navigate", { url: "about:blank" }); await sleep(200);
   await send("Page.navigate", { url: `http://127.0.0.1:${port}/` });
-  await waitFor(`window.Atlas&&AtlasUI.visible!==undefined`); await ev(`Atlas.setVisibility(true)`);
-  await waitFor(`document.querySelector('.d-nav')`, 12000);
+  await waitFor(`window.Adrar&&AdrarUI.visible!==undefined`); await ev(`Adrar.setVisibility(true)`);
+  await waitFor(`document.querySelector('#top .tb-tabs')`, 12000);
 
   // ---- 1. Settings -> Runners ----
-  await click(".d-set"); await waitFor(`document.querySelector('.st-cat[data-cat=automations]')`, 6000); await click(".st-cat[data-cat=automations]");
+  await click(".tb-gear"); await waitFor(`document.querySelector('.st-cat[data-cat=automations]')`, 6000); await click(".st-cat[data-cat=automations]");
   check("settings has a Runners section with the empty state", await waitFor(`document.querySelector('.rn-sec')`, 4000) && await waitFor(`/No runners yet/.test(document.querySelector('.rn-list')?.textContent||'')`, 4000));
   await click(".rn-addb");
   check("add dialog opens with name, URL and a password token field", await waitFor(`document.querySelector('.rn-form')`, 3000) && await ev(`document.querySelectorAll('.rn-form input').length===3&&document.querySelector('.rn-form input[type=password]')!==null`));
@@ -128,18 +128,25 @@ try {
   await shot("editor-runner.png");
   await click(".au-save");
   check("remote automation shows in the list with a runner chip", await waitFor(`document.querySelector('.au-card')&&/Home server/.test(document.querySelector('.au-card .au-meta').textContent)`, 20000));
-  const bl = JSON.parse(fs.readFileSync(`${bhome}/c/atlas-command/automations.json`, "utf8")).automations;
-  check("the runner stores it, this computer does not", bl.length === 1 && bl[0].name === "Remote digest" && !fs.existsSync(`${tmp}/c/atlas-command/automations.json`));
+  const bl = JSON.parse(fs.readFileSync(`${bhome}/c/adrar/automations.json`, "utf8")).automations;
+  check("the runner stores it, this computer does not", bl.length === 1 && bl[0].name === "Remote digest" && !fs.existsSync(`${tmp}/c/adrar/automations.json`));
   check("runner filter appears with two runners' worth of choices", await ev(`document.querySelectorAll('.au-filter button').length===3`));
   await shot("automations-remote.png");
 
   // ---- 3. run now through the runner ----
   await click(".au-card .au-runbtn");
-  check("Run now starts a session on the runner", await waitFor(`/Running|Waiting/.test(document.querySelector('.au-card .au-last')?.textContent||'')`, 12000));
-  const bruns = await (await fetch(`http://127.0.0.1:${portB}/api/automations/runs?id=${bl[0].id}`, { headers: { "X-Atlas-Token": tokB } })).json();
+  check("Run now starts a session on the runner", await waitFor(`/Running|Waiting/.test(document.querySelector('.au-card .au-last')?.textContent||'')`, 30000));
+  // Starting the run goes through the runner and a tmux session: on a busy machine it can take a while, so wait
+  // for the history entry instead of reading it once (#207).
+  let bruns = { runs: [] };
+  for (let t = 0; t < 30000 && bruns.runs.length === 0; t += 500) {
+    try { bruns = await (await fetch(`http://127.0.0.1:${portB}/api/automations/runs?id=${bl[0].id}`, { headers: { "X-Adrar-Token": tokB } })).json(); } catch {}
+    if (bruns.runs.length === 0) await sleep(500);
+  }
   check("the run is in the runner's history", bruns.runs.length === 1);
+  await waitFor(`document.querySelector('.au-lastb')`, 15000);
   await ev(`document.querySelector('.au-lastb').click()`);
-  check("history opens a button to open the runner instance", await waitFor(`/Open on Home server/.test(document.querySelector('.au-open')?.textContent||'')`, 8000));
+  check("history opens a button to open the runner instance", await waitFor(`/Open on Home server/.test(document.querySelector('.au-open')?.textContent||'')`, 15000));
   await click(".au-back");
   await waitFor(`document.querySelector('.au-card')`, 4000);
   await clickText(".au-filter button", "This computer");

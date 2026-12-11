@@ -3,22 +3,64 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Atlas Command</title>
-<meta name="description" content="Ejecuta Claude Code, Codex y Gemini CLI lado a lado en un espacio de trabajo local.">
-<meta name="color-scheme" content="dark light">
-<link rel="stylesheet" href="../style.css">
-<script src="../site.js" defer data-copy="Copiar" data-copied="Copiado"></script>
+<title>adrar: todos tus agentes, vistos desde la cumbre</title>
+<meta name="description" content="Ejecuta Claude Code, Codex y Gemini CLI lado a lado en un único espacio de trabajo local, con las suscripciones que ya tienes.">
+<meta name="color-scheme" content="light dark">
+<script>try{var m=localStorage.getItem("adrar.site-theme");if(m==="light"||m==="dark")document.documentElement.dataset.theme=m}catch(e){}</script>
+<link rel="stylesheet" href="../fonts.css">
+<link rel="stylesheet" href="../landing.css">
+<script src="../site.js" defer></script>
 </head>
-<body>
-<a class="skip" href="#main">Saltar al contenido</a>
-<header class="top"><div class="wrap bar"><a class="brand" href="index.html">Atlas Command</a><nav aria-label="Main"><a href="index.html" aria-current="page">Inicio</a><a href="install.html">Instalar</a><a href="configuration.html">Configuración</a><a href="security.html">Seguridad</a><a href="automations.html">Automatizaciones</a><a href="extensions.html">Extensiones</a><a href="faq.html">Preguntas</a></nav><a class="lang" href="../index.html" hreflang="en" lang="en">English</a></div></header>
-<main id="main" class="wrap">
-<section class="hero"><p class="eyebrow">Atlas Command</p><h1>Ejecuta Claude Code, Codex y Gemini CLI lado a lado, en un único espacio de trabajo local y transparente, con las suscripciones que ya tienes</h1><p class="lead">Una aplicación web local que maneja las CLIs de agentes que ya tienes instaladas. Sin claves de API, sin cuentas, sin nube: corre en tu máquina y la abres en un navegador.</p><p class="cta"><a class="btn" href="install.html">Instalar</a><a class="btn ghost" href="security.html">Modelo de seguridad</a></p></section><div class="grid"><div class="card"><h3>Multiagente</h3><p>Claude Code, Codex y Gemini CLI lado a lado. Cada uno corre en su propia sesión tmux llamada atlas-*, así que sigue funcionando al cerrar el navegador.</p></div><div class="card"><h3>Diseño de escritorio</h3><p>En ventanas de 480 px o más con ratón (por debajo de 1100 px la barra y el panel flotan sobre la página): barra lateral con agentes en vivo e historial, la conversación en el centro y un panel de contexto opcional. Con atajos de teclado.</p></div><div class="card"><h3>Inicio</h3><p>Sin nada abierto ves una página tranquila: un compositor que lanza un agente en la carpeta que elijas, lo que necesita tu atención, lo que está en marcha, tus proyectos recientes con rama y cambios y, si quieres, tus pull requests e incidencias de GitHub.</p></div><div class="card"><h3>Panel de contexto y transparencia</h3><p>Mira lo que ha hecho una sesión: modelo, carpeta, rama de git, tokens, llamadas a herramientas, archivos leídos, editados o escritos, trabajo en segundo plano. Se lee solo del transcript local; lo que un agente no registra aparece como no disponible, nunca inventado.</p></div><div class="card"><h3>Aprobaciones</h3><p>Cuando un agente pide permiso, la petición aparece en la lista y en el chat para responder desde el navegador. Atlas Command nunca desactiva las aprobaciones.</p></div><div class="card"><h3>Historial y restauración</h3><p>Consulta conversaciones anteriores agrupadas por fecha y búscalas. Las sesiones que estaban abiertas antes de un apagado se restauran sin gastar tokens.</p></div><div class="card"><h3>Extensiones</h3><p>Deja un archivo .js en una carpeta y se carga en la página. Una pequeña API window.Atlas expone el estado de los agentes y la visibilidad.</p></div><div class="card"><h3>Seguridad primero</h3><p>Solo loopback por defecto, token y cookie, comprobaciones de Host y Origin, sin opciones peligrosas de saltarse permisos. Solo biblioteca estándar de Python.</p></div><div class="card"><h3>Funciona en el móvil</h3><p>Las ventanas estrechas y los dispositivos táctiles usan un diseño de móvil con las mismas sesiones, para responder una aprobación desde el sofá.</p></div></div><h2>Capturas</h2><p class="muted">Todas las capturas usan datos de demostración sintéticos.</p><div class="shots"><figure><img src="../img/desktop-context.png" alt="Vista de escritorio de Atlas Command en modo oscuro con una conversación y el panel de contexto" loading="lazy"><figcaption>Diseño de escritorio con el panel de contexto abierto</figcaption></figure><figure><img src="../img/desktop-light.png" alt="Vista de escritorio de Atlas Command en modo claro con una conversación" loading="lazy"><figcaption>El modo claro sigue el ajuste del sistema</figcaption></figure></div><div class="shots two"><figure><img src="../img/new-chat.png" alt="Pantalla de chat nuevo de Atlas Command con botones de Claude, Codex y Gemini" loading="lazy"><figcaption>Empieza un chat nuevo con el agente que elijas</figcaption></figure><figure><img src="../img/mobile-chat.png" alt="Atlas Command en un móvil mostrando una conversación" loading="lazy"><figcaption>El diseño de móvil</figcaption></figure></div><h2>Inicio rápido</h2><p>Necesita Linux, Python 3.10+, <code>tmux</code> y al menos una CLI de agente instalada y con sesión iniciada. Detalles en la <a href="install.html">página de instalación</a>.</p><div class="code"><button class="copy" type="button" data-copy></button><pre><code>git clone &lt;repository-url&gt; atlas-command
-cd atlas-command
-python3 atlas_command.py serve
-# in another terminal:
-./atlas-command url</code></pre></div>
-</main>
-<footer class="wrap foot"><p>Atlas Command es un proyecto independiente. Claude Code, Codex y Gemini CLI son productos de sus respectivos titulares y se usan aquí solo para describir la compatibilidad.</p></footer>
+<body class="lp">
+<a class="skip" href="#inicio">Saltar al contenido</a>
+<div class="page">
+<header class="hd">
+<a class="brand" href="#inicio"><svg width="30" height="30" viewBox="0 0 64 64" aria-hidden="true"><circle class="ring" cx="32" cy="32" r="14" fill="none" stroke-width="5.5"/><line class="axis" x1="32" y1="10" x2="32" y2="54" stroke-width="5.5" stroke-linecap="round"/></svg><span>adrar</span></a>
+<button type="button" class="menu" aria-label="Abrir el menú" aria-expanded="false" aria-controls="nav"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h14M3 10h14M3 14h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+<nav id="nav" aria-label="Principal"><a href="#por-que">Por qué adrar</a><a href="quickstart.html">Documentación</a><a href="security.html">Seguridad</a><a href="https://github.com/ihabfallahy2/adrar">GitHub</a><button type="button" class="theme" aria-label="Cambiar entre tema claro y oscuro"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"/></svg></button><a class="lang" href="../index.html" hreflang="en" lang="en">EN</a></nav>
+</header>
+
+<section id="inicio" class="hero">
+<div class="band" aria-hidden="true">ⴰⴷⵔⴰⵔ</div>
+<div class="hero-in">
+<div class="hero-txt">
+<p class="eyebrow"><span>ⴰⴷⵔⴰⵔ</span></p>
+<h1>Todos tus agentes, vistos desde la cumbre.</h1>
+<p class="lead">Ejecuta Claude Code, Codex y Gemini CLI lado a lado en un único espacio de trabajo local, con las suscripciones que ya tienes. Ves qué hace cada uno, le respondes y lanzas el siguiente desde el navegador.</p>
+<div class="btns"><a class="b1" href="quickstart.html">Empezar</a><a class="b2" href="https://github.com/ihabfallahy2/adrar">Ver el código</a></div>
+<p class="req">Python 3.10+ · solo la librería estándar · Linux y tmux</p>
+</div>
+<div class="hero-sym"><svg class="herosvg" viewBox="0 0 64 64" role="img" aria-label="El símbolo de adrar: la ⴰ, un círculo pequeño, crece hasta la ⵔ y un trazo la atraviesa"><circle class="ring a1" cx="32" cy="32" r="14" fill="none" stroke-width="4.5"/><line class="axis a2" x1="32" y1="10" x2="32" y2="54" stroke-width="4.5" stroke-linecap="round"/><path class="ring a1" d="M26.2 44.7 A14 14 0 0 0 37.8 44.7" fill="none" stroke-width="4.5"/></svg></div>
+</div>
+</section>
+
+<section class="states" aria-label="Estados de los agentes">
+<div class="in"><h2>Sabes cómo va cada agente sin abrirlo.</h2><div class="stg"><div class="stc"><svg width="44" height="44" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="14" fill="none" stroke="#E0A84E" stroke-width="5" style="transform-origin: 32px 32px; animation: bre 3s ease-in-out infinite"/><line x1="32" y1="10" x2="32" y2="54" stroke="#F3EDE6" stroke-width="5" stroke-linecap="round"/></svg><span>Trabajando</span></div><div class="stc"><svg width="44" height="44" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="14" fill="none" stroke="#8DB4DC" stroke-width="5"/><line x1="32" y1="10" x2="32" y2="19.5" stroke="#F3EDE6" stroke-width="5" stroke-linecap="round" style="transform-origin: 32px 14.75px; animation: stk 1.4s ease-in-out infinite"/><line x1="32" y1="27.5" x2="32" y2="36.5" stroke="#F3EDE6" stroke-width="5" stroke-linecap="round" style="transform-origin: 32px 32px; animation: stk 1.4s ease-in-out .18s infinite"/><line x1="32" y1="44.5" x2="32" y2="54" stroke="#F3EDE6" stroke-width="5" stroke-linecap="round" style="transform-origin: 32px 49.25px; animation: stk 1.4s ease-in-out .36s infinite"/></svg><span>Te espera</span></div><div class="stc"><svg width="44" height="44" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="14" fill="none" stroke="#A3C76A" stroke-width="5"/><line x1="32" y1="10" x2="32" y2="54" stroke="#F3EDE6" stroke-width="5" stroke-linecap="round"/><path d="M33 9 L46 13.5 L33 18 Z" fill="#A3C76A" style="transform-origin: 33px 13.5px; animation: flg 1.6s ease-in-out infinite"/></svg><span>Terminado</span></div><div class="stc"><svg width="44" height="44" viewBox="0 0 64 64" aria-hidden="true"><g style="animation: shk 2.6s ease-in-out infinite"><circle cx="32" cy="32" r="14" fill="none" stroke="#E5675A" stroke-width="5"/><line x1="32" y1="10" x2="32" y2="54" stroke="#F3EDE6" stroke-width="5" stroke-linecap="round"/></g></svg><span>Error</span></div><div class="stc"><svg width="44" height="44" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="14" fill="none" stroke="#8A7B6C" stroke-width="5" style="transform-origin: 32px 32px; animation: sca 5s cubic-bezier(.6,0,.2,1) infinite"/><line x1="32" y1="10" x2="32" y2="54" stroke="#A8998A" stroke-width="5" stroke-linecap="round" style="animation: slp 5s cubic-bezier(.6,0,.2,1) infinite"/></svg><span>Libre</span></div></div></div>
+</section>
+
+<section class="feat"><div class="in cards"><div class="card"><span class="tif">ⴰ</span><h3>Lado a lado</h3><p>Claude Code, Codex y Gemini CLI en sesiones de tmux. Lees lo que hace cada uno, le mandas texto o teclas y adjuntas archivos.</p></div><div class="card"><span class="tif">ⴷ</span><h3>Nada que instalar</h3><p>Un servidor con la librería estándar de Python y una interfaz de JavaScript sin dependencias. Clonas, arrancas y listo.</p></div><div class="card"><span class="tif">ⵔ</span><h3>En tu máquina</h3><p>Escucha solo en local por defecto, con un token de acceso. GitHub es opcional y pasa por tu propio <code>gh</code>.</p></div></div></section>
+
+<section id="por-que" class="why">
+<div class="in why-in">
+<div class="why-txt"><p class="kick"><span>ⴷ</span>Por qué adrar</p><h2>Una montaña desde la que se ve todo el valle.</h2><p class="why-p">En amazigh, <em>adrar</em> significa montaña. El símbolo sale de sus letras: el círculo es la ⵔ, la <em>r</em> de adrar, y el trazo que la atraviesa es el eje de la montaña. La ⴷ tiene forma de pico. Cuando un agente está libre, el trazo se recoge y el círculo encoge hasta la ⴰ.</p></div>
+<div class="tiles" aria-hidden="true"><div class="tile"><span class="sw"><span class="tf">ⴰ</span><span class="la">a</span></span></div><div class="tile"><span class="sw"><span class="tf" style="animation-delay:0.15s">ⴷ</span><span class="la" style="animation-delay:0.15s">d</span></span></div><div class="tile dk"><span class="sw"><span class="tf" style="animation-delay:0.30s">ⵔ</span><span class="la" style="animation-delay:0.30s">r</span></span></div><div class="tile"><span class="sw"><span class="tf" style="animation-delay:0.45s">ⴰ</span><span class="la" style="animation-delay:0.45s">a</span></span></div><div class="tile"><span class="sw"><span class="tf" style="animation-delay:0.60s">ⵔ</span><span class="la" style="animation-delay:0.60s">r</span></span></div></div>
+</div>
+</section>
+
+<section id="instalar" class="inst">
+<div class="in inst-in">
+<div class="inst-txt"><h2>En marcha en un minuto.</h2><p>Clona el repositorio, arranca el servidor y abre el enlace que imprime. Para lanzar un agente desde el terminal y seguirlo en la web, usa <code>adrar-run</code>.</p><a href="install.html">Guía de instalación →</a></div>
+<div class="term"><div><span class="pr">$</span> git clone https://github.com/ihabfallahy2/adrar adrar</div><div><span class="pr">$</span> cd adrar &amp;&amp; <span class="cm">./adrar</span> serve</div><div><span class="pr">$</span> <span class="cm">./adrar</span> url</div><div class="out">http://127.0.0.1:8765/?token=…</div><div><span class="pr">$</span> <span class="cm">./adrar-run</span> claude</div></div>
+</div>
+</section>
+
+<footer class="ft">
+<div class="wm" aria-hidden="true">ⴰⴷⵔⴰⵔ</div>
+<div class="ft-in">
+<div class="ft-l"><div class="ft-brand"><svg width="30" height="30" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="14" fill="none" stroke="#E0A84E" stroke-width="5.5"/><line x1="32" y1="10" x2="32" y2="54" stroke="#F3EDE6" stroke-width="5.5" stroke-linecap="round"/></svg><span>adrar</span></div><span class="ft-th"><span class="ft-tif" aria-hidden="true">ⵜⴰⵏⵎⵎⵉⵔⵜ</span><span class="ft-t">Gracias por probar adrar</span></span><span class="ft-o">Código abierto. Hecho para trabajar con agentes desde tu propia máquina.</span></div>
+<nav class="ft-nav" aria-label="Pie"><div><strong>Documentación</strong><a href="quickstart.html">Inicio rápido</a><a href="install.html">Instalación</a><a href="configuration.html">Configuración</a><a href="automations.html">Automatizaciones</a></div><div><strong>Proyecto</strong><a href="https://github.com/ihabfallahy2/adrar">GitHub</a><a href="security.html">Seguridad</a><a href="extensions.html">Extensiones</a></div></nav>
+</div>
+</footer>
+</div>
 </body>
 </html>

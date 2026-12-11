@@ -66,22 +66,22 @@ const sock = `nv${process.pid}`;
 const mkTerm = (name, cwd, body) => spawnSync("tmux", ["-L", sock, "new-session", "-d", "-s", name, "-c", cwd, "-x", "100", "-y", "30", "sh", "-c", `printf '%s\\n' ${body}; sleep 600`]);
 // alpha's terminal must be the newest so that alpha is the first folder; tmux stamps creation in whole seconds,
 // so wait for the next second instead of relying on both landing in the same one
-mkTerm("atlas-claude-work", repos.beta, `'✻ Refactoring the parser… (12s · esc to interrupt)'`);
+mkTerm("adrar-claude-work", repos.beta, `'✻ Refactoring the parser… (12s · esc to interrupt)'`);
 { const s0 = Math.floor(Date.now() / 1000); while (Math.floor(Date.now() / 1000) === s0) await sleep(50); }
-mkTerm("atlas-claude-wait", repos.alpha, `'Do you want to run rm -rf build?' '❯ 1. Yes' '  2. No'`);
-const base = { ...process.env, GIT_CEILING_DIRECTORIES: tmp, HOME: tmp, XDG_CONFIG_HOME: `${tmp}/c`, XDG_STATE_HOME: `${tmp}/s`, ATLAS_TMUX_SOCKET: sock, PATH: `${tmp}/bin:${process.env.PATH}` };
+mkTerm("adrar-claude-wait", repos.alpha, `'Do you want to run rm -rf build?' '❯ 1. Yes' '  2. No'`);
+const base = { ...process.env, GIT_CEILING_DIRECTORIES: tmp, HOME: tmp, XDG_CONFIG_HOME: `${tmp}/c`, XDG_STATE_HOME: `${tmp}/s`, ADRAR_TMUX_SOCKET: sock, PATH: `${tmp}/bin:${process.env.PATH}` };
 const results = []; let srv, ch, port;
 const check = (name, ok, extra = "") => { results.push({ name, ok: !!ok, extra }); console.log(`${ok ? "PASS" : "FAIL"} ${name} ${extra}`); };
 function start(github) {
-  port = freePort(); const env = { ...base }; if (github) env.ATLAS_GITHUB = "1"; else delete env.ATLAS_GITHUB;
-  srv = spawn("/usr/bin/python3", [path.join(root, "atlas_command.py"), "serve", "--port", String(port)], { env, stdio: "ignore" });
+  port = freePort(); const env = { ...base }; if (github) env.ADRAR_GITHUB = "1"; else delete env.ADRAR_GITHUB;
+  srv = spawn("/usr/bin/python3", [path.join(root, "adrar.py"), "serve", "--port", String(port)], { env, stdio: "ignore" });
 }
-function done(code) { try { ch && ch.kill(); } catch {} try { srv && srv.kill(); } catch {} spawnSync("tmux", ["-L", sock, "kill-server"]); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); fs.rmSync(tmpWork, { recursive: true, force: true }); process.exit(code); }
+function done(code) { try { ch && process.kill(-ch.pid, "SIGKILL"); spawnSync("sleep", ["0.3"]); } catch {} try { srv && srv.kill(); } catch {} spawnSync("tmux", ["-L", sock, "kill-server"]); try { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch (e) { console.error(`warning: could not remove ${e.path || "a temporary directory"}: ${e.code}`); } try { fs.rmSync(tmpWork, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch (e) { console.error(`warning: could not remove ${e.path || "a temporary directory"}: ${e.code}`); } process.exit(code); }
 let errs = [];
 try {
   start(true);
-  let tok = ""; for (let i = 0; i < 50 && !tok; i++) { await sleep(200); try { tok = fs.readFileSync(`${tmp}/c/atlas-command/token`, "utf8").trim(); } catch {} }
-  ch = spawn("/usr/bin/chromium", ["--headless=new", "--no-sandbox", "--disable-gpu", `--remote-debugging-port=0`, `--user-data-dir=${tmp}/prof`, "about:blank"], { stdio: "ignore" });
+  let tok = ""; for (let i = 0; i < 50 && !tok; i++) { await sleep(200); try { tok = fs.readFileSync(`${tmp}/c/adrar/token`, "utf8").trim(); } catch {} }
+  ch = spawn("/usr/bin/chromium", ["--headless=new", "--no-sandbox", "--disable-gpu", `--remote-debugging-port=0`, `--user-data-dir=${tmp}/prof`, "about:blank"], { stdio: "ignore", detached: true });
   const list = await devtoolsPages(`${tmp}/prof`);
   const ws = new WebSocket(list.find(x => x.type === "page").webSocketDebuggerUrl); await new Promise(r => (ws.onopen = r));
   let id = 0; const pend = new Map();
@@ -95,15 +95,15 @@ try {
   const shot = async n => fs.writeFileSync(path.join(out, n), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).result.data, "base64"));
   const waitFor = async (expr, ms = 12000) => { for (let t = 0; t < ms; t += 250) { try { if (await ev(expr)) return true; } catch {} await sleep(250); } return false; };
   await send("Runtime.enable"); await send("Page.enable"); await send("Log.enable");
-  await send("Network.enable"); await send("Network.setExtraHTTPHeaders", { headers: { "X-Atlas-Token": tok } });
+  await send("Network.enable"); await send("Network.setExtraHTTPHeaders", { headers: { "X-Adrar-Token": tok } });
   await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
   const load = async (lang, dark) => {
     await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: dark ? "dark" : "light" }] });
     await send("Page.navigate", { url: `http://127.0.0.1:${port}/` }); await sleep(800);
-    await ev(`localStorage.setItem("atlas.lang",${j(lang)});localStorage.removeItem("atlas.sbAuto");localStorage.removeItem("atlas.sbTmpOn");localStorage.removeItem("atlas.sbCol")`);
+    await ev(`localStorage.setItem("adrar.lang",${j(lang)});localStorage.removeItem("adrar.sbAuto");localStorage.removeItem("adrar.sbTmpOn");localStorage.removeItem("adrar.sbCol")`);
     await send("Page.navigate", { url: "about:blank" }); await sleep(200);
     await send("Page.navigate", { url: `http://127.0.0.1:${port}/` });
-    await waitFor(`window.Atlas&&AtlasUI.visible!==undefined`); await ev(`Atlas.setVisibility(true)`);
+    await waitFor(`window.Adrar&&AdrarUI.visible!==undefined`); await ev(`Adrar.setVisibility(true)`);
     await waitFor(`document.querySelectorAll('.d-fold').length>0&&document.querySelectorAll('.d-row.d-wait').length>0`, 20000); await sleep(600);
   };
   const keyEv = (code, o = {}) => ev(`document.dispatchEvent(new KeyboardEvent('keydown',{code:${j(code)},altKey:${!!o.alt},ctrlKey:${!!o.ctrl},bubbles:true,cancelable:true}))`);
@@ -113,19 +113,20 @@ try {
   // the sidebar retries a failed PR map only after 30 s: wait past one retry, and say why if it never came
   const prReady = await waitFor(`!!SB.pr&&!SB.pr.loading&&document.querySelector('.d-pr.open')&&document.querySelector('.d-pr.merged')`, 40000); await sleep(400);
   check("PR map loaded in the sidebar", prReady, prReady ? "" : await ev(`JSON.stringify({pr:SB.pr,proj:!!SB.proj,github:SB.proj&&SB.proj.github,rt:SB.rt,now:Date.now()})`) + " " + errs.join(" | "));
-  check("nav items: Home, My work, Automations, Repositories, Search", await ev(`[...document.querySelectorAll('.d-nav .d-ni .d-nt')].map(e=>e.textContent).join()`) === "Home,My work,Automations,Repositories,Search");
-  check("nav shortcuts", await ev(`[...document.querySelectorAll('.d-nav .d-ni kbd')].map(e=>e.textContent).join()`) === "Alt H,Alt M,Alt A,Alt R,Ctrl K");
+  check("top bar tabs: Agents, My work, Repositories, History, Automations", await ev(`[...document.querySelectorAll('#top .tb-tabs .tb-tab')].map(e=>e.textContent).join()`) === "Agents,My work,Repositories,History,Automations");
+  check("the sidebar keeps only the session list (no nav items, no Settings entry)", await ev(`!document.querySelector('#dsk-side .d-nav,#dsk-side .d-ni,#dsk-side .d-set,#dsk-side .d-foot')&&!!document.querySelector('#top .tb-gear')`));
+  check("nav shortcuts", await ev(`[...document.querySelectorAll('#top .tb-tab')].map(e=>(/\\(([^)]+)\\)/.exec(e.title)||[])[1]||"").join()`) === "Alt+H,Alt+M,Alt+R,,Alt+A");
   check("Home has no right-hand panel", await ev(`document.documentElement.classList.contains('ctx-idle') && getComputedStyle(document.querySelector('#dsk-ctx')).display === 'none' && getComputedStyle(document.querySelector('.d-fab-ctx')).display === 'none'`));
   check("old controls are gone", await ev(`!document.querySelector('input.d-search,.d-grpf,.d-agf,.d-new,.d-top')`));
-  check("header has name, back, forward, collapse", await ev(`document.querySelector('.d-brand').textContent`) === "Atlas Command" && await ev(`document.querySelectorAll('.d-hbs .d-ib').length`) === 3);
+  check("top bar has the name; the sidebar header has back, forward, collapse", await ev(`document.querySelector('#top .tb-word').textContent`) === "adrar" && await ev(`document.querySelectorAll('.d-hbs .d-ib').length`) === 3);
   check("Sessions header with filter and new", await ev(`document.querySelector('.d-sech').textContent`) === "Sessions" && await ev(`!!document.querySelector('.d-sech .d-filt')&&!!document.querySelector('.d-sech .d-plus')`));
   const folders = await ev(`[...document.querySelectorAll('.d-fold')].map(e=>e.querySelector('.d-tt').textContent+(e.classList.contains('d-l1')?'^':'')).join()`);
   check("project folders with worktrees nested under their repository", folders === "alpha,alpha-wt-1^,alpha-wt-2^,beta,plain,gamma,delta", folders);
   check("rows are one line of 34 px", await ev(`[...document.querySelectorAll('.d-row')].every(r=>Math.round(r.getBoundingClientRect().height)===34)`));
   check("session in worktree sits two levels down", await ev(`!!document.querySelector('.d-fold.d-l1 + .d-row.d-l2, .d-frow:has(.d-l1) + .d-row.d-l2')`));
-  check("working agent shows a spinner, waiting agent an amber dot", await ev(`!!document.querySelector('.d-row .d-ic .mspin')`) && await ev(`!!document.querySelector('.d-row.d-wait .d-ic .d-dot.wait')`));
+  check("working agent shows a working symbol, waiting agent a waiting symbol", await ev(`!!document.querySelector('.d-row .d-ic .k-si[data-state=working]')`) && await ev(`!!document.querySelector('.d-row.d-wait .d-ic .k-si[data-state=waiting]')`));
   check("session icons: open PR, merged PR, branch, no agent section", await ev(`!!document.querySelector('.d-pr.open')&&!!document.querySelector('.d-pr.merged')`) && await ev(`document.querySelectorAll('.d-row .d-ic svg').length`) > 3 && await ev(`![...document.querySelectorAll('.d-sec')].length`), await ev(`JSON.stringify(SB.pr)`));
-  check("live idle agents carry a green mark", await ev(`document.querySelectorAll('.d-term .d-live, .d-term .d-ic .mspin, .d-term .d-ic .d-dot').length`) >= 2);
+  check("live idle agents carry the free symbol", await ev(`document.querySelectorAll('.d-term .d-live .k-si[data-state=free], .d-term .d-ic .k-si[data-state=working], .d-term .d-ic .k-si[data-state=waiting]').length`) >= 2);
   const hov = await ev(`(()=>{const r=document.querySelector('.d-row:not(.d-term)');return !!r.querySelector('.d-tm')&&!!r.querySelector('.d-more')})()`);
   check("rows have time and a hover menu button", hov);
   // sessions that share a title collapse into one row with a count; it expands, and every row stays on one line
@@ -133,12 +134,12 @@ try {
   await ev(`document.querySelector('.d-grp').click()`); await sleep(300);
   await shot("tree-group.png");
   check("the group expands to its sessions, still one line each", await ev(`document.querySelectorAll('.d-grp + .d-row.d-l2').length`) === 1 && await ev(`document.querySelectorAll('.d-grp ~ .d-row.d-l2').length`) >= 2 && await ev(`[...document.querySelectorAll('.d-row')].every(r=>Math.round(r.getBoundingClientRect().height)===34)`));
-  check("group expansion is remembered in localStorage", await ev(`Object.keys(JSON.parse(localStorage.getItem('atlas.sbGrp')||'{}')).length`) === 1);
+  check("group expansion is remembered in localStorage", await ev(`Object.keys(JSON.parse(localStorage.getItem('adrar.sbGrp')||'{}')).length`) === 1);
   await ev(`document.querySelector('.d-grp').click()`); await sleep(300);
   check("the group collapses again", await ev(`document.querySelector('.d-grp').getAttribute('aria-expanded')`) === "false" && await ev(`document.querySelectorAll('.d-grp ~ .d-row.d-l2').length`) === 0);
   // collapsing a folder with a waiting agent leaves an amber dot on it
   await ev(`document.querySelector('.d-fold').click()`); await sleep(250);
-  check("collapsed folder shows amber dot for a waiting agent", await ev(`document.querySelector('.d-fold').getAttribute('aria-expanded')`) === "false" && await ev(`!!document.querySelector('.d-fold > .d-dot.wait')`));
+  check("collapsed folder shows the waiting symbol for a waiting agent", await ev(`document.querySelector('.d-fold').getAttribute('aria-expanded')`) === "false" && await ev(`!!document.querySelector('.d-fold > .d-fw .k-si[data-state=waiting]')`));
   await shot("sidebar-collapsed.png");
   await ev(`document.querySelector('.d-fold').click()`); await sleep(250);
   await shot("sidebar-dark.png");
@@ -159,7 +160,7 @@ try {
   // ---- history arrows and shortcuts
   check("back and forward start disabled", await ev(`document.querySelector('.d-back').disabled&&document.querySelector('.d-fwd').disabled`));
   await keyEv("KeyM", { alt: true }); await sleep(900);
-  check("Alt+M opens My work", await ev(`topOf(tab)?.page`) === "mywork" && await ev(`document.querySelector('.d-mywork').classList.contains('sel')&&!document.querySelector('.d-home').classList.contains('sel')`));
+  check("Alt+M opens My work", await ev(`topOf(tab)?.page`) === "mywork" && await ev(`document.querySelector('.tb-tab[data-tb=mywork]').classList.contains('on')&&!document.querySelector('.tb-tab[data-tb=agents]').classList.contains('on')`));
   await waitFor(`document.querySelectorAll('.hm-it').length>0`);
   const wk = []; for (let i = 0; i < 3; i++) { await ev(`document.querySelectorAll('.pg-seg button')[${i}].click()`); await sleep(200); wk.push(await ev(`document.querySelectorAll('.pg-rows .hm-it').length`)); }
   check("My work page: three segments with their lists", wk.join() === "2,1,1", wk.join());
@@ -170,7 +171,7 @@ try {
   await ev(`PG.wrepo="";document.querySelectorAll('.pg-seg button')[0].click()`); await sleep(300);
   await shot("mywork-page.png");
   await keyEv("KeyR", { alt: true }); await sleep(900);
-  check("Alt+R opens Repositories", await ev(`topOf(tab)?.page`) === "repos" && await ev(`document.querySelector('.d-repos').classList.contains('sel')`));
+  check("Alt+R opens Repositories", await ev(`topOf(tab)?.page`) === "repos" && await ev(`document.querySelector('.tb-tab[data-tb=repos]').classList.contains('on')`));
   await waitFor(`document.querySelectorAll('.pg-repo-row').length>=4`);
   const names2 = await ev(`[...document.querySelectorAll('.pg-repo-row .hm-rt')].map(e=>e.textContent).join()`);
   check("Repositories page lists every local repository (worktrees nested)", names2 === "alpha,beta,gamma,delta", names2);
@@ -180,7 +181,7 @@ try {
   await waitFor(`document.querySelectorAll('.pg-main .wb-card').length>=4`, 15000);
   check("repository page: header, worktrees, branches, releases, milestones, activity", await ev(`document.querySelector('.pg-h h1').textContent`) === "alpha" && await ev(`document.querySelectorAll('.pg-main .wb-card').length`) === 4 && await ev(`/Worktrees/.test(document.querySelector('.pg-main').textContent)`) && /Alpha project/.test(await ev(`document.querySelector('.pg-main').textContent`)) && /v1.0/.test(await ev(`document.querySelector('.pg-main').textContent`)));
   check("repository page is full width in the main area", await ev(`document.querySelector('.pg-in').getBoundingClientRect().width`) > 700);
-  check("Repositories stays selected on a repository page", await ev(`document.querySelector('.d-repos').classList.contains('sel')`));
+  check("Repositories stays selected on a repository page", await ev(`document.querySelector('.tb-tab[data-tb=repos]').classList.contains('on')`));
   await ev(`document.querySelector('.pg-srch .pg-q').value='nav';document.querySelector('.pg-srch .pg-q').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))`); await sleep(1500);
   check("repository page: PR search", /Nav tree/.test(await ev(`document.querySelector('.pg-res').textContent`)), await ev(`document.querySelector('.pg-res').textContent`));
   await ev(`store.set("ctx",false);dskFlag("ctx-on",false);dskEls.tgC.setAttribute("aria-pressed","false");ctxSync()`); await sleep(300);
@@ -194,15 +195,15 @@ try {
   check("back returns to Repositories", await ev(`topOf(tab)?.page`) === "repos");
   await ev(`document.querySelector('.d-fwd').click()`); await sleep(900);
   check("forward returns to the repository page", await ev(`topOf(tab)?.page`) === "repo");
-  await ev(`document.querySelector('.d-nav .d-home').click()`); await sleep(900);
-  check("Home item returns to Home", await ev(`!topOf(tab)`) && await ev(`document.querySelector('.d-home').classList.contains('sel')`));
+  await ev(`document.querySelector('.tb-tab[data-tb=agents]').click()`); await sleep(900);
+  check("Home item returns to Home", await ev(`!topOf(tab)`) && await ev(`document.querySelector('.tb-tab[data-tb=agents]').classList.contains('on')`));
   // closing a chat with Esc is recorded in the history, so Back returns to it
   await ev(`document.querySelector('.d-row:not(.d-term):not(.d-grp)').click()`); await sleep(900);
   const opened = await ev(`topOf(tab)?.id`);
   await ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))`); await sleep(900);
   check("Esc closes the chat", opened && await ev(`!topOf(tab)`));
   check("Back after Esc returns to the closed chat", (await ev(`document.querySelector('.d-back').click()`), await sleep(900), await ev(`topOf(tab)?.id`) === opened));
-  await ev(`document.querySelector('.d-nav .d-home').click()`); await sleep(900);
+  await ev(`document.querySelector('.tb-tab[data-tb=agents]').click()`); await sleep(900);
   // closing a chat with Esc is recorded like other navigation
   await ev(`openSess(cache.sessions[0].id)`); await sleep(900);
   const nh = await ev(`NAV.h.length`);
@@ -229,15 +230,15 @@ try {
   check("back from a session returns to Home", await ev(`!topOf(tab)`));
   await keyEv("KeyH", { alt: true }); await sleep(500);
   // keyboard: arrows in the palette
-  await ev(`document.querySelector('.d-nav [data-nav=search]').click()`); await sleep(500);
+  await keyEv("KeyK", { ctrl: true }); await sleep(500);
   await ev(`document.querySelector('.sp-in').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}))`);
-  check("Search item opens the palette and arrows move the selection", await ev(`document.querySelectorAll('.sp-row')[1].classList.contains('on')`));
+  check("Ctrl+K opens the palette and arrows move the selection", await ev(`document.querySelectorAll('.sp-row')[1].classList.contains('on')`));
   await ev(`document.querySelector('.k-sheet .k-sclose')?.click()`); await waitFor(`!document.querySelector('.sp')`, 4000);
   check("palette closes", await ev(`!document.querySelector('.sp')`));
   // light, Spanish
   await load("es", false);
   await waitFor(`!!SB.pr&&!SB.pr.loading&&document.querySelector('.d-pr.open')&&document.querySelector('.d-pr.merged')`, 25000); await sleep(300);
-  check("Spanish labels", await ev(`[...document.querySelectorAll('.d-nav .d-nt')].map(e=>e.textContent).join()`) === "Inicio,Mi trabajo,Automatizaciones,Repositorios,Buscar" && await ev(`document.querySelector('.d-sech').textContent`) === "Sesiones");
+  check("Spanish labels", await ev(`[...document.querySelectorAll('#top .tb-tab')].map(e=>e.textContent).join()`) === "Agentes,Mi trabajo,Repositorios,Historial,Automatizaciones" && await ev(`document.querySelector('.d-sech').textContent`) === "Sesiones");
   await shot("sidebar-light.png");
   // narrow desktop windows keep the desktop shell
   for (const w of [900, 560]) {
@@ -247,19 +248,19 @@ try {
     check(`${w} px: sidebar hidden until asked, page uses the full width`, await ev(`getComputedStyle(document.querySelector('#dsk-side')).visibility === 'hidden' && document.querySelector('.tabv').getBoundingClientRect().width >= innerWidth - 2`));
     await ev(`document.querySelector('.d-fab-side').click()`); await sleep(400);
     check(`${w} px: the toggle opens the sidebar as an overlay`, await ev(`getComputedStyle(document.querySelector('#dsk-side')).visibility === 'visible' && document.querySelector('.tabv').getBoundingClientRect().width >= innerWidth - 2`));
-    await ev(`document.querySelector('.d-ni').click()`); await sleep(400);
-    check(`${w} px: choosing an item closes the overlay`, await ev(`!document.documentElement.classList.contains('side-ov')`));
+    await ev(`document.querySelector('.tb-tab[data-tb=agents]').click()`); await sleep(400);
+    check(`${w} px: choosing a top bar tab closes the overlay`, await ev(`!document.documentElement.classList.contains('side-ov')`));
   }
   await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false }); await ev(`dispatchEvent(new Event("resize"))`); await sleep(600);
   check("back to wide: sidebar is a column again", await ev(`!document.documentElement.classList.contains('narrow') && getComputedStyle(document.querySelector('#dsk-side')).position === 'relative'`));
   // GitHub off: navigation and pages still work
   srv.kill(); await sleep(500); start(false); errs = [];
-  for (let i = 0; i < 50; i++) { try { if ((await fetch(`http://127.0.0.1:${port}/api/agents`, { headers: { "X-Atlas-Token": tok } })).ok) break; } catch {} await sleep(200); }
+  for (let i = 0; i < 50; i++) { try { if ((await fetch(`http://127.0.0.1:${port}/api/agents`, { headers: { "X-Adrar-Token": tok } })).ok) break; } catch {} await sleep(200); }
   await load("en", true);
   await sleep(1500);
   check("no GitHub: no PR icons, branch icons stay", await ev(`!document.querySelector('.d-pr')`) && await ev(`document.querySelectorAll('.d-row .d-ic svg').length`) > 2);
   await ev(`pgOpen("mywork")`); await sleep(1200);
-  check("no GitHub: My work explains how to enable it", /ATLAS_GITHUB/.test(await ev(`document.querySelector('.pg-in').textContent`)));
+  check("no GitHub: My work explains how to enable it", /ADRAR_GITHUB/.test(await ev(`document.querySelector('.pg-in').textContent`)));
   await ev(`pgOpen("repos")`); await sleep(1200);
   check("no GitHub: Repositories still lists the local ones", await ev(`document.querySelectorAll('.pg-repo-row').length`) === 4);
   await ev(`document.querySelector('.pg-repo-row').click()`); await waitFor(`document.querySelector('.pg-h h1')?.textContent==='alpha'`, 6000);

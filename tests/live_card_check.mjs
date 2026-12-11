@@ -11,7 +11,7 @@ import { devtoolsPages } from "./lib/devtools.mjs";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), "live-"));
 fs.mkdirSync(out, { recursive: true });
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "atlas-live-"));
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "adrar-live-"));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const port = +spawnSync("python3", ["-c", "import socket;s=socket.socket();s.bind(('127.0.0.1',0));print(s.getsockname()[1])"]).stdout;
 const SEP = "\x1b[38;5;244m" + "─".repeat(100) + "\x1b[39m";
@@ -25,17 +25,17 @@ const screens = {
 };
 for (const [k, v] of Object.entries(screens)) fs.writeFileSync(`${tmp}/${k}.txt`, v);
 const sock = `lc${process.pid}`;
-const env = { ...process.env, HOME: tmp, XDG_CONFIG_HOME: `${tmp}/c`, XDG_STATE_HOME: `${tmp}/s`, ATLAS_TMUX_SOCKET: sock };
+const env = { ...process.env, HOME: tmp, XDG_CONFIG_HOME: `${tmp}/c`, XDG_STATE_HOME: `${tmp}/s`, ADRAR_TMUX_SOCKET: sock };
 for (const k of Object.keys(screens))
-  spawnSync("tmux", ["-L", sock, "new-session", "-d", "-s", `atlas-claude-${k}`, "-c", tmp, "-x", "100", "-y", "30", "sh", "-c", `cat ${tmp}/${k}.txt; sleep 600`], { env });
-const srv = spawn("/usr/bin/python3", [path.join(root, "atlas_command.py"), "serve", "--port", String(port)], { env, stdio: "ignore" });
+  spawnSync("tmux", ["-L", sock, "new-session", "-d", "-s", `adrar-claude-${k}`, "-c", tmp, "-x", "100", "-y", "30", "sh", "-c", `cat ${tmp}/${k}.txt; sleep 600`], { env });
+const srv = spawn("/usr/bin/python3", [path.join(root, "adrar.py"), "serve", "--port", String(port)], { env, stdio: "ignore" });
 let ch, ws;
 const check = (name, ok, extra = "") => { console.log(`${ok ? "PASS" : "FAIL"} ${name} ${extra}`); if (!ok) process.exitCode = 1; };
-function done() { try { ch && ch.kill(); } catch {} srv.kill(); spawnSync("tmux", ["-L", sock, "kill-server"]); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); process.exit(process.exitCode || 0); }
+function done() { try { ch && process.kill(-ch.pid, "SIGKILL"); spawnSync("sleep", ["0.3"]); } catch {} srv.kill(); spawnSync("tmux", ["-L", sock, "kill-server"]); try { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch (e) { console.error(`warning: could not remove ${e.path || "a temporary directory"}: ${e.code}`); } process.exit(process.exitCode || 0); }
 try {
   let tok = "";
-  for (let i = 0; i < 50 && !tok; i++) { await sleep(200); try { tok = fs.readFileSync(`${tmp}/c/atlas-command/token`, "utf8").trim(); } catch {} }
-  ch = spawn("/usr/bin/chromium", ["--headless=new", "--no-sandbox", "--disable-gpu", `--remote-debugging-port=0`, `--user-data-dir=${tmp}/prof`, "about:blank"], { stdio: "ignore" });
+  for (let i = 0; i < 50 && !tok; i++) { await sleep(200); try { tok = fs.readFileSync(`${tmp}/c/adrar/token`, "utf8").trim(); } catch {} }
+  ch = spawn("/usr/bin/chromium", ["--headless=new", "--no-sandbox", "--disable-gpu", `--remote-debugging-port=0`, `--user-data-dir=${tmp}/prof`, "about:blank"], { stdio: "ignore", detached: true });
   const list = await devtoolsPages(`${tmp}/prof`);
   ws = new WebSocket(list.find(x => x.type === "page").webSocketDebuggerUrl); await new Promise(r => (ws.onopen = r));
   let id = 0; const pend = new Map(); const errs = [];
@@ -49,13 +49,13 @@ try {
   const shot = async n => fs.writeFileSync(path.join(out, n), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).result.data, "base64"));
   const waitFor = async (expr, ms = 12000) => { for (let t = 0; t < ms; t += 250) { try { if (await ev(expr)) return true; } catch {} await sleep(250); } return false; };
   await send("Runtime.enable"); await send("Page.enable"); await send("Log.enable");
-  await send("Network.enable"); await send("Network.setExtraHTTPHeaders", { headers: { "X-Atlas-Token": tok } });
+  await send("Network.enable"); await send("Network.setExtraHTTPHeaders", { headers: { "X-Adrar-Token": tok } });
   await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   await send("Page.navigate", { url: `http://127.0.0.1:${port}/` }); await sleep(1500);
-  await ev(`localStorage.setItem("atlas.lang","en")`);
+  await ev(`localStorage.setItem("adrar.lang","en")`);
   const open = async k => { await send("Page.navigate", { url: "about:blank" }); await sleep(200);
-    await send("Page.navigate", { url: `http://127.0.0.1:${port}/#${encodeURIComponent(JSON.stringify({ tab: "home", v: [{ t: "term", name: `atlas-claude-${k}`, agent: "claude" }] }))}` });
-    await waitFor(`window.Atlas&&AtlasUI.visible!==undefined`); await ev(`Atlas.setVisibility(true)`); await waitFor(`document.querySelector('.composer textarea')`); await sleep(1800); };
+    await send("Page.navigate", { url: `http://127.0.0.1:${port}/#${encodeURIComponent(JSON.stringify({ tab: "home", v: [{ t: "term", name: `adrar-claude-${k}`, agent: "claude" }] }))}` });
+    await waitFor(`window.Adrar&&AdrarUI.visible!==undefined`); await ev(`Adrar.setVisibility(true)`); await waitFor(`document.querySelector('.composer textarea')`); await sleep(1800); };
 
   await open("idle");
   check("idle: no option buttons", await ev(`document.querySelectorAll('.ask .opt').length`) === 0);
@@ -80,7 +80,7 @@ try {
   check("Type something opens a text field", await ev(`!!document.querySelector('.ask .othrow textarea')&&document.activeElement===document.querySelector('.ask .othrow textarea')`));
   await shot("menu-type.png");
   await ev(`(()=>{const t=document.querySelector('.ask .othrow textarea');t.value="lint only";t.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}))})()`); await sleep(1200);
-  const pane = spawnSync("tmux", ["-L", sock, "capture-pane", "-p", "-t", "atlas-claude-multi"], { env }).stdout.toString();
+  const pane = spawnSync("tmux", ["-L", sock, "capture-pane", "-p", "-t", "adrar-claude-multi"], { env }).stdout.toString();
   check("the answer is typed into the agent's pane", /lint only/.test(pane), pane.split("\n").slice(-3).join(" / "));
 
   await open("work");

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="142" height="24" viewBox="0 0 142 24" role="img" aria-label="deps: stdlib only">
+  <title>deps: stdlib only</title>
+  <defs>
+    <clipPath id="r">
+      <rect width="142" height="24" rx="6"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#r)">
+    <rect width="46" height="24" fill="#2A221A"/>
+    <rect x="46" width="96" height="24" fill="#A3C76A"/>
+    <text x="23" y="16" text-anchor="middle" font-family="&quot;JetBrains Mono&quot;, ui-monospace, monospace" font-size="12" fill="#F3EDE6">deps</text>
+    <text x="94" y="16" text-anchor="middle" font-family="&quot;JetBrains Mono&quot;, ui-monospace, monospace" font-size="12" fill="#231D17">stdlib only</text>
+  </g>
+</svg>

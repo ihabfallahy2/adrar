@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# adrar serve | url [--qr] | rotate-token | status | restart | logs
+export ADRAR_CLI_NAME="${ADRAR_CLI_NAME:-$(basename "$0")}"
+DIR="$(dirname "$(readlink -f "$0")")"
+case "${1:-}" in
+  status)  systemctl --user status adrar --no-pager ;;
+  restart) systemctl --user restart adrar ;;
+  logs)    journalctl --user -u adrar -n 50 --no-pager ;;
+  *)       exec python3 "$DIR/adrar.py" "$@" ;;
+esac

@@ -20,7 +20,7 @@ class Stream:
 
     def __init__(self, port, token, name, extra=""):
         self.c = http.client.HTTPConnection("127.0.0.1", port, timeout=1)
-        self.c.request("GET", f"/api/term/stream?name={name}{extra}", headers={"X-Atlas-Token": token})
+        self.c.request("GET", f"/api/term/stream?name={name}{extra}", headers={"X-Adrar-Token": token})
         self.r = self.c.getresponse()
         self.buf = b""
         self.out = b""
@@ -67,13 +67,13 @@ class TermStream(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = Path(tempfile.mkdtemp())
-        cls.sock = f"atlas-test-{os.getpid()}"
-        cls.keys = ("HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "ATLAS_TMUX_SOCKET", "ATLAS_TMUX_PREFIX")
+        cls.sock = f"adrar-test-{os.getpid()}"
+        cls.keys = ("HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "ADRAR_TMUX_SOCKET", "ADRAR_TMUX_PREFIX")
         cls.old = {k: os.environ.get(k) for k in cls.keys}
         os.environ.update({"HOME": str(cls.tmp), "XDG_CONFIG_HOME": str(cls.tmp / "c"),
-                           "XDG_STATE_HOME": str(cls.tmp / "s"), "ATLAS_TMUX_SOCKET": cls.sock})
-        os.environ.pop("ATLAS_TMUX_PREFIX", None)
-        spec = importlib.util.spec_from_file_location("atlas_command_term", ROOT / "atlas_command.py")
+                           "XDG_STATE_HOME": str(cls.tmp / "s"), "ADRAR_TMUX_SOCKET": cls.sock})
+        os.environ.pop("ADRAR_TMUX_PREFIX", None)
+        spec = importlib.util.spec_from_file_location("adrar_term", ROOT / "adrar.py")
         cls.m = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(cls.m)
         cls.token = cls.m.get_token()
@@ -103,7 +103,7 @@ class TermStream(unittest.TestCase):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
         h = {"Content-Type": "application/json"}
         if token:
-            h["X-Atlas-Token"] = self.token
+            h["X-Adrar-Token"] = self.token
         if origin:
             h["Origin"] = origin
         c.request("POST", path, body=json.dumps(body), headers=h)
@@ -156,7 +156,7 @@ class TermStream(unittest.TestCase):
         r.read()
         self.assertEqual(r.status, 401)
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
-        c.request("GET", f"/api/term/stream?name={self.name}", headers={"X-Atlas-Token": self.token, "Host": "evil.example"})
+        c.request("GET", f"/api/term/stream?name={self.name}", headers={"X-Adrar-Token": self.token, "Host": "evil.example"})
         r = c.getresponse()
         r.read()
         self.assertEqual(r.status, 403)
