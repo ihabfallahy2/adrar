@@ -2400,7 +2400,7 @@ function sbGrip(){const g=el("div",{class:"d-grip",role:"separator","aria-orient
   g.addEventListener("dblclick",()=>{store.set("sbW",SB_W[2]);sbWidth(SB_W[2])});
   sbWidth(store.get("sbW",SB_W[2]));return g}
 function dskSync(){const w=dskWant();if(w===dsk)return;dsk=w;dskFlag("dsk",w);
-  if(w){if(!dskEls)dskBuild();else if(dskEls.home._els)hmUse(dskEls.home._els);dskFlag("side-off",!store.get("side",true));dskFlag("ctx-on",ctxOn());
+  if(w){if(!dskEls)dskBuild();else{const h=$("#d-empty");if(h&&h._els)hmUse(h._els)}dskFlag("side-off",!store.get("side",true));dskFlag("ctx-on",ctxOn());
     dskEls.tgC.setAttribute("aria-pressed",String(ctxOn()));if(tab!=="home")showTab("home");dskPaint();after()}
   else{ctxSync();phoneHome();after()}}
 document.addEventListener("keydown",e=>{if(!dsk||e.defaultPrevented||e.isComposing)return;
