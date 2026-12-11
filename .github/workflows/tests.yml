@@ -36,7 +36,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        check: [automations, embed, flow, github, home, live_card, nav, rules, runners, settings, shell, welcome, workbench, work]
+        check: [automations, chat, embed, flow, github, home, live_card, nav, rules, runners, settings, shell, welcome, workbench, work]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
