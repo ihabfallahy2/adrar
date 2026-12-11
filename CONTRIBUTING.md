@@ -41,7 +41,9 @@ python3 -m unittest discover -s tests     # twice: a test that passes once and f
 for f in tests/*.mjs; do node "$f"; done  # browser checks, one at a time
 ```
 
-The browser checks start their own isolated instance; never point them at a running installation.
+Tests use temporary HOME and XDG directories and a private tmux socket, and never start a real agent; some are
+skipped if `tmux` is missing. The browser checks start their own isolated instance; never point them at a running
+installation.
 
 ## Code of conduct
 
