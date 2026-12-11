@@ -5,7 +5,7 @@ import fs from "node:fs";
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-export async function devtoolsPages(profileDir, ms = 30000) {
+export async function devtoolsPages(profileDir, ms = 60000) {
   const end = Date.now() + ms;
   let port = 0;
   while (Date.now() < end) {

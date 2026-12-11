@@ -56,12 +56,12 @@ const srv = spawn("/usr/bin/python3", [path.join(root, "adrar.py"), "serve", "--
 let ch, ws;
 const results = [];
 const check = (name, ok, extra = "") => { results.push({ name, ok: !!ok, extra }); console.log(`${ok ? "PASS" : "FAIL"} ${name} ${extra}`); };
-function done(code) { try { ch && ch.kill(); } catch {} srv.kill("SIGKILL"); try { srvB.kill("SIGKILL"); } catch {} spawnSync("sleep", ["0.3"]); spawnSync("tmux", ["-L", sock, "kill-server"]); spawnSync("tmux", ["-L", sockB, "kill-server"]); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); process.exit(code); }
+function done(code) { try { ch && process.kill(-ch.pid, "SIGKILL"); spawnSync("sleep", ["0.3"]); } catch {} srv.kill("SIGKILL"); try { srvB.kill("SIGKILL"); } catch {} spawnSync("sleep", ["0.3"]); spawnSync("tmux", ["-L", sock, "kill-server"]); spawnSync("tmux", ["-L", sockB, "kill-server"]); try { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch (e) { console.error(`warning: could not remove ${e.path || "a temporary directory"}: ${e.code}`); } process.exit(code); }
 const errs = [];
 try {
   let tok = "", tokB = "";
   for (let i = 0; i < 50 && !(tok && tokB); i++) { await sleep(200); try { tok = fs.readFileSync(`${tmp}/c/adrar/token`, "utf8").trim(); tokB = fs.readFileSync(`${bhome}/c/adrar/token`, "utf8").trim(); } catch {} }
-  ch = spawn("/usr/bin/chromium", ["--headless=new", "--no-sandbox", "--disable-gpu", `--remote-debugging-port=0`, `--user-data-dir=${tmp}/prof`, "about:blank"], { stdio: "ignore" });
+  ch = spawn("/usr/bin/chromium", ["--headless=new", "--no-sandbox", "--disable-gpu", `--remote-debugging-port=0`, `--user-data-dir=${tmp}/prof`, "about:blank"], { stdio: "ignore", detached: true });
   const list = await devtoolsPages(`${tmp}/prof`);
   ws = new WebSocket(list.find(x => x.type === "page").webSocketDebuggerUrl); await new Promise(r => (ws.onopen = r));
   let id = 0; const pend = new Map();
@@ -135,11 +135,18 @@ try {
 
   // ---- 3. run now through the runner ----
   await click(".au-card .au-runbtn");
-  check("Run now starts a session on the runner", await waitFor(`/Running|Waiting/.test(document.querySelector('.au-card .au-last')?.textContent||'')`, 12000));
-  const bruns = await (await fetch(`http://127.0.0.1:${portB}/api/automations/runs?id=${bl[0].id}`, { headers: { "X-Adrar-Token": tokB } })).json();
+  check("Run now starts a session on the runner", await waitFor(`/Running|Waiting/.test(document.querySelector('.au-card .au-last')?.textContent||'')`, 30000));
+  // Starting the run goes through the runner and a tmux session: on a busy machine it can take a while, so wait
+  // for the history entry instead of reading it once (#207).
+  let bruns = { runs: [] };
+  for (let t = 0; t < 30000 && bruns.runs.length === 0; t += 500) {
+    try { bruns = await (await fetch(`http://127.0.0.1:${portB}/api/automations/runs?id=${bl[0].id}`, { headers: { "X-Adrar-Token": tokB } })).json(); } catch {}
+    if (bruns.runs.length === 0) await sleep(500);
+  }
   check("the run is in the runner's history", bruns.runs.length === 1);
+  await waitFor(`document.querySelector('.au-lastb')`, 15000);
   await ev(`document.querySelector('.au-lastb').click()`);
-  check("history opens a button to open the runner instance", await waitFor(`/Open on Home server/.test(document.querySelector('.au-open')?.textContent||'')`, 8000));
+  check("history opens a button to open the runner instance", await waitFor(`/Open on Home server/.test(document.querySelector('.au-open')?.textContent||'')`, 15000));
   await click(".au-back");
   await waitFor(`document.querySelector('.au-card')`, 4000);
   await clickText(".au-filter button", "This computer");

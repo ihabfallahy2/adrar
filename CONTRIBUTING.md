@@ -34,7 +34,9 @@ interface that run and watch coding-agent CLIs on your own machine.
 
 ## Checks
 
-Run them in your branch before asking for a merge:
+Every pull request runs them on GitHub (the `Tests` workflow), and a pull request merges only when they pass there;
+a failed browser check keeps its screenshots and log as a workflow artifact. Running them locally first is
+recommended (it needs Chromium at `/usr/bin/chromium`, tmux and Node 22 or newer):
 
 ```sh
 python3 -m unittest discover -s tests     # twice: a test that passes once and fails once is flaky
