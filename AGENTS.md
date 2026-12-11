@@ -52,7 +52,9 @@ before starting one, check that no other session is already working on that issu
 
 ## Required checks
 
-Run them in the branch's worktree before merging:
+The `Tests` workflow runs them on every pull request (`unit`, and one `browser (…)` job per browser check) and the
+rulesets require them, so auto-merge only merges what passed there. Run them in the branch's worktree as well before
+pushing for review, so failures show up early:
 
 ```sh
 python3 -m unittest discover -s tests     # twice: a test that passes once and fails once is flaky, fix it
