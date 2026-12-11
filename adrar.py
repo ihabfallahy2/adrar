@@ -6097,7 +6097,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Set-Cookie", self._cookie_header())
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("Referrer-Policy", "no-referrer")
-                self.send_header("Location", "/")
+                self.send_header("Location", "/?welcome=1")   # a hint for the page only; the token and the cookie are unchanged
                 self.end_headers()
                 return
         if u.path in PUBLIC:

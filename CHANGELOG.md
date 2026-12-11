@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Tifinagh greetings and a first-access welcome screen (#175)
+- One shared helper draws the small Tifinagh word above a greeting (40 % of the phrase size, ocre in light and oro in dark, `aria-hidden`); Home uses it for ⴰⵣⵓⵍ as before. The first time a browser opens the access link it shows a welcome screen as on the greetings board: the symbol, ⴰⵏⵙⵓⴼ above "Welcome to adrar" / "Te damos la bienvenida", a line saying the browser has access for 30 days and a "Go to agents" button. The token link now redirects to `/?welcome=1`; the page removes that hint at once and shows the screen only if this browser has not seen it (`localStorage` key `adrar.welcomed`). The token, the cookie and their checks are unchanged, and an unauthenticated client never receives the page. New browser check `tests/welcome_check.mjs`, also in the CI matrix. Why: the brand greets the first access, and there was no confirmation that the link had worked.
+
 ### Documentation pages with Tifinagh chapter letters (#177)
 - The documentation (`site/`, English and Spanish) is rebuilt as on the documentation boards: an `adrar docs` header with a client-side search over the pages' headings (`search-index.js`, no network), links, language switch and the same light/dark toggle as the landing page; a chapter sidebar with the letters ⴰ ⴱ ⴳ ⴷ ⴻ ⴼ ⴽ (a scrolling chip row on tablet and phone); a large chapter badge; an "On this page" index on wide screens; tip and warning callouts (the warning uses the three strokes); code blocks with a copy button; previous and next cards. New chapter **Quick start** (`quickstart.html`); the other chapters keep their content. `docs.css` replaces `style.css`; the landing page links to the quick start. Why: the website must match the approved boards.
 
