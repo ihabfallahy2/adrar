@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Automations screen as on the boards (#240)
+- The Automations page has the boards' layout: title and lead, All / Active / With failures filters with counts, and one card per automation with schedule, kind, mode tag, on/off switch, the state icons of its last runs, Run now and the more menu. The expanded card lists its last runs under a heading, with Investigate on failed runs (opens its session, or the history). The old Active / Inactive sections are replaced by the filter; the old page strip is hidden on this page.
+- On the phone each automation is a row (name, schedule, last-run icons, kind and mode, switch); tapping opens it with its runs and Run now, a floating button creates a new one, and the top bar with the section tabs stays visible. Templates stay reachable below the hint.
+
 ### Repositories list and detail as on the boards (#239)
 - The Repositories page is a title, a filter and a card grid (name, changes or clean, branch, worktrees, GitHub slug, open pull requests, last activity); on the phone it is rows with the repository initial and a chevron. The old page strip is gone.
 - The repository page has a back link, name, branch and changes, "New chat here", "Open on GitHub", the search, open pull requests (with checks state) and issues, and the sessions in that repository (including its worktrees), followed by the existing worktrees and GitHub summary. On the phone it has PR / Issues / Sessions tabs and a fixed new-chat button, with a single top bar. Pull requests and issues listed are your own (from `/api/mywork`), as the repository data has no per-repository open list; the search still finds any. No API change.
