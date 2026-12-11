@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.13.1 - 2026-12-11
+
+The app screens now match the approved designs on PC, tablet and phone, in light and dark. 0.13.0 had put the new top bar on top of the old sidebar and bottom tab bar; this release replaces them: one navigation on every size, the session sidebar only beside a chat on PC, and phone layouts of their own instead of the PC ones made smaller.
 
 ### Settings screen as on the boards (#241)
 - Settings has the boards' layout on PC and tablet: title, a search field over the category column on the left, and the selected category's sections as titled cards on the right. The category selector is gone.
