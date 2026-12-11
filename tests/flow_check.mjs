@@ -53,7 +53,7 @@ const check = (name, ok, extra = "") => { results.push({ name, ok: !!ok, extra }
 function done(code) {
   try { ch && process.kill(-ch.pid, "SIGKILL"); spawnSync("sleep", ["0.3"]); } catch {} try { srv && srv.kill(); } catch {}
   spawnSync("tmux", ["-L", sock, "kill-server"]);
-  fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); process.exit(code);
+  try { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch (e) { console.error(`warning: could not remove ${e.path || "a temporary directory"}: ${e.code}`); } process.exit(code);
 }
 let errs = [];
 try {
