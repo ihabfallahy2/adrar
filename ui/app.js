@@ -2227,7 +2227,7 @@ function navStep(d){const i=NAV.i+d;if(i<0||i>=NAV.h.length)return;NAV.i=i;navBt
   if(l.k==="home")hmGo();else if(l.k==="term")openTerm({name:l.name,agent:l.agent});else if(l.k==="sess")openSess(l.id);else if(l.k==="page")pgOpen(l.page,l.repo)}
 
 /* ---------- Páginas del área principal (PC): Mi trabajo, Repositorios y la página de un repositorio ---------- */
-const PG={work:null,wt:0,wseg:"prs",wrepo:""};
+const PG={work:null,wt:0,wseg:"prs",wrepo:"",wsel:""};
 const pgTitle=(page,repo)=>page==="settings"?tr("set.title"):page==="mywork"?tr("nav.mywork"):page==="automations"?tr("nav.auto"):page==="repos"?tr("nav.repos"):(((SB.proj&&SB.proj.projects)||[]).find(p=>p.cwd===repo)||{}).name||base(repo||"");
 function pgOpen(page,repo){repo=repo||null;const c=topOf(tab);
   if(c&&c.kind==="page"&&c.page===page&&(c.repo||null)===repo)return;
@@ -2245,22 +2245,50 @@ const pgSkel=()=>el("div",{class:"k-skel",style:"height:56px;border-radius:12px;
 const pgHead=(title,sub,right)=>el("div",{class:"pg-h"},el("div",{},el("h1",{},title),sub?el("p",{},sub):null),right||null);
 const pgPrs=slug=>Object.values((SB.pr&&SB.pr.repos&&SB.pr.repos[slug])||{}).filter(x=>x.state==="OPEN").length;
 /* Mi trabajo: PR propios, revisiones pedidas e incidencias asignadas, con filtro por repositorio */
-function PgWork(body){
+function PgWork(body,ent){
   let key="";
-  const paint=()=>{const w=PG.work,segs=[["prs","hm.prs"],["review","hm.review"],["issues","hm.issues"]];
+  if(ent&&ent.el)ent.el.classList.add("pg-mywork");
+  body.classList.add("pg-work");
+  const wide=()=>matchMedia("(min-width:700px)").matches;
+  const paint=()=>{const w=PG.work,segs=[["prs","hm.prs","pg.s.prs"],["review","hm.review","pg.s.review"],["issues","hm.issues","pg.s.issues"]];
     const ok=!!w&&!w.loading&&w.available;
     const repos=ok?[...new Set(segs.flatMap(([k])=>w[k]||[]).map(i=>i.repo).filter(Boolean))].sort():[];
     if(PG.wrepo&&!repos.includes(PG.wrepo))PG.wrepo="";
-    const k=JSON.stringify([PG.wseg,PG.wrepo,w,[...(SB.proj?SB.proj.projects.map(p=>[p.cwd,p.repo]):[])]]);if(k===key)return;key=k;
-    const seg=el("div",{class:"hm-seg pg-seg",role:"tablist","aria-label":tr("nav.mywork")},...segs.map(([id,l])=>el("button",{type:"button",role:"tab",class:id===PG.wseg?"on":"","aria-selected":String(id===PG.wseg),
-      onclick:()=>{PG.wseg=id;key="";paint()}},tr(l),ok?el("span",{class:"hm-n"},String((w[id]||[]).length)):null)));
+    const k=JSON.stringify([PG.wseg,PG.wrepo,PG.wsel,w,[...(SB.proj?SB.proj.projects.map(p=>[p.cwd,p.repo]):[])]]);if(k===key)return;key=k;
+    const rows=id=>ok?(w[id]||[]).filter(i=>!PG.wrepo||i.repo===PG.wrepo):[];
+    const seg=el("div",{class:"hm-seg pg-seg wk-seg",role:"tablist","aria-label":tr("nav.mywork")},...segs.map(([id,l,sh])=>{const n=ok?" · "+rows(id).length:"";
+      return el("button",{type:"button",role:"tab",class:"wk-sb"+(id===PG.wseg?" on":""),"aria-selected":String(id===PG.wseg),
+        onclick:()=>{PG.wseg=id;PG.wsel="";key="";paint();if(wide())body.querySelector('.wk-sec[data-seg="'+id+'"]')?.scrollIntoView({block:"start",behavior:"smooth"})}},
+        el("span",{class:"wk-l"},tr(l)+n),el("span",{class:"wk-s"},tr(sh)+n))}));
     const rf=K.menu({className:"pg-repo",label:tr("pg.repo"),value:PG.wrepo,search:repos.length>8,minWidth:220,
       items:[{id:"",label:tr("pg.allrepos")},...repos.map(r=>({id:r,label:r,icon:ICON.git}))],onChange:v=>{PG.wrepo=v;key="";paint()}});
     rf.el.hidden=!repos.length;
-    const items=ok?(w[PG.wseg]||[]).filter(i=>!PG.wrepo||i.repo===PG.wrepo).map(i=>hmItem(i,PG.wseg)):[];
-    const list=!w||w.loading?pgSkel():!w.available?el("p",{class:"hm-mut"},w.reason==="disabled"?tr("gh.off"):tr("hm.unavail")):
-      items.length?el("div",{class:"hm-rows pg-rows"},...items):el("p",{class:"hm-mut"},tr("hm.none"));
-    body.replaceChildren(pgHead(tr("nav.mywork"),null),el("div",{class:"pg-bar"},seg,rf.el),list)};
+    const selKey=i=>i.repo+"#"+i.number,work=(i)=>{const proj=((SB.proj||HM.proj)?.projects||[]).find(p=>p.repo&&p.repo===i.repo);
+      hmFill({cwd:proj?proj.cwd:null,text:tr("hm.workon.text",{repo:i.repo,n:i.number,title:i.title})})};
+    const ext=i=>{const a=ghLink(i.url,[el("span",{html:K.icons.external})],"btn-icon btn-sm gh-ext");a.title=tr("wb.opengh");a.setAttribute("aria-label",tr("wb.opengh"));return a};
+    const wkRow=(i,id)=>{const sel=PG.wsel===id+":"+selKey(i);
+      const r=hmRow({cls:"hm-it wk-row"+(sel?" sel":""),lead:"",title:i.title,onclick:()=>{PG.wsel=sel?"":id+":"+selKey(i);key="";paint()},
+        meta:[el("span",{class:"wk-rn",title:i.repo},i.repo.split("/").pop()+" #"+i.number),i.updated?el("span",{},tsAgo(i.updated)):null].filter(Boolean),
+        line:null,actions:[i.draft?el("span",{class:"wk-tag"},tr("hm.draft")):null,
+          el("button",{class:"wk-btn",type:"button",onclick:()=>work(i)},tr("hm.workon")),ext(i)].filter(Boolean)});
+      const lead=r.querySelector(".hm-lead");lead.classList.add("wk-ic");
+      const ck=id==="prs"?(w.checks||{})[i.repo+"#"+i.number]:null,cs=!ck||!(ck.passed+ck.failed+ck.pending)?"":ck.failed?"bad":ck.pending?"run":"ok";
+      if(id==="issues")lead.append(el("span",{class:"wk-dot","aria-hidden":"true"}));
+      else lead.append(K.stateIcon(cs==="ok"?"done":cs==="bad"?"error":cs==="run"?"working":"rest",{size:24}));
+      if(cs)r.querySelector(".hm-rm").append(el("span",{class:"wk-ck "+cs},tr("ch.prc."+cs)));
+      if(i.draft)r.querySelector(".hm-rt").after(el("span",{class:"wk-tag wk-tm"},tr("hm.draft")));
+      r.append(el("span",{class:"wk-chev",html:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>',"aria-hidden":"true"}));return r};
+    const secs=!w||w.loading?[pgSkel()]:!w.available?[el("p",{class:"hm-mut"},w.reason==="disabled"?tr("gh.off"):tr("hm.unavail"))]:
+      segs.map(([id,l])=>{const it=rows(id);
+        return el("section",{class:"wk-sec"+(id===PG.wseg?" cur":""),"data-seg":id},el("h2",{class:"wk-sh"},tr(l)),
+          it.length?el("div",{class:"wk-list"},...it.map(i=>wkRow(i,id))):el("p",{class:"hm-mut"},tr("hm.none")))});
+    const cur=ok?rows(PG.wseg).find(i=>PG.wsel===PG.wseg+":"+selKey(i)):null;
+    const acts=cur?el("section",{class:"wk-acts"},el("h2",{class:"wk-sh"},tr(PG.wseg==="issues"?"pg.tapi":"pg.tapacts")),
+      el("div",{class:"wk-card"},el("b",{},cur.title),el("small",{},cur.repo.split("/").pop()+" #"+cur.number+(cur.updated?" · "+tsAgo(cur.updated):"")),
+        el("div",{class:"wk-ab"},el("button",{class:"wk-btn pri",type:"button",onclick:()=>work(cur)},tr("hm.workon")),
+          (a=>{a.classList.add("wk-btn");a.append(" GitHub");return a})(ghLink(cur.url,[el("span",{html:K.icons.external})],"")) ))):null;
+    body.replaceChildren(el("div",{class:"wk-head"},el("h1",{},tr("nav.mywork")),el("p",{class:"wk-lead"},tr("pg.worklead"))),
+      el("div",{class:"pg-bar wk-bar"},seg,rf.el),...secs,...(acts?[acts]:[]))};
   paint();
   return{tick:async()=>{const n=Date.now();
     if(n-PG.wt>(PG.work&&PG.work.loading?2500:60000)){PG.wt=n;try{PG.work=await api("/api/mywork")}catch{}}
@@ -2419,7 +2447,7 @@ function topMark(){const E=TB.els;if(!E)return;const c=topOf(tab);
   const id=c&&c.kind==="page"?(c.page==="mywork"||c.page==="automations"?c.page:c.page==="settings"?"":"repos"):tab==="hist"?"hist":"agents";
   E.nav.querySelectorAll(".tb-tab").forEach(b=>{const on=b.dataset.tb===id;b.classList.toggle("on",on);if(on)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});
   const gs=!!c&&c.kind==="page"&&c.page==="settings";E.gear.classList.toggle("on",gs);if(gs)E.gear.setAttribute("aria-current","page");else E.gear.removeAttribute("aria-current");
-  const R=document.documentElement,show=dsk||(!T[tab].views.length&&!R.classList.contains("kb"));
+  const R=document.documentElement,show=dsk||((!T[tab].views.length||(!!c&&c.kind==="page"&&c.page==="mywork"&&T[tab].views.length===1))&&!R.classList.contains("kb"));
   R.classList.toggle("in-chat",dsk&&!!c&&(c.kind==="term"||c.kind==="sess"));
   E.top.hidden=!show;R.classList.toggle("tb-on",show&&!dsk);R.style.setProperty("--tb-h",(show?E.top.offsetHeight:0)+"px");
   const on=E.nav.querySelector(".on");if(on&&!dsk)on.scrollIntoView({inline:"nearest",block:"nearest"})}

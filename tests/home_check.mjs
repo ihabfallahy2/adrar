@@ -113,6 +113,18 @@ try {
   check("Home no longer has My work", await ev(`document.querySelectorAll('.hm-wseg,.hm-mywork,.hm-it').length`) === 0);
   check("recent sessions exclude temporary", await ev(`document.querySelectorAll('.hm-r').length`) === 8 && !/throwaway/i.test(await ev(`document.querySelector('.hm-rec').textContent`)));
   await ev(`pgOpen("mywork")`); await waitFor(`document.querySelectorAll('.hm-it').length>0`);
+  // My work as on the boards (#238): three sections on a wide screen, one list behind a segmented control on a phone, nothing scrolls sideways
+  check("My work (PC): three sections, state icon per pull request, page strip hidden", await ev(`document.querySelectorAll('.wk-sec').length`) === 3 && await ev(`document.querySelectorAll('.wk-sec[data-seg=prs] .wk-ic .k-si').length`) === 2 && await ev(`getComputedStyle(document.querySelector('.pg-mywork .k-nav')).display`) === "none");
+  check("My work (PC): each row has open-chat and GitHub actions and nothing scrolls sideways", await ev(`[...document.querySelectorAll('.wk-row')].every(r=>r.querySelector('.wk-btn')&&r.querySelector('a[href*="github.com"]'))`) && await ev(`document.documentElement.scrollWidth<=innerWidth`));
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }); await sleep(500);
+  check("My work (phone): only the selected list shows; the segmented control switches it", await ev(`[...document.querySelectorAll('.wk-sec')].filter(e=>e.offsetParent).map(e=>e.dataset.seg).join()`) === "prs");
+  await ev(`document.querySelectorAll('.pg-seg button')[1].click()`); await sleep(300);
+  check("My work (phone): Review shows its list", await ev(`[...document.querySelectorAll('.wk-sec')].filter(e=>e.offsetParent).map(e=>e.dataset.seg).join()`) === "review");
+  await ev(`document.querySelectorAll('.pg-seg button')[0].click()`); await sleep(300);
+  await ev(`document.querySelector('.wk-sec.cur .wk-row').click()`); await sleep(300);
+  check("My work (phone): tapping a pull request shows its actions; no sideways scroll", await ev(`!!document.querySelector('.wk-acts .wk-btn.pri')&&document.documentElement.scrollWidth<=innerWidth`));
+  await ev(`document.querySelectorAll('.pg-seg button')[0].click()`);
+  await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false }); await sleep(500);
   await ev(`document.querySelectorAll('.pg-seg button')[2].click()`); await sleep(200);
   await ev(`[...document.querySelectorAll('.hm-it')].find(e=>/Bug in sidebar/.test(e.textContent)).querySelector('button').click()`); await sleep(500);
   check("Work on this (from My work) returns Home with text and local folder", await ev(`!topOf(tab)`) && await ev(`document.querySelector('.hm-ta').value`) === "Work on o/alpha#7: Bug in sidebar" && /alpha$/.test(await ev(`document.querySelector('.hm-fold').value`)), await ev(`document.querySelector('.hm-fold').value`));
