@@ -203,6 +203,7 @@ try {
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true }); await ev(`dispatchEvent(new Event("resize"))`); await sleep(800);
   await ev(`window.Adrar&&Adrar.setVisibility(true);pgOpen("repos")`); await waitFor(`document.querySelectorAll('.pg-repo-row').length>=4`, 6000);
   check("phone: Repositories rows show the repository initial", await ev(`getComputedStyle(document.querySelector('.pg-repo-row .rp-ini')).display !== 'none' && document.querySelector('.pg-repo-row .rp-ini').textContent`) === "a");
+  check("phone: Repositories list keeps the top bar with the section tabs", await ev(`!document.querySelector('#top').hidden && getComputedStyle(document.querySelector('#top')).display !== 'none' && document.querySelector('.tb-tab[data-tb=repos]').classList.contains('on')`));
   check("phone: Repositories list does not scroll sideways", await ev(`document.documentElement.scrollWidth <= innerWidth`));
   await ev(`document.querySelector('.pg-repo-row').click()`); await waitFor(`document.querySelector('.rd-tabs')&&document.querySelectorAll('.rd-tabs button').length===3`, 8000);
   check("phone: detail has a back link, one top bar and a fixed new-chat button", await ev(`!!document.querySelector('.rd-back') && getComputedStyle(document.querySelector('#top')).display === 'none' && getComputedStyle(document.querySelector('.rd-fab').parentElement).position === 'fixed'`));
