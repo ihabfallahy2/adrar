@@ -16,6 +16,9 @@ Why: 0.13.0 added the new top bar on top of the old sidebar and bottom tab bar i
 ### Dependabot sends one pull request for all GitHub Actions updates (#243)
 - `.github/dependabot.yml` groups every GitHub Actions update into a single weekly pull request. Why: one pull request per action meant five reviews and five CI runs for the same kind of change.
 
+### GitHub Actions updated (#245)
+- `actions/checkout` 7, `actions/setup-python` 7, `actions/setup-node` 7, `actions/upload-artifact` 7 and `actions/deploy-pages` 5 in the workflows. Why: the updates Dependabot proposed, applied in one pull request.
+
 ## 0.13.0 - 2026-12-11
 
 The project is now **adrar** (Amazigh for *mountain*, ⴰⴷⵔⴰⵔ), with its own brand: the ⵔ symbol, an ocre palette, self-hosted typefaces, animated state icons, a new app shell and Home, a new website and documentation, and a few Tifinagh greetings.
