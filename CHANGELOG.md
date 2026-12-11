@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### History screen as on the boards (#237)
+- History is a real page: title and session count, search field, agent filter chips (All, Live and each agent), a by date / by project switch and grouped rows (state icon, title, agent and folder, relative time; the branch too on PC). Full width under the top bar on PC and tablet, with no sidebar; the sidebar inside a chat is unchanged.
+- Phone: full-width grouped list, swipe a row to pin or hide it (the same pinned and hidden sessions as the sidebar), a floating new-session button, and a single top bar.
+- The 0.13.0 stop-gap that showed the sidebar list as the page is removed. Not on the boards' data: the "x2" badge of repeated titles and the branch on phones.
+- `tests/shell_check.mjs` covers History on PC (page, search, filters, groups, opening a row) and phone (grouped list, no sideways scroll).
+
 ### App shell and Home match the boards (#233)
 - PC: Home and the other pages use the full width under the top bar. The session sidebar (with back, forward and collapse) now appears only while a chat or terminal is open, to switch sessions. History on the PC is the full-width session list instead of the phone list squeezed into a narrow column, until its own board exists (#234).
 - Phones and tablets: the bottom tab bar is no longer shown, so navigation is only the top bar with its scrolling tabs. Tablets (touch, 600 px and wider) use the wider Home layout and a one-row top bar.

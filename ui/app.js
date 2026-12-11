@@ -23,11 +23,10 @@ const meta=(n,d)=>document.querySelector('meta[name="'+n+'"]')?.content||d;
 const APP=meta("adrar-app-name","adrar"),PREFIX=meta("adrar-tmux-prefix","adrar-").replace(/[^A-Za-z0-9_-]/g,"");
 const AG={shell:"Shell",claude:"Claude",codex:"Codex",gemini:"Gemini"};
 let AGENT_CATALOG=[];
-let histSegCtl=null;
 const agentMeta=id=>AGENT_CATALOG.find(a=>a.id===id)||{id,label:AG[id]||id,models:[],efforts:[],capabilities:[],commands:[]};
 const agentLabel=id=>agentMeta(id).label||id;
 function setAgentCatalog(list){AGENT_CATALOG=Array.isArray(list)?list:[];for(const a of AGENT_CATALOG)AG[a.id]=a.label;
-  if(histSegCtl)histSegCtl.set([{id:"all",label:tr("f.all")},{id:"live",label:tr("f.live")},...AGENT_CATALOG.map(a=>({id:a.id,label:a.label}))],hf)}
+  if(typeof histChips==="function")histChips()}
 const SVG=(d,w=2)=>`<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const ICON={
   plus:K.icons['plus'],
@@ -430,25 +429,50 @@ function errState(msg,retry){return K.empty({icon:"refresh",title:online?tr("err
 /* ---------- Historial ---------- */
 let hq="",hf="all";
 const histSearch=K.search({placeholder:tr("hist.search"),mount:$("#hist-search"),scroller:T.hist.sc,nav:T.hist.nav,onInput:v=>{hq=v;ROOT.hist.render(cache,true)}});
-histSegCtl=K.seg({items:[{id:"all",label:tr("f.all")},{id:"live",label:tr("f.live")}],selected:"all",mount:$("#hist-seg"),onChange:v=>{hf=v;ROOT.hist.render(cache,true)}});
+const hgGet=()=>store.get("histGroup","date")==="project"?"project":"date";
+function chipBtn(label,on,fn){return el("button",{type:"button",class:"hist-chip"+(on?" on":""),"aria-pressed":String(on),onclick:fn},label)}
+function histChips(){
+  const set=(k,v)=>()=>{if(k==="f")hf=v;else store.set("histGroup",v);histChips();ROOT.hist.render(cache,true)};
+  $("#hist-chips").replaceChildren(chipBtn(tr("f.all"),hf==="all",set("f","all")),chipBtn(tr("f.live"),hf==="live",set("f","live")),
+    ...AGENT_CATALOG.map(a=>chipBtn(a.label,hf===a.id,set("f",a.id))));
+  $("#hist-grp").replaceChildren(chipBtn(tr("sb.bydate"),hgGet()==="date",set("g","date")),chipBtn(tr("sb.byproj"),hgGet()==="project",set("g","project")))}
+histChips();
+$("#hist-fab").setAttribute("aria-label",tr("newchat"));$("#hist-fab").innerHTML=K.icons.plus;$("#hist-fab").onclick=()=>openLaunch();
 let tucked=false;
-function histTuck(){if(tucked)return;tucked=true;requestAnimationFrame(()=>{const sc=T.hist.sc;if(sc.scrollTop<1&&document.activeElement!==histSearch.input)sc.scrollTop=$("#hist-search").offsetHeight+12})}
+function histTuck(){}
 function histItems(){if(!cache)return[];const ql=hq.trim().toLowerCase();
-  return cache.sessions.filter(s=>(hf==="all"||(hf==="live"?s.live:s.agent===hf))&&(!ql||(s.title+" "+(s.cwd||"")+" "+s.preview).toLowerCase().includes(ql)))}
+  const hid=sbPrefs().hidden;
+  return cache.sessions.filter(s=>!hid.includes(s.id)&&(hf==="all"||(hf==="live"?s.live:s.agent===hf))&&(!ql||(s.title+" "+(s.cwd||"")+" "+s.preview).toLowerCase().includes(ql)))}
 function dayName(sec){const d=new Date(sec*1000),t0=new Date();t0.setHours(0,0,0,0);const d0=new Date(d);d0.setHours(0,0,0,0);const n=Math.round((t0-d0)/864e5);
   if(n<=0)return tr("today");if(n===1)return tr("yesterday");const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
   if(n<7)return cap(d.toLocaleDateString(LOC,{weekday:"long"}));
   return cap(d.toLocaleDateString(LOC,{weekday:"long",day:"numeric",month:"long",year:d.getFullYear()===t0.getFullYear()?undefined:"numeric"}))}
+function histRow(s){
+  const p=sbPrefs(),pin=p.pinned.includes(s.id),seen=sbSeen()||{},unread=!s.live&&seen[s.id]!=null&&s.mtime>seen[s.id]+1;
+  const br=dsk?(sbCwd().get(s.cwd)||{}).branch:null;
+  const sub=[agentLabel(s.agent).toLowerCase(),base(s.cwd)].filter(Boolean).join(" · ");
+  const r=el("button",{type:"button",class:"hrow","data-sess":s.id,"data-term":s.term||false,onclick:()=>openAny(s)},
+    el("span",{class:"hs-i"},K.stateIcon(s.live?"working":unread?"unread":"rest",{size:20})),
+    el("span",{class:"hs-t"},el("b",{},p.names[s.id]||srv(s.title)),el("small",{},sub,br?el("span",{class:"hs-br"}," · "+br):null)),
+    pin?el("span",{class:"hs-pin",html:IC_PIN,title:tr("sb.pinned")}):null,
+    el("span",{class:"hs-m"},ago(s.mtime)));
+  K.contextMenu(r,()=>sbMenu(s),{radius:16});
+  return r}
 ROOT.hist={kind:"hist",ms:5000,sc:T.hist.sc,key:"hist",renderKey:"",
-  render(d,force){if(!d)return;const items=histItems();paintLeads();
-    const key=JSON.stringify([hq,hf,items.map(s=>[s.id,s.title,s.live,s.term,s.count,bgRun(s.bg),s.preview,dayName(s.mtime)])]);
+  render(d,force){if(!d)return;const items=histItems();paintLeads();const p=sbPrefs(),mode=hgGet();
+    const key=JSON.stringify([hq,hf,mode,p.pinned,p.names,dsk,items.map(s=>[s.id,s.title,s.live,s.term,s.count,s.preview,dayName(s.mtime),ago(s.mtime)])]);
     if((!force&&key===this.renderKey)||busyUI())return;this.renderKey=key;
-    const out=[],groups=new Map();
-    for(const s of items){const k=dayName(s.mtime);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(s)}
+    const out=[],groups=new Map(),add=(k,s)=>{if(!groups.has(k))groups.set(k,[]);groups.get(k).push(s)};
+    const pins=items.filter(s=>p.pinned.includes(s.id)),rest=items.filter(s=>!p.pinned.includes(s.id));
+    if(pins.length)groups.set(tr("sb.pinned"),pins);
+    for(const s of rest)add(mode==="project"?(base(s.cwd)||"—"):dayName(s.mtime),s);
     for(const[name,arr]of groups){out.push(el("div",{class:"k-sec"},el("span",{},name),el("span",{},arr.length)));
-      const list=el("div",{class:"k-list"});arr.forEach(s=>{const r=sessRow(s,clock);list.append(r);K.contextMenu(r,()=>sessMenu(s),{radius:26})});out.push(list)}
+      const list=el("div",{class:"k-list hlist"});arr.forEach(s=>{const r=histRow(s);list.append(r);
+        if(!dsk)K.swipe(r,{trailing:[{label:tr("sb.hide"),icon:IC_HIDE,color:"gray",onTap:()=>sbSave({hidden:sbToggle("hidden",s.id)})}],
+          leading:[{label:p.pinned.includes(s.id)?tr("sb.unpin"):tr("sb.pin"),icon:IC_PIN,color:"tint",onTap:()=>sbSave({pinned:sbToggle("pinned",s.id)})}],full:false})});out.push(list)}
     if(!out.length)out.push(hq||hf!=="all"?K.empty({icon:"search",title:tr("hist.nores"),text:hq?tr("hist.nomatch",{q:hq.trim()}):tr("hist.nofilter")}):
       K.empty({icon:"clock",title:tr("hist.none"),text:tr("hist.none.t")}));
+    else if(!dsk)out.push(el("p",{class:"foot"},tr("hist.swipe")));
     $("#hist-body").replaceChildren(...out);markSel()},
   tick:guarded(async()=>{const me=ROOT.hist;
     try{const d=await refresh();me.render(d)}
@@ -2033,8 +2057,8 @@ function dskGroup(sec){const n=Math.round((()=>{const a=new Date();a.setHours(0,
 /* Barra lateral: preferencias locales en localStorage (adrar.sb*) y las compartidas (nombres, fijadas, ocultas) en el servidor (/api/sidebar). */
 const SB_AGENTS=["claude","codex","gemini"];
 const sbPrefs=()=>(cache&&cache.sidebar)||{names:{},pinned:[],hidden:[]};
-function sbSave(patch){const cur=sbPrefs();if(cache)cache.sidebar=Object.assign(cur,patch);dskKey="";dskPaint();
-  api("/api/sidebar",patch).then(r=>{if(cache)cache.sidebar=r;dskKey="";dskPaint()}).catch(e=>toast(e.message,true))}
+function sbSave(patch){const cur=sbPrefs();if(cache)cache.sidebar=Object.assign(cur,patch);dskKey="";dskPaint();ROOT.hist.render(cache,true);
+  api("/api/sidebar",patch).then(r=>{if(cache)cache.sidebar=r;dskKey="";dskPaint();ROOT.hist.render(cache,true)}).catch(e=>toast(e.message,true))}
 const sbToggle=(key,id)=>{const l=sbPrefs()[key];return l.includes(id)?l.filter(x=>x!==id):[id,...l]};
 const sbSeen=()=>store.get("seen",null);
 function sbRename(s){
@@ -2396,7 +2420,7 @@ function topMark(){const E=TB.els;if(!E)return;const c=topOf(tab);
   E.nav.querySelectorAll(".tb-tab").forEach(b=>{const on=b.dataset.tb===id;b.classList.toggle("on",on);if(on)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});
   const gs=!!c&&c.kind==="page"&&c.page==="settings";E.gear.classList.toggle("on",gs);if(gs)E.gear.setAttribute("aria-current","page");else E.gear.removeAttribute("aria-current");
   const R=document.documentElement,show=dsk||(!T[tab].views.length&&!R.classList.contains("kb"));
-  R.classList.toggle("in-chat",dsk&&!!c&&(c.kind==="term"||c.kind==="sess"));R.classList.toggle("hist-page",dsk&&tab==="hist"&&!c);
+  R.classList.toggle("in-chat",dsk&&!!c&&(c.kind==="term"||c.kind==="sess"));
   E.top.hidden=!show;R.classList.toggle("tb-on",show&&!dsk);R.style.setProperty("--tb-h",(show?E.top.offsetHeight:0)+"px");
   const on=E.nav.querySelector(".on");if(on&&!dsk)on.scrollIntoView({inline:"nearest",block:"nearest"})}
 
