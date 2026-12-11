@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### My work screen as on the boards (#238)
+- My work is laid out as on the boards: big title, filter chips and three sections (My pull requests, Review requested, Assigned issues) of rows with a state symbol, repository, number, age, a draft tag, "Work on this" and an open-on-GitHub button. The old page strip under the top bar is gone.
+- Each of your own pull requests shows its checks state (passed, running or failed) with the matching symbol; `/api/mywork` gains a `checks` map for it (one extra `gh pr view` per pull request, read-only). Review requests and issues have no checks data and show a neutral symbol or dot.
+- Phone: one top bar, a segmented control (My PRs / Review / Issues), compact rows with a chevron and, when a row is tapped, a card with its actions. Not on the boards' data: approvals and the "ready to merge" label.
+- `tests/home_check.mjs` covers the layout on PC and phone (sections, segmented control, actions, no sideways scroll).
+- Fix: going back from the phone size to the PC size (rotating a tablet, resizing a window) left Home bound to the hidden phone block, so "Work on this" and the folder picker filled a composer you could not see.
+
 ### History screen as on the boards (#237)
 - History is a real page: title and session count, search field, agent filter chips (All, Live and each agent), a by date / by project switch and grouped rows (state icon, title, agent and folder, relative time; the branch too on PC). Full width under the top bar on PC and tablet, with no sidebar; the sidebar inside a chat is unchanged.
 - Phone: full-width grouped list, swipe a row to pin or hide it (the same pinned and hidden sessions as the sidebar), a floating new-session button, and a single top bar.

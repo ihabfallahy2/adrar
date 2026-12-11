@@ -113,15 +113,33 @@ try {
   check("Home no longer has My work", await ev(`document.querySelectorAll('.hm-wseg,.hm-mywork,.hm-it').length`) === 0);
   check("recent sessions exclude temporary", await ev(`document.querySelectorAll('.hm-r').length`) === 8 && !/throwaway/i.test(await ev(`document.querySelector('.hm-rec').textContent`)));
   await ev(`pgOpen("mywork")`); await waitFor(`document.querySelectorAll('.hm-it').length>0`);
+  // My work as on the boards (#238): three sections on a wide screen, one list behind a segmented control on a phone, nothing scrolls sideways
+  check("My work (PC): three sections, state icon per pull request, page strip hidden", await ev(`document.querySelectorAll('.wk-sec').length`) === 3 && await ev(`document.querySelectorAll('.wk-sec[data-seg=prs] .wk-ic .k-si').length`) === 2 && await ev(`getComputedStyle(document.querySelector('.pg-mywork .k-nav')).display`) === "none");
+  check("My work (PC): each row has open-chat and GitHub actions and nothing scrolls sideways", await ev(`[...document.querySelectorAll('.wk-row')].every(r=>r.querySelector('.wk-btn')&&r.querySelector('a[href*="github.com"]'))`) && await ev(`document.documentElement.scrollWidth<=innerWidth`));
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }); await sleep(500);
+  check("My work (phone): only the selected list shows; the segmented control switches it", await ev(`[...document.querySelectorAll('.wk-sec')].filter(e=>e.offsetParent).map(e=>e.dataset.seg).join()`) === "prs");
+  await ev(`document.querySelectorAll('.pg-seg button')[1].click()`); await sleep(300);
+  check("My work (phone): Review shows its list", await ev(`[...document.querySelectorAll('.wk-sec')].filter(e=>e.offsetParent).map(e=>e.dataset.seg).join()`) === "review");
+  await ev(`document.querySelectorAll('.pg-seg button')[0].click()`); await sleep(300);
+  await ev(`document.querySelector('.wk-sec.cur .wk-row').click()`); await sleep(300);
+  check("My work (phone): tapping a pull request shows its actions; no sideways scroll", await ev(`!!document.querySelector('.wk-acts .wk-btn.pri')&&document.documentElement.scrollWidth<=innerWidth`));
+  await ev(`document.querySelectorAll('.pg-seg button')[0].click()`);
+  await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false }); await sleep(500);
+  // back on the PC size the page repaints: wait for the issue row before using it (slower machines need more than a fixed pause).
+  // The phone Home block built at 390 px stays hidden in the page; drop it so the selectors below reach the PC block (the app rebuilds it on the next phone size).
+  await waitFor(`document.documentElement.classList.contains('dsk')`, 8000); await ev(`document.querySelector('#m-home')?.remove()`);
+  await waitFor(`!!document.querySelector('html.dsk') && [...document.querySelectorAll('.hm-it')].some(e=>/Bug in sidebar/.test(e.textContent)&&e.offsetParent)`, 8000);
   await ev(`document.querySelectorAll('.pg-seg button')[2].click()`); await sleep(200);
-  await ev(`[...document.querySelectorAll('.hm-it')].find(e=>/Bug in sidebar/.test(e.textContent)).querySelector('button').click()`); await sleep(500);
-  check("Work on this (from My work) returns Home with text and local folder", await ev(`!topOf(tab)`) && await ev(`document.querySelector('.hm-ta').value`) === "Work on o/alpha#7: Bug in sidebar" && /alpha$/.test(await ev(`document.querySelector('.hm-fold').value`)), await ev(`document.querySelector('.hm-fold').value`));
+  await ev(`[...document.querySelectorAll('.hm-it')].find(e=>/Bug in sidebar/.test(e.textContent)).querySelector('button').click()`);
+  await waitFor(`!topOf(tab) && /Bug in sidebar/.test(document.querySelector('.hm-ta')?.value||"")`, 8000);
+  check("Work on this (from My work) returns Home with text and local folder", await ev(`!topOf(tab)`) && await ev(`document.querySelector('.hm-ta').value`) === "Work on o/alpha#7: Bug in sidebar" && /alpha$/.test(await ev(`document.querySelector('.hm-fold').value`)), await ev(`JSON.stringify({top:topOf(tab)?.page||null,dsk:document.documentElement.classList.contains('dsk'),w:innerWidth,ta:[...document.querySelectorAll(".hm-ta")].map(e=>(e.offsetParent?"VIS:":"hid:")+e.value.slice(0,40)+"@"+e.closest("[class*=hm-]")?.className),fold:[...document.querySelectorAll('.hm-fold')].map(e=>e.value),rows:[...document.querySelectorAll('.hm-it')].filter(e=>e.offsetParent).map(e=>e.textContent.slice(0,30))})`));
   await ev(`document.querySelectorAll('.hm-proj')[1].querySelector('.hm-acts button').click()`); await sleep(300);
   check("New chat here sets the folder", /beta$/.test(await ev(`document.querySelector('.hm-fold').value`)));
   await ev(`document.querySelector('.hm-fold').click()`); await sleep(200);
   check("folder menu lists recent projects, other folders and Browse", await ev(`document.querySelector('.k-pop [role=listbox]')?.getAttribute('aria-label')`) === "Folder" && await ev(`document.querySelectorAll('.k-pop-h').length`) >= 1 && await ev(`document.querySelectorAll('.k-pop-i').length`) >= 5 && /Browse/.test(await ev(`document.querySelector('.k-pop').textContent`)));
   await ev(`document.querySelector('.k-pop').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}))`);
-  await ev(`document.querySelector('.k-pop').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`); await sleep(150);
+  await ev(`document.querySelector('.k-pop').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+  await waitFor(`!document.querySelector('.k-pop') && document.activeElement.classList.contains('hm-fold')`, 3000);
   check("Esc closes the menu and returns focus to the trigger", await ev(`!document.querySelector('.k-pop')`) && await ev(`document.activeElement.classList.contains('hm-fold')`));
   await ev(`document.querySelector('.hm-fold').click()`); await sleep(150);
   await ev(`document.querySelector('.k-pop').dispatchEvent(new KeyboardEvent('keydown',{key:'End',bubbles:true}))`);
