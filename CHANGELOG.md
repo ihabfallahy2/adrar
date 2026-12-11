@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Tifinagh greetings and a first-access welcome screen (#175)
+- One shared helper draws the small Tifinagh word above a greeting (40 % of the phrase size, ocre in light and oro in dark, `aria-hidden`); Home uses it for ⴰⵣⵓⵍ as before. The first time a browser opens the access link it shows a welcome screen as on the greetings board: the symbol, ⴰⵏⵙⵓⴼ above "Welcome to adrar" / "Te damos la bienvenida", a line saying the browser has access for 30 days and a "Go to agents" button. The token link now redirects to `/?welcome=1`; the page removes that hint at once and shows the screen only if this browser has not seen it (`localStorage` key `adrar.welcomed`). The token, the cookie and their checks are unchanged, and an unauthenticated client never receives the page. New browser check `tests/welcome_check.mjs`, also in the CI matrix. Why: the brand greets the first access, and there was no confirmation that the link had worked.
+
 ### The repository is named adrar (#179)
 - The GitHub repository is now `ihabfallahy2/adrar`; GitHub redirects the old address. The website, the README, the issue template links and the clone command use the new address, and the documentation is published at `https://ihabfallahy2.github.io/adrar/`. Past changelog entries and release notes now use the current names (commands, `ADRAR_*` variables, `window.Adrar`, `AdrarUI`, header, cookie, directories and tmux prefix); their meaning is unchanged and the tags stay as they were. Why: the old name should not remain anywhere once the rename is done.
 

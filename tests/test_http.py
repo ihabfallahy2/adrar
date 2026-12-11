@@ -111,6 +111,7 @@ class Http(unittest.TestCase):
     def test_token_sets_cookie_and_redirects(self):
         r, _ = self.req("GET", f"/?token={self.token}")
         self.assertEqual(r.status, 302)
+        self.assertEqual(r.getheader("Location"), "/?welcome=1")
         cookie = r.getheader("Set-Cookie")
         self.assertIn(f"adrar={self.token}", cookie)
         self.assertIn("HttpOnly", cookie)

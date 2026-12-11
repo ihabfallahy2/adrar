@@ -1137,7 +1137,14 @@ html.dsk #pg-hist{max-width:880px}
 .hm-top{position:relative;display:flex;flex-direction:column;gap:22px}
 .hm-wm{position:absolute;right:0;top:-40px;font-family:var(--k-font-tfng);font-size:260px;line-height:1;color:var(--k-wm);pointer-events:none;user-select:none}
 .hm-head{position:relative;display:flex;flex-direction:column;gap:6px}
-.hm-azul{font-family:var(--k-font-tfng);font-size:22px;letter-spacing:.12em;color:var(--k-tint)}
+.tfng-g{display:block;font-family:var(--k-font-tfng);font-size:var(--tg,22px);letter-spacing:.12em;color:var(--k-tint)}
+.wl{position:fixed;inset:0;z-index:2000;display:grid;place-items:center;padding:20px;background:var(--k-bg);overflow:auto}
+.wl-card{box-sizing:border-box;width:100%;max-width:420px;display:flex;flex-direction:column;align-items:center;gap:14px;padding:44px 32px 40px;text-align:center;background:var(--k-bg2);border:1px solid var(--k-sep);border-radius:18px}
+.wl-card .k-si{color:var(--k-tint)}
+.wl-t{display:flex;flex-direction:column;align-items:center;gap:6px;margin-top:6px}
+.wl-t h1{margin:0;font-family:var(--k-font-display);font-weight:700;font-size:30px;letter-spacing:-.02em;line-height:1.1}
+.wl-card p{margin:0;font-size:14px;line-height:1.5;color:var(--k-label1)}
+.wl-go{margin-top:8px;height:44px;padding:0 20px;border:0;border-radius:12px;font:600 14px var(--k-font);background:var(--k-pri);color:var(--k-on-pri);cursor:pointer}
 .hm-in .hm-head h1{margin:0;font-family:var(--k-font-display);font-weight:700;font-size:56px;letter-spacing:-.03em;line-height:1.05}
 .hm-in .hm-head p{font-size:18px;color:var(--k-label1)}
 .hm-in .hm-comp{position:relative;max-width:820px;display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid var(--k-comp-bd);border-radius:18px;background:var(--k-bg2);box-shadow:none}

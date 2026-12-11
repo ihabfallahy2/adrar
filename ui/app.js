@@ -1704,7 +1704,20 @@ function hmBuild(root){
   root.replaceChildren(el("div",{class:"hm-in"},el("section",{class:"hm-top"},el("div",{class:"hm-wm","aria-hidden":"true"},"ⵔ"),head,card),body));
   HM.els=root._els={root,ta,ags,ag,fm,mm,em,send,head,body,fit,upd,tray};hmTray()}
 /* The Tifinagh greeting above the time-of-day greeting (BRAND.md: 40% of the greeting size, ocre/oro, decorative). */
-function hmAzul(){return el("span",{class:"hm-azul","aria-hidden":"true"},"ⴰⵣⵓⵍ")}
+function tfngGreeting(word,px){const s=el("span",{class:"tfng-g","aria-hidden":"true"},word);if(px)s.style.setProperty("--tg",px+"px");return s}
+function hmAzul(){return tfngGreeting("ⴰⵣⵓⵍ")}
+/* First access: the token link redirects to /?welcome=1 once the cookie is set. The page drops the hint at once and shows the welcome
+   unless this browser already saw it (localStorage adrar.welcomed). The hint grants nothing: the page is only served to authenticated clients. */
+function welcomeShow(){
+  const done=()=>{try{localStorage.setItem("adrar.welcomed","1")}catch{}w.remove()};
+  const logo=K.stateIcon("rest",{size:52});logo.removeAttribute("role");logo.setAttribute("aria-hidden","true");
+  const w=el("div",{class:"wl",id:"welcome"},el("div",{class:"wl-card",role:"dialog","aria-labelledby":"wl-h"},logo,
+    el("div",{class:"wl-t"},tfngGreeting("ⴰⵏⵙⵓⴼ",12),el("h1",{id:"wl-h"},tr("wl.title",{app:APP}))),
+    el("p",{},tr("wl.body")),el("button",{class:"wl-go",type:"button",onclick:done},tr("wl.go"))));
+  document.body.append(w);w.querySelector("button").focus()}
+function welcomeInit(){let ask=false;
+  try{const u=new URL(location.href);if(u.searchParams.has("welcome")){ask=true;u.searchParams.delete("welcome");history.replaceState(null,"",u.pathname+u.search+u.hash)}}catch{}
+  if(ask){let seen=false;try{seen=!!localStorage.getItem("adrar.welcomed")}catch{}if(!seen)welcomeShow()}}
 function hmAddFiles(files){
   for(const f of files){if(f.size>100*1048576){toast(tr("att.max",{f:f.name}),true);continue}
     HM.atts.push({file:f,name:f.name||tr("att.defname"),type:f.type||"application/octet-stream",size:f.size,status:"wait",p:0,url:/^(image|video)\//.test(f.type)?URL.createObjectURL(f):null})}
@@ -2247,6 +2260,7 @@ if(start.tab==="hist"&&!dsk)showTab("hist");
 for(const s of (start.v||[]).slice(0,4)){if(s.t==="term"&&s.name)openTerm({name:s.name,agent:s.agent});else if(s.t==="sess"&&s.id)openSess(s.id);else if(s.t==="page"&&dsk&&/^(mywork|automations|repos|repo|settings)$/.test(s.page||""))pgOpen(s.page,typeof s.repo==="string"?s.repo:null)}
 after();
 requestAnimationFrame(()=>requestAnimationFrame(()=>document.documentElement.classList.remove("boot")));
+welcomeInit();
 
 /* Hook for the session panel ("Open repository"): the local repository page when the repo is a known project, else GitHub */
 window.Adrar.openRepository=slug=>{
