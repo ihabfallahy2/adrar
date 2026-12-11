@@ -3,7 +3,7 @@ import re
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-REPO = "https://github.com/ihabfallahy2/atlas-command"
+REPO = "https://github.com/ihabfallahy2/adrar"
 
 
 class SiteLinks(unittest.TestCase):

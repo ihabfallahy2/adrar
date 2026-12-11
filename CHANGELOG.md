@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### The repository is named adrar (#179)
+- The GitHub repository is now `ihabfallahy2/adrar`; GitHub redirects the old address. The website, the README, the issue template links and the clone command use the new address, and the documentation is published at `https://ihabfallahy2.github.io/adrar/`. Past changelog entries and release notes now use the current names (commands, `ADRAR_*` variables, `window.Adrar`, `AdrarUI`, header, cookie, directories and tmux prefix); their meaning is unchanged and the tags stay as they were. Why: the old name should not remain anywhere once the rename is done.
+
 ### Documentation pages with Tifinagh chapter letters (#177)
 - The documentation (`site/`, English and Spanish) is rebuilt as on the documentation boards: an `adrar docs` header with a client-side search over the pages' headings (`search-index.js`, no network), links, language switch and the same light/dark toggle as the landing page; a chapter sidebar with the letters ⴰ ⴱ ⴳ ⴷ ⴻ ⴼ ⴽ (a scrolling chip row on tablet and phone); a large chapter badge; an "On this page" index on wide screens; tip and warning callouts (the warning uses the three strokes); code blocks with a copy button; previous and next cards. New chapter **Quick start** (`quickstart.html`); the other chapters keep their content. `docs.css` replaces `style.css`; the landing page links to the quick start. Why: the website must match the approved boards.
 
@@ -18,7 +21,7 @@
 ### Rules rework: Markdown only, live preview and the CLIs' own rule files (#160)
 - Rules are Markdown at three levels (global, project, chat; chat > project > global, with the precedence line). The structured fields (stop at, deploy, when finished) are gone from the UI and the Work tab's Delivery line is removed. Layers in `rules.json` that still have policy values are converted on load into Markdown lines at the top of the layer's text (same wording as before) and the policy is dropped on the next save; `POST /api/rules` still accepts `policy` (deprecated) and converts it the same way. `GET /api/rules` no longer returns `overrides`, `globalOverriddenIn` or a per-layer `policy`, and adds `agyIntro` and `precedence`. Launch injection is unchanged.
 - **Settings → Rules** is one page: level switcher with project picker, a Markdown editor, a live "What the agent receives" preview per agent with its delivery method (rendered in the browser with the server's format and checked against it), and plain collapsed notes of the other levels.
-- **Files the agents already load**: per agent, the native rule files of the selected project with existence, size and content (Claude: `~/.claude/CLAUDE.md`, `CLAUDE.md`, `CLAUDE.local.md`; Codex: `$CODEX_HOME/AGENTS.md`, `AGENTS.md`, `AGENTS.override.md`; agy: `~/.gemini/GEMINI.md`, `~/.gemini/AGENTS.md`, `GEMINI.md`, `AGENTS.md`, from agy's own bundled documentation). User-level files and repo files git ignores are editable with a line diff and an explicit confirmation; tracked repo files are read-only. New `GET /api/rules/files` and `POST /api/rules/file`: fixed file ids (no paths), realpath containment and symlink refusal, 409 on a stale sha256, 64 KB cap, atomic write keeping the mode (0644 for new files), same token, Origin and JSON checks. Why: the structured fields had no equivalent in other tools, and the CLIs' own rule files were invisible from Atlas.
+- **Files the agents already load**: per agent, the native rule files of the selected project with existence, size and content (Claude: `~/.claude/CLAUDE.md`, `CLAUDE.md`, `CLAUDE.local.md`; Codex: `$CODEX_HOME/AGENTS.md`, `AGENTS.md`, `AGENTS.override.md`; agy: `~/.gemini/GEMINI.md`, `~/.gemini/AGENTS.md`, `GEMINI.md`, `AGENTS.md`, from agy's own bundled documentation). User-level files and repo files git ignores are editable with a line diff and an explicit confirmation; tracked repo files are read-only. New `GET /api/rules/files` and `POST /api/rules/file`: fixed file ids (no paths), realpath containment and symlink refusal, 409 on a stale sha256, 64 KB cap, atomic write keeping the mode (0644 for new files), same token, Origin and JSON checks. Why: the structured fields had no equivalent in other tools, and the CLIs' own rule files were invisible from adrar.
 
 ## 0.11.0 - 2026-12-09
 
@@ -26,7 +29,7 @@
 - The "Settings & shortcuts" sheet is replaced by a **Settings page** (`pgOpen("settings")`): the gear at the bottom of the sidebar, `Ctrl/Cmd+,` and Ctrl+K open it. A category list on the left (a selector on narrow windows) and a search box that filters settings by name. Categories: General (language, version, about), Agents (installed CLIs with command and installed state, and how rules reach each agent), Rules (the global and project editors, now inline instead of nested sheets; the chat's own editor is unchanged), Automations & runners, GitHub and Server & security (read-only: environment options are not switchable from the page and the token and cookie are never shown) and Shortcuts.
 - The shortcut list moves to a small floating window (`role="dialog"`, focus moves into it and returns on close): `?` outside a text field, `Ctrl/Cmd+/`, the Settings page and Ctrl+K open it; Esc closes it. New shortcuts `Ctrl/Cmd+,` and `?` are listed. Ctrl+K gains "Settings" and "Keyboard shortcuts".
 - New `GET /api/settings` (same authentication as the other GET endpoints): version, GitHub flags, host, port, allowed hosts, trust proxy and the config, state and extensions directories. No secrets.
-- New optional extension hook `Atlas.registerSettingsSection({id, title, icon?, render(container)})`; existing hooks and options are unchanged. `window.rulesSettingsSection` still returns both rule editors, inline.
+- New optional extension hook `Adrar.registerSettingsSection({id, title, icon?, render(container)})`; existing hooks and options are unchanged. `window.rulesSettingsSection` still returns both rule editors, inline.
 - New `ui/settings.js` and `ui/settings.css`; the Settings strings are in `ui/i18n.js` (English and Spanish). Agent versions are not shown: detecting them would mean running each CLI. Why: settings had grown past what one sheet can hold, and the shortcut list should not hide behind it.
 
 ## 0.10.1 - 2026-12-09
@@ -43,17 +46,17 @@
 ## 0.9.0 - 2026-12-09
 
 ### Attach files and photos from Home (#140)
-- The desktop Home composer gets a "+" button, paste and drag and drop for files and photos, with the same thumbnail tray as a chat. The files are uploaded when you send, into the `.atlas-command/uploads` folder of the folder chosen at that moment (large photos shrunk as in a chat), and listed in the first message. `POST /api/upload` accepts `cwd` (an existing absolute folder, `~` allowed) instead of `name`, since the session does not exist yet. Why: you could only attach after a chat was open, so starting a chat from a screenshot or a photo took two steps.
+- The desktop Home composer gets a "+" button, paste and drag and drop for files and photos, with the same thumbnail tray as a chat. The files are uploaded when you send, into the `.adrar/uploads` folder of the folder chosen at that moment (large photos shrunk as in a chat), and listed in the first message. `POST /api/upload` accepts `cwd` (an existing absolute folder, `~` allowed) instead of `name`, since the session does not exist yet. Why: you could only attach after a chat was open, so starting a chat from a screenshot or a photo took two steps.
 
 ## 0.8.0 - 2026-12-09
 
 ### Global and per-project rules for agents (#135)
-- New delivery policy (`stop_at`, `deploy`, `notify`) and free Markdown rules, global and per project, edited from the Work tab ("Edit rules", with the effective target shown there) and stored in `rules.json` in the config directory (mode 600, atomic writes; nothing is written into repositories). Projects are keyed by the normalized git origin URL (falling back to the repository path), so clones and worktrees share them. Atlas Command hands the merged rules to the agents it launches (new chats, restored sessions, automation runs) through a new `inject_rules` adapter capability: `--append-system-prompt` for Claude, `-c developer_instructions=` for Codex (checked with `codex debug prompt-input`: it reaches the model as developer instructions), and a first message for agy, which has no system prompt. Nothing is injected when no rules are set, a user's own flag for the same purpose is kept, and the bypass refusals are unchanged. The text is read at launch from a 0600 file under the state directory, since tmux refuses commands over about 16 KB. New `GET`/`POST /api/rules`; the agent catalog gains `rulesDelivery`. Why: rules lived separately in each agent's config and a per-project preference such as "stop at release" had nowhere to go that is not the repository.
+- New delivery policy (`stop_at`, `deploy`, `notify`) and free Markdown rules, global and per project, edited from the Work tab ("Edit rules", with the effective target shown there) and stored in `rules.json` in the config directory (mode 600, atomic writes; nothing is written into repositories). Projects are keyed by the normalized git origin URL (falling back to the repository path), so clones and worktrees share them. adrar hands the merged rules to the agents it launches (new chats, restored sessions, automation runs) through a new `inject_rules` adapter capability: `--append-system-prompt` for Claude, `-c developer_instructions=` for Codex (checked with `codex debug prompt-input`: it reaches the model as developer instructions), and a first message for agy, which has no system prompt. Nothing is injected when no rules are set, a user's own flag for the same purpose is kept, and the bypass refusals are unchanged. The text is read at launch from a 0600 file under the state directory, since tmux refuses commands over about 16 KB. New `GET`/`POST /api/rules`; the agent catalog gains `rulesDelivery`. Why: rules lived separately in each agent's config and a per-project preference such as "stop at release" had nowhere to go that is not the repository.
 
 ## 0.7.0 - 2026-12-09
 
 ### Automations without AI: commands, scripts and built-in tools (#128)
-- An automation can now be a shell command or one of four built-in tools (`git-hygiene`, `gh-review`, `deps-outdated`, `run-tests`, in the new `tools/` folder, Python standard library only) instead of an AI agent. They run in a tmux session through the login shell, get `ATLAS_*` environment variables, finish as done (exit 0) or failed (`exit code N`) and keep the last 200 lines of output in the history. Read-only tools run in Propose mode; commands and `run-tests` are Act mode, with the same confirmation and trusted-author rules as agents. New API fields `kind`, `command`, `tool`, and `kinds`/`tools` in the listing and `/api/info`; existing automations are unchanged. Why: recurring work such as running tests, a git hygiene report or a dependency check needs no model, and a script is cheaper, faster and predictable.
+- An automation can now be a shell command or one of four built-in tools (`git-hygiene`, `gh-review`, `deps-outdated`, `run-tests`, in the new `tools/` folder, Python standard library only) instead of an AI agent. They run in a tmux session through the login shell, get `ADRAR_*` environment variables, finish as done (exit 0) or failed (`exit code N`) and keep the last 200 lines of output in the history. Read-only tools run in Propose mode; commands and `run-tests` are Act mode, with the same confirmation and trusted-author rules as agents. New API fields `kind`, `command`, `tool`, and `kinds`/`tools` in the listing and `/api/info`; existing automations are unchanged. Why: recurring work such as running tests, a git hygiene report or a dependency check needs no model, and a script is cheaper, faster and predictable.
 
 ### Automations: hand a failed command's output to an agent (#129)
 - A command or built-in tool automation can have an optional follow-up (`on_failure`: agent, model, effort, Propose or Act mode, prompt). When a run ends with a non-zero exit code, a separate agent run starts with the prompt, the GitHub event if any and the command output as untrusted text between `COMMAND OUTPUT` markers (control characters removed, runs of `<` and `>` collapsed so the markers cannot be forged). It is linked to the failed run both ways, does not count against the daily limit, respects the global concurrency limit and is not started after a timeout or a closed session. An Act follow-up with a GitHub trigger needs confirmation to save, and for a read-only tool the author is checked again. The editor has a collapsible "If it fails" section, cards show an "AI on failure" badge, the history links both runs, and the "Nightly tests" template includes a Propose follow-up. Why: a failing nightly job is only useful if someone reads the output; this lets an agent explain the cause without giving it any extra permissions.
@@ -162,9 +165,9 @@
 ### Added
 - Work view shows the repository's state when the session's branch has no linked issue or PR (#44): the folder's changes, a few open PRs and open issues (newest first) and the latest runs on the current branch; rows open in the item detail. Branches with an issue or PR are unchanged.
 - Automations, phase 2 (#41): remote runners. Why: automations should also run on an always-on server while the default
-  stays this computer. A runner is another Atlas Command instance (URL + its token) stored in `runners.json` (0600, at most
-  10); the token is only sent to it in `X-Atlas-Token` (the header the server already accepts), never returned, logged or
-  followed through redirects, and TLS is always verified (`ATLAS_RUNNER_CA` for a private CA). URLs must be https, or http
+  stays this computer. A runner is another adrar instance (URL + its token) stored in `runners.json` (0600, at most
+  10); the token is only sent to it in `X-Adrar-Token` (the header the server already accepts), never returned, logged or
+  followed through redirects, and TLS is always verified (`ADRAR_RUNNER_CA` for a private CA). URLs must be https, or http
   only for loopback, RFC 1918, tailnet, `*.ts.net` and `*.local`. Automations gain a `runner` (default local): the list merges
   local and remote ones (remote lists cached 15 s, errors per runner, 8 s / 2 MB limits) and create, edit, toggle, run,
   history and preview are proxied to the runner, which owns the scheduler, sessions and history. New endpoints: `GET /api/info`,
@@ -180,17 +183,17 @@
   agents by themselves on this machine. An automation has a name, folder, agent (model / effort), prompt, trigger, mode and
   limits, and is **off by default**. Triggers: a 5-field cron schedule in local time (`cron_parse` / `cron_next`, DST-safe
   because every candidate goes through `time.mktime`) or GitHub events found by polling your own `gh` read-only
-  (`ATLAS_GITHUB=1`): new PR, failed run, new issue, labelled issue, review requested; the first poll only records a baseline
+  (`ADRAR_GITHUB=1`): new PR, failed run, new issue, labelled issue, review requested; the first poll only records a baseline
   and each new id fires once. Modes: *Propose* starts the agent read-only (Claude `--permission-mode plan`, Codex `--sandbox
   read-only --ask-for-approval on-request`, Gemini/agy `--mode plan`, each checked against the CLI's `--help`; an agent without
   one cannot propose) and *Act* is a normal session with approvals (waiting ones appear in "Needs your attention" with an
-  Automation chip); bypass flags are never used. Limits: `ATLAS_AUTOMATIONS_MAX` concurrent runs (2), no overlap per
-  automation, per-day cap, missed policy at start-up (skip / run once), timeout (`ATLAS_AUTOMATIONS_TIMEOUT`, session left
-  open). Runs are ordinary tmux sessions marked with `@atlas_automation` / `@atlas_run`, tracked as running, waiting, done,
+  Automation chip); bypass flags are never used. Limits: `ADRAR_AUTOMATIONS_MAX` concurrent runs (2), no overlap per
+  automation, per-day cap, missed policy at start-up (skip / run once), timeout (`ADRAR_AUTOMATIONS_TIMEOUT`, session left
+  open). Runs are ordinary tmux sessions marked with `@adrar_automation` / `@adrar_run`, tracked as running, waiting, done,
   failed, skipped or timeout, with the last assistant message as report; the sidebar marks them with a bolt and Home counts
   them. Storage: `automations.json` (config, 0600, validated, max 100), `automation-runs.jsonl` and `automation-state.json`
   (state). API: `/api/automations`, `/delete`, `/toggle`, `/run`, `/runs`, `/templates`, `/preview`. The scheduler thread starts
-  with `serve` (`ATLAS_AUTOMATIONS=0` turns it off; `_POLL`, `_MAX`, `_TIMEOUT`, `_TICK` documented). Why: recurring agent
+  with `serve` (`ADRAR_AUTOMATIONS=0` turns it off; `_POLL`, `_MAX`, `_TIMEOUT`, `_TICK` documented). Why: recurring agent
   work (PR digests, nightly reviews, CI fixes, issue triage) should happen on its own, visibly and safely. `GET /api/sessions`
   terminals gain `automation` / `auto_run`. Tests: `tests/test_automations.py` (cron, store, scheduler with a fake clock and fake
   gh, lifecycle against a throwaway tmux server with a fake agent, API) and `tests/automations_check.mjs`; `nav_check.mjs`
@@ -201,7 +204,7 @@
   with the branch's workflow runs (in-progress runs show step progress, a failed run shows the failing step's log inline),
   the changes with inline diff and commits ahead, and a compact "Related" list (open PRs, issues and latest runs in one
   list by update time, with All / PRs / Issues / Runs chips; a row opens its detail in the panel; "Open repository" goes
-  to the Repositories page via `window.Atlas.openRepository(repo)` when present, else GitHub). With no issue and no PR the
+  to the Repositories page via `window.Adrar.openRepository(repo)` when present, else GitHub). With no issue and no PR the
   changes come first, then "New issue" / "New pull request" (same confirmations as before). The issue is, in order, the
   one you linked ("Link issue" menu: searchable list of open issues, stored per session in `sidebar.json` under `links`,
   validated, `POST /api/gh/link`), the one the PR closes, or the number in the branch name (`feature/29-x`, `fix/30-y`,
@@ -230,7 +233,7 @@
   `gh pr list` per repository cached for 60 s (a failure retries after 10 s). Mobile lists are unchanged.
   Why: the old sidebar mixed filters, segmented controls and a flat list, and My work and the repository view competed with
   the session panel; global places belong in navigation and the sessions in a compact tree.
-- Design pass on Home and shared components (#33). New shared components in `ui/ui.js` / `ui.css`, exposed on `AtlasUI`:
+- Design pass on Home and shared components (#33). New shared components in `ui/ui.js` / `ui.css`, exposed on `AdrarUI`:
   `menu` (button trigger with the current value, anchored popover that flips to stay on screen, items with icon,
   description, check mark and section headers, type-to-filter above 8 items, arrows / Home / End / Enter / Esc, closes on
   outside click, `listbox` / `option` roles), `popover` (the same list anchored to any element), `chip`, and the button
@@ -249,13 +252,13 @@
   has a `worktrees` list shown as an "N worktrees" chip and menu) and leaves out folders that are not git repositories.
   Why: the native dropdowns looked out of place, the control row wrapped, every card shouted with the same orange button,
   worktrees and the parent folder showed up as projects and "My work" titles were truncated by their buttons.
-- GitHub workspace (#29), all through the user's own `gh` login. Read (`ATLAS_GITHUB=1`): PR / issue detail inside the
+- GitHub workspace (#29), all through the user's own `gh` login. Read (`ADRAR_GITHUB=1`): PR / issue detail inside the
   panel (description, comments, coloured labels, assignees, milestone, linked items, reviews, files, commits, checks,
   timeline; `GET /api/gh/item`), live Actions (jobs and steps with duration, progress polled every 5 s, "View log" of the
   failed steps capped at 300 KB with ANSI stripped; `GET /api/gh/run`, `/api/gh/runlog`), a "Repo" segment (description,
   branches with their PR, releases, milestones with progress, recent commits; one GraphQL query) and search plus filters
   (state, label, author, assignee) for the PR and issue lists (`GET /api/gh/list`, values validated and passed as single
-  arguments). Write, behind the new separate flag `ATLAS_GITHUB_WRITE=1` (default off, needs `ATLAS_GITHUB=1`,
+  arguments). Write, behind the new separate flag `ADRAR_GITHUB_WRITE=1` (default off, needs `ADRAR_GITHUB=1`,
   `POST /api/gh/action`): comment, create issue, create PR from the session branch (never pushes; asks to push first),
   labels, approve / request changes / review comment, merge (disabled unless mergeable, failing checks need a second
   confirmation) and re-run failed jobs. Every action shows a confirmation dialog with the repository, number and exact
@@ -277,7 +280,7 @@
   tmux terminal (`POST /api/run`, same guard and power as `/api/launch`, command up to 500 characters, output kept after
   exit) shown as its own closable tab with the live xterm view and a running / exited N status; they are listed apart
   from agents (`shells` in `/api/sessions`, `agent: "shell"`, never matched as agents, not restored) and tied to their
-  session by the tmux user option `@atlas_parent`, so the tabs persist across reloads. With `ATLAS_GITHUB=1`, 20 px
+  session by the tmux user option `@adrar_parent`, so the tabs persist across reloads. With `ADRAR_GITHUB=1`, 20 px
   GitHub avatars (initial as fallback, no avatars or external images otherwise) for the PR author, reviewers and the PR /
   issue lists. The agent actions now also show in the read-only session view when a live terminal is linked: they open
   that terminal and prefill its message box. Why: completes the workbench (run a dev server or a quick shell next to the
@@ -285,7 +288,7 @@
 - Home on the desktop (main area when nothing is open; "Home" at the top of the sidebar; Alt+H): greeting and status
   line, a large composer (agent, folder, model/effort, Enter sends) that launches a session and types the first
   message once the agent is ready, "Needs your attention", "Running now", "Projects" (six recent folders with branch,
-  changes, last session, PR/CI badge with `ATLAS_GITHUB=1`, "New chat here", "Open last"), "My work" from GitHub (my
+  changes, last session, PR/CI badge with `ADRAR_GITHUB=1`, "New chat here", "Open last"), "My work" from GitHub (my
   PRs, review requests, assigned issues; read-only `gh`, "Work on this" fills the composer) and "Recent sessions". New
   `GET /api/projects` (10 s cache) and `GET /api/mywork` (120 s cache, background refresh); `POST /api/launch` takes
   an optional `text`. On a phone the Agents list gains a "Needs your attention" block. Why: the start page was an
@@ -304,7 +307,7 @@
   never send. The Terminal tab reuses the xterm view and disconnects when you leave it. Chips "Changes +a -d" and
   "#N" above the composer open those tabs; on a phone the details sheet gains Changes, PR and GitHub sections. New
   `GET /api/changes` and `GET /api/diff` (local read-only git, 5 s cache, path must be in the changes list, 200 KB cap);
-  with `ATLAS_GITHUB=1` the GitHub data gains the PR body, author, every check and open PR / issue / run lists (more
+  with `ADRAR_GITHUB=1` the GitHub data gains the PR body, author, every check and open PR / issue / run lists (more
   read-only `gh` calls, same 60 s cache). Why: the old panel was one long list, the activity timeline overwhelmed it,
   files showed only what the agent touched and GitHub was a thin summary.
 - Real terminal on the desktop layout: the terminal view now uses xterm.js (vendored under `ui/vendor/xterm/`, MIT,
@@ -315,7 +318,7 @@
   view. Why: the polled screen capture used a fixed tmux size, wasted most of the window, lagged and could not take
   direct typing. The window follows the most recent viewer's size (tmux default `window-size latest`). Third-party
   notice: xterm.js is (c) The xterm.js authors, MIT.
-- Opt-in GitHub section in the session details (desktop panel and mobile sheet), enabled with `ATLAS_GITHUB=1` (off by
+- Opt-in GitHub section in the session details (desktop panel and mobile sheet), enabled with `ADRAR_GITHUB=1` (off by
   default; then no `gh` call is ever made): repository link, pull request of the current branch (state, review decision,
   checks summary, issues it closes), the last workflow runs for the branch and open PR/issue counts. It is the only
   network access, done by your own authenticated `gh` CLI with read-only commands (arguments validated, 8 s timeout),
@@ -334,16 +337,16 @@
   single line of at most 120 characters. The response also carries `sidebar` (names, pinned, hidden) and the new
   authenticated `POST /api/sidebar` stores them in `$XDG_CONFIG_HOME/<dir>/sidebar.json` (validated, size-capped,
   atomic write) so they follow you across devices.
-- `ATLAS_CLI_NAME` (default `atlas-command`; the launcher sets it from its own file name): command name printed in the
-  start-up hint, which now also uses `ATLAS_APP_NAME`.
-- Deployment options (defaults unchanged): `ATLAS_TMUX_PREFIX`, `ATLAS_COOKIE`, `ATLAS_DIR_NAME`,
-  `ATLAS_UPLOADS_DIRNAME`, `ATLAS_APP_NAME`, validated at start-up. Why: a deployment that already has sessions,
+- `ADRAR_CLI_NAME` (default `adrar`; the launcher sets it from its own file name): command name printed in the
+  start-up hint, which now also uses `ADRAR_APP_NAME`.
+- Deployment options (defaults unchanged): `ADRAR_TMUX_PREFIX`, `ADRAR_COOKIE`, `ADRAR_DIR_NAME`,
+  `ADRAR_UPLOADS_DIRNAME`, `ADRAR_APP_NAME`, validated at start-up. Why: a deployment that already has sessions,
   a token and a cookie under other names must be able to keep them without patching the core.
-- `ATLAS_TLS_RELAY=1`: accept an `https://` Origin for the same Host when a loopback TLS relay that sends no
+- `ADRAR_TLS_RELAY=1`: accept an `https://` Origin for the same Host when a loopback TLS relay that sends no
   `X-Forwarded-Proto` fronts the server (otherwise every POST through it is refused).
-- `Atlas.current()` and `Atlas.showHome()`, and `label`, `working`, `attention` in the `agents` event, so an extension
+- `Adrar.current()` and `Adrar.showHome()`, and `label`, `working`, `attention` in the `agents` event, so an extension
   can tell which view is on screen and react to a finished run.
-- Embedding hooks in the UI layer, also on `window.Atlas`: `registerBarHost` (the host receives the plain app bar
+- Embedding hooks in the UI layer, also on `window.Adrar`: `registerBarHost` (the host receives the plain app bar
   state and sends taps back, can reserve bottom space and unregister at any time), `setVisibility`, `setPerf`,
   `getBarState`, plus optional host callbacks `minimize(v)` and `modal(open)`. Without a registered host nothing changes. Why: lets an embedding host shell own the bar and
   visibility of the page it frames. Documented in the README ("Embedding"); a headless-browser check lives in
@@ -366,12 +369,12 @@
   dialogs. Shortcuts: Alt+N, Ctrl/Cmd+K, Ctrl/Cmd+B, Ctrl/Cmd+., Esc. Why: the "pc" mode was the phone UI stretched
   (stacked navigation, large titles, bottom tab bar). Narrower windows and touch devices are unchanged.
 - Initial import of the standalone core: web UI, session/transcript reader for Claude Code, Codex
-  and Gemini (agy), tmux control, uploads, token authentication, `atlas-command` and
-  `atlas-command-run` launchers, systemd user unit and tests.
+  and Gemini (agy), tmux control, uploads, token authentication, `adrar` and
+  `adrar-run` launchers, systemd user unit and tests.
 - HTTP tests (ephemeral port, temporary HOME/XDG).
 
-- Extension point: `*.js` files in `$XDG_CONFIG_HOME/atlas-command/extensions/` (or `ATLAS_EXTENSIONS_DIR`) are
-  served at `/ext/<name>` to authenticated clients only and injected into the page; `window.Atlas` offers
+- Extension point: `*.js` files in `$XDG_CONFIG_HOME/adrar/extensions/` (or `ADRAR_EXTENSIONS_DIR`) are
+  served at `/ext/<name>` to authenticated clients only and injected into the page; `window.Adrar` offers
   `on`/`off` for the `agents` and `visibility` events, `openTerminal` and `version`. Lets a private deployment add
   integrations without patching the core. Documented in the README, with tests.
 
@@ -384,7 +387,7 @@
   an empty new-chat state with suggestion cards. Why: after the desktop shell the conversation still looked like a
   phone messaging app. Mobile keeps its look.
 - UI languages: English (default) and Spanish through `ui/i18n.js` (`t(key, vars)`). The language comes from
-  `localStorage["atlas.lang"]`, else from the browser language; Settings & shortcuts has an Auto / English /
+  `localStorage["adrar.lang"]`, else from the browser language; Settings & shortcuts has an Auto / English /
   Espanol selector (it reloads the page). `<html lang>` follows it. Why: the UI was Spanish only, which blocked
   use by others.
 
@@ -397,7 +400,7 @@
   denial reasons, notices and list previews are sent in English (ids stay stable) and the UI translates them by
   text. The texts the UI itself sends to the agent (blocked-action replies, attachment marker) are English; the
   Spanish versions written by earlier releases are still recognised in existing histories.
-- Compaction hand-off: the first message of a continued session now starts with the marker line `[atlas:handoff]`,
+- Compaction hand-off: the first message of a continued session now starts with the marker line `[adrar:handoff]`,
   which the UI detects and strips, so the rest of the text can be in any language. Text without the marker that
   starts with the old Spanish opening is still recognised for histories written before this change.
 - The page's inline CSS and JS moved to `ui/app.css` and `ui/app.js` (served like `ui.css`/`ui.js`) so the UI can
@@ -421,17 +424,17 @@
 Defaults are now safe for a tool whose token controls the whole user account, and for a codebase
 meant to be public:
 - Binds to `127.0.0.1` by default and warns on non-loopback addresses (previously all interfaces).
-- Host header allowlist on every request (DNS-rebinding defence); extra names via `ATLAS_ALLOWED_HOSTS`.
+- Host header allowlist on every request (DNS-rebinding defence); extra names via `ADRAR_ALLOWED_HOSTS`.
 - Origin must be same-origin on every POST and on any request that sends one; cookie-only POSTs
   without Origin are refused.
 - JSON POST endpoints require `Content-Type: application/json`, so cross-site simple requests cannot
   reach them.
-- Cookie is `Secure` over HTTPS (TLS, or `X-Forwarded-Proto` when `ATLAS_TRUST_PROXY=1`).
+- Cookie is `Secure` over HTTPS (TLS, or `X-Forwarded-Proto` when `ADRAR_TRUST_PROXY=1`).
 
 ### Changed
-- The vendored UI layer is now Atlas's own: `ui/ui.css`, `ui/ui.js`, global `window.AtlasUI`, local storage
-  prefix `atlas.`. The embedding-host integration is gone from the core (parent-frame message bridge, status
+- The vendored UI layer is now adrar's own: `ui/ui.css`, `ui/ui.js`, global `window.AdrarUI`, local storage
+  prefix `adrar.`. The embedding-host integration is gone from the core (parent-frame message bridge, status
   indicator in the tab bar, host-sent performance level); the app bar is always drawn by the page. What the
   indicator displayed is now exposed as the `agents` event for extensions.
-- Names: `ATLAS_*` env vars, `atlas-command` config/state directories, `atlas_command` cookie,
-  `atlas-*` tmux sessions, `X-Atlas-Token` header, `.atlas-command/uploads`.
+- Names: `ADRAR_*` env vars, `adrar` config/state directories, `adrar` cookie,
+  `adrar-*` tmux sessions, `X-Adrar-Token` header, `.adrar/uploads`.
