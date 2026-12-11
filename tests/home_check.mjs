@@ -125,8 +125,11 @@ try {
   check("My work (phone): tapping a pull request shows its actions; no sideways scroll", await ev(`!!document.querySelector('.wk-acts .wk-btn.pri')&&document.documentElement.scrollWidth<=innerWidth`));
   await ev(`document.querySelectorAll('.pg-seg button')[0].click()`);
   await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false }); await sleep(500);
+  // back on the PC size the page repaints: wait for the issue row before using it (slower machines need more than a fixed pause)
+  await waitFor(`!!document.querySelector('html.dsk') && [...document.querySelectorAll('.hm-it')].some(e=>/Bug in sidebar/.test(e.textContent)&&e.offsetParent)`, 8000);
   await ev(`document.querySelectorAll('.pg-seg button')[2].click()`); await sleep(200);
-  await ev(`[...document.querySelectorAll('.hm-it')].find(e=>/Bug in sidebar/.test(e.textContent)).querySelector('button').click()`); await sleep(500);
+  await ev(`[...document.querySelectorAll('.hm-it')].find(e=>/Bug in sidebar/.test(e.textContent)).querySelector('button').click()`);
+  await waitFor(`!topOf(tab) && /Bug in sidebar/.test(document.querySelector('.hm-ta')?.value||"")`, 8000);
   check("Work on this (from My work) returns Home with text and local folder", await ev(`!topOf(tab)`) && await ev(`document.querySelector('.hm-ta').value`) === "Work on o/alpha#7: Bug in sidebar" && /alpha$/.test(await ev(`document.querySelector('.hm-fold').value`)), await ev(`document.querySelector('.hm-fold').value`));
   await ev(`document.querySelectorAll('.hm-proj')[1].querySelector('.hm-acts button').click()`); await sleep(300);
   check("New chat here sets the folder", /beta$/.test(await ev(`document.querySelector('.hm-fold').value`)));
