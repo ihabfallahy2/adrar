@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### App shell and Home match the boards (#233)
+- PC: Home and the other pages use the full width under the top bar. The session sidebar (with back, forward and collapse) now appears only while a chat or terminal is open, to switch sessions. History on the PC is the full-width session list instead of the phone list squeezed into a narrow column, until its own board exists (#234).
+- Phones and tablets: the bottom tab bar is no longer shown, so navigation is only the top bar with its scrolling tabs. Tablets (touch, 600 px and wider) use the wider Home layout and a one-row top bar.
+- Home: the greeting, summary line and the agent and folder pickers are filled as soon as the block is built and after switching between the desktop and phone blocks (they could stay empty with stale state).
+- Pickers: the agent menu also closes with Escape when focus is outside it, and is closed whenever Home is hidden, so it can no longer stay mounted on screen.
+- New browser check `tests/shell_check.mjs`.
+Why: 0.13.0 added the new top bar on top of the old sidebar and bottom tab bar instead of replacing them.
+
 ### Design boards for the rest of the app (#234)
 - `brand/reference/` gains 44 approved boards for the screens that had none: chat (with its details sheet on phone), History, My work, Repositories (list and detail), Automations and Settings, at 1440, 834 and 390 px, light and dark, mapped in its README. On PC the session sidebar appears only inside a chat; the phone has its own patterns (bottom sheets, answers within thumb reach, full-width lists, segmented controls, floating action button). Why: these screens were improvised during #174 and came out inconsistent between PC and phone; they are now designed and approved before being implemented.
 

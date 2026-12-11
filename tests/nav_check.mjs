@@ -117,6 +117,8 @@ try {
   check("the sidebar keeps only the session list (no nav items, no Settings entry)", await ev(`!document.querySelector('#dsk-side .d-nav,#dsk-side .d-ni,#dsk-side .d-set,#dsk-side .d-foot')&&!!document.querySelector('#top .tb-gear')`));
   check("nav shortcuts", await ev(`[...document.querySelectorAll('#top .tb-tab')].map(e=>(/\\(([^)]+)\\)/.exec(e.title)||[])[1]||"").join()`) === "Alt+H,Alt+M,Alt+R,,Alt+A");
   check("Home has no right-hand panel", await ev(`document.documentElement.classList.contains('ctx-idle') && getComputedStyle(document.querySelector('#dsk-ctx')).display === 'none' && getComputedStyle(document.querySelector('.d-fab-ctx')).display === 'none'`));
+  // the sidebar only shows beside an open chat (#233): force it on while the tree geometry is measured on Home
+  await ev(`document.head.append(Object.assign(document.createElement("style"),{id:"force-side",textContent:"html.dsk #dsk-side{display:flex!important}"}))`);
   check("old controls are gone", await ev(`!document.querySelector('input.d-search,.d-grpf,.d-agf,.d-new,.d-top')`));
   check("top bar has the name; the sidebar header has back, forward, collapse", await ev(`document.querySelector('#top .tb-word').textContent`) === "adrar" && await ev(`document.querySelectorAll('.d-hbs .d-ib').length`) === 3);
   check("Sessions header with filter and new", await ev(`document.querySelector('.d-sech').textContent`) === "Sessions" && await ev(`!!document.querySelector('.d-sech .d-filt')&&!!document.querySelector('.d-sech .d-plus')`));
@@ -137,6 +139,7 @@ try {
   check("group expansion is remembered in localStorage", await ev(`Object.keys(JSON.parse(localStorage.getItem('adrar.sbGrp')||'{}')).length`) === 1);
   await ev(`document.querySelector('.d-grp').click()`); await sleep(300);
   check("the group collapses again", await ev(`document.querySelector('.d-grp').getAttribute('aria-expanded')`) === "false" && await ev(`document.querySelectorAll('.d-grp ~ .d-row.d-l2').length`) === 0);
+  await ev(`document.getElementById("force-side")?.remove()`);
   // collapsing a folder with a waiting agent leaves an amber dot on it
   await ev(`document.querySelector('.d-fold').click()`); await sleep(250);
   check("collapsed folder shows the waiting symbol for a waiting agent", await ev(`document.querySelector('.d-fold').getAttribute('aria-expanded')`) === "false" && await ev(`!!document.querySelector('.d-fold > .d-fw .k-si[data-state=waiting]')`));

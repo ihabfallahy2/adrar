@@ -1061,10 +1061,12 @@
     const outside = (e) => { if (!pop.contains(e.target) && !anchor.contains(e.target)) closePop(false); };
     const away = (e) => { if (!e || !e.target || !e.target.nodeType || !pop.contains(e.target)) closePop(false); };
     setTimeout(() => document.addEventListener('pointerdown', outside, true), 0);
+    const escape = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePop(true); } };   // also when focus is not inside the list
+    document.addEventListener('keydown', escape, true);
     addEventListener('resize', away); addEventListener('scroll', away, true); addEventListener('blur', away);
     const h = { close(back) {
       if (openPop !== h) return; openPop = null;
-      document.removeEventListener('pointerdown', outside, true); removeEventListener('resize', away); removeEventListener('scroll', away, true); removeEventListener('blur', away);
+      document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', escape, true); removeEventListener('resize', away); removeEventListener('scroll', away, true); removeEventListener('blur', away);
       pop.remove(); anchor.setAttribute('aria-expanded', 'false'); if (back && anchor.isConnected) anchor.focus({ preventScroll: true });
       o.onClose && o.onClose();
     } };
