@@ -137,8 +137,10 @@ try {
   check("related list picks up a new issue and PR (within 75 s)", tRel, since());
   check("'Updated Xs ago' label", /Updated (just now|\d+s ago|\d+ min ago)/.test(await txt(".wk-upd")), await txt(".wk-upd"));
   const w1 = await rcount("/api/gh/work");
-  await click(".wk-refresh"); await sleep(1500);
-  check("manual refresh requests the data at once", await rcount("/api/gh/work") > w1);
+  await click(".wk-refresh");
+  // wait for the request rather than a fixed pause: CI machines are slower
+  let w2 = w1; for (let t = 0; t < 10000 && w2 <= w1; t += 250) { await sleep(250); w2 = await rcount("/api/gh/work"); }
+  check("manual refresh requests the data at once", w2 > w1);
 
   // ---- pause when hidden ----
   await ev(`Object.defineProperty(document,"hidden",{configurable:true,get:()=>true});document.dispatchEvent(new Event("visibilitychange"))`);

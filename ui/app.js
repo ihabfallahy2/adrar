@@ -23,11 +23,10 @@ const meta=(n,d)=>document.querySelector('meta[name="'+n+'"]')?.content||d;
 const APP=meta("adrar-app-name","adrar"),PREFIX=meta("adrar-tmux-prefix","adrar-").replace(/[^A-Za-z0-9_-]/g,"");
 const AG={shell:"Shell",claude:"Claude",codex:"Codex",gemini:"Gemini"};
 let AGENT_CATALOG=[];
-let histSegCtl=null;
 const agentMeta=id=>AGENT_CATALOG.find(a=>a.id===id)||{id,label:AG[id]||id,models:[],efforts:[],capabilities:[],commands:[]};
 const agentLabel=id=>agentMeta(id).label||id;
 function setAgentCatalog(list){AGENT_CATALOG=Array.isArray(list)?list:[];for(const a of AGENT_CATALOG)AG[a.id]=a.label;
-  if(histSegCtl)histSegCtl.set([{id:"all",label:tr("f.all")},{id:"live",label:tr("f.live")},...AGENT_CATALOG.map(a=>({id:a.id,label:a.label}))],hf)}
+  if(typeof histChips==="function")histChips()}
 const SVG=(d,w=2)=>`<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const ICON={
   plus:K.icons['plus'],
@@ -262,10 +261,32 @@ document.addEventListener("keydown",e=>{if(e.key!=="Escape"||e.defaultPrevented)
   const x=[...document.querySelectorAll(".k-sheet .k-sclose")].pop();if(x){x.click();e.preventDefault();return}
   if(!document.querySelector(".k-sheet,.k-cmenu,.lb")&&T[tab].views.length)T[tab].st.pop()});
 /* título en línea con una segunda línea (agente · carpeta), como Mensajes */
-function navSet(ent,patch){if(patch)ent.nav.set(patch);const t=ent.nav.el.querySelector(".k-ttl");if(!t)return;
+function navSet(ent,patch){if(patch)ent.nav.set(patch);const nav=ent.nav.el,t=nav.querySelector(".k-ttl");if(!t)return;
+  const d=ent._d;
+  if(d){chatHead(ent,t,nav);return}
   if(dsk){const p=(ent._s||"").split(" · ").filter(Boolean);
     t.replaceChildren(el("span",{class:"h-t"},ent._t||""),...(p.length?[el("span",{class:"h-b"},p[0]),el("small",{},p.slice(1).join(" · "))]:[]));return}
   t.replaceChildren(el("span",{},ent._t||""),el("small",{},ent._s||""))}
+/* Chat header as on the boards. PC and tablet: state icon, title, "agent · folder" and branch, a Chat/Terminal switch, the more menu and the
+   details toggle. Phone: back, state icon with the title, "agent · project · state" and the more menu (the chips under it hold branch, PR and terminal). */
+function chatHead(ent,t,nav){
+  const d=ent._d,st=d.st||"free";
+  const si=ent._si||(ent._si=K.stateIcon(st,{size:26}));si.setState(st);si.style.width=si.style.height=(dsk?26:16)+"px";
+  if(dsk){
+    t.replaceChildren(si,el("span",{class:"h-col"},el("span",{class:"h-t"},ent._t||""),
+      el("span",{class:"h-sub"},el("span",{class:"h-s"},ent._s||""),d.branch?el("span",{class:"h-br",title:d.branch},el("span",{html:ICON.git}),el("span",{class:"h-bn"},d.branch)):null)));
+    if(d.mode){
+      const sw=ent._sw||(ent._sw=el("div",{class:"ch-seg",role:"tablist","aria-label":tr("ch.view")},
+        ...[["chat",tr("ch.chat")],["term",tr("terminal")]].map(([id,l])=>el("button",{type:"button",role:"tab","data-m":id,onclick:()=>d.setMode(id)},l))));
+      sw.querySelectorAll("button").forEach(b=>{const on=b.dataset.m===d.mode();b.classList.toggle("on",on);b.setAttribute("aria-selected",String(on))});
+      nav.append(sw)}
+    if(d.details){
+      const b=ent._det||(ent._det=el("button",{type:"button",class:"ch-det k-press",html:IC_CTX,onclick:()=>dskToggleCtx()}));
+      nav.append(b);detSync()}}
+  else{
+    t.replaceChildren(el("span",{class:"h-l"},si,el("span",{class:"h-t"},ent._t||"")),el("small",{},d.psub||""))}}
+function detSync(){const on=document.documentElement.classList.contains("ctx-on");
+  document.querySelectorAll(".ch-det").forEach(b=>{b.setAttribute("aria-pressed",String(on));const l=tr(on?"ch.det.hide":"ch.det.show");b.setAttribute("aria-label",l);b.title=l})}
 function navTitle(ent,title,sub){if(ent._t===title&&ent._s===sub)return;const ch=ent._t!==title;ent._t=title;ent._s=sub;
   if(ch)ent.nav.set({title});navSet(ent)}
 /* el botón «…» de la barra abre un menú junto a él */
@@ -408,25 +429,50 @@ function errState(msg,retry){return K.empty({icon:"refresh",title:online?tr("err
 /* ---------- Historial ---------- */
 let hq="",hf="all";
 const histSearch=K.search({placeholder:tr("hist.search"),mount:$("#hist-search"),scroller:T.hist.sc,nav:T.hist.nav,onInput:v=>{hq=v;ROOT.hist.render(cache,true)}});
-histSegCtl=K.seg({items:[{id:"all",label:tr("f.all")},{id:"live",label:tr("f.live")}],selected:"all",mount:$("#hist-seg"),onChange:v=>{hf=v;ROOT.hist.render(cache,true)}});
+const hgGet=()=>store.get("histGroup","date")==="project"?"project":"date";
+function chipBtn(label,on,fn){return el("button",{type:"button",class:"hist-chip"+(on?" on":""),"aria-pressed":String(on),onclick:fn},label)}
+function histChips(){
+  const set=(k,v)=>()=>{if(k==="f")hf=v;else store.set("histGroup",v);histChips();ROOT.hist.render(cache,true)};
+  $("#hist-chips").replaceChildren(chipBtn(tr("f.all"),hf==="all",set("f","all")),chipBtn(tr("f.live"),hf==="live",set("f","live")),
+    ...AGENT_CATALOG.map(a=>chipBtn(a.label,hf===a.id,set("f",a.id))));
+  $("#hist-grp").replaceChildren(chipBtn(tr("sb.bydate"),hgGet()==="date",set("g","date")),chipBtn(tr("sb.byproj"),hgGet()==="project",set("g","project")))}
+histChips();
+$("#hist-fab").setAttribute("aria-label",tr("newchat"));$("#hist-fab").innerHTML=K.icons.plus;$("#hist-fab").onclick=()=>openLaunch();
 let tucked=false;
-function histTuck(){if(tucked)return;tucked=true;requestAnimationFrame(()=>{const sc=T.hist.sc;if(sc.scrollTop<1&&document.activeElement!==histSearch.input)sc.scrollTop=$("#hist-search").offsetHeight+12})}
+function histTuck(){}
 function histItems(){if(!cache)return[];const ql=hq.trim().toLowerCase();
-  return cache.sessions.filter(s=>(hf==="all"||(hf==="live"?s.live:s.agent===hf))&&(!ql||(s.title+" "+(s.cwd||"")+" "+s.preview).toLowerCase().includes(ql)))}
+  const hid=sbPrefs().hidden;
+  return cache.sessions.filter(s=>!hid.includes(s.id)&&(hf==="all"||(hf==="live"?s.live:s.agent===hf))&&(!ql||(s.title+" "+(s.cwd||"")+" "+s.preview).toLowerCase().includes(ql)))}
 function dayName(sec){const d=new Date(sec*1000),t0=new Date();t0.setHours(0,0,0,0);const d0=new Date(d);d0.setHours(0,0,0,0);const n=Math.round((t0-d0)/864e5);
   if(n<=0)return tr("today");if(n===1)return tr("yesterday");const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
   if(n<7)return cap(d.toLocaleDateString(LOC,{weekday:"long"}));
   return cap(d.toLocaleDateString(LOC,{weekday:"long",day:"numeric",month:"long",year:d.getFullYear()===t0.getFullYear()?undefined:"numeric"}))}
+function histRow(s){
+  const p=sbPrefs(),pin=p.pinned.includes(s.id),seen=sbSeen()||{},unread=!s.live&&seen[s.id]!=null&&s.mtime>seen[s.id]+1;
+  const br=dsk?(sbCwd().get(s.cwd)||{}).branch:null;
+  const sub=[agentLabel(s.agent).toLowerCase(),base(s.cwd)].filter(Boolean).join(" · ");
+  const r=el("button",{type:"button",class:"hrow","data-sess":s.id,"data-term":s.term||false,onclick:()=>openAny(s)},
+    el("span",{class:"hs-i"},K.stateIcon(s.live?"working":unread?"unread":"rest",{size:20})),
+    el("span",{class:"hs-t"},el("b",{},p.names[s.id]||srv(s.title)),el("small",{},sub,br?el("span",{class:"hs-br"}," · "+br):null)),
+    pin?el("span",{class:"hs-pin",html:IC_PIN,title:tr("sb.pinned")}):null,
+    el("span",{class:"hs-m"},ago(s.mtime)));
+  K.contextMenu(r,()=>sbMenu(s),{radius:16});
+  return r}
 ROOT.hist={kind:"hist",ms:5000,sc:T.hist.sc,key:"hist",renderKey:"",
-  render(d,force){if(!d)return;const items=histItems();paintLeads();
-    const key=JSON.stringify([hq,hf,items.map(s=>[s.id,s.title,s.live,s.term,s.count,bgRun(s.bg),s.preview,dayName(s.mtime)])]);
+  render(d,force){if(!d)return;const items=histItems();paintLeads();const p=sbPrefs(),mode=hgGet();
+    const key=JSON.stringify([hq,hf,mode,p.pinned,p.names,dsk,items.map(s=>[s.id,s.title,s.live,s.term,s.count,s.preview,dayName(s.mtime),ago(s.mtime)])]);
     if((!force&&key===this.renderKey)||busyUI())return;this.renderKey=key;
-    const out=[],groups=new Map();
-    for(const s of items){const k=dayName(s.mtime);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(s)}
+    const out=[],groups=new Map(),add=(k,s)=>{if(!groups.has(k))groups.set(k,[]);groups.get(k).push(s)};
+    const pins=items.filter(s=>p.pinned.includes(s.id)),rest=items.filter(s=>!p.pinned.includes(s.id));
+    if(pins.length)groups.set(tr("sb.pinned"),pins);
+    for(const s of rest)add(mode==="project"?(base(s.cwd)||"—"):dayName(s.mtime),s);
     for(const[name,arr]of groups){out.push(el("div",{class:"k-sec"},el("span",{},name),el("span",{},arr.length)));
-      const list=el("div",{class:"k-list"});arr.forEach(s=>{const r=sessRow(s,clock);list.append(r);K.contextMenu(r,()=>sessMenu(s),{radius:26})});out.push(list)}
+      const list=el("div",{class:"k-list hlist"});arr.forEach(s=>{const r=histRow(s);list.append(r);
+        if(!dsk)K.swipe(r,{trailing:[{label:tr("sb.hide"),icon:IC_HIDE,color:"gray",onTap:()=>sbSave({hidden:sbToggle("hidden",s.id)})}],
+          leading:[{label:p.pinned.includes(s.id)?tr("sb.unpin"):tr("sb.pin"),icon:IC_PIN,color:"tint",onTap:()=>sbSave({pinned:sbToggle("pinned",s.id)})}],full:false})});out.push(list)}
     if(!out.length)out.push(hq||hf!=="all"?K.empty({icon:"search",title:tr("hist.nores"),text:hq?tr("hist.nomatch",{q:hq.trim()}):tr("hist.nofilter")}):
       K.empty({icon:"clock",title:tr("hist.none"),text:tr("hist.none.t")}));
+    else if(!dsk)out.push(el("p",{class:"foot"},tr("hist.swipe")));
     $("#hist-body").replaceChildren(...out);markSel()},
   tick:guarded(async()=>{const me=ROOT.hist;
     try{const d=await refresh();me.render(d)}
@@ -537,16 +583,20 @@ function md(src){
   fp();fl();return out.join("")}
 
 /* ---------- renderizador de la conversación (compartido) ---------- */
-function Chat(agent){
+function Chat(agent,cwdOf){
   const node=el("div",{class:"chat"});
   let group=null,lastTool=null,lastTurn=0,lastKind=null,count=0;
   const showTools=()=>store.get("tools",true);
+  const rel=t=>{const c=cwdOf&&cwdOf();return c&&t.startsWith(c.replace(/\/$/,"")+"/")?t.slice(c.replace(/\/$/,"").length+1):t};   // paths inside the project folder are shown relative to it
   function toolGroup(){
     if(group&&lastKind==="tool")return group;
-    const list=el("div",{class:"list"}),label=el("span",{class:"lbl"},""),spin=el("span",{class:"spin"});
-    const d=el("details",{class:"tools"},el("summary",{},el("span",{class:"ic",html:ICON.wrench}),label,spin,el("span",{class:"chev",html:ICON.chev})),list);
-    group={d,list,label,spin,n:0,errs:0,names:[],first:null};node.append(d);return group}
-  function updGroup(g){g.label.textContent=(g.n===1?`${g.first.name} · ${(g.first.text||"").split("\n")[0].replace(/^\/home\/[^/]+/,"~").slice(0,60)}`:tr("tools.n",{n:g.n})+" · "+[...new Set(g.names)].slice(0,3).join(", "))+(g.errs?" · "+tr("tools.err",{n:g.errs}):"");}
+    const list=el("div",{class:"list"}),label=el("span",{class:"lbl"},""),spin=el("span",{class:"spin"}),icon=K.stateIcon("free",{size:18});
+    const d=el("details",{class:"tools"},el("summary",{},el("span",{class:"ic"},icon),label,spin,el("span",{class:"chev",html:ICON.chev})),list);
+    group={d,list,label,spin,icon,n:0,errs:0,names:[],first:null,files:new Set(),test:""};if(dsk)d.open=true;node.append(d);return group}
+  /* «3 actions · 2 files · tests pass»: files are the paths of the edit and write calls, tests the last command that looks like a test run */
+  function updGroup(g){const more=g.files.size||g.test?[g.files.size?tr("tools.files",{n:g.files.size}):"",g.test?tr(g.test==="ok"?"tools.testok":"tools.testbad"):""].filter(Boolean).join(" · "):[...new Set(g.names)].slice(0,3).join(", ");
+    g.icon.setState(g.errs?"error":"free");
+    g.label.textContent=(g.n===1?`${g.first.name} · ${rel((g.first.text||"").split("\n")[0]).replace(/^\/home\/[^/]+/,"~").slice(0,60)}`:tr("tools.n",{n:g.n})+" · "+more)+(g.errs?" · "+tr("tools.err",{n:g.errs}):"");}
   function add(e){count++;
     if(e.k==="user"){const t=Date.parse(e.ts)||0;if(t-lastTurn>10*60e3)node.append(el("div",{class:"turn-time"},hm(e.ts)));lastTurn=t;
       node.querySelectorAll(".umsg.pending").forEach(n=>n.remove());onUser?.(e);
@@ -556,13 +606,17 @@ function Chat(agent){
       node.append(el("div",{class:"msg agent md k-select",html:md(e.text)}),el("div",{class:"acts"},el("button",{"aria-label":tr("copy"),title:tr("copy"),html:ICON.copy,onclick:ev=>{copyText(e.text);const b=ev.currentTarget;b.innerHTML=ICON.check;setTimeout(()=>b.innerHTML=ICON.copy,1500)}})));
       lastKind="agent";group=null;lastTool=null}
     else if(e.k==="tool"){
-      const g=toolGroup();g.n++;g.first=g.first||e;g.names.push(e.name);updGroup(g);const txt=e.text||"";
-      const d=el("details",{class:"tool"},el("summary",{},el("span",{class:"tn"},e.name),el("span",{class:"ta"},txt.split("\n")[0]),el("span",{class:"tst wait"},"…")));
+      const g=toolGroup();g.n++;g.first=g.first||e;g.names.push(e.name);const txt=e.text||"";
+      if(/^(Edit|Write|MultiEdit|NotebookEdit|apply_patch)$/.test(e.name)&&txt.trim())g.files.add(rel(txt.split("\n")[0].trim()));
+      updGroup(g);
+      const d=el("details",{class:"tool"+(/^(Bash|shell|run_command|exec)$/.test(e.name)&&/\b(test|tests|pytest|jest|vitest|unittest|tox)\b/.test(txt)?" tst-cmd":"")},el("summary",{},el("span",{class:"ic2","aria-hidden":"true",html:/^(Edit|Write|MultiEdit|NotebookEdit|apply_patch|Read)$/.test(e.name)?ICON.file:/^(Bash|shell|run_command|exec)$/.test(e.name)?ICON.term:ICON.wrench}),el("span",{class:"tn"},e.name),el("span",{class:"ta"},rel(txt.split("\n")[0])),el("span",{class:"tst wait"},"…")));
       if(txt.includes("\n")||txt.length>60)d.append(el("pre",{class:"k-select"},txt));g.list.append(d);lastTool=d;lastKind="tool";
       g.d.hidden=!showTools()}
     else if(e.k==="result"){
       if(lastTool&&!lastTool.dataset.done){lastTool.dataset.done=1;const st=lastTool.querySelector(".tst");st.classList.remove("wait");st.innerHTML=e.error?ICON.x:ICON.check;
-        if(e.error){lastTool.classList.add("err");group.errs++;updGroup(group)}if(e.text)lastTool.append(el("pre",{class:"k-select"},e.text))}
+        if(e.error){lastTool.classList.add("err");group.errs++}
+        if(lastTool.classList.contains("tst-cmd"))group.test=e.error?"bad":"ok";
+        updGroup(group);if(e.text)lastTool.append(el("pre",{class:"k-select"},e.text))}
       else if(e.error){node.append(el("div",{class:"notice err k-select"},e.text));lastKind="notice"}}
     else if(e.k==="compact"){if(group)group.spin.remove();
       const btn=el("button",{class:"k-btn k-sm k-press",onclick:()=>handoff(sid,btn)},tr("cont.btn"));
@@ -663,6 +717,7 @@ function TermView(ent,name,agent0,mode0){
   const v=ent.el,sc=ent.sc;
   let mode=mode0||store.get("mode","chat"),fs=store.get("fs",12),fitted=false,lastScreen="",sid=null,since=0,state={},liveKey="",dead=false;
   const ctl={kind:"term",name,ms:1300,key:{t:"term",name,agent},setMode:m=>setMode(m),prefill:t=>prefill(t)};
+  ent._d={st:"free",branch:"",psub:"",details:true,mode:()=>mode,setMode:m=>setMode(m)};
   navTitle(ent,"",agentLabel(agent));
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec=null;
   // compositor
@@ -691,17 +746,34 @@ function TermView(ent,name,agent0,mode0){
   const ro=new ResizeObserver(()=>v.style.setProperty("--fh",footer.offsetHeight+"px"));ro.observe(footer);
   // texto preparado por el banco de trabajo: se deja en el campo, nunca se envía solo
   function prefill(t){if(mode==="term"&&xtHost)setMode("chat");ta.value=t;autoH();updSend();ta.focus()}
-  // fichas «Cambios +a −d» y «#N» sobre el compositor del escritorio
-  let chipT=0;
-  async function chips(){clearTimeout(chipT);if(dead||!v.isConnected)return;
-    if(dsk&&K.visible!==false){
+  // fichas «Cambios +a −d» y «#N» sobre el compositor del escritorio; en el móvil, la fila de rama, PR y terminal bajo la cabecera
+  let chipT=0;const cx={ch:null,x:null};
+  async function chips(){clearTimeout(chipT);if(dead||!v.isConnected)return;let again=12000;
+    if(K.visible!==false){
       try{const [c,x]=await Promise.allSettled([fetch("/api/changes?term="+encodeURIComponent(name),{cache:"no-store"}).then(r=>r.ok?r.json():null),
           fetch("/api/context?term="+encodeURIComponent(name),{cache:"no-store"}).then(r=>r.ok?r.json():null)]);
         const ch=c.value&&c.value.available?c.value:null,p=x.value&&x.value.github&&x.value.github.pr;
-        wbch.replaceChildren(...[ch&&(ch.add||ch.del||ch.files.length)?el("button",{type:"button",class:"wbchip",onclick:()=>wbOpen("changes")},tr("wb.changes")+" ",el("span",{class:"wb-a"},"+"+ch.add)," ",el("span",{class:"wb-d"},"−"+ch.del)):null,
+        cx.ch=ch;cx.x=x.value||null;if(x.value&&x.value.github&&x.value.github.loading)again=3000;
+        if(dsk){wbch.replaceChildren(...[ch&&(ch.add||ch.del||ch.files.length)?el("button",{type:"button",class:"wbchip",onclick:()=>wbOpen("changes")},tr("wb.changes")+" ",el("span",{class:"wb-a"},"+"+ch.add)," ",el("span",{class:"wb-d"},"−"+ch.del)):null,
           p?el("button",{type:"button",class:"wbchip",onclick:()=>wbOpen("pr")},"#"+p.number):null].filter(Boolean));
-        wbch.hidden=!wbch.firstChild}catch{}}
-    chipT=setTimeout(chips,12000)}
+        wbch.hidden=!wbch.firstChild}
+        setHead({branch:cbBranchName(cx.x,cx.ch)});drawRow()}catch{}}
+    chipT=setTimeout(chips,again)}
+  // chip row (phone): branch, pull request with its checks, terminal
+  const row=el("div",{class:"ch-chips",role:"group","aria-label":tr("ch.chips"),hidden:true});
+  const prState=pr=>{const it=pr.check_items||[];return it.some(c=>c.group==="failed")?"bad":it.some(c=>c.group==="pending")?"run":it.length?"ok":""};
+  function drawRow(){
+    row.hidden=dsk;v.classList.toggle("has-chips",!dsk);if(dsk)return;
+    const b=cbBranchName(cx.x,cx.ch),pr=cx.x&&cx.x.github&&cx.x.github.pr,tgt={kind:"term",name},onTerm=()=>setMode("term"),ps=pr?prState(pr):"";
+    const chip=(cls,kids,fn,label)=>el("button",{type:"button",class:"ch-chip k-press "+cls,onclick:fn,"aria-label":label||null},...kids);
+    row.replaceChildren(...[
+      b?chip("br",[el("span",{html:ICON.git,class:"ci"}),el("span",{class:"cn"},b)],()=>openDetails(tgt,{tab:"branch",onTerm}),tr("cx.branch")+" "+b):null,
+      pr?chip("pr",[K.stateIcon(ps==="bad"?"error":ps==="run"?"working":ps==="ok"?"done":"rest",{size:14}),el("span",{class:"cn"},"#"+pr.number+(ps?" · "+tr("ch.prc."+ps):""))],()=>openDetails(tgt,{tab:"checks",onTerm}),tr("ch.pr")+" #"+pr.number):null,
+      mode==="term"?chip("md",[el("span",{html:ICON.chat,class:"ci"}),el("span",{class:"cn"},tr("ch.chat"))],()=>setMode("chat")):chip("md",[el("span",{html:ICON.term,class:"ci"}),el("span",{class:"cn"},tr("terminal"))],onTerm)
+    ].filter(Boolean))}
+  /* the header follows the state of the agent, its branch and the phone subtitle */
+  function setHead(p){const d=ent._d,k=JSON.stringify(d.st+"|"+d.branch+"|"+d.psub);Object.assign(d,p);if(JSON.stringify(d.st+"|"+d.branch+"|"+d.psub)!==k)navSet(ent)}
+  v.append(row);
   setTimeout(chips,600);
   const autoH=()=>{if(dsk){ta.style.height="0";ta.style.height=Math.min(ta.scrollHeight,Math.round(innerHeight*.4))+"px"}   // escritorio: crece hasta el 40 % de la altura
     else{ta.style.height="44px";ta.style.height=Math.min(ta.scrollHeight,160)+"px"}};
@@ -880,10 +952,9 @@ const srcL=x=>SRCL[x]?tr(SRCL[x]):x;
   const tail=el("div",{class:"tail"},bgp.node,typing.node);
   jumpButton(ent);
   const modeIcon=()=>mode==="term"?ICON.chat:ICON.term;
-  const navActs=()=>[{id:"mode",icon:modeIcon(),label:mode==="term"?tr("m.chat"):tr("m.term"),onTap:()=>setMode(mode==="term"?"chat":"term")},
-    {id:"more",icon:"more",label:tr("more"),onTap:()=>navMenu(ent,"more",moreItems())}];
+  const navActs=()=>[{id:"more",icon:"more",label:tr("more"),onTap:()=>navMenu(ent,"more",moreItems())}];
   function moreItems(){const tools=store.get("tools",true);
-    const common=[{label:tr("cx.details"),icon:ICON.lines,onTap:()=>openDetails({kind:"term",name})},{label:tr("mdl.title"),icon:ICON.spark,onTap:openModel},{label:tr("rl.menu"),icon:ICON.shield,onTap:()=>rulesChatSheet({term:name})},agent==="claude"?{label:tr("m.perm"),icon:ICON.shield,onTap:()=>key("BTab")}:null,
+    const common=[{label:tr("cx.details"),icon:ICON.lines,onTap:()=>dsk?dskDetails():openDetails({kind:"term",name},{onTerm:()=>setMode("term")})},{label:tr("mdl.title"),icon:ICON.spark,onTap:openModel},{label:tr("rl.menu"),icon:ICON.shield,onTap:()=>rulesChatSheet({term:name})},agent==="claude"?{label:tr("m.perm"),icon:ICON.shield,onTap:()=>key("BTab")}:null,
       {label:tr("m.copycmd"),icon:ICON.pc,onTap:()=>copyAttach(name)},"-",{label:tr("m.kill"),icon:ICON.power,destructive:true,onTap:kill}];
     return (mode==="term"&&xtHost?[]:mode==="term"?[{label:tr("m.bigger"),icon:ICON.textUp,onTap:()=>zoom(1)},{label:tr("m.smaller"),icon:ICON.textDn,onTap:()=>zoom(-1)},
       {label:fitted?tr("m.orig"):tr("m.fit"),icon:ICON.fit,onTap:()=>fit(!fitted)}]:
@@ -896,10 +967,14 @@ const srcL=x=>SRCL[x]?tr(SRCL[x]):x;
     if(m==="term"&&dsk)openXterm();
     else if(m==="term"){pre=el("pre",{class:"tpane k-select",style:`--fs:${fs}px`},tr("c.connecting"));v.insertBefore(pre,footer)}
     else{chat=newChat();sc.append(chat.node,tail);showPending()}
+    placeLive();drawRow();
     tick();
   }
+  /* PC and tablet: the waiting question sits in the transcript, after the last message (as on the boards); on the phone it stays above the composer, within thumb reach */
+  const inFlow=()=>dsk&&mode==="chat";
+  function placeLive(){if(inFlow()){if(live.parentNode!==sc)sc.insertBefore(live,tail)}else if(live.parentNode!==footer)footer.prepend(live)}
   const pend=pendingBy[name]||(pendingBy[name]=[]);
-  function newChat(){const c=Chat(agent);
+  function newChat(){const c=Chat(agent,()=>state.cwd);
     // al llegar a la transcripción un mensaje enviado desde aquí, deja de estar pendiente
     c.onUser=e=>{const t=Date.parse(e.ts)||0;const i=pend.findIndex(p=>t>=p.at-15e3);if(i>=0)pend.splice(i,1)};return c}
   function showPending(){if(!chat)return;
@@ -909,6 +984,7 @@ const srcL=x=>SRCL[x]?tr(SRCL[x]):x;
     if(atts.some(a=>a.status==="up"||a.status==="prep"))return toast(tr("att.wait"));
     const ready=atts.filter(a=>a.status==="ok");
     if(!t.trim()&&!ready.length)return key("Enter");
+    if(!dsk&&!ready.length&&state.attention&&state.prompt?.options?.some(o=>o.other)&&!state.prompt.multi){otherIn.value=t;ta.value="";autoH();updSend();return sendOther()}
     if(ready.length)t=(t.trim()||(ready.length===1?"I am sending you this file.":"I am sending you these files."))+attBlock(ready.map(a=>a.info));
     try{await api("/api/send",{name,text:t});ta.value="";autoH();pend.push({text:t,at:Date.now()});vibe();
       atts.length=0;renderTray();if(mode==="chat"&&chat){showPending();sc.scrollTop=sc.scrollHeight}updSend();setTimeout(tick,300)}catch(e){toast(e.message,true)}}
@@ -923,7 +999,7 @@ const srcL=x=>SRCL[x]?tr(SRCL[x]):x;
       if(mode==="chat"&&chat){showPending();sc.scrollTop=sc.scrollHeight}emitAgents(lastTerms);setTimeout(tick,300)}catch(e){toast(e.message,true)}}
   // respuesta libre («Type something»): un campo en la tarjeta; al enviar, flechas hasta esa línea y se escribe en ella
   let otherOpen=false;
-  const otherIn=el("textarea",{class:"k-field oth",rows:1,placeholder:tr("ask.typeph"),"aria-label":tr("ask.typeph"),
+  const otherIn=el("textarea",{class:"k-field oth",rows:1,placeholder:tr("ch.otherph"),"aria-label":tr("ch.otherph"),
     onkeydown:e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();sendOther()}else if(e.key==="Escape"){e.preventDefault();otherOpen=false;liveKey="";renderLive()}}});
   async function sendOther(){
     const p=state.prompt,o=p?.options?.find(x=>x.other),t=otherIn.value.trim();
@@ -977,21 +1053,26 @@ const srcL=x=>SRCL[x]?tr(SRCL[x]):x;
     const out=[];
     if(dead)out.push(el("div",{class:"gone k-glass"},tr("gone")));
     else if(state.attention&&p){
-      if(!p.options?.some(o=>o.other))otherOpen=false;
+      const hasOther=!!p.options?.some(o=>o.other);
+      if(!hasOther)otherOpen=false;
       const q=p.question||[];
       const card=el("div",{class:"ask k-glass",role:"group","aria-label":tr("ask.needs",{a:agentLabel(agent)})});
+      // header: PC and tablet "Waiting for you", phone "<agent> asks you"
+      card.append(el("div",{class:"ask-h"},K.stateIcon("waiting",{size:dsk?22:16}),el("span",{},dsk?tr("ch.waits"):tr("ch.asks",{a:agentLabel(agent)}))));
       if(q.length)card.append(el("div",{class:"q k-select"},q.map(l=>/\?\s*$/.test(l)?el("b",{},l):el("div",{},l))));
       else card.append(el("div",{class:"q"},el("b",{},tr("ask.needs",{a:agentLabel(agent)}))));
       if(p.options?.length){
         // Selección múltiple: el número marca o desmarca la casilla; «Enviar» baja hasta «Submit» y pulsa Enter.
-        card.append(el("div",{class:"opts"},p.options.map((o,i)=>{const box="checked" in o;
+        // the free answer is a field on the PC and tablet; on the phone the composer takes it ("Or type another answer")
+        const fixed=hasOther&&!p.multi;
+        card.append(el("div",{class:"opts"},p.options.map((o,i)=>({o,i})).filter(({o})=>!(fixed&&o.other)).map(({o,i})=>{const box="checked" in o;
           return el("button",{class:"opt"+(p.multi?(o.checked?" on":""):(o.selected?" first":"")),"aria-pressed":box?String(o.checked):null,onclick:()=>choose(o)},
             box?el("span",{class:"n box",html:o.checked?ICON.check:""}):el("span",{class:"n"},o.key||(i+1)),
             el("span",{class:"l"},o.label,o.desc?el("small",{},o.desc):null))})));
-        const oth=otherOpen&&p.options.some(o=>o.other);
+        const perm=fixed&&dsk,oth=perm||(otherOpen&&hasOther),back=oth&&!perm;card.classList.toggle("perm",perm);
         if(oth)card.append(el("div",{class:"othrow"},otherIn,el("button",{class:"k-btn k-sm k-press",onclick:sendOther},tr("ask.typesend"))));
         card.append(el("div",{class:"row2"},p.submit?el("button",{class:"k-btn k-sm k-press",onclick:()=>choose(p.submit)},p.submit.label==="Next"?tr("ask.next"):tr("ask.submit")):null,
-          el("button",{class:"k-btn k-gray k-sm k-press",onclick:()=>oth?(otherOpen=false,liveKey="",renderLive()):key("Escape")},oth?tr("ask.typeback"):tr("ask.cancel"))))}
+          el("button",{class:"k-btn k-gray k-sm k-press",onclick:()=>back?(otherOpen=false,liveKey="",renderLive()):key("Escape")},back?tr("ask.typeback"):tr("ask.cancel"))))}
       else{if(p.snippet?.length)card.append(el("pre",{class:"k-select"},p.snippet.join("\n")));
         card.append(el("div",{class:"row2"},[["Up","↑"],["Down","↓"],["Enter",tr("ask.accept")],["Escape","Esc"]].map(([kk,l])=>el("button",{class:"k-btn k-gray k-sm k-press",onclick:()=>key(kk)},l))))}
       out.push(card);
@@ -1012,6 +1093,10 @@ const srcL=x=>SRCL[x]?tr(SRCL[x]):x;
           el("button",{class:"k-btn k-gray k-sm k-press",onclick:()=>{blkHide(b.id);liveKey="";renderLive();emitAgents(lastTerms)}},tr("blk.hide")))));
     }
     live.replaceChildren(...out);live.hidden=!out.length;
+    // phone: with a question that has a free answer, the composer is where it is typed
+    const phoneOther=!dsk&&!!(state.attention&&state.prompt?.options?.some(o=>o.other)&&!state.prompt.multi);
+    ta.placeholder=phoneOther?tr("ch.other"):tr("c.msgto",{a:agentLabel(agent)});
+    if(inFlow()&&!live.hidden&&nearBottom(sc))requestAnimationFrame(()=>{sc.scrollTop=sc.scrollHeight});
   }
   async function loadChat(){
     if(!sid){if(!chat.count&&!chat.node.querySelector(".hello,.pending"))chat.node.replaceChildren(hello());return}
@@ -1038,6 +1123,8 @@ const srcL=x=>SRCL[x]?tr(SRCL[x]):x;
     state=r;bgp.set(r.bg);
     // segunda línea del título: agente, modo de permisos (Claude) y carpeta; en la terminal, su tamaño
     const ml=agent==="claude"?(MODES[r.mode||""]??r.mode):"";
+    {const st=wants(r)?"waiting":(r.working||bgRun(r.bg)>0)?"working":"free";
+      setHead({st,psub:[agentLabel(agent),base(r.cwd),tr(st==="waiting"?"st.waiting":st==="working"?"st.working":"st.free").toLowerCase()].filter(Boolean).join(" · ")})}
     navTitle(ent,r.title||tr("newchat"),mode==="term"?`${r.cols}×${r.rows}`+(r.attached?" · "+tr("st.openpc"):"")+" · "+base(r.cwd):[modelLbl(r)||agentLabel(agent),ml&&ml!==MODES[""]?ml:"",short(r.cwd)].filter(Boolean).join(" · "));
     renderLive();updSend();if(modelChip)modelChip.textContent=modelLbl(r)||agentLabel(agent);
     typing.set(!!r.working&&!r.attention&&mode!=="chat"&&!r.live?.working,statusText(r.status)||tr("working"));
@@ -1056,22 +1143,25 @@ function SessView(ent,id){
   const v=ent.el,sc=ent.sc;v.classList.add("ro");
   let since=0,chat=null,term=null,agent="claude";
   const ctl={kind:"sess",id,ms:2500,key:{t:"sess",id}};
+  ent._d={st:"free",branch:"",psub:"",details:true,mode:null};
   const meta=el("div",{class:"meta"}),holder=el("div"),bgp=BgPanel();
   sc.append(el("div",{class:"chat",style:"padding-bottom:0"},meta),holder,el("div",{class:"tail"},bgp.node));
   holder.append(el("div",{class:"chat"},el("div",{class:"k-skel",style:"width:58%;height:40px;border-radius:20px;margin:14px 0 8px auto"}),el("div",{class:"k-skel",style:"width:82%;height:96px;border-radius:20px"})));
   jumpButton(ent);
   const acts=()=>(term?[{id:"ctrl",text:tr("sv.control"),prom:true,onTap:()=>openTerm({name:term,agent,title:ent._t})}]:[]).concat([{id:"more",icon:"more",label:tr("more"),onTap:()=>navMenu(ent,"more",[
     {label:store.get("tools",true)?tr("m.hidetools"):tr("m.showtools"),icon:ICON.wrench,onTap:()=>chat&&chat.setTools(!store.get("tools",true))},
-    {label:tr("cx.details"),icon:ICON.lines,onTap:()=>openDetails({kind:"sess",id})},
+    {label:tr("cx.details"),icon:ICON.lines,onTap:()=>dsk?dskDetails():openDetails({kind:"sess",id},term?{onTerm:()=>openTerm({name:term,agent,title:ent._t})}:{})},
     {label:tr("rl.menu"),icon:ICON.shield,onTap:()=>rulesChatSheet({session:id})},
     term?{label:tr("sv.controlthis"),icon:ICON.hand,onTap:()=>openTerm({name:term,agent,title:ent._t})}:null].filter(Boolean))}]);
   navSet(ent,{actions:acts()});
   ctl.tick=guarded(async()=>{let r;
     try{r=await api("/api/session?id="+encodeURIComponent(id)+"&since="+since)}
     catch(e){if(!chat)holder.replaceChildren(e.status===404?K.empty({icon:"clock",title:tr("sv.nf"),text:tr("sv.nf.t")}):errState(e.message,()=>ctl.tick()));return}
-    if(!chat){chat=Chat(r.agent);chat.sid=id;holder.replaceChildren(chat.node)}
+    if(!chat){chat=Chat(r.agent,()=>r.cwd);chat.sid=id;holder.replaceChildren(chat.node)}
     agent=r.agent;
     const live=Date.now()/1000-r.mtime<120;
+    {const d=ent._d,st=live?"working":"free",ps=[agentLabel(r.agent),base(r.cwd),live?tr("f.live").toLowerCase():""].filter(Boolean).join(" · ");
+      if(d.st!==st||d.psub!==ps){d.st=st;d.psub=ps;navSet(ent)}}
     navTitle(ent,srv(r.title)||tr("session"),[agentLabel(r.agent),short(r.cwd),live?tr("f.live"):""].filter(Boolean).join(" · "));
     if((r.term||null)!==term){term=r.term||null;navSet(ent,{actions:acts()})}
     meta.textContent=bgN(r.total,"c.event")+" · "+(live?tr("sv.updating"):tr("sv.last",{t:ago(r.mtime)}));
@@ -1391,8 +1481,8 @@ function Workbench(box,target,opt){
   const OLD_TABS={changes:"work",pr:"work",github:"work"},norm=id=>OLD_TABS[id]||id;   // pestañas de versiones anteriores
   const saved=()=>norm(store.get("wbTabs",{})[skey]);
   function select(id){id=norm(id);const m=store.get("wbTabs",{});m[skey]=id;const ks=Object.keys(m);if(ks.length>40)delete m[ks[0]];store.set("wbTabs",m);tabId=id;diff=null;all=false;paint();if(id==="work"&&!timer)go()}
-  function drawStrip(){if(!strip)return;const tabs=avail();
-    strip.replaceChildren(...tabs.map(id=>{
+  function drawStrip(){if(!strip||document.querySelector(".k-pop"))return;const tabs=avail(),sl=strip.scrollLeft;   // with a menu open the strip stays as it is: scrolling it would close the menu
+    const kids=[...tabs.map(id=>{
       const x=shOf(id);
       if(x)return el("span",{class:"wb-tabw"+(id===tabId?" on":"")},
         el("button",{type:"button",role:"tab",class:"wb-tab"+(id===tabId?" on":""),"aria-selected":String(id===tabId),onclick:()=>select(id),title:x.label||""},
@@ -1401,7 +1491,10 @@ function Workbench(box,target,opt){
         el("button",{type:"button",class:"wb-tx","aria-label":tr("run.close"),title:tr("run.close"),onclick:()=>closeSh(x)},"×"));
       const lab=id==="overview"?[wbTi(IC_TAB.sum),tr("wb.overview")]:id==="work"?workLabel():[wbTi(IC_TAB.term),tr("terminal")];
       return el("button",{type:"button",role:"tab",class:"wb-tab"+(id===tabId?" on":""),"aria-selected":String(id===tabId),onclick:()=>select(id)},lab)}),
-      ...(mobile?[]:[el("button",{type:"button",class:"wb-tab wb-plus","aria-label":tr("run.new"),title:tr("run.new"),"aria-haspopup":"menu",onclick:plusMenu},"+")]))
+      ...(mobile?[]:[el("button",{type:"button",class:"wb-tab wb-plus","aria-label":tr("run.new"),title:tr("run.new"),"aria-haspopup":"menu",onclick:plusMenu},"+")])];
+    /* an unchanged strip is left alone: replacing it resets its scroll position, and a scroll event closes an open menu */
+    const sig=el("div",{},...kids).innerHTML;if(strip.dataset.sig===sig&&strip.firstChild)return;strip.dataset.sig=sig;
+    strip.replaceChildren(...kids);strip.scrollLeft=sl;
     const on=strip.querySelector(".wb-tab.on");if(on){const w=on.closest(".wb-tabw")||on,r=w.getBoundingClientRect(),q=strip.getBoundingClientRect();
       if(r.right>q.right)strip.scrollLeft+=r.right-q.right+8;else if(r.left<q.left)strip.scrollLeft-=q.left-r.left+8}}
   const wbTi=h=>el("span",{class:"wb-ti","aria-hidden":"true",html:h});
@@ -1412,6 +1505,7 @@ function Workbench(box,target,opt){
   function overview(){
     const d=ctx,out=[],u=d.usage||{},tl=d.tools||{};
     if(d.pending_approval)out.push(el("div",{class:"cx-warn"},tr("cx.pending")));
+    if(!mobile)out.push(cbTop(d,chg,()=>select("work")));
     const kv=[ctxKV(tr("cx.model"),d.model?srv(d.model):"–"),d.effort?ctxKV(tr("cx.effort"),d.effort):null,ctxKV(tr("cx.cwd"),d.cwd?short(d.cwd):"–","cx-path"),
       d.git?el("div",{class:"cx-kv"},el("span",{class:"cx-k"},tr("cx.branch")),el("span",{class:"cx-v"},el("span",{class:"cx-br",html:ICON.git}),d.git.branch||"–",
         el("span",{class:"cx-chip "+(d.git.dirty?"warn":"")},d.git.dirty?tr("cx.changed",{n:d.git.dirty}):tr("cx.clean")))):ctxKV(tr("cx.branch"),tr("cx.nogit"),"cx-dim"),
@@ -1452,10 +1546,7 @@ function Workbench(box,target,opt){
     if(mobile)return;paint()}
   function openFile(f){
     if(!mobile){loadDiff(f.path,f.add+"/"+f.del);paint();return}
-    const body=el("div",{class:"cx-body wb-sheet"},el("div",{class:"k-skel",style:"height:120px;border-radius:12px"}));
-    K.sheet({title:f.path.split("/").pop(),detents:["large"],content:body});
-    fetch("/api/diff?"+qs+"&path="+encodeURIComponent(f.path),{cache:"no-store"}).then(r=>r.json()).then(j=>{if(j.error)throw new Error(j.error);
-      body.replaceChildren(el("div",{class:"wb-dh"},el("code",{},f.path)),wbDiffNode(j,true))}).catch(()=>body.replaceChildren(ctxMuted(tr("cx.err"))))}
+    diffSheet(qs,f)}
   function fileRow(f){
     const i=f.path.lastIndexOf("/"),mx=Math.max(1,f.add+f.del);
     const sq=n=>Math.round(n*5/mx);const na=f.binary?0:sq(f.add),nd=f.binary?0:Math.min(5-na,sq(f.del));
@@ -1538,13 +1629,84 @@ function checkGroup(items,kind,open){
     el("ul",{class:"cx-tl"},...items.map(c=>el("li",{},ghLink(c.url,[el("span",{class:"cx-gi gi-"+(kind==="passed"?"ok":kind==="failed"?"bad":"na")},kind==="passed"?"✓":kind==="failed"?"✕":"…"),
       el("span",{class:"cx-tb"},el("b",{},c.name||"?"))],"cx-ghrow",true)))))}
 const ctxLive=t=>t.kind==="term"||!!(cache&&cache.sessions&&cache.sessions.some(s=>s.id===t.id&&s.live));
-/* Móvil: hoja con las mismas secciones (menú «más» de la vista de sesión o terminal) */
-function openDetails(target){
+/* Móvil: hoja con todas las secciones del banco de trabajo (la hoja de detalles enlaza aquí con «Todos los detalles») */
+function openDetailsFull(target){
   const box=el("div",{class:"cx-body"});
   let wb=null;
   const s=K.sheet({title:tr("cx.details"),detents:["large"],content:box,onClose:()=>{wb&&wb.stop()}});
   wb=Workbench(box,target,{mobile:true,live:ctxLive(target)});return s}
-
+/* ---------- Details as on the design boards: Branch, Pull request with its checks, Changes, Background ----------
+   One set of sections for the top of the PC panel and the phone sheet. Data: /api/context (git, github, background) and /api/changes. */
+const IC_EXT=SVG('<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',1.8);
+const CK_ST={failed:["error","ch.k.bad",0],pending:["working","ch.k.run",1],passed:["done","ch.k.ok",2]};
+const cbSec=(title,...kids)=>el("section",{class:"cb-sec"},el("h3",{},title),...kids);
+const cbBranchName=(ctx,chg)=>(chg&&chg.available&&chg.branch)||(ctx&&ctx.git&&ctx.git.branch)||"";
+function cbBranchBody(ctx,chg){
+  const b=cbBranchName(ctx,chg);if(!b)return[ctxMuted(tr("ch.nobranch"))];
+  const dirty=chg&&chg.available?chg.files.length:ctx&&ctx.git?ctx.git.dirty||0:0;
+  const sub=[chg&&chg.available&&chg.ahead&&chg.base?tr("ch.ahead",{n:chg.ahead,b:chg.base}):"",dirty?tr("ch.dirty",{n:dirty}):""].filter(Boolean).join(" · ");
+  return[el("span",{class:"cb-br"},el("span",{html:ICON.git}),el("span",{class:"cb-bn"},b)),sub?el("span",{class:"cb-sub"},sub):null].filter(Boolean)}
+function cbChecks(pr){
+  const items=(pr&&pr.check_items||[]).slice().sort((a,b)=>(CK_ST[a.group]||CK_ST.passed)[2]-(CK_ST[b.group]||CK_ST.passed)[2]);
+  return items.slice(0,12).map(c=>{const [si,lbl]=CK_ST[c.group]||CK_ST.passed;
+    return el("div",{class:"cb-ck "+c.group},K.stateIcon(si,{size:16,label:tr(lbl)}),ghLink(c.url,[c.name||"?"],"cb-ckn",true),el("span",{class:"cb-cs"},tr(lbl)))})
+    .concat(items.length>12?[ctxMuted("+"+(items.length-12))]:[])}
+function cbPrBody(ctx){
+  const pr=ctx&&ctx.github&&ctx.github.pr;
+  if(!pr)return[ctxMuted(ctx&&ctx.github&&ctx.github.loading?tr("loading"):tr("ch.nopr"))];
+  const ck=cbChecks(pr);
+  return[ghLink(pr.url,[el("span",{class:"cb-pi",html:IC_TAB.pr}),el("b",{},"#"+pr.number+" "+(pr.title||""))],"cb-prl"),...(ck.length?ck:[ctxMuted(tr("ch.nochk"))])]}
+function cbFile(f,onFile){const i=f.path.lastIndexOf("/");
+  return el("button",{type:"button",class:"cb-f",title:f.path,onclick:()=>onFile&&onFile(f)},el("span",{class:"cb-fp"},f.path),f.binary?el("span",{class:"cb-fn"},tr("wb.bin")):el("span",{class:"cb-fn"},...sgn(f.add,f.del)))}
+function cbChangesBody(chg,onFile,max){
+  if(!chg||!chg.available)return[ctxMuted(chg?tr("cx.nogit"):tr("cx.err"))];
+  if(!chg.files.length)return[ctxMuted(tr("ch.nochg"))];
+  const rows=chg.files.slice(0,max||chg.files.length).map(f=>cbFile(f,onFile));
+  if(max&&chg.files.length>max)rows.push(el("button",{type:"button",class:"cb-more",onclick:()=>onFile&&onFile(null)},tr("wb.showall",{n:chg.files.length})));
+  return rows}
+function cbBgBody(ctx){const bg=ctx&&ctx.background||[];if(!bg.length)return null;
+  return bg.map(b=>el("div",{class:"cb-bg bg-"+b.state},K.stateIcon(b.state==="running"?"working":b.state==="error"?"error":"done",{size:16,label:tr(b.state==="running"?"cx.run":b.state==="error"?"cx.error":"cx.done")}),
+    el("span",{class:"cb-bgt"},b.title),el("span",{class:"cb-cs"},tr(b.state==="running"?"cx.run":b.state==="error"?"cx.error":"cx.done"))))}
+function cbTop(ctx,chg,onFile){
+  const bg=cbBgBody(ctx);
+  return el("div",{class:"cb-top"},cbSec(tr("cx.branch"),...cbBranchBody(ctx,chg)),cbSec(tr("ch.pr"),...cbPrBody(ctx)),
+    cbSec(tr("wb.changes"),...cbChangesBody(chg,onFile,8)),bg?cbSec(tr("cx.bg"),...bg):null)}
+/* a file's diff in a sheet (phone) */
+function diffSheet(qs,f){
+  const body=el("div",{class:"cx-body wb-sheet"},el("div",{class:"k-skel",style:"height:120px;border-radius:12px"}));
+  K.sheet({title:f.path.split("/").pop(),detents:["large"],content:body});
+  fetch("/api/diff?"+qs+"&path="+encodeURIComponent(f.path),{cache:"no-store"}).then(r=>r.json()).then(j=>{if(j.error)throw new Error(j.error);
+    body.replaceChildren(el("div",{class:"wb-dh"},el("code",{},f.path)),wbDiffNode(j,true))}).catch(()=>body.replaceChildren(ctxMuted(tr("cx.err"))))}
+/* Phone and tablet details sheet: Checks / Changes / Branch and "Open the terminal"; "All details" opens the full sheet with every section */
+function openDetails(target,opt){
+  opt=opt||{};
+  const qs=ctxQuery(target);let ctx=null,chg=null,tab=opt.tab||"checks",dead=false,timer=0,ac=null,sh=null;
+  const seg=K.seg({items:[{id:"checks",label:tr("ch.t.checks")},{id:"changes",label:tr("wb.changes")},{id:"branch",label:tr("cx.branch")}],selected:tab,onChange:t=>{tab=t;paint()}});
+  const head=el("div",{class:"cd-head"}),list=el("div",{class:"cd-list"});
+  const foot=el("div",{class:"cd-foot"},opt.onTerm?el("button",{type:"button",class:"cd-term k-press",onclick:()=>{sh&&sh.close();opt.onTerm()}},el("span",{html:ICON.term,style:"display:contents"}),tr("ch.openterm")):null,
+    el("button",{type:"button",class:"cd-all",onclick:()=>{sh&&sh.close();openDetailsFull(target)}},tr("ch.alldet")));
+  const wrap=el("div",{class:"cd"},head,seg.el,list,foot);
+  function paint(){
+    const pr=ctx&&ctx.github&&ctx.github.pr;
+    head.replaceChildren(...[el("h2",{},tr("cx.details")),pr?ghLink(pr.url,[el("span",{class:"cd-x",html:IC_EXT}),"#"+pr.number],"cd-pr"):null].filter(Boolean));
+    if(!ctx&&!chg){list.replaceChildren(el("div",{class:"k-skel",style:"height:120px;border-radius:12px"}));return}
+    if(tab==="checks")list.replaceChildren(...(pr?(cbChecks(pr).length?cbChecks(pr):[ctxMuted(tr("ch.nochk"))]):[ctxMuted(ctx&&ctx.github&&ctx.github.loading?tr("loading"):tr("ch.nopr"))]),
+      ...(chg&&chg.available&&chg.files.length?[el("h3",{class:"cd-h"},tr("ch.chn",{n:chg.files.length})),...cbChangesBody(chg,f=>{if(f)diffSheet(qs,f);else{tab="changes";seg.select("changes");paint()}},5)]:[]));
+    else if(tab==="changes")list.replaceChildren(el("h3",{class:"cd-h"},tr("ch.chn",{n:chg&&chg.available?chg.files.length:0})),...cbChangesBody(chg,f=>f&&diffSheet(qs,f)));
+    else list.replaceChildren(...cbBranchBody(ctx,chg),...(chg&&chg.available&&chg.commits.length?[el("h3",{class:"cd-h"},tr("wb.commits",{n:chg.ahead||chg.commits.length,b:chg.base||""})),
+      ...chg.commits.map(c=>el("div",{class:"cb-cm"},el("code",{},c.hash),el("span",{},c.subject),el("span",{class:"cb-fn"},...sgn(c.add,c.del))))]:[]))}
+  async function go(){
+    if(dead||document.hidden){timer=0;return}
+    ac&&ac.abort();ac=new AbortController();const sig=ac.signal;
+    const get=async u=>{const r=await fetch(u,{cache:"no-store",signal:sig});if(r.status===401){location.reload();throw new Error("auth")}const j=await r.json().catch(()=>({}));if(!r.ok||j.error)throw new Error(j.error||"");return j};
+    const [c,h]=await Promise.allSettled([get("/api/context?"+qs),get("/api/changes?"+qs)]);
+    if(dead)return;
+    if(c.status==="fulfilled")ctx=c.value;if(h.status==="fulfilled")chg=h.value;
+    if(!ctx&&!chg)ctx=chg={available:false,files:[],commits:[]};
+    paint();timer=setTimeout(go,5000)}
+  paint();go();
+  sh=K.sheet({detents:[0.72,1],detent:0,close:false,content:wrap,onClose:()=>{dead=true;clearTimeout(timer);ac&&ac.abort()}});
+  return sh}
 /* ---------- PC: panel derecho vacío y cambio de tamaño ---------- */
 $("#p0-home").append(K.empty({icon:"bubble",title:tr("p0.none"),text:tr("p0.none.t"),action:{text:tr("newchat"),onTap:()=>openLaunch()}}));
 $("#p0-hist").append(K.empty({icon:"clock",title:tr("p0.nosess"),text:tr("p0.nosess.t")}));
@@ -1557,7 +1719,9 @@ const DSK_MQ=matchMedia("(min-width:480px)"),NARROW_MQ=matchMedia("(max-width:10
 let dsk=false,dskEls=null,dskKey="";
 const dskWant=()=>DSK_MQ.matches&&!!K.device&&K.device.kind==="pc";
 const dskFlag=(cls,on)=>document.documentElement.classList.toggle(cls,on);
-const dskTog=(k,cls)=>{const v=!store.get(k,k==="side");store.set(k,v);dskFlag(cls,v);return v};
+/* The details panel is open by default where it fits next to the chat (>= 1100 px); a choice made with the toggle is remembered */
+const ctxOn=()=>store.get("ctx",innerWidth>=1100);
+const dskTog=(k,cls)=>{const v=!(k==="ctx"?ctxOn():store.get(k,k==="side"));store.set(k,v);dskFlag(cls,v);return v};
 const PANEL=(a)=>SVG('<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="'+a+'"/>',1.8);
 const IC_SIDE=PANEL("M9.5 4.5v15"),IC_CTX=PANEL("M14.5 4.5v15");
 const IC_EXPAND=SVG('<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>',1.8);
@@ -1576,7 +1740,8 @@ function dskBuild(){
   const ctxBody=el("div",{class:"cx-body",id:"dsk-ctx-body"},ctxMuted(tr("cx.pick")));
   const wbStrip=el("div",{class:"wb-strip",role:"tablist","aria-label":tr("d.ctx")});
   const wbExp=btn("d-ib wb-exp",tr("wb.expand"),IC_EXPAND,()=>wbFull());
-  const ctx=el("aside",{id:"dsk-ctx","aria-label":tr("d.ctx")},wbGrip(),el("div",{class:"d-head wb-head"},wbStrip,wbExp),ctxBody);
+  const wbX=btn("d-ib wb-x",tr("ch.det.hide"),K.icons.close||SVG('<path d="M6 6l12 12M18 6L6 18"/>',2),()=>dskToggleCtx());
+  const ctx=el("aside",{id:"dsk-ctx","aria-label":tr("d.ctx")},wbGrip(),el("div",{class:"d-head wb-head"},wbStrip,wbExp,wbX),ctxBody);
   const tgS=btn("d-fab d-fab-side",tr("d.showsb"),IC_SIDE,()=>dskToggleSide());
   const tgC=btn("d-fab d-fab-ctx",tr("d.ctxpanel"),IC_CTX,()=>dskToggleCtx());
   document.body.append(side,ctx,tgS,tgC);
@@ -1584,28 +1749,35 @@ function dskBuild(){
   const home=dskEmpty();dskEls.home=home;$("#p0-home").append(home);
 }
 const isMac=/Mac|iPhone|iPad/.test(navigator.platform||"");
+/* tablet widths: next to an open chat the session list is a column, as on the boards */
+const sideDocked=()=>innerWidth>=700&&document.documentElement.classList.contains("in-chat");
 function dskToggleSide(){
-  if(NARROW_MQ.matches){dskFlag("side-ov",!document.documentElement.classList.contains("side-ov"));return}   // narrow: an overlay, not remembered
+  if(NARROW_MQ.matches&&!sideDocked()){dskFlag("side-ov",!document.documentElement.classList.contains("side-ov"));return}   // narrow: an overlay, not remembered
   dskTog("side","side-off");const on=store.get("side",true);dskFlag("side-off",!on)}
-function dskNarrow(){const n=NARROW_MQ.matches;if(n===document.documentElement.classList.contains("narrow"))return;dskFlag("narrow",n);dskFlag("side-ov",false)}
+function dskNarrow(){const n=NARROW_MQ.matches;if(n===document.documentElement.classList.contains("narrow"))return;dskFlag("narrow",n);dskFlag("side-ov",false);
+  if(dskEls&&store.get("ctx",null)===null){dskFlag("ctx-on",ctxOn());dskEls.tgC.setAttribute("aria-pressed",String(ctxOn()));ctxSync();detSync()}}   // no choice made yet: the default follows the width
 NARROW_MQ.addEventListener("change",dskNarrow);addEventListener("resize",dskNarrow,{passive:true});dskNarrow();
 document.addEventListener("click",e=>{const r=document.documentElement;if(!r.classList.contains("side-ov"))return;
   if(e.target.closest("#dsk-side .d-row,#dsk-side .d-frow")||!e.target.closest("#dsk-side,.d-fab-side"))r.classList.remove("side-ov")},true);
 document.addEventListener("keydown",e=>{if(e.key==="Escape")document.documentElement.classList.remove("side-ov")});
-function dskToggleCtx(){const v=dskTog("ctx","ctx-on");dskEls.tgC.setAttribute("aria-pressed",String(v));ctxSync()}
+/* narrow windows: the details panel is an overlay, a click on the page outside it closes it */
+document.addEventListener("click",e=>{const r=document.documentElement;if(!r.classList.contains("narrow")||!r.classList.contains("ctx-on")||r.classList.contains("ctx-idle")||!dskEls)return;
+  if(e.target.closest("#dsk-ctx,.ch-det,.d-fab-ctx,.k-sheet,.k-pop,.k-cmenu,.k-scrim"))return;dskToggleCtx()},true);
+function dskDetails(){if(!ctxOn())dskToggleCtx()}
+function dskToggleCtx(){const v=dskTog("ctx","ctx-on");dskEls.tgC.setAttribute("aria-pressed",String(v));ctxSync();detSync()}
 /* El panel solo pide datos con el panel abierto, la página visible y algo seleccionado; al cambiar de selección se cancela lo anterior. */
 let ctxCur=null,ctxKey="";
 function ctxSync(){
   const c=dsk&&dskEls?topOf(tab):null,rp=c&&c.kind==="page"&&c.page==="repo"&&RP&&RP.root===c.repo?RP:null;
   const subj=c&&(c.kind==="term"||c.kind==="sess"||rp);
   if(dsk&&dskEls)dskFlag("ctx-idle",!subj);   // Home and the other pages have no panel: it belongs to a chat
-  const want=dsk&&dskEls&&store.get("ctx",false)&&K.visible!==false&&subj;
+  const want=dsk&&dskEls&&ctxOn()&&K.visible!==false&&subj;
   const key=want?(rp?"r:"+rp.root+":"+rp.kind+rp.n:c.kind==="term"?"t:"+c.name:"s:"+c.id):"";
   if(key===ctxKey)return;
   ctxCur&&ctxCur.stop();ctxCur=null;ctxKey=key;
   if(!dsk||!dskEls)return;
   dskEls.wbStrip.replaceChildren();
-  if(!key){if(!(dsk&&store.get("ctx",false)&&K.visible!==false))return;dskEls.ctxBody.replaceChildren(ctxMuted(tr("cx.pick")));return}
+  if(!key){if(!(dsk&&ctxOn()&&K.visible!==false))return;dskEls.ctxBody.replaceChildren(ctxMuted(tr("cx.pick")));return}
   if(rp){ctxCur=RepoPanel(dskEls.ctxBody,rp);return}
   const t=c.kind==="term"?{kind:"term",name:c.name}:{kind:"sess",id:c.id};
   ctxCur=Workbench(dskEls.ctxBody,t,{strip:dskEls.wbStrip,live:ctxLive(t)})}
@@ -1625,10 +1797,10 @@ function RepoPanel(box,rp){
   return{stop(){dead=true;clearTimeout(tm);document.removeEventListener("visibilitychange",onVis);gw.stop()},select(){}}}
 function pgOpenItem(slug,root,kind,n){if(!dsk||!dskEls||!slug)return;
   RP={slug,root,kind:kind==="issue"?"issue":"pr",n};
-  if(!store.get("ctx",false)){store.set("ctx",true);dskFlag("ctx-on",true);dskEls.tgC.setAttribute("aria-pressed","true")}
+  if(!ctxOn()){store.set("ctx",true);dskFlag("ctx-on",true);dskEls.tgC.setAttribute("aria-pressed","true")}
   ctxSync()}
 /* Ancho del banco de trabajo: arrastrar el borde izquierdo (320 px – 70 % de la ventana); «expandir» lo pone a pantalla completa y Esc vuelve */
-const WB_W=[320,.7,480];
+const WB_W=[320,.7,360];
 function wbWidth(w){w=Math.max(WB_W[0],Math.min(Math.round(innerWidth*WB_W[1]),Math.round(w)));document.documentElement.style.setProperty("--wbw",w+"px");return w}
 function wbGrip(){const g=el("div",{class:"wb-grip",role:"separator","aria-orientation":"vertical","aria-label":tr("wb.resize"),title:tr("wb.resize")});
   g.addEventListener("pointerdown",e=>{e.preventDefault();g.setPointerCapture(e.pointerId);dskFlag("d-drag",true);
@@ -1643,17 +1815,19 @@ document.addEventListener("keydown",e=>{if(e.key==="Escape"&&document.documentEl
 /* Abre el panel en una pestaña (lo usan las fichas sobre el compositor) */
 function wbOpen(id){if(!dsk||!dskEls)return;
   const c=topOf(tab);if(!c||(c.kind!=="term"&&c.kind!=="sess"))return;
-  if(!store.get("ctx",false)){store.set("ctx",true);dskFlag("ctx-on",true);dskEls.tgC.setAttribute("aria-pressed","true")}
+  if(!ctxOn()){store.set("ctx",true);dskFlag("ctx-on",true);dskEls.tgC.setAttribute("aria-pressed","true")}
   const key=c.kind==="term"?"t:"+c.name:"s:"+c.id,m=store.get("wbTabs",{});m[c.kind==="term"?"term="+encodeURIComponent(c.name):"session="+encodeURIComponent(c.id)]=id;store.set("wbTabs",m);
   ctxSync();if(ctxKey===key&&ctxCur)ctxCur.select(id)}
 /* ---------- Inicio (PC, área principal sin nada abierto) ----------
    Saludo, compositor que lanza una sesión, lo que te espera, lo que corre, proyectos recientes, tu trabajo en GitHub y sesiones recientes.
    Los datos de proyectos (/api/projects) y de GitHub (/api/mywork) solo se piden con Inicio a la vista; lo demás sale de /api/sessions. */
 const HM={proj:null,pt:0,ag:null,cwd:null,model:"",effort:"",els:null,key:"",ckey:"",busy:false,timer:0,atts:[]};
+/* The desktop and the phone blocks are separate DOM trees sharing one state: switching trees must repaint (greeting, sections, pickers) */
+function hmUse(els){HM.els=els;HM.key=HM.ckey=""}
 const hmShown=()=>!!HM.els&&tab==="home"&&!topOf("home")&&visible();
 function dskEmpty(){HM.els=null;const root=el("div",{class:"hm",id:"d-empty"});hmBuild(root);return root}
 /* Phones: the same Home block opens the Agents screen (compact composer); the list below it stays */
-function phoneHome(){let root=$("#m-home");if(!root){root=el("div",{class:"hm hm-m",id:"m-home"});hmBuild(root);$("#home-body").before(root)}else if(root._els)HM.els=root._els}
+function phoneHome(){let root=$("#m-home");if(!root){root=el("div",{class:"hm hm-m",id:"m-home"});hmBuild(root);$("#home-body").before(root)}else if(root._els)hmUse(root._els)}
 function hmGreet(){const h=new Date().getHours();return tr(h<12?"hm.morning":h<18?"hm.afternoon":"hm.evening")}
 function hmStatus(){const d=cache;if(!d)return"";const w=d.terminals.filter(t=>!wants(t)&&(t.working||bgRun(t.bg)>0)).length,a=d.terminals.filter(wants).length,au=d.terminals.filter(t=>t.automation&&(t.working||wants(t))).length;
   return[w?bgN(w,"hm.working"):"",a?bgN(a,"hm.needs"):"",au?bgN(au,"hm.autorun"):""].filter(Boolean).join(" · ")||tr("hm.idle")}
@@ -1699,10 +1873,10 @@ function hmBuild(root){
   card.addEventListener("dragover",e=>{if(e.dataTransfer?.types?.includes("Files")){e.preventDefault();card.classList.add("drop")}});
   card.addEventListener("dragleave",()=>card.classList.remove("drop"));
   card.addEventListener("drop",e=>{card.classList.remove("drop");if(e.dataTransfer?.files?.length){e.preventDefault();hmAddFiles([...e.dataTransfer.files])}});
-  const head=el("div",{class:"hm-head"},hmAzul(),el("h1",{}),el("p",{}));
+  const head=el("div",{class:"hm-head"},hmAzul(),el("h1",{},hmGreet()),el("p",{},hmStatus()));
   const body=el("div",{class:"hm-body"});
   root.replaceChildren(el("div",{class:"hm-in"},el("section",{class:"hm-top"},el("div",{class:"hm-wm","aria-hidden":"true"},"ⵔ"),head,card),body));
-  HM.els=root._els={root,ta,ags,ag,fm,mm,em,send,head,body,fit,upd,tray};hmTray()}
+  HM.els=root._els={root,ta,ags,ag,fm,mm,em,send,head,body,fit,upd,tray};HM.key=HM.ckey="";hmTray()}
 /* The Tifinagh greeting above the time-of-day greeting (BRAND.md: 40% of the greeting size, ocre/oro, decorative). */
 function tfngGreeting(word,px){const s=el("span",{class:"tfng-g","aria-hidden":"true"},word);if(px)s.style.setProperty("--tg",px+"px");return s}
 function hmAzul(){return tfngGreeting("ⴰⵣⵓⵍ")}
@@ -1792,7 +1966,9 @@ async function hmSend(){const E=HM.els;if(!E||HM.busy)return;let text=E.ta.value
 function hmFill({cwd,text}){if(topOf(tab))popToRoot(tab);const E=HM.els;if(!E)return;
   if(cwd){HM.cwd=short(cwd);HM.ckey=""}if(text!=null){E.ta.value=text;E.fit()}hmCtl();E.upd();setTimeout(()=>{E.ta.focus();E.ta.setSelectionRange(E.ta.value.length,E.ta.value.length)},60)}
 function hmGo(){if(!dsk)return;if(tab!=="home")showTab("home");if(topOf("home"))popToRoot("home");hmShow();navPush({k:"home"});setTimeout(()=>HM.els?.ta.focus(),80)}
-function hmShow(){if(!hmShown())return;hmCtl();hmPaint();hmFetch()}
+function hmShow(){if(!hmShown()){hmClosePickers();return}hmCtl();hmPaint();hmFetch()}
+/* a picker menu is only meaningful while Home is on screen: never leave one mounted when it is hidden */
+function hmClosePickers(){const E=HM.els;if(!E)return;for(const m of[E.ag,E.fm,E.mm,E.em])if(m.el.getAttribute("aria-expanded")==="true"){m.close(false);break}}
 async function hmFetch(){if(!hmShown())return;const n=Date.now();
   if(n-HM.pt>(HM.proj?.loading?2500:9000)){HM.pt=n;try{HM.proj=await api("/api/projects");hmCtl();hmPaint()}catch{}}
 }
@@ -1881,8 +2057,8 @@ function dskGroup(sec){const n=Math.round((()=>{const a=new Date();a.setHours(0,
 /* Barra lateral: preferencias locales en localStorage (adrar.sb*) y las compartidas (nombres, fijadas, ocultas) en el servidor (/api/sidebar). */
 const SB_AGENTS=["claude","codex","gemini"];
 const sbPrefs=()=>(cache&&cache.sidebar)||{names:{},pinned:[],hidden:[]};
-function sbSave(patch){const cur=sbPrefs();if(cache)cache.sidebar=Object.assign(cur,patch);dskKey="";dskPaint();
-  api("/api/sidebar",patch).then(r=>{if(cache)cache.sidebar=r;dskKey="";dskPaint()}).catch(e=>toast(e.message,true))}
+function sbSave(patch){const cur=sbPrefs();if(cache)cache.sidebar=Object.assign(cur,patch);dskKey="";dskPaint();ROOT.hist.render(cache,true);
+  api("/api/sidebar",patch).then(r=>{if(cache)cache.sidebar=r;dskKey="";dskPaint();ROOT.hist.render(cache,true)}).catch(e=>toast(e.message,true))}
 const sbToggle=(key,id)=>{const l=sbPrefs()[key];return l.includes(id)?l.filter(x=>x!==id):[id,...l]};
 const sbSeen=()=>store.get("seen",null);
 function sbRename(s){
@@ -2051,7 +2227,7 @@ function navStep(d){const i=NAV.i+d;if(i<0||i>=NAV.h.length)return;NAV.i=i;navBt
   if(l.k==="home")hmGo();else if(l.k==="term")openTerm({name:l.name,agent:l.agent});else if(l.k==="sess")openSess(l.id);else if(l.k==="page")pgOpen(l.page,l.repo)}
 
 /* ---------- Páginas del área principal (PC): Mi trabajo, Repositorios y la página de un repositorio ---------- */
-const PG={work:null,wt:0,wseg:"prs",wrepo:""};
+const PG={work:null,wt:0,wseg:"prs",wrepo:"",wsel:""};
 const pgTitle=(page,repo)=>page==="settings"?tr("set.title"):page==="mywork"?tr("nav.mywork"):page==="automations"?tr("nav.auto"):page==="repos"?tr("nav.repos"):(((SB.proj&&SB.proj.projects)||[]).find(p=>p.cwd===repo)||{}).name||base(repo||"");
 function pgOpen(page,repo){repo=repo||null;const c=topOf(tab);
   if(c&&c.kind==="page"&&c.page===page&&(c.repo||null)===repo)return;
@@ -2069,56 +2245,97 @@ const pgSkel=()=>el("div",{class:"k-skel",style:"height:56px;border-radius:12px;
 const pgHead=(title,sub,right)=>el("div",{class:"pg-h"},el("div",{},el("h1",{},title),sub?el("p",{},sub):null),right||null);
 const pgPrs=slug=>Object.values((SB.pr&&SB.pr.repos&&SB.pr.repos[slug])||{}).filter(x=>x.state==="OPEN").length;
 /* Mi trabajo: PR propios, revisiones pedidas e incidencias asignadas, con filtro por repositorio */
-function PgWork(body){
+function PgWork(body,ent){
   let key="";
-  const paint=()=>{const w=PG.work,segs=[["prs","hm.prs"],["review","hm.review"],["issues","hm.issues"]];
+  if(ent&&ent.el)ent.el.classList.add("pg-mywork");
+  body.classList.add("pg-work");
+  const wide=()=>matchMedia("(min-width:700px)").matches;
+  const paint=()=>{const w=PG.work,segs=[["prs","hm.prs","pg.s.prs"],["review","hm.review","pg.s.review"],["issues","hm.issues","pg.s.issues"]];
     const ok=!!w&&!w.loading&&w.available;
     const repos=ok?[...new Set(segs.flatMap(([k])=>w[k]||[]).map(i=>i.repo).filter(Boolean))].sort():[];
     if(PG.wrepo&&!repos.includes(PG.wrepo))PG.wrepo="";
-    const k=JSON.stringify([PG.wseg,PG.wrepo,w,[...(SB.proj?SB.proj.projects.map(p=>[p.cwd,p.repo]):[])]]);if(k===key)return;key=k;
-    const seg=el("div",{class:"hm-seg pg-seg",role:"tablist","aria-label":tr("nav.mywork")},...segs.map(([id,l])=>el("button",{type:"button",role:"tab",class:id===PG.wseg?"on":"","aria-selected":String(id===PG.wseg),
-      onclick:()=>{PG.wseg=id;key="";paint()}},tr(l),ok?el("span",{class:"hm-n"},String((w[id]||[]).length)):null)));
+    const k=JSON.stringify([PG.wseg,PG.wrepo,PG.wsel,w,[...(SB.proj?SB.proj.projects.map(p=>[p.cwd,p.repo]):[])]]);if(k===key)return;key=k;
+    const rows=id=>ok?(w[id]||[]).filter(i=>!PG.wrepo||i.repo===PG.wrepo):[];
+    const seg=el("div",{class:"hm-seg pg-seg wk-seg",role:"tablist","aria-label":tr("nav.mywork")},...segs.map(([id,l,sh])=>{const n=ok?" · "+rows(id).length:"";
+      return el("button",{type:"button",role:"tab",class:"wk-sb"+(id===PG.wseg?" on":""),"aria-selected":String(id===PG.wseg),
+        onclick:()=>{PG.wseg=id;PG.wsel="";key="";paint();if(wide())body.querySelector('.wk-sec[data-seg="'+id+'"]')?.scrollIntoView({block:"start",behavior:"smooth"})}},
+        el("span",{class:"wk-l"},tr(l)+n),el("span",{class:"wk-s"},tr(sh)+n))}));
     const rf=K.menu({className:"pg-repo",label:tr("pg.repo"),value:PG.wrepo,search:repos.length>8,minWidth:220,
       items:[{id:"",label:tr("pg.allrepos")},...repos.map(r=>({id:r,label:r,icon:ICON.git}))],onChange:v=>{PG.wrepo=v;key="";paint()}});
     rf.el.hidden=!repos.length;
-    const items=ok?(w[PG.wseg]||[]).filter(i=>!PG.wrepo||i.repo===PG.wrepo).map(i=>hmItem(i,PG.wseg)):[];
-    const list=!w||w.loading?pgSkel():!w.available?el("p",{class:"hm-mut"},w.reason==="disabled"?tr("gh.off"):tr("hm.unavail")):
-      items.length?el("div",{class:"hm-rows pg-rows"},...items):el("p",{class:"hm-mut"},tr("hm.none"));
-    body.replaceChildren(pgHead(tr("nav.mywork"),null),el("div",{class:"pg-bar"},seg,rf.el),list)};
+    const selKey=i=>i.repo+"#"+i.number,work=(i)=>{const proj=((SB.proj||HM.proj)?.projects||[]).find(p=>p.repo&&p.repo===i.repo);
+      hmFill({cwd:proj?proj.cwd:null,text:tr("hm.workon.text",{repo:i.repo,n:i.number,title:i.title})})};
+    const ext=i=>{const a=ghLink(i.url,[el("span",{html:K.icons.external})],"btn-icon btn-sm gh-ext");a.title=tr("wb.opengh");a.setAttribute("aria-label",tr("wb.opengh"));return a};
+    const wkRow=(i,id)=>{const sel=PG.wsel===id+":"+selKey(i);
+      const r=hmRow({cls:"hm-it wk-row"+(sel?" sel":""),lead:"",title:i.title,onclick:()=>{PG.wsel=sel?"":id+":"+selKey(i);key="";paint()},
+        meta:[el("span",{class:"wk-rn",title:i.repo},i.repo.split("/").pop()+" #"+i.number),i.updated?el("span",{},tsAgo(i.updated)):null].filter(Boolean),
+        line:null,actions:[i.draft?el("span",{class:"wk-tag"},tr("hm.draft")):null,
+          el("button",{class:"wk-btn",type:"button",onclick:()=>work(i)},tr("hm.workon")),ext(i)].filter(Boolean)});
+      const lead=r.querySelector(".hm-lead");lead.classList.add("wk-ic");
+      const ck=id==="prs"?(w.checks||{})[i.repo+"#"+i.number]:null,cs=!ck||!(ck.passed+ck.failed+ck.pending)?"":ck.failed?"bad":ck.pending?"run":"ok";
+      if(id==="issues")lead.append(el("span",{class:"wk-dot","aria-hidden":"true"}));
+      else lead.append(K.stateIcon(cs==="ok"?"done":cs==="bad"?"error":cs==="run"?"working":"rest",{size:24}));
+      if(cs)r.querySelector(".hm-rm").append(el("span",{class:"wk-ck "+cs},tr("ch.prc."+cs)));
+      if(i.draft)r.querySelector(".hm-rt").after(el("span",{class:"wk-tag wk-tm"},tr("hm.draft")));
+      r.append(el("span",{class:"wk-chev",html:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>',"aria-hidden":"true"}));return r};
+    const secs=!w||w.loading?[pgSkel()]:!w.available?[el("p",{class:"hm-mut"},w.reason==="disabled"?tr("gh.off"):tr("hm.unavail"))]:
+      segs.map(([id,l])=>{const it=rows(id);
+        return el("section",{class:"wk-sec"+(id===PG.wseg?" cur":""),"data-seg":id},el("h2",{class:"wk-sh"},tr(l)),
+          it.length?el("div",{class:"wk-list"},...it.map(i=>wkRow(i,id))):el("p",{class:"hm-mut"},tr("hm.none")))});
+    const cur=ok?rows(PG.wseg).find(i=>PG.wsel===PG.wseg+":"+selKey(i)):null;
+    const acts=cur?el("section",{class:"wk-acts"},el("h2",{class:"wk-sh"},tr(PG.wseg==="issues"?"pg.tapi":"pg.tapacts")),
+      el("div",{class:"wk-card"},el("b",{},cur.title),el("small",{},cur.repo.split("/").pop()+" #"+cur.number+(cur.updated?" · "+tsAgo(cur.updated):"")),
+        el("div",{class:"wk-ab"},el("button",{class:"wk-btn pri",type:"button",onclick:()=>work(cur)},tr("hm.workon")),
+          (a=>{a.classList.add("wk-btn");a.append(" GitHub");return a})(ghLink(cur.url,[el("span",{html:K.icons.external})],"")) ))):null;
+    body.replaceChildren(el("div",{class:"wk-head"},el("h1",{},tr("nav.mywork")),el("p",{class:"wk-lead"},tr("pg.worklead"))),
+      el("div",{class:"pg-bar wk-bar"},seg,rf.el),...secs,...(acts?[acts]:[]))};
   paint();
   return{tick:async()=>{const n=Date.now();
     if(n-PG.wt>(PG.work&&PG.work.loading?2500:60000)){PG.wt=n;try{PG.work=await api("/api/mywork")}catch{}}
     paint()}}}
-/* Repositorios: los repositorios locales (con sus árboles de trabajo) y, con GitHub activo, su dirección y PR abiertos */
-function PgRepos(body){
+/* Repositorios: los repositorios locales (con sus árboles de trabajo) y, con GitHub activo, su dirección y PR abiertos; tarjetas en PC y tableta, filas con inicial en el móvil */
+const pgSearchBox=(ph,onInput,onEnter)=>{const inp=el("input",{class:"pg-q",type:"search",placeholder:ph,"aria-label":ph,maxlength:"200",autocomplete:"off",spellcheck:"false",oninput:()=>onInput&&onInput(inp.value),
+    onkeydown:e=>{if(onEnter&&e.key==="Enter"&&!e.isComposing){e.preventDefault();onEnter(inp.value.trim())}}});
+  return{inp,el:el("label",{class:"rp-sb"},el("span",{class:"rp-si","aria-hidden":"true",html:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>'}),inp)}};
+const pgChev='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>';
+function PgRepos(body,ent){
   let key="",q="";
-  const inp=el("input",{class:"pg-q",type:"search",placeholder:tr("rp.filter"),"aria-label":tr("rp.filter"),autocomplete:"off",spellcheck:"false",oninput:()=>{q=inp.value;key="";paint()}});
-  const list=el("div",{class:"pg-list"});
-  body.append(pgHead(tr("nav.repos"),null),el("div",{class:"pg-bar"},inp),list);
+  if(ent&&ent.el)ent.el.classList.add("pg-repos");
+  body.classList.add("pg-rp");
+  const sb=pgSearchBox(tr("rp.filter"),v=>{q=v;key="";paint()});
+  const list=el("div",{class:"rp-grid"});
+  body.append(el("div",{class:"wk-head"},el("h1",{},tr("nav.repos")),el("p",{class:"wk-lead"},tr("pg.rplead"))),el("div",{class:"pg-bar wk-bar"},sb.el),list);
   const paint=()=>{const d=SB.proj;
     const k=JSON.stringify([q,d,SB.pr&&SB.pr.repos]);if(k===key)return;key=k;
     if(!d){list.replaceChildren(pgSkel(),pgSkel());return}
     const ql=q.trim().toLowerCase(),ps=d.projects.filter(p=>!ql||[p.name,p.cwd,p.repo||"",p.branch||""].join(" ").toLowerCase().includes(ql));
     if(!ps.length){list.replaceChildren(el("p",{class:"hm-mut"},d.projects.length?tr("d.nores"):tr("rp.none")));return}
-    list.replaceChildren(el("div",{class:"hm-rows pg-rows"},...ps.map(p=>{const wts=p.worktrees||[],n=p.repo?pgPrs(p.repo):0;
-      return hmRow({tag:"button",cls:"hm-r pg-repo-row","data-repo":p.cwd,lead:K.icons.folder,title:p.name,onclick:()=>pgOpen("repo",p.cwd),
-        meta:[p.branch?K.chip(p.branch,{icon:ICON.git}):null,p.dirty?el("span",{},bgN(p.dirty,"hm.changes")):null,wts.length?el("span",{},bgN(wts.length,"hm.wt")):null,
-          p.repo?K.chip(p.repo,{icon:K.icons.globe||ICON.git}):null,n?el("span",{},tr("rp.prs",{n})):null,el("span",{},ago(p.last))].filter(Boolean)})})))};
+    list.replaceChildren(...ps.map(p=>{const wts=p.worktrees||[],n=p.repo?pgPrs(p.repo):0;
+      const st=p.git?el("span",{class:"rp-st"+(p.dirty?" on":" ok")},p.dirty?bgN(p.dirty,"hm.changes"):tr("hm.clean")):el("span",{class:"rp-st"},tr("hm.nogit"));
+      return el("button",{type:"button",class:"rp-card pg-repo-row","data-repo":p.cwd,onclick:()=>pgOpen("repo",p.cwd)},
+        el("span",{class:"rp-ini","aria-hidden":"true"},(p.name||"?").charAt(0).toLowerCase()),
+        el("span",{class:"rp-main"},el("span",{class:"rp-top"},el("span",{class:"hm-rt rp-nm",title:p.cwd},p.name),st),
+          p.branch?el("span",{class:"rp-br"},el("span",{class:"rp-gi",html:ICON.git}),p.branch):null,
+          el("span",{class:"rp-ex"},...[wts.length?el("span",{class:"rp-w"},bgN(wts.length,"hm.wt")):null,p.repo?el("span",{class:"rp-slug"},p.repo):null,
+            n?el("span",{class:"rp-pr"},tr("rp.prs",{n})):null,el("span",{class:"rp-ago"},ago(p.last))].filter(Boolean))),
+        el("span",{class:"wk-chev",html:pgChev,"aria-hidden":"true"}))}))};
   paint();
   return{tick:async()=>{paint()}}}
 /* Página de un repositorio: lo local (rama, árboles de trabajo, nuevo chat) y, con GitHub, el mismo resumen del panel (ramas, versiones, hitos, actividad) más la búsqueda de PR e incidencias */
 function PgRepo(body,ent,root){
-  let key="",gh=null,ght=0,busy=false;
+  let key="",gh=null,ght=0,busy=false,rtab="prs";
+  if(ent&&ent.el)ent.el.classList.add("pg-repopage");
+  body.classList.add("pg-rd");
   const f={kind:"pr",state:"open",q:"",res:null,seq:0};
   const proj=()=>((SB.proj&&SB.proj.projects)||[]).find(p=>p.cwd===root);
-  const main=el("div",{class:"pg-main"}),srch=el("div",{class:"pg-srch"});
+  const main=el("div",{class:"pg-main rd-main"}),srch=el("div",{class:"pg-srch"});
   body.append(main);
   async function load(slug){if(busy)return;busy=true;ght=Date.now();
     try{gh={data:await ghFetch("/api/gh/repo",{repo:slug})}}catch(e){gh={err:e.message}}busy=false;paint()}
   async function find(slug){const me=++f.seq;f.res={loading:true};paintRes();
     try{const r=await ghFetch("/api/gh/list",{repo:slug,kind:f.kind,state:f.state,q:f.q});if(me!==f.seq)return;f.res={data:r}}catch(e){if(me!==f.seq)return;f.res={err:e.message}}paintRes()}
   let resBox=el("div",{class:"pg-res"}),slugNow="";
-  function paintRes(){const r=f.res;
+  function paintRes(){const r=f.res;resBox.hidden=!f.q;
     resBox.replaceChildren(!r?el("p",{class:"hm-mut"},tr("rp.searchhint")):r.loading?pgSkel():r.err?el("p",{class:"hm-mut"},r.err):
       r.data.items.length?el("div",{class:"hm-rows pg-rows"},...r.data.items.map(i=>hmRow({cls:"hm-it",lead:f.kind==="issue"?K.icons.info:K.icons.merge,leadCls:i.draft?"draft":f.kind==="issue"?"iss":"ok",title:i.title,onclick:()=>pgOpenItem(slugNow,root,f.kind,i.number),
         actions:[ghLink(i.url,[el("span",{html:K.icons.external})],"btn-icon btn-sm gh-ext")].map(a=>{a.title=tr("wb.opengh");a.setAttribute("aria-label",tr("wb.opengh"));return a}),
@@ -2127,33 +2344,64 @@ function PgRepo(body,ent,root){
     const kinds=[["pr","rp.t.prs"],["issue","rp.t.issues"]];
     const seg=el("div",{class:"hm-seg",role:"tablist"},...kinds.map(([id,l])=>el("button",{type:"button",role:"tab",class:id===f.kind?"on":"","aria-selected":String(id===f.kind),
       onclick:()=>{f.kind=id;seg.querySelectorAll("button").forEach((b,i)=>{const on=kinds[i][0]===id;b.classList.toggle("on",on);b.setAttribute("aria-selected",String(on))});go()}},tr(l))));
-    const inp=el("input",{class:"pg-q",type:"search",placeholder:tr("gh2.search"),"aria-label":tr("gh2.search"),maxlength:"200",autocomplete:"off",spellcheck:"false",
-      onkeydown:e=>{if(e.key==="Enter"&&!e.isComposing){e.preventDefault();f.q=inp.value.trim();go()}}});
+    const sbx=pgSearchBox(tr("gh2.search"),null,v=>{f.q=v;go()}),inp=sbx.inp;
     const sm=K.menu({className:"pg-state",label:tr("gh2.state"),value:f.state,search:false,minWidth:140,items:["open","closed","all"].map(s=>({id:s,label:tr("gh2.st."+s)})),onChange:v=>{f.state=v;go()}});
     const go=()=>find(slug);
-    srch.replaceChildren(el("h2",{class:"pg-sh"},tr("rp.search")),el("div",{class:"pg-bar"},seg,inp,sm.el),resBox);
+    srch.replaceChildren(sbx.el,el("div",{class:"pg-bar rd-sf"},seg,sm.el),resBox);
     go()}
+  const sessOf=p=>{const roots=[p.cwd,...(p.worktrees||[]).map(w=>w.cwd)],inR=c=>c&&roots.some(r=>c===r||c.startsWith(r+"/"));
+    return[...(cache?cache.terminals:[]).filter(t=>inR(t.cwd)).map(t=>({t:trName(t),live:true,at:null,go:()=>openTerm(t)})),
+      ...(cache?cache.sessions:[]).filter(x=>!x.term&&inR(x.cwd)).sort((x,y)=>y.mtime-x.mtime).map(x=>({t:srv(x.title),live:!!x.live,at:x.mtime,go:()=>openAny(x)}))]};
   function paint(){const d=SB.proj,p=proj();
-    const k=JSON.stringify([d&&d.projects.map(x=>[x.cwd,x.branch,x.dirty,x.repo,(x.worktrees||[]).map(w=>[w.cwd,w.branch,w.last])]),gh,SB.pr&&SB.pr.repos]);if(k===key)return;key=k;
+    const w=PG.work;
+    const k=JSON.stringify([rtab,d&&d.projects.map(x=>[x.cwd,x.branch,x.dirty,x.repo,(x.worktrees||[]).map(w=>[w.cwd,w.branch,w.last])]),gh,SB.pr&&SB.pr.repos,w,cache&&cache.sessions&&cache.sessions.map(x=>[x.id,x.live,x.mtime])]);if(k===key)return;key=k;
     if(!d){main.replaceChildren(pgSkel(),pgSkel());return}
     if(!p){main.replaceChildren(el("p",{class:"hm-mut"},tr("rp.nf")));return}
     const wts=p.worktrees||[],slug=p.repo||null,out=[];
-    const gl=slug?ghLink("https://github.com/"+slug,[tr("rp.opengh")],"k-btn k-gray k-sm"):null;
-    out.push(pgHead(p.name,short(p.cwd),el("div",{class:"pg-acts"},el("button",{class:"btn-primary btn-sm",type:"button",onclick:()=>{hmGo();hmFill({cwd:p.cwd,text:null})}},tr("hm.newhere")),gl)));
-    out.push(el("div",{class:"pg-meta"},p.branch?K.chip(p.branch,{icon:ICON.git}):null,p.git?el("span",{class:"hm-chg"+(p.dirty?" on":"")},p.dirty?bgN(p.dirty,"hm.changes"):tr("hm.clean")):el("span",{},tr("hm.nogit")),
-      slug&&pgPrs(slug)?el("span",{},tr("rp.prs",{n:pgPrs(slug)})):null));
-    if(wts.length)out.push(el("section",{class:"hm-sec"},el("div",{class:"hm-sh"},el("h2",{},tr("hm.worktrees")),el("span",{class:"hm-n"},String(wts.length))),
+    const mkGl=c=>{const a=ghLink("https://github.com/"+slug,[el("span",{class:"rd-gx",html:K.icons.external}),el("span",{class:"rd-gt"},tr("rp.opengh"))],c);a.setAttribute("aria-label",tr("rp.opengh"));return a},
+      gl=slug?mkGl("k-btn k-gray k-sm rd-gh"):null;
+    const chg=p.git?el("span",{class:"hm-chg"+(p.dirty?" on":"")},p.dirty?bgN(p.dirty,"hm.changes"):tr("hm.clean")):el("span",{},tr("hm.nogit"));
+    out.push(el("div",{class:"rd-bar"},el("button",{class:"rd-back",type:"button",onclick:()=>pgOpen("repos")},el("span",{class:"rd-bi",html:pgChev.replace('m9 6 6 6-6 6','m15 6-6 6 6 6')}),el("span",{},tr("rd.back"))),slug&&el("span",{class:"rd-ghp"},mkGl("rd-gi2"))));
+    out.push(el("div",{class:"pg-h rd-h"},el("div",{class:"rd-t"},el("h1",{},p.name),
+      el("p",{class:"pg-meta rd-meta",title:short(p.cwd)},p.branch?el("span",{class:"rd-br"},el("span",{html:ICON.git}),p.branch):null,chg,
+        slug&&pgPrs(slug)?el("span",{},tr("rp.prs",{n:pgPrs(slug)})):null)),
+      el("div",{class:"pg-acts rd-acts"},el("button",{class:"btn-primary btn-sm rd-new",type:"button",onclick:()=>{hmGo();hmFill({cwd:p.cwd,text:null})}},tr("hm.newhere")),gl)));
+    const gha=!!(d.github&&slug);
+    if(gha){if(slugNow!==slug)buildSearch(slug);out.push(srch)}
+    const mine=gha&&w&&w.available&&!w.loading,lc=slug?slug.toLowerCase():"";
+    const prs=mine?(w.prs||[]).filter(i=>(i.repo||"").toLowerCase()===lc):[],iss=mine?(w.issues||[]).filter(i=>(i.repo||"").toLowerCase()===lc):[],ses=sessOf(p);
+    const item=(kind,i)=>{const ck=kind==="pr"?(w.checks||{})[i.repo+"#"+i.number]:null,cs=!ck||!(ck.passed+ck.failed+ck.pending)?"":ck.failed?"bad":ck.pending?"run":"ok";
+      const r=el("button",{type:"button",class:"rd-row",onclick:()=>{if(dsk)pgOpenItem(slug,root,kind,i.number);else{const u=ghUrl(i.url);if(u)window.open(u,"_blank","noopener,noreferrer")}}},
+        el("span",{class:"rd-ic"},kind==="pr"?K.stateIcon(cs==="ok"?"done":cs==="bad"?"error":cs==="run"?"working":"rest",{size:24}):el("span",{class:"wk-dot","aria-hidden":"true"})),
+        el("span",{class:"rd-m"},el("b",{},i.title),el("small",{},"#"+i.number+(cs?" · "+tr("ch.prc."+cs):"")+(i.updated?" · "+tsAgo(i.updated):""))),
+        el("span",{class:"wk-chev",html:pgChev,"aria-hidden":"true"}));return r};
+    const sec=(id,h,n,rows,empty)=>el("section",{class:"rd-sec"+(rtab===id?" cur":""),"data-t":id},el("h2",{class:"wk-sh"},h),
+      rows.length?el("div",{class:"wk-list rd-list"},...rows):el("p",{class:"hm-mut"},empty));
+    const tabs=[["prs","rd.pr",prs.length],["issues","rd.iss",iss.length],["sess","rd.ses",ses.length]];
+    if(gha)out.push(el("div",{class:"hm-seg pg-seg rd-tabs",role:"tablist"},...tabs.map(([id,l,n])=>el("button",{type:"button",role:"tab",class:"wk-sb"+(rtab===id?" on":""),"aria-selected":String(rtab===id),
+      onclick:()=>{rtab=id;key="";paint()}},tr(l)+" · "+n))));
+    const emp=!d.github?tr("gh.off"):!slug?tr("rp.nogh"):!w||w.loading?"…":tr("hm.none");
+    const cols=[];
+    if(gha)cols.push(sec("prs",tr("rd.hpr"),prs.length,prs.map(i=>item("pr",i)),emp),sec("issues",tr("rd.hiss"),iss.length,iss.map(i=>item("issue",i)),emp));
+    const sesRows=ses.map(x=>el("button",{type:"button",class:"rd-row rd-ses",onclick:x.go},el("span",{class:"rd-ic"},K.stateIcon(x.live?"working":"rest",{size:24})),
+      el("span",{class:"rd-m"},el("b",{},x.t)),x.at?el("span",{class:"rd-ago"},ago(x.at)):null));
+    out.push(el("div",{class:"rd-cols"},...cols));
+    out.push(sec("sess",tr("rd.hses"),ses.length,sesRows,tr("hm.none")));
+    const rest=[];
+    if(wts.length)rest.push(el("section",{class:"hm-sec"},el("div",{class:"hm-sh"},el("h2",{},tr("hm.worktrees")),el("span",{class:"hm-n"},String(wts.length))),
       el("div",{class:"hm-rows pg-rows"},...wts.map(w=>hmRow({tag:"button",cls:"hm-r",lead:ICON.git,title:w.name,onclick:()=>hmOpenSession(w.session),
         meta:[w.branch?K.chip(w.branch,{icon:ICON.git}):null,w.dirty?el("span",{},bgN(w.dirty,"hm.changes")):null,el("span",{},ago(w.last))].filter(Boolean)})))));
-    if(!d.github||!slug)out.push(el("p",{class:"hm-mut"},!d.github?tr("gh.off"):tr("rp.nogh")));
-    else if(!gh)out.push(pgSkel());
-    else if(gh.err)out.push(el("p",{class:"hm-mut"},gh.err));
-    else{out.push(...ghRepoCards(gh.data,(n,b)=>{const u=ghUrl(b&&b.pr_url);if(u)window.open(u,"_blank","noopener,noreferrer")}));
-      if(slugNow!==slug)buildSearch(slug);out.push(srch)}
+    if(!d.github||!slug)rest.push(el("p",{class:"hm-mut"},!d.github?tr("gh.off"):tr("rp.nogh")));
+    else if(!gh)rest.push(pgSkel());
+    else if(gh.err)rest.push(el("p",{class:"hm-mut"},gh.err));
+    else rest.push(...ghRepoCards(gh.data,(n,b)=>{const u=ghUrl(b&&b.pr_url);if(u)window.open(u,"_blank","noopener,noreferrer")}));
+    out.push(el("div",{class:"rd-rest rd-sec"+(rtab==="sess"?" cur":""),"data-t":"sess"},...rest));
+    out.push(el("div",{class:"rd-fabw"},el("button",{class:"rd-fab",type:"button",onclick:()=>{hmGo();hmFill({cwd:p.cwd,text:null})}},el("span",{"aria-hidden":"true"},"+"),tr("rd.newin",{repo:p.name}))));
     main.replaceChildren(...out)}
   paint();
-  return{tick:async()=>{const p=proj();
-    if(p&&p.repo&&SB.proj.github&&Date.now()-ght>60000)await load(p.repo);else paint()},destroy(){f.seq++}}}
+  return{tick:async()=>{const p=proj(),n=Date.now();
+    if(p&&p.repo&&SB.proj.github&&n-PG.wt>(PG.work&&PG.work.loading?2500:60000)){PG.wt=n;try{PG.work=await api("/api/mywork")}catch{}}
+    if(p&&p.repo&&SB.proj.github&&n-ght>60000)await load(p.repo);else paint()},destroy(){f.seq++}}}
 /* Búsqueda (Ctrl/Cmd K): paleta sobre sesiones, proyectos, páginas y, con GitHub, tu trabajo */
 function sbSearch(){
   const inp=el("input",{class:"sp-in",type:"search",placeholder:tr("sp.ph"),"aria-label":tr("sp.ph"),autocomplete:"off",spellcheck:"false"});
@@ -2196,8 +2444,8 @@ function sbGrip(){const g=el("div",{class:"d-grip",role:"separator","aria-orient
   g.addEventListener("dblclick",()=>{store.set("sbW",SB_W[2]);sbWidth(SB_W[2])});
   sbWidth(store.get("sbW",SB_W[2]));return g}
 function dskSync(){const w=dskWant();if(w===dsk)return;dsk=w;dskFlag("dsk",w);
-  if(w){if(!dskEls)dskBuild();else if(dskEls.home._els)HM.els=dskEls.home._els;dskFlag("side-off",!store.get("side",true));dskFlag("ctx-on",!!store.get("ctx",false));
-    dskEls.tgC.setAttribute("aria-pressed",String(!!store.get("ctx",false)));if(tab!=="home")showTab("home");dskPaint();after()}
+  if(w){if(!dskEls)dskBuild();else{const h=$("#d-empty");if(h&&h._els)hmUse(h._els)}dskFlag("side-off",!store.get("side",true));dskFlag("ctx-on",ctxOn());
+    dskEls.tgC.setAttribute("aria-pressed",String(ctxOn()));if(tab!=="home")showTab("home");dskPaint();after()}
   else{ctxSync();phoneHome();after()}}
 document.addEventListener("keydown",e=>{if(!dsk||e.defaultPrevented||e.isComposing)return;
   const mod=e.ctrlKey||e.metaKey,k=e.code;
@@ -2229,7 +2477,7 @@ function topBuild(){
   const gear=el("button",{class:"tb-gear",type:"button","aria-label":tr("set.title"),title:tr("set.title")+" ("+(isMac?"⌘,":"Ctrl+,")+")",html:K.icons.gear,onclick:()=>pgOpen("settings")});
   const cw=el("span",{class:"tb-c",hidden:true},K.stateIcon("working",{size:14}),el("span",{})),ca=el("span",{class:"tb-c",hidden:true},K.stateIcon("waiting",{size:14}),el("span",{}));
   const cs=el("span",{class:"tb-cs",role:"status"},cw,ca);
-  const top=el("header",{id:"top",class:"tb"},el("div",{class:"tb-in"},el("div",{class:"tb-brand"},logo,el("span",{class:"tb-word"},APP)),nav,el("div",{class:"tb-r"},gear,cs)));
+  const top=el("header",{id:"top",class:"tb"},el("div",{class:"tb-in"},el("div",{class:"tb-brand"},logo,el("span",{class:"tb-word"},APP)),nav,el("div",{class:"tb-r"},cs,gear)));
   document.body.prepend(top);TB.els={top,logo,nav,gear,cw,ca,cs};
   if(window.ResizeObserver)new ResizeObserver(()=>document.documentElement.style.setProperty("--tb-h",(top.hidden?0:top.offsetHeight)+"px")).observe(top);
   topMark();topPaint()}
@@ -2243,7 +2491,8 @@ function topMark(){const E=TB.els;if(!E)return;const c=topOf(tab);
   const id=c&&c.kind==="page"?(c.page==="mywork"||c.page==="automations"?c.page:c.page==="settings"?"":"repos"):tab==="hist"?"hist":"agents";
   E.nav.querySelectorAll(".tb-tab").forEach(b=>{const on=b.dataset.tb===id;b.classList.toggle("on",on);if(on)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});
   const gs=!!c&&c.kind==="page"&&c.page==="settings";E.gear.classList.toggle("on",gs);if(gs)E.gear.setAttribute("aria-current","page");else E.gear.removeAttribute("aria-current");
-  const R=document.documentElement,show=dsk||(!T[tab].views.length&&!R.classList.contains("kb"));
+  const R=document.documentElement,show=dsk||((!T[tab].views.length||(!!c&&c.kind==="page"&&["mywork","repos","automations","settings"].includes(c.page)&&T[tab].views.length===1))&&!R.classList.contains("kb"));
+  R.classList.toggle("in-chat",dsk&&!!c&&(c.kind==="term"||c.kind==="sess"));
   E.top.hidden=!show;R.classList.toggle("tb-on",show&&!dsk);R.style.setProperty("--tb-h",(show?E.top.offsetHeight:0)+"px");
   const on=E.nav.querySelector(".on");if(on&&!dsk)on.scrollIntoView({inline:"nearest",block:"nearest"})}
 

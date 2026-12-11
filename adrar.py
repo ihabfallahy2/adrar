@@ -2394,6 +2394,17 @@ def mywork_fetch():
             f = fields if key != "issues" else "number,title,repository,url,updatedAt"
             rows = gh_json([*args, "--json", f, "--limit", "10"]) or []
             out[key] = [i for i in map(mywork_item, rows) if i][:10]
+        # checks of my own pull requests (a separate map keyed "owner/repo#n", so the items keep their shape); a failure just leaves a PR without it
+        out["checks"] = {}
+        for i in out.get("prs", []):
+            if not i["repo"]:
+                continue
+            try:
+                d = gh_json(["pr", "view", str(i["number"]), "-R", i["repo"], "--json", "statusCheckRollup"])
+            except GhError:
+                continue
+            if isinstance(d, dict) and isinstance(d.get("statusCheckRollup"), list):
+                out["checks"][f"{i['repo']}#{i['number']}"] = gh_checks(d["statusCheckRollup"])
     except GhError as e:
         return {"available": False, "reason": "error", "message": str(e)[:160]}
     return out

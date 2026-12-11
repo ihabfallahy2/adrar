@@ -1,5 +1,59 @@
 # Changelog
 
+## 0.13.1 - 2026-12-11
+
+The app screens now match the approved designs on PC, tablet and phone, in light and dark. 0.13.0 had put the new top bar on top of the old sidebar and bottom tab bar; this release replaces them: one navigation on every size, the session sidebar only beside a chat on PC, and phone layouts of their own instead of the PC ones made smaller.
+
+### Settings screen as on the boards (#241)
+- Settings has the boards' layout on PC and tablet: title, a search field over the category column on the left, and the selected category's sections as titled cards on the right. The category selector is gone.
+- On the phone Settings is a grouped list (Appearance, Work, System) with coloured icons and the current value (language, installed agents, GitHub access); tapping a row opens the category with a back link and hides the top bar, which stays on the list. Extension sections join the System group.
+- No settings added or changed. The boards' Theme and Animations rows and the separate About entry have no setting behind them and are not drawn; About stays under General.
+
+### Automations screen as on the boards (#240)
+- The Automations page has the boards' layout: title and lead, All / Active / With failures filters with counts, and one card per automation with schedule, kind, mode tag, on/off switch, the state icons of its last runs, Run now and the more menu. The expanded card lists its last runs under a heading, with Investigate on failed runs (opens its session, or the history). The old Active / Inactive sections are replaced by the filter; the old page strip is hidden on this page.
+- On the phone each automation is a row (name, schedule, last-run icons, kind and mode, switch); tapping opens it with its runs and Run now, a floating button creates a new one, and the top bar with the section tabs stays visible. Templates stay reachable below the hint.
+
+### Repositories list and detail as on the boards (#239)
+- The Repositories page is a title, a filter and a card grid (name, changes or clean, branch, worktrees, GitHub slug, open pull requests, last activity); on the phone it is rows with the repository initial and a chevron. The old page strip is gone.
+- The repository page has a back link, name, branch and changes, "New chat here", "Open on GitHub", the search, open pull requests (with checks state) and issues, and the sessions in that repository (including its worktrees), followed by the existing worktrees and GitHub summary. On the phone it has PR / Issues / Sessions tabs and a fixed new-chat button, with a single top bar. Pull requests and issues listed are your own (from `/api/mywork`), as the repository data has no per-repository open list; the search still finds any. No API change.
+
+### My work screen as on the boards (#238)
+- My work is laid out as on the boards: big title, filter chips and three sections (My pull requests, Review requested, Assigned issues) of rows with a state symbol, repository, number, age, a draft tag, "Work on this" and an open-on-GitHub button. The old page strip under the top bar is gone.
+- Each of your own pull requests shows its checks state (passed, running or failed) with the matching symbol; `/api/mywork` gains a `checks` map for it (one extra `gh pr view` per pull request, read-only). Review requests and issues have no checks data and show a neutral symbol or dot.
+- Phone: one top bar, a segmented control (My PRs / Review / Issues), compact rows with a chevron and, when a row is tapped, a card with its actions. Not on the boards' data: approvals and the "ready to merge" label.
+- `tests/home_check.mjs` covers the layout on PC and phone (sections, segmented control, actions, no sideways scroll).
+- Fix: going back from the phone size to the PC size (rotating a tablet, resizing a window) left Home bound to the hidden phone block, so "Work on this" and the folder picker filled a composer you could not see.
+
+### History screen as on the boards (#237)
+- History is a real page: title and session count, search field, agent filter chips (All, Live and each agent), a by date / by project switch and grouped rows (state icon, title, agent and folder, relative time; the branch too on PC). Full width under the top bar on PC and tablet, with no sidebar; the sidebar inside a chat is unchanged.
+- Phone: full-width grouped list, swipe a row to pin or hide it (the same pinned and hidden sessions as the sidebar), a floating new-session button, and a single top bar.
+- The 0.13.0 stop-gap that showed the sidebar list as the page is removed. Not on the boards' data: the "x2" badge of repeated titles and the branch on phones.
+- `tests/shell_check.mjs` covers History on PC (page, search, filters, groups, opening a row) and phone (grouped list, no sideways scroll).
+
+### App shell and Home match the boards (#233)
+- PC: Home and the other pages use the full width under the top bar. The session sidebar (with back, forward and collapse) now appears only while a chat or terminal is open, to switch sessions. History on the PC is the full-width session list instead of the phone list squeezed into a narrow column, until its own board exists (#234).
+- Phones and tablets: the bottom tab bar is no longer shown, so navigation is only the top bar with its scrolling tabs. Tablets (touch, 600 px and wider) use the wider Home layout and a one-row top bar.
+- Home: the greeting, summary line and the agent and folder pickers are filled as soon as the block is built and after switching between the desktop and phone blocks (they could stay empty with stale state).
+- Pickers: the agent menu also closes with Escape when focus is outside it, and is closed whenever Home is hidden, so it can no longer stay mounted on screen.
+- New browser check `tests/shell_check.mjs`.
+Why: 0.13.0 added the new top bar on top of the old sidebar and bottom tab bar instead of replacing them.
+
+### Chat screen as on the boards (#236)
+- PC and tablet: the chat header shows the state icon, the title in the display typeface, "agent · folder" with the branch in mono, a Chat/Terminal switch (replacing the terminal button) and a toggle for the details panel. The transcript is centred up to 760 px, tool calls are compact rows with an icon, and the question an agent waits on is a card in the transcript ("Waiting for you") with numbered options and an always visible field for another answer. From 700 px the session list stays as a column next to an open chat; the details panel is open by default from 1100 px (a choice made with the toggle is kept), 360 px wide by default (the board shows 320; the tab strip needs more, and it can still be dragged down to 320), and an overlay with its own close button below that.
+- The top of the details panel (Overview) now lists the branch (ahead of the base, unsaved changes), the pull request with its checks and state icons, the changes with +/- in mono and the background tasks, above the existing session, usage and activity sections.
+- Phone: back, centred title with the state icon and "agent · project · state", a chip row under the header (branch, pull request with its checks state, Terminal/Chat), tool actions folded into one line ("3 actions · 2 files · tests pass"), and the waiting question above the composer as large full-width buttons, with the composer reading "Or type another answer" (it answers the question). Details open as a bottom sheet with Checks, Changes and Branch tabs, the pull request link and "Open the terminal"; "All details" keeps the previous full sheet.
+- New browser check `tests/chat_check.mjs` (PC, tablet and phone, light and dark; a temporary repository, a transcript with tool calls, a waiting question and the fake `gh`), added to the CI matrix.
+Why: the chat was the screen furthest from the approved boards. Not done: durations of checks, per-file +/- in the tool rows and the "Chat/Terminal" switch on touch tablets (which use the phone layout).
+
+### Design boards for the rest of the app (#234)
+- `brand/reference/` gains 44 approved boards for the screens that had none: chat (with its details sheet on phone), History, My work, Repositories (list and detail), Automations and Settings, at 1440, 834 and 390 px, light and dark, mapped in its README. On PC the session sidebar appears only inside a chat; the phone has its own patterns (bottom sheets, answers within thumb reach, full-width lists, segmented controls, floating action button). Why: these screens were improvised during #174 and came out inconsistent between PC and phone; they are now designed and approved before being implemented.
+
+### Dependabot sends one pull request for all GitHub Actions updates (#243)
+- `.github/dependabot.yml` groups every GitHub Actions update into a single weekly pull request. Why: one pull request per action meant five reviews and five CI runs for the same kind of change.
+
+### GitHub Actions updated (#245)
+- `actions/checkout` 7, `actions/setup-python` 7, `actions/setup-node` 7, `actions/upload-artifact` 7 and `actions/deploy-pages` 5 in the workflows. Why: the updates Dependabot proposed, applied in one pull request.
+
 ## 0.13.0 - 2026-12-11
 
 The project is now **adrar** (Amazigh for *mountain*, ⴰⴷⵔⴰⵔ), with its own brand: the ⵔ symbol, an ocre palette, self-hosted typefaces, animated state icons, a new app shell and Home, a new website and documentation, and a few Tifinagh greetings.

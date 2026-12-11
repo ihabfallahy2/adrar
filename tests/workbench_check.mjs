@@ -226,7 +226,7 @@ try {
   await send("Emulation.setTouchEmulationEnabled", { enabled: true });
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
   await open([{ t: "sess", id: "claude:abc" }]);
-  await ev(`openDetails({kind:"sess",id:"claude:abc"})`); await sleep(1500);
+  await ev(`openDetailsFull({kind:"sess",id:"claude:abc"})`); await sleep(1500);
   check("mobile sheet has no terminal tab and shows changes", await ev(`document.querySelectorAll('.k-sheet .wb-term').length`) === 1 && await ev(`document.querySelectorAll('.k-sheet .wb-file').length`) === 3);
   await shot("mobile-sheet.png");
   check("no page errors", errs.length === 0, JSON.stringify(errs));

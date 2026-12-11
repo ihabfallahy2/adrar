@@ -19,8 +19,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Install tmux
@@ -36,13 +36,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        check: [automations, embed, flow, github, home, live_card, nav, rules, runners, settings, welcome, workbench, work]
+        check: [automations, chat, embed, flow, github, home, live_card, nav, rules, runners, settings, shell, welcome, workbench, work]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
       - name: Install tmux and point /usr/bin/chromium at the runner's Chrome
@@ -54,7 +54,7 @@ jobs:
         run: node tests/${{ matrix.check }}_check.mjs "$RUNNER_TEMP/out"
       - name: Keep screenshots and logs of a failed check
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.check }}_check
           path: ${{ runner.temp }}/out

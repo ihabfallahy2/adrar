@@ -119,8 +119,8 @@ try {
   await shot("editor-schedule.png");
   await click(".au-save");
   if (process.env.AU_DEBUG) { await sleep(1000); console.log("DBG", await txt(".au-form .au-err[role=alert]")); }
-  check("saved: the list shows an Inactive card", await waitFor(`document.querySelector('.au-card')&&/Inactive/.test(document.querySelector('.hm-sec.au-off')?.textContent||'')`, 6000));
-  check("card shows trigger text, folder, mode", /Weekly|Monday at 09:00|Cron/.test(await txt(".au-card .au-meta")) && /proj/.test(await txt(".au-card .au-meta")) && /Propose/.test(await txt(".au-card .au-meta")));
+  check("saved: the list shows an off (inactive) card", await waitFor(`document.querySelector('.au-card.off')`, 6000));
+  check("card shows trigger text, folder, mode", /Weekly|Monday at 09:00|Cron/.test(await txt(".au-card .au-line")) && /proj/.test(await txt(".au-card .au-meta")) && /Propose/.test(await txt(".au-card .au-meta")));
   const stored = await api("/api/automations");
   check("stored on the server, disabled, cron kept", stored.automations.length === 1 && stored.automations[0].enabled === false && stored.automations[0].trigger.cron === "0 9 * * 1");
   const cfg = fs.statSync(`${tmp}/c/adrar/automations.json`).mode & 0o777;
@@ -148,13 +148,15 @@ try {
   // ---- 4. enable, run now with the fake agent, history ----
   const cardOf = name => `[...document.querySelectorAll('.au-card')].find(c=>c.querySelector('.au-name').textContent==='${name}')`;
   await ev(`${cardOf("Nightly security review")}.querySelector('.au-sw').click()`);
-  check("toggle activates it and moves it to Active with a next run", await waitFor(`/Active/.test(document.querySelector('.hm-sec.au-on')?.textContent||'')&&/Next/.test(${cardOf("Nightly security review")}.textContent)`, 6000));
+  check("toggle activates it, with a next run", await waitFor(`!${cardOf("Nightly security review")}.classList.contains('off')&&/Next/.test(${cardOf("Nightly security review")}.textContent)`, 6000));
   await shot("page.png");
   await ev(`${cardOf("Nightly security review")}.querySelector('.au-runbtn').click()`);
   check("Run now starts a run (status chip: Running)", await waitFor(`/Running|Waiting/.test(${cardOf("Nightly security review")}.querySelector('.au-lastb').textContent)`, 20000));
   const runs1 = await api("/api/automations");
   const sessName = runs1.automations.find(a => a.name === "Nightly security review").last_run?.session;
   check("the session carries the automation marks", !!sessName && spawnSync("tmux", ["-L", sock, "show-options", "-t", sessName]).stdout.toString().includes("@adrar_automation"));
+  // the card shows Running as soon as the session exists; the fake agent writes its log a moment later
+  for (let t = 0; t < 10000 && !fs.existsSync(`${tmp}/agent.log`); t += 250) await sleep(250);
   check("propose mode started the agent with plan mode only", JSON.stringify(fs.readFileSync(`${tmp}/agent.log`, "utf8").trim().split("\n").map(JSON.parse)) === JSON.stringify([["--permission-mode", "plan"]]));
   check("sidebar marks the automation session with a bolt", await waitFor(`document.querySelector('.d-row .d-auto')`, 15000));
   check("Home status line mentions the running automation", await (async () => { await click(".tb-tab[data-tb=agents]"); return waitFor(`/automation/i.test(document.querySelector('.hm-head p')?.textContent||'')||document.querySelector('.hm-row .k-chip-warn')`, 15000); })());
@@ -187,7 +189,7 @@ try {
   check("a failed child run shows its error", /boom/.test(await txt('.au-kid[data-run="old4"] .au-err')));
   await shot("expanded.png");
   await ev(`${nightly}.querySelector('.au-sw').click()`);
-  check("buttons inside the card do not collapse it", await waitFor(`/Inactive/.test(document.querySelector('.hm-sec.au-off')?.textContent||'')&&!document.querySelector('.hm-sec.au-on')`, 6000) && await ev(`${nightly}.querySelector('.au-exp').getAttribute('aria-expanded')==='true'`));
+  check("buttons inside the card do not collapse it", await waitFor(`document.querySelector('.au-card.off')&&!document.querySelector('.au-card:not(.off)')`, 6000) && await ev(`${nightly}.querySelector('.au-exp').getAttribute('aria-expanded')==='true'`));
   await ev(`${fixci}.querySelector('.au-exp').click()`);
   check("opening another card closes the first (it has no runs yet)", await waitFor(`${fixci}.querySelector('.au-exp').getAttribute('aria-expanded')==='true'&&${nightly}.querySelector('.au-exp').getAttribute('aria-expanded')==='false'&&/No runs yet/.test(document.querySelector('.au-kids')?.textContent||'')&&!document.querySelector('.au-kid-all')`, 6000));
   await ev(`${fixci}.querySelector('.au-exp').click()`);
@@ -199,6 +201,31 @@ try {
   await click(".au-back");
   await waitFor(`document.querySelector('.au-card')`, 4000);
   await ev(`${nightly}.querySelector('.au-exp').click()`);
+
+  // ---- 4c. the layout of the boards (#240): switch, filters, last-run icons, expanded card, then phone ----
+  check("PC: filter chips with counts and last-run icons per card", await ev(`document.querySelectorAll('.au-chip').length===3&&/\\d/.test(document.querySelector('.au-chip').textContent)&&!!document.querySelector('.au-card .au-dots')`));
+  await ev(`${nightly}.querySelector('.au-exp').click()`);
+  await waitFor(`document.querySelector('.au-kh')`, 6000);
+  check("PC: expanded card has the Last runs heading and an Investigate action on the failed run", /Last runs/i.test(await txt(".au-kh")) && /Investigate/.test(await txt('.au-kid[data-run="old4"]')));
+  await ev(`${nightly}.querySelector('.au-exp').click()`);
+  check("PC: the 'Failed only' filter hides cards without failures", await (async () => { await click('.au-chip[data-f="bad"]'); const n = await cnt(".au-card"); await click('.au-chip[data-f="all"]'); return n < await cnt(".au-card"); })());
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await sleep(600);
+  check("phone: top bar with the section tabs stays visible", await ev(`(()=>{const t=document.querySelector('#top .tb-tabs');return !!t&&t.getBoundingClientRect().height>0&&getComputedStyle(document.querySelector('#top')).display!=='none'})()`));
+  check("phone: floating new-automation button, header button hidden, nothing scrolls sideways", await ev(`getComputedStyle(document.querySelector('.au-fab')).position==='fixed'&&document.querySelector('.pg-acts').offsetParent===null&&document.documentElement.scrollWidth<=innerWidth`));
+  check("phone: a row shows its last-run icons and the switch", await ev(`!!document.querySelector('.au-card .au-dots .au-dot')&&document.querySelector('.au-card .au-sw').getBoundingClientRect().width>0`));
+  const offBefore = await cnt(".au-card.off");
+  await ev(`document.querySelector('.au-card .au-sw').click()`);
+  check("phone: the switch toggles without opening the row", await waitFor(`document.querySelectorAll('.au-card.off').length!==${offBefore}`, 6000) && await cnt(".au-card.open") === 0);
+  await ev(`document.querySelector('.au-card .au-name').click()`);
+  check("phone: tapping a row opens it (run now and more become visible)", await waitFor(`(()=>{const c=document.querySelector('.au-card.open');return c&&c.querySelector('.au-runbtn').getBoundingClientRect().width>0})()`, 6000));
+  await shot("phone-open.png");
+  await ev(`document.querySelector('.au-card.open .au-name').click()`);
+  await click(".au-fab");
+  check("phone: the floating button opens the new-automation editor", await waitFor(`document.querySelector('.au-form')`, 4000));
+  await click(".au-back");
+  await send("Emulation.clearDeviceMetricsOverride");
+  await waitFor(`document.querySelector('.au-card')`, 4000);
 
   // ---- 5. no overlap, delete ----
   await ev(`${cardOf("Fix failing CI")}.querySelector('.au-more').click()`);
