@@ -155,6 +155,8 @@ try {
   const runs1 = await api("/api/automations");
   const sessName = runs1.automations.find(a => a.name === "Nightly security review").last_run?.session;
   check("the session carries the automation marks", !!sessName && spawnSync("tmux", ["-L", sock, "show-options", "-t", sessName]).stdout.toString().includes("@adrar_automation"));
+  // the card shows Running as soon as the session exists; the fake agent writes its log a moment later
+  for (let t = 0; t < 10000 && !fs.existsSync(`${tmp}/agent.log`); t += 250) await sleep(250);
   check("propose mode started the agent with plan mode only", JSON.stringify(fs.readFileSync(`${tmp}/agent.log`, "utf8").trim().split("\n").map(JSON.parse)) === JSON.stringify([["--permission-mode", "plan"]]));
   check("sidebar marks the automation session with a bolt", await waitFor(`document.querySelector('.d-row .d-auto')`, 15000));
   check("Home status line mentions the running automation", await (async () => { await click(".tb-tab[data-tb=agents]"); return waitFor(`/automation/i.test(document.querySelector('.hm-head p')?.textContent||'')||document.querySelector('.hm-row .k-chip-warn')`, 15000); })());
