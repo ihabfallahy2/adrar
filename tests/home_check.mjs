@@ -125,7 +125,9 @@ try {
   check("My work (phone): tapping a pull request shows its actions; no sideways scroll", await ev(`!!document.querySelector('.wk-acts .wk-btn.pri')&&document.documentElement.scrollWidth<=innerWidth`));
   await ev(`document.querySelectorAll('.pg-seg button')[0].click()`);
   await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false }); await sleep(500);
-  // back on the PC size the page repaints: wait for the issue row before using it (slower machines need more than a fixed pause)
+  // back on the PC size the page repaints: wait for the issue row before using it (slower machines need more than a fixed pause).
+  // The phone Home block built at 390 px stays hidden in the page; drop it so the selectors below reach the PC block (the app rebuilds it on the next phone size).
+  await waitFor(`document.documentElement.classList.contains('dsk')`, 8000); await ev(`document.querySelector('#m-home')?.remove()`);
   await waitFor(`!!document.querySelector('html.dsk') && [...document.querySelectorAll('.hm-it')].some(e=>/Bug in sidebar/.test(e.textContent)&&e.offsetParent)`, 8000);
   await ev(`document.querySelectorAll('.pg-seg button')[2].click()`); await sleep(200);
   await ev(`[...document.querySelectorAll('.hm-it')].find(e=>/Bug in sidebar/.test(e.textContent)).querySelector('button').click()`);
