@@ -131,7 +131,12 @@
  .dp h1{font-size:38px}
  .dp .lead,.dp main p,.dp main li{font-size:17px;line-height:1.6}
  .dp pre{padding:16px;font-size:13px}
- .dp td:first-child{white-space:normal}
+ .dp .tw{overflow-x:visible}
+ .dp .tw thead{display:none}
+ .dp .tw tr{display:block;border-bottom:1px solid var(--border);padding:12px 16px}
+ .dp .tw tr:last-child{border-bottom:0}
+ .dp .tw td{display:block;border:0;padding:0;white-space:normal;overflow-wrap:anywhere}
+ .dp .tw td:first-child{margin-bottom:4px;color:var(--text);font-weight:500}
  .dp .co{gap:12px;padding:16px}
  .dp .pnav{gap:10px}
  .dp .pn{padding:14px}.dp .pt{font-size:15px}
