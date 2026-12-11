@@ -57,7 +57,7 @@ Open the printed link once per browser. Running it as a service, updating and ro
 
 ## Documentation
 
-The documentation is the website at **https://ihabfallahy2.github.io/atlas-command/** ([en español](https://ihabfallahy2.github.io/atlas-command/es/)), in English and Spanish, with a search field. Its source is in `site/` (plain HTML and CSS, no build step); preview it locally with `python3 -m http.server -d site`.
+The documentation is the website at **https://ihabfallahy2.github.io/adrar/** ([en español](https://ihabfallahy2.github.io/adrar/es/)), in English and Spanish, with a search field. Its source is in `site/` (plain HTML and CSS, no build step); preview it locally with `python3 -m http.server -d site`.
 
 | Chapter | English | Español | What it covers |
 | --- | --- | --- | --- |
