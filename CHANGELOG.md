@@ -1,6 +1,34 @@
 # Changelog
 
-## Unreleased
+## 0.13.0 - 2026-12-11
+
+The project is now **adrar** (Amazigh for *mountain*, ⴰⴷⵔⴰⵔ), with its own brand: the ⵔ symbol, an ocre palette, self-hosted typefaces, animated state icons, a new app shell and Home, a new website and documentation, and a few Tifinagh greetings.
+
+### Breaking renames (#168)
+This release is the one deliberate exception to the compatibility rule in `AGENTS.md`: names change with no aliases, shims or migration code. An existing installation must move its config and state directories, environment variables and systemd unit to the new names.
+- Commands and files: `adrar`, `adrar-run`, `adrar.py`, `adrar.service`.
+- Environment variables: every option now starts with `ADRAR_` (including the variables automation runs receive).
+- Browser API and UI globals: `window.Adrar`, `AdrarUI`, `AdrarI18n`, `AdrarSettings`, `adrarEmit`; local storage keys start with `adrar.`.
+- HTTP: the token header is `X-Adrar-Token`; the cookie is `adrar`.
+- Directories: `$XDG_CONFIG_HOME/adrar` and `$XDG_STATE_HOME/adrar`; uploads go to `.adrar/uploads`.
+- tmux: session prefix `adrar-` and options `@adrar_*`; the hand-off marker is `[adrar:handoff]`.
+Why: a short name of its own, written in lowercase everywhere.
+
+### Brand source, typefaces, icon, palette and state icons (#169, #170, #171, #172, #173)
+- `brand/` is the single source of truth: `BRAND.md` (symbol geometry, palette with WCAG contrast, type scale, motion, Tifinagh rules), the symbol, wordmark and lockups, social previews, state animations and the approved reference boards.
+- Space Grotesk, Inter, JetBrains Mono and Noto Sans Tifinagh are self-hosted WOFF2 files (SIL OFL 1.1) in `ui/vendor/fonts/`; nothing is loaded from the network.
+- New favicon, app icon (normal and maskable) and web manifest with the adrar symbol.
+- The UI palette and type use the adrar tokens in light and dark.
+- `AdrarUI.stateIcon` replaces the status dots with the animated symbol; animations stop under `prefers-reduced-motion` and on low-performance devices.
+
+### Website landing page (#176)
+- New landing page in English and Spanish, light and dark, responsive, ported from the web boards; works offline with the vendored fonts.
+
+### Repository and continuous integration (#195, #197, #199, #202, #205, #208, #211)
+- Branches are created from their issue, so pull requests into `develop` link to it; rulesets on `main` and `develop` require pull requests and passing checks.
+- `SECURITY.md`, Dependabot for GitHub Actions and CodeQL (when the repository is public); `CONTRIBUTING.md`, code of conduct, pull request and issue templates.
+- The website's links and clone command point at the real repository, with a test; the README is shorter and links the documentation.
+- A `Tests` workflow runs the unit tests and every browser check on each pull request, and merges wait for it.
 
 ### Tifinagh greetings and a first-access welcome screen (#175)
 - One shared helper draws the small Tifinagh word above a greeting (40 % of the phrase size, ocre in light and oro in dark, `aria-hidden`); Home uses it for ⴰⵣⵓⵍ as before. The first time a browser opens the access link it shows a welcome screen as on the greetings board: the symbol, ⴰⵏⵙⵓⴼ above "Welcome to adrar" / "Te damos la bienvenida", a line saying the browser has access for 30 days and a "Go to agents" button. The token link now redirects to `/?welcome=1`; the page removes that hint at once and shows the screen only if this browser has not seen it (`localStorage` key `adrar.welcomed`). The token, the cookie and their checks are unchanged, and an unauthenticated client never receives the page. New browser check `tests/welcome_check.mjs`, also in the CI matrix. Why: the brand greets the first access, and there was no confirmation that the link had worked.
