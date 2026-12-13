@@ -38,7 +38,8 @@ before starting one, check that no other session is already working on that issu
 - The server uses only the Python standard library. The UI is plain JavaScript and CSS. Vendored third-party
   code (`ui/vendor/`) is added only with explicit approval.
 - No new network access, telemetry or background behavior unless requested. GitHub access stays opt-in
-  (`ADRAR_GITHUB`, `ADRAR_GITHUB_WRITE`) and goes through the user's own `gh`.
+  (`ADRAR_GITHUB`, `ADRAR_GITHUB_WRITE`) and goes through `gh`: with the user's own login, or with adrar's own token
+  when the user presses "Connect GitHub" (device flow, the only direct requests to github.com, never before that).
 - Do not weaken security checks (token and cookie, Host/Origin checks, JSON content type, loopback default,
   confirmation for write actions) to make something pass.
 - Keep the extension API (`window.Adrar`) and environment options backward compatible: new hooks are optional,

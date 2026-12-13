@@ -92,6 +92,10 @@ html .pg-settings{--k-nav-h:0px}
 .st-main[hidden],.st-pl[hidden]{display:none!important}
 .st-sec{display:flex;flex-direction:column;gap:20px}
 
+.st-gs{display:flex;flex-direction:column;gap:var(--s2)}
+.st-gs-code{font:600 28px/1.2 ui-monospace,monospace;letter-spacing:.18em;padding:var(--s3);text-align:center;border:1px dashed var(--d-bd);border-radius:10px;user-select:all}
+.st-gs-act{display:flex;flex-wrap:wrap;gap:var(--s2)}
+.st-err{color:var(--d-err,#c0392b)}
 /* Settings > Icons (#283) */
 .st-ics{display:grid;gap:var(--s2)}
 .st-ic{display:grid;grid-template-columns:minmax(120px,170px) 1fr;gap:var(--s2);align-items:center;padding:6px 0;border-top:1px solid var(--d-bd)}
