@@ -46,6 +46,12 @@ class SignIn(unittest.TestCase):
         with self.http(self.DEV):
             return self.m.gh_auth_start()
 
+    def test_defaults_are_the_public_app(self):
+        os.environ.pop("ADRAR_GITHUB_CLIENT_ID")
+        self.assertTrue(self.m.gh_client_id().startswith("Iv"))
+        self.assertEqual(self.m.gh_app_slug(), "adrar-app")
+        os.environ["ADRAR_GITHUB_CLIENT_ID"] = "Iv1.testclient"
+
     def test_disabled_and_unconfigured(self):
         os.environ.pop("ADRAR_GITHUB")
         with self.assertRaises(self.m.GhBad) as c:
@@ -125,6 +131,24 @@ class SignIn(unittest.TestCase):
         os.environ.pop("ADRAR_GITHUB")
         self.m.GH_AUTH_FILE.write_text(json.dumps({"token": "ghu_t"}))
         self.assertIsNone(self.m.gh_auth_token())
+
+    def test_install_link_and_count(self):
+        os.environ["ADRAR_GITHUB_APP_SLUG"] = "octo-app"
+        self.m.STATE_DIR.mkdir(parents=True, exist_ok=True)
+        self.m.GH_AUTH_FILE.write_text(json.dumps({"token": "ghu_t", "login": "octo-dev"}))
+        with self.http({"total_count": 0}):
+            st = self.m.gh_auth_status()
+        self.assertEqual((st["installed"], st["install_url"]), (0, "https://github.com/apps/octo-app/installations/new"))
+        self.assertEqual(self.calls[-1][0], self.m.GH_INSTALLS_URL)
+        n = len(self.calls)
+        self.assertEqual(self.m.gh_auth_status()["installed"], 0)          # cached: no new request
+        self.assertEqual(len(self.calls), n)
+        self.m._gh_inst["at"] = 0
+        with self.http(self.m.GhError("could not reach GitHub")):
+            self.assertIsNone(self.m.gh_auth_status()["installed"])
+        os.environ["ADRAR_GITHUB_APP_SLUG"] = "bad slug/"
+        self.assertIsNone(self.m.gh_auth_status()["install_url"])
+        os.environ.pop("ADRAR_GITHUB_APP_SLUG")
 
     def test_disconnect(self):
         self.m.STATE_DIR.mkdir(parents=True, exist_ok=True)

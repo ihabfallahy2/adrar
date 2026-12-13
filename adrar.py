@@ -1411,7 +1411,11 @@ def github_info(cwd, lists=True):
 # token, stored 0600 in the state directory and handed to `gh` as GH_TOKEN; without it `gh` keeps using the user's own login. The device
 # code never leaves the server; the page only sees the short user code to type at github.com/login/device. The client id is public (a GitHub
 # App registered for adrar); ADRAR_GITHUB_CLIENT_ID replaces it for embedding products or a user's own app.
-GH_CLIENT_ID = ""
+GH_CLIENT_ID = "Iv23liyHYKO9TSugg9MA"
+GH_APP_SLUG = "adrar-app"
+GH_SLUG_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,39}")
+GH_INSTALLS_URL = "https://api.github.com/user/installations?per_page=1"
+_gh_inst = {"at": 0, "tok": None, "n": None}
 GH_AUTH_FILE = STATE_DIR / "github-auth.json"
 GH_DEVICE_URL = "https://github.com/login/device/code"
 GH_TOKEN_URL = "https://github.com/login/oauth/access_token"
@@ -1446,6 +1450,25 @@ def gh_auth_http(url, data=None, token=None):
     return d
 
 
+def gh_app_slug():
+    s = os.environ.get("ADRAR_GITHUB_APP_SLUG", "").strip() or GH_APP_SLUG
+    return s if GH_SLUG_RE.fullmatch(s) else ""
+
+
+def gh_installations(tok):
+    """How many installations of the app the signed-in user can use (None when unknown); cached 30 seconds."""
+    c = _gh_inst
+    if c["tok"] == tok and time.time() - c["at"] < 30:
+        return c["n"]
+    try:
+        n = gh_auth_http(GH_INSTALLS_URL, token=tok).get("total_count")
+        n = n if isinstance(n, int) and n >= 0 else None
+    except GhError:
+        n = None
+    c.update({"at": time.time(), "tok": tok, "n": n})
+    return n
+
+
 def gh_auth_load():
     try:
         d = json.loads(GH_AUTH_FILE.read_text(encoding="utf-8"))
@@ -1472,8 +1495,14 @@ def gh_auth_status():
     expired = isinstance(exp, (int, float)) and exp <= time.time()
     with _gh_dev_lock:
         pending = bool(_gh_dev) and _gh_dev.get("expires", 0) > time.time()
-    return {"enabled": github_enabled(), "configured": bool(gh_client_id()), "connected": bool(d) and not expired, "expired": bool(d) and expired,
-            "login": str(d.get("login") or "")[:60] if d else "", "pending": pending}
+    out = {"enabled": github_enabled(), "configured": bool(gh_client_id()), "connected": bool(d) and not expired, "expired": bool(d) and expired,
+           "login": str(d.get("login") or "")[:60] if d else "", "pending": pending, "installed": None, "install_url": None}
+    slug = gh_app_slug()
+    if slug:
+        out["install_url"] = "https://github.com/apps/%s/installations/new" % slug
+    if out["connected"] and github_enabled():
+        out["installed"] = gh_installations(d["token"])
+    return out
 
 
 def gh_auth_start():
