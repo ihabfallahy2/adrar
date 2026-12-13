@@ -1664,3 +1664,5 @@ html.dsk .ask .opt small{font-weight:400;line-height:1.5}
 html.dsk .ask .opts{gap:10px}
 :root.dsk .sessv .ask.k-glass{gap:14px}
 html:not(.dsk) .composer .ask .opts{gap:10px}
+html:not(.dsk) .composer .ask .opt{padding:12px 16px}
+html:not(.dsk) .composer .ask .opt small{margin-top:2px}
