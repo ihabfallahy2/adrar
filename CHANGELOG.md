@@ -25,6 +25,9 @@ My work loads in milliseconds, Home shows the decisions agents leave for you, ad
 
 ## Unreleased
 
+### GitHub App defaults (#297)
+- Connect GitHub works out of the box: the public client id and slug of the adrar GitHub App (`adrar-app`) are the defaults. `ADRAR_GITHUB_CLIENT_ID` and `ADRAR_GITHUB_APP_SLUG` still override them.
+
 ### State symbols where the UI used spinners, dots and text (#280)
 - The tool-call spinner and the list and project loading texts use the `loading` symbol; the typing indicator uses `working`.
 - Blocked-action prompts use `permission`; a session also open in a terminal shows `openOnPC`; attachment progress shows `uploading`; the next run of an automation shows `scheduled`.
