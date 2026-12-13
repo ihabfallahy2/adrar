@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### HTML and SVG previews in the chat (#328)
+- A fenced `html` or `svg` block in an agent message is shown as a live page with a Preview / Code switch, Expand and Copy. The frame follows the page's height up to about 70% of the window; Expand opens it large (a wide dialog on the desktop with a Wide / Phone width switch, full screen on phones) with Reload. GitHub text rendered with the same Markdown stays as code. Why: agents often answer with a small demo or mock-up, and seeing it meant copying it into a file and opening it by hand.
+- The page runs in an `<iframe srcdoc>` with `sandbox="allow-scripts"` and no `allow-same-origin`: an opaque origin, so it cannot read the cookie or token, call the API or reach the page. No server change and no request from adrar.
+
 ## 0.18.0 - 2026-12-13
 
 The Connect GitHub card draws the connection between adrar and your GitHub account.
