@@ -21,6 +21,7 @@
     "rl.sent.gone": "Rules saved. The chat is not running, so they apply when it is resumed.", "rl.sent.failed": "Rules saved, but the message could not be sent to the chat.",
     "rl.agy": "agy only takes rules as its first message, so a resumed agy chat does not get them.",
     "rl.sys": "{a} get them as system instructions.", "rl.msg": "{a} gets them as its first message.",
+    "rl.rs.h": "Restart after a change", "rl.rs.sw": "Ask agents to restart what serves a finished change", "rl.rs.t": "Adds one rule to every session: after finishing a change you asked for, the agent restarts the project's server or app so the change is visible. It applies to sessions that start from now on.",
     "rl.prev": "What the agent receives", "rl.prev.t": "The text each agent gets when it starts, for the selected project (global rules only when none is selected), with your unsaved edits.",
     "rl.prev.none": "Nothing: no rules are set.", "rl.d.system": "Delivered as system instructions", "rl.d.message": "Delivered as the first message (not on a resumed chat)",
     "rl.nf": "Files the agents already load", "rl.nf.t": "Rule files the agent programs read on their own, in addition to the rules above. Only the repository root is listed: files in subfolders also apply to what is under them. Changes to a file apply to agents started afterwards.",
@@ -48,6 +49,7 @@
     "rl.sent.gone": "Reglas guardadas. El chat no está en marcha, así que valdrán al reanudarlo.", "rl.sent.failed": "Reglas guardadas, pero no se pudo enviar el mensaje al chat.",
     "rl.agy": "agy solo admite reglas como primer mensaje, así que un chat de agy reanudado no las recibe.",
     "rl.sys": "{a} las reciben como instrucciones de sistema.", "rl.msg": "{a} las recibe como primer mensaje.",
+    "rl.rs.h": "Reiniciar tras un cambio", "rl.rs.sw": "Pedir a los agentes que reinicien lo que sirve un cambio terminado", "rl.rs.t": "Añade una regla a todas las sesiones: al terminar un cambio que pediste, el agente reinicia el servidor o la app del proyecto para que el cambio se vea. Se aplica a las sesiones que arranquen a partir de ahora.",
     "rl.prev": "Lo que recibe el agente", "rl.prev.t": "El texto que recibe cada agente al arrancar, para el proyecto elegido (solo las reglas globales si no hay ninguno), con tus cambios sin guardar.",
     "rl.prev.none": "Nada: no hay reglas.", "rl.d.system": "Se entrega como instrucciones de sistema", "rl.d.message": "Se entrega como primer mensaje (no en un chat reanudado)",
     "rl.nf": "Archivos que los agentes ya cargan", "rl.nf.t": "Archivos de reglas que los programas de agente leen por su cuenta, además de las reglas de arriba. Solo se listan los de la raíz del repositorio: los de subcarpetas también valen para lo que cuelga de ellas. Los cambios en un archivo valen para los agentes que arranquen después.",
@@ -63,10 +65,11 @@
 
   /* The text agents receive: the same as the server's rules_render (the live preview is checked against it). */
   const RL = { head: "Rules set in adrar for this session:", titles: [["local", "Chat rules"], ["project", "Project rules"], ["global", "Global rules"]] };
-  function renderRules(rules, precedence) {
+  function renderRules(rules, precedence, restart) {
     const free = RL.titles.map(([k, t]) => [t, (rules[k] || "").trim()]).filter(x => x[1]);
     const parts = free.map(([t, r]) => "## " + t + "\n" + r);
     if (free.length > 1) parts.push(precedence);
+    if (restart) parts.push("## Restart\n" + restart);
     return parts.length ? RL.head + "\n\n" + parts.join("\n\n") : "";
   }
   window.rulesRender = renderRules;
@@ -146,6 +149,18 @@
     return el("div", { class: "rl-form" }, el("div", { class: "rl-f" }, el("label", { class: "rl-l" }, tr("rl.level")), el("div", { class: "rl-c" }, sw)), pickRow, host);
   }
 
+  /* Settings > Rules > "Restart after a change": a global switch that adds one rule for agents. It reaches sessions that start afterwards. */
+  function restartBlock() {
+    const sw = el("button", { class: "k-sw", type: "button", role: "switch", "data-set": "restart", "aria-label": tr("rl.rs.sw") });
+    const paint = on => { sw.classList.toggle("k-on", on); sw.setAttribute("aria-checked", String(on)); };
+    paint(false);
+    api("/api/rules").then(i => { paint(!!i.restart); }).catch(() => {});
+    sw.addEventListener("click", () => { const on = !sw.classList.contains("k-on"); paint(on);
+      api("/api/rules", { scope: "restart", on }).then(i => { if (RS.info) { RS.info.restart = i.restart; RS.info.restartText = i.restartText; } notify(); })
+        .catch(e => { paint(!on); toast(e.message, true); }); });
+    return el("div", { class: "st-card" }, el("p", { class: "st-p" }, tr("rl.rs.t")), el("div", { class: "st-row" }, el("span", { class: "st-rl" }, tr("rl.rs.sw")), sw));
+  }
+
   function previewBlock() {
     const host = el("div", { class: "rl-prev" });
     const paint = () => {
@@ -153,7 +168,7 @@
       const rules = { global: info.global.rules, project: info.project ? info.project.rules : "", local: "" };
       const d = RS.draft;
       if (d && d.cwd === RS.cwd && d.level === RS.level) { if (d.level === "global") rules.global = d.text; else if (info.project) rules.project = d.text; }
-      const text = renderRules(rules, info.precedence);
+      const text = renderRules(rules, info.precedence, info.restart ? info.restartText : "");
       host.replaceChildren(...Object.keys(info.delivery).map(a => el("div", { class: "rl-pa", "data-agent": a }, el("div", { class: "rl-pah" }, el("b", {}, agentLabel(a)), el("span", { class: "wk-mut" }, tr("rl.d." + info.delivery[a]))),
         el("pre", { class: "rl-pre" }, received(info, a, text) || tr("rl.prev.none")))));
     };
@@ -207,6 +222,7 @@
   window.rulesSettingsBlocks = function () {
     tell.clear(); RS.info = null; RS.draft = null;
     return [{ id: "editor", title: tr("rl.edit"), keys: [tr("rl.global"), tr("rl.project"), tr("rl.free"), tr("rl.pick")], render: editorBlock },
+      { id: "restart", title: tr("rl.rs.h"), keys: [tr("rl.rs.h"), tr("rl.rs.sw"), "restart"], render: restartBlock },
       { id: "preview", title: tr("rl.prev"), keys: [tr("rl.prev")], render: previewBlock },
       { id: "files", title: tr("rl.nf"), keys: [tr("rl.nf"), "CLAUDE.md", "AGENTS.md", "GEMINI.md", "CLAUDE.local.md"], render: filesBlock }];
   };

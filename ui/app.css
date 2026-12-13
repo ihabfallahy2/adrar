@@ -29,7 +29,6 @@ h1,h2,h3,p{margin:0}
 #pg-hist{min-height:calc(100% + 64px)}
 .lead{display:flex;align-items:center;gap:7px;min-height:20px;margin:0 0 2px;color:var(--k-label2);font-size:15px;line-height:20px;letter-spacing:-.24px}
 .lead.off{color:var(--k-red-t)}
-.lead.off::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--k-red);flex:none}
 .pg .k-sec{margin:26px 16px 7px;display:flex;justify-content:space-between;gap:12px}
 .foot{margin:8px 16px 0;color:var(--k-label2);font-size:13px;line-height:18px;letter-spacing:-.08px}
 .foot code{font:12px var(--k-mono)}
@@ -151,7 +150,6 @@ h1,h2,h3,p{margin:0}
 .tools>summary .lbl{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--k-label)}
 .tools>summary .chev{width:8px;height:14px;color:var(--k-label3);transition:transform .3s var(--k-morph);flex:none;display:grid}
 .tools[open]>summary .chev{transform:rotate(90deg)}
-.tools .spin{width:14px;height:14px;border:2px solid var(--k-fill);border-top-color:var(--k-label2);border-radius:50%;animation:spin .8s linear infinite;flex:none}
 .tools .list{padding:0 0 6px}
 details.tool{position:relative;padding:0 14px 0 42px}
 details.tool::before{content:"";position:absolute;top:0;left:42px;right:0;border-top:.5px solid var(--k-sep)}
@@ -194,12 +192,8 @@ details.tool pre{font:12px/1.45 var(--k-mono);letter-spacing:0;background:var(--
 .bgi .stt svg{width:16px;height:16px}
 .bgi .stt.done{color:var(--k-green-t)}.bgi .stt.error{color:var(--k-red-t)}.bgi .stt.stopped{color:var(--k-label2)}
 .typing{display:flex;align-items:center;gap:10px;margin:2px 0 10px;min-width:0}
-.typing .bub{flex:none;display:flex;gap:5px;padding:13px 15px;border-radius:20px 20px 20px 6px;background:var(--bub-in)}
-.typing .bub i{width:8px;height:8px;border-radius:50%;background:var(--k-label3);animation:tdot 1.3s ease-in-out infinite}
-.typing .bub i:nth-child(2){animation-delay:.18s}.typing .bub i:nth-child(3){animation-delay:.36s}
+.typing .bub{flex:none;display:flex;gap:5px;padding:10px 13px;border-radius:20px 20px 20px 6px;background:var(--bub-in)}
 .typing small{min-width:0;font-size:13px;line-height:18px;color:var(--k-label2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-@keyframes tdot{0%,60%,100%{transform:translateY(0);opacity:.45}30%{transform:translateY(-3px);opacity:1}}
-:root[data-k-perf=low] .typing .bub i{animation:none;opacity:.7}
 .jump{position:absolute;left:50%;bottom:calc(var(--fh,96px) + 10px);z-index:29;width:40px;height:40px;margin-left:-20px;border-radius:50%;display:grid;place-items:center;color:var(--k-label);
   transition:opacity .25s,transform .4s var(--k-spring)}
 .sessv.ro .jump{bottom:calc(var(--k-sab) + 16px)}
@@ -366,7 +360,7 @@ html[data-k-device=pc] .ask .opt:not(.first):hover{background:var(--k-fill2)}
 html[data-k-device=pc] .ask .opt.first:hover,html[data-k-device=pc] .csend:hover{filter:brightness(1.08)}
 html[data-k-device=pc] .tile:hover .ti{transform:scale(1.05)}
 html[data-k-device=pc] .fchip:hover{background:var(--k-fill3)}
-@media (prefers-reduced-motion:reduce){.av .rg,.tools .spin,.typing .bub i{animation-duration:3s}}
+@media (prefers-reduced-motion:reduce){.av .rg{animation-duration:3s}}
 
 /* ---------- Escritorio (html.dsk, >= 1024 px con ratón): barra lateral + área principal + panel de contexto ----------
    Solo se activa con la clase .dsk (la pone app.js); por debajo de 1024 px nada de esto aplica. Paleta neutra propia,
@@ -1652,3 +1646,10 @@ html .pg-repos,html .pg-repopage{--k-nav-h:0px}
 @media (min-width:700px) and (max-width:1000px){.rd-cols{grid-template-columns:1fr}.rd-h h1{font-size:44px}}
 .rd-sec.cur>.wk-sh{display:block}
 @media (min-width:700px){.rd-sec{display:block}}
+
+/* state symbols that replaced spinners, dots and plain text (#280) */
+.ld{display:inline-flex;align-items:center;gap:6px}
+.att .prog .pg{display:inline-flex;flex-direction:column;align-items:center;gap:2px}
+.att .prog .k-si{--si-ring:#fff;--si-axis:#fff}
+.xt-ban{align-items:center;gap:8px}
+.st .k-si,.bgh .bic .k-si,.bgi .stt .k-si{flex:none}
