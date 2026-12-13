@@ -7,9 +7,9 @@
 
   const ST = { cat: "general", pcat: null, q: "", info: null, infoErr: false, ctl: null };
   const ext = new Map();                       // sections registered by extensions: id -> {id, title, icon, render}
-  const BUILTIN = ["general", "agents", "rules", "automations", "github", "server", "shortcuts"];
+  const BUILTIN = ["general", "icons", "agents", "rules", "automations", "github", "server", "shortcuts"];
   const ICON = d => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
-  const ICONS = { general: ICON('<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>'),
+  const ICONS = { icons: ICON('<circle cx="12" cy="12" r="6"/><path d="M12 3v18"/>'), general: ICON('<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>'),
     agents: ICON('<rect x="5" y="8" width="14" height="10" rx="3"/><path d="M12 4v4M9.5 13h.01M14.5 13h.01"/>'), rules: ICON('<path d="M7 4h8l4 4v12H7z"/><path d="M15 4v4h4M10 13h6M10 17h6"/>'),
     automations: ICON('<path d="M13 3 5 13h6l-1 8 8-10h-6z"/>'), github: ICON('<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="8" r="2.5"/><path d="M6 8.5v7M18 10.5c0 4-6 3-10.5 6"/>'),
     server: ICON('<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>'), shortcuts: ICON('<rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/>'),
@@ -54,6 +54,18 @@
   };
   const withInfo = fn => { const box = el("div", { class: "st-fill" }, el("p", { class: "wk-mut" }, tr("set.loading")));
     info().then(d => box.replaceChildren(fn(d))).catch(() => box.replaceChildren(el("p", { class: "wk-mut" }, tr("set.failed")))); return box; };
+  /* Icons: one row per state, each variant a tile with its live preview; the pick is kept by AdrarUI.stateIcon */
+  const IC_STATES = ["loading", "working", "waiting", "permission", "unread", "free", "paused", "scheduled", "uploading", "openOnPC", "reconnecting", "offline", "done", "error", "closed"];
+  function iconsBlock() {
+    const U = K.stateIcon, box = el("div", { class: "st-ics" });
+    const mark = () => box.querySelectorAll(".st-ico").forEach(b => { const on = U.choice(b.closest(".st-ic").dataset.state) === b.dataset.variant; b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); });
+    box.append(...IC_STATES.map(s => el("div", { class: "st-ic", "data-state": s }, el("span", { class: "st-icl" }, tr("si." + s)),
+      el("div", { class: "st-icv", role: "radiogroup", "aria-label": tr("si." + s) }, ...U.variants(s).map(v => el("button", { class: "st-ico", type: "button", role: "radio", "data-variant": v, "aria-checked": "false",
+        onclick: () => { U.choose(s, v); mark(); } }, U(s, { size: 40, variant: v, label: tr("si.v." + s + "." + v) }), el("span", { class: "st-icn" }, tr("si.v." + s + "." + v),
+        v === U.defaultVariant(s) ? el("em", {}, tr("set.ic.def")) : null)))))));
+    mark();
+    return card(el("p", { class: "st-p" }, tr("set.ic.sub")), box, el("button", { class: "k-btn k-gray k-press st-icr", type: "button", onclick: () => { U.reset(); mark(); } }, tr("set.ic.reset")));
+  }
   const refreshAgents = () => api("/api/agents").then(d => { if (typeof setAgentCatalog === "function") setAgentCatalog(d.agents); return d.agents; }).catch(() => AGENT_CATALOG);
 
   /* Shortcut rows: shared by the floating window. */
@@ -71,6 +83,7 @@
           sw.addEventListener("click", () => { sbSave({ pendingAuto: !pendAuto() }); paint(); }); paint();
           return card(el("p", { class: "st-p" }, T("set.pd.sub")), el("div", { class: "st-row" }, el("span", { class: "st-rl" }, T("set.pd.auto")), sw)); } },
         { id: "about", title: T("set.about.t"), keys: [T("set.version"), "adrar"], render: () => card(el("p", { class: "st-p" }, T("set.about")), withInfo(d => row(T("set.version"), d.version, "st-version"))) }] },
+      { id: "icons", title: T("set.c.icons"), blocks: [{ id: "icons", title: T("set.ic.t"), keys: IC_STATES.flatMap(s => [T("si." + s), ...K.stateIcon.variants(s).map(v => T("si.v." + s + "." + v))]), render: iconsBlock }] },
       { id: "agents", title: T("set.c.agents"), blocks: [
         { id: "installed", title: T("set.ag.t"), keys: [T("set.ag.cmd"), T("set.ag.inst"), ...AGENT_CATALOG.flatMap(a => [a.label, a.command])], render: () => {
           const box = el("div", { class: "st-ags" });
@@ -106,7 +119,7 @@
   const matches = (c, b, q) => !q || [c.title, b.title, ...(b.keys || [])].some(x => norm(x).includes(q));
 
   /* phone list: groups with a coloured icon and the current value of each category */
-  const GROUPS = [["set.g.look", ["general"]], ["set.g.work", ["agents", "rules", "automations", "github"]], ["set.g.sys", ["server", "shortcuts"]]];
+  const GROUPS = [["set.g.look", ["general", "icons"]], ["set.g.work", ["agents", "rules", "automations", "github"]], ["set.g.sys", ["server", "shortcuts"]]];
   const SEARCH_ICON = ICON('<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/>');
   const CHEV = ICON('<path d="m9 6 6 6-6 6"/>');
   const phoneMq = () => matchMedia("(max-width:699px)");

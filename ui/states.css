@@ -54,3 +54,113 @@
 @media (prefers-reduced-motion:reduce){.k-si *{animation:none!important;transition:none!important}.k-si.on .si-arc{stroke-dasharray:44 88}}
 :root[data-k-perf=low] .k-si *{animation:none!important}
 :root[data-k-perf=low] .k-si.on .si-arc{stroke-dasharray:44 88}
+
+/* extra variants of the state symbols: the other animated options of the states board (#283), picked in Settings.
+   Geometry, keyframes and timings are the board's; classes carry the sv- prefix and colours are the state tokens. */
+.k-si .sv-ring{stroke:var(--si-ring)}.k-si .sv-axis{stroke:var(--si-axis)}.k-si .sv-ghost{stroke:var(--k-st-pause)}.k-si .sv-done{stroke:var(--k-st-done)}.k-si .sv-wait{stroke:var(--k-st-wait)}.k-si .sv-free{stroke:var(--k-st-free)}.k-si .sv-bg{stroke:var(--si-bg)}
+.k-si .sv-fring{fill:var(--si-ring)}.k-si .sv-faxis{fill:var(--si-axis)}.k-si .sv-fghost{fill:var(--k-st-pause)}.k-si .sv-fdone{fill:var(--k-st-done)}.k-si .sv-fwait{fill:var(--k-st-wait)}.k-si .sv-ffree{fill:var(--k-st-free)}.k-si .sv-fbg{fill:var(--si-bg)}
+.k-si .sv-x{opacity:0}
+.k-si.on .sv-x{opacity:1}
+.k-si.on .sv-h{opacity:0}
+.k-si.on .sv-dim{stroke:var(--k-fill)}
+.k-si.on .sv-dim2{stroke:var(--k-fill2)}
+.k-si.on .sv-dl2{stroke:var(--k-fill2)}
+.k-si.on .sv-dl{stroke:var(--k-st-dim)}
+.k-si.on .sv-cw{stroke:var(--k-st-wait)}
+.k-si.on .sv-cf{stroke:var(--k-st-free)}
+.k-si.on .sv-lf{stroke:var(--k-st-soft)}
+.k-si.on .sv-cd{stroke:var(--k-st-done)}
+.k-si.on .sv-ce{stroke:var(--k-st-err)}
+.k-si.on .sv-cs{stroke:var(--k-st-pause)}
+.k-si.on .sv-co{stroke:var(--k-st-dim)}
+@keyframes sv-rot{to{transform:rotate(360deg)}}
+@keyframes sv-mdd{0%{stroke-dasharray:1 88;stroke-dashoffset:0}50%{stroke-dasharray:55 88;stroke-dashoffset:-12}100%{stroke-dasharray:55 88;stroke-dashoffset:-87}}
+@keyframes sv-eqd{to{transform:scaleY(.3)}}
+@keyframes sv-eqr{to{transform:scale(.9)}}
+@keyframes sv-bre{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.93)}}
+@keyframes sv-png{0%{transform:scale(1);opacity:.7}100%{transform:scale(1.9);opacity:0}}
+@keyframes sv-flw{from{stroke-dashoffset:12}to{stroke-dashoffset:-46}}
+@keyframes sv-blk{0%,100%{opacity:1}50%{opacity:.12}}
+@keyframes sv-dot{0%,60%,100%{opacity:.25;transform:translateY(0)}30%{opacity:1;transform:translateY(-3px)}}
+@keyframes sv-hop{0%,45%,100%{transform:translateY(0)}12%{transform:translateY(-10px)}24%{transform:translateY(0)}32%{transform:translateY(-4px)}}
+@keyframes sv-slo{0%,100%{opacity:1}50%{opacity:.55}}
+@keyframes sv-trf{0%{transform:translateX(0);opacity:0}15%,85%{opacity:1}100%{transform:translateX(30px);opacity:0}}
+@keyframes sv-mir{0%,20%{transform:translateX(0);opacity:0}50%,80%{transform:translateX(11px);opacity:.5}100%{transform:translateX(0);opacity:0}}
+@keyframes sv-lkl{to{transform:translateX(4px)}}
+@keyframes sv-lkr{to{transform:translateX(-4px)}}
+@keyframes sv-pop{0%{transform:scale(1)}20%{transform:scale(.88)}50%{transform:scale(1.08)}75%,100%{transform:scale(1)}}
+@keyframes sv-bst{0%,15%{opacity:0;transform:scale(.7)}35%{opacity:1}70%,100%{opacity:0;transform:scale(1.25)}}
+@keyframes sv-flg{0%,100%{transform:skewY(0)}50%{transform:skewY(-12deg)}}
+@keyframes sv-shk{0%,40%,100%{transform:translateX(0)}5%{transform:translateX(-6px)}10%{transform:translateX(5px)}15%{transform:translateX(-4px)}20%{transform:translateX(3px)}25%{transform:translateX(-1px)}}
+@keyframes sv-fls{0%,30%,60%,100%{opacity:1}15%,45%{opacity:.2}}
+@keyframes sv-swg{0%,100%{transform:rotate(0)}25%{transform:rotate(-28deg)}75%{transform:rotate(28deg)}}
+@keyframes sv-lub{0%,45%,100%{stroke-width:5}10%{stroke-width:8}22%{stroke-width:5}32%{stroke-width:7}}
+@keyframes sv-cdn{from{stroke-dashoffset:0}to{stroke-dashoffset:88}}
+@keyframes sv-fil{from{stroke-dashoffset:88}to{stroke-dashoffset:0}}
+@keyframes sv-clm{0%{transform:translateY(0);opacity:0}20%,75%{opacity:1}100%{transform:translateY(-38px);opacity:0}}
+@keyframes sv-glw{0%,100%{stroke-width:5}40%{stroke-width:9}}
+.k-si.on .sv-a-md{animation:sv-rot 1.6s linear infinite,sv-mdd 1.6s cubic-bezier(.4,0,.2,1) infinite}
+.k-si.on .sv-a-eq{animation:sv-eqd .9s cubic-bezier(.45,0,.55,1) infinite alternate}
+.k-si.on .sv-a-eq2{animation:sv-eqr .9s cubic-bezier(.45,0,.55,1) infinite alternate}
+.k-si.on .sv-a-orb{animation:sv-rot 1.8s cubic-bezier(.55,.1,.45,.9) infinite}
+.k-si.on .sv-a-bre{animation:sv-bre 3s cubic-bezier(.45,0,.55,1) infinite}
+.k-si.on .sv-a-png{animation:sv-png 2.4s cubic-bezier(0,0,.2,1) infinite}
+.k-si.on .sv-a-flw{animation:sv-flw 1.5s cubic-bezier(.45,0,.55,1) infinite}
+.k-si.on .sv-a-flw2{animation:sv-flw2 1.4s cubic-bezier(.45,0,.55,1) infinite alternate}
+@keyframes sv-flw2{from{stroke-dashoffset:0}to{stroke-dashoffset:-32}}
+.k-si.on .sv-a-blk{animation:sv-blk 1.2s cubic-bezier(.45,0,.55,1) infinite}
+.k-si.on .sv-a-dot{animation:sv-dot 1.4s ease-in-out infinite}
+.k-si.on .sv-a-stk{animation:sv-stk 1.4s ease-in-out infinite}
+@keyframes sv-stk{0%,60%,100%{opacity:.3;transform:scaleY(.8)}30%{opacity:1;transform:scaleY(1)}}
+.k-si.on .sv-a-hop{animation:sv-hop 2.6s cubic-bezier(.3,0,.3,1) infinite}
+.k-si.on .sv-a-slo{animation:sv-slo 6s ease-in-out infinite}
+.k-si.on .sv-a-r24{animation:sv-rot 24s linear infinite}
+.k-si .sv-ta{stroke-dasharray:44 100;stroke-dashoffset:0}
+.k-si.on .sv-ta{stroke-dasharray:0 100;stroke-dashoffset:-22;opacity:0}
+.k-si.on .sv-sa{transform:scale(.4);stroke-width:12.5px;transition-delay:.25s}
+.k-si .sv-pcg{transform:translateX(34px)}
+.k-si.on .sv-pcg{transform:none}
+.k-si.on .sv-a-trf{animation:sv-trf 1.8s cubic-bezier(.45,0,.55,1) .9s infinite}
+.k-si.on .sv-a-mir{animation:sv-mir 3.6s cubic-bezier(.45,0,.55,1) infinite}
+.k-si.on .sv-lk1{transform:translateX(-8px) scale(.78)}
+.k-si .sv-lk2{transform:translateX(0) scale(.78)}
+.k-si.on .sv-lk2{transform:translateX(8px) scale(.78)}
+.k-si.on .sv-a-lkl{animation:sv-lkl 2s cubic-bezier(.45,0,.55,1) 1s infinite alternate}
+.k-si.on .sv-a-lkr{animation:sv-lkr 2s cubic-bezier(.45,0,.55,1) 1s infinite alternate}
+.k-si .sv-ck{stroke-dasharray:28;stroke-dashoffset:28}
+.k-si.on .sv-ck{stroke-dashoffset:0;transition-delay:.35s}
+.k-si.on .sv-a-pop{animation:sv-pop .9s cubic-bezier(.3,0,.3,1) 1}
+.k-si.on .sv-a-bst{animation:sv-bst 1.3s cubic-bezier(.2,.8,.3,1) 1 forwards}
+.k-si .sv-fl{transform-origin:33px 13.5px;transform:scaleX(0)}
+.k-si.on .sv-fl{transform:scaleX(1);transition-delay:.3s}
+.k-si.on .sv-a-flg{transform-origin:33px 13.5px;animation:sv-flg 1.6s cubic-bezier(.45,0,.55,1) 1.2s infinite}
+.k-si.on .sv-a-shk{animation:sv-shk 2.4s cubic-bezier(.36,.07,.19,.97) infinite}
+.k-si .sv-b1{transform-origin:32px 30px}
+.k-si .sv-b2{transform-origin:32px 34px}
+.k-si.on .sv-b1{transform:translate(-2px,-4px) rotate(-9deg)}
+.k-si.on .sv-b2{transform:translate(2px,4px) rotate(9deg)}
+.k-si.on .sv-a-fls{animation:sv-fls 2.4s ease-in-out infinite}
+.k-si.on .sv-a-rot2{animation:sv-rot 2.2s linear infinite}
+.k-si.on .sv-a-swg{animation:sv-swg 2.4s cubic-bezier(.45,0,.55,1) infinite}
+.k-si .sv-u1{transform-origin:32px 10px}
+.k-si .sv-u2{transform-origin:32px 54px}
+.k-si.on .sv-u1,.k-si.on .sv-u2{transform:scaleY(.62)}
+.k-si.on .sv-dg{opacity:.55}
+.k-si.on .sv-fade{opacity:.35}
+.k-si .sv-kh{stroke-dasharray:44 100;stroke-dashoffset:0}
+.k-si.on .sv-kh{stroke-dasharray:12 100;stroke-dashoffset:-22}
+.k-si.on .sv-a-lub{animation:sv-lub 1.6s ease-in-out infinite}
+.k-si.on .sv-z1{transform:translateX(-5px) scaleY(.45)}
+.k-si.on .sv-z2{transform:translateX(5px) scaleY(.45)}
+.k-si.on .sv-a-cdn{animation:sv-cdn 4.4s linear forwards}
+.k-si .sv-hd{stroke-dasharray:44 100;stroke-dashoffset:0}
+.k-si.on .sv-hd{stroke-dasharray:12 100;stroke-dashoffset:-10}
+.k-si.on .sv-a-tick{animation:sv-rot 6s steps(12) 1s infinite}
+.k-si.on .sv-a-fil8{animation:sv-fil 4s steps(8) infinite}
+.k-si.on .sv-a-clm{animation:sv-clm 1.6s cubic-bezier(.45,0,.55,1) infinite}
+.k-si.on .sv-a-fil{animation:sv-fil 3s cubic-bezier(.45,0,.55,1) infinite}
+.k-si .sv-bd{transform-origin:50px 14px;transform:scale(0);transition:transform .6s cubic-bezier(.34,1.56,.64,1)}
+.k-si.on .sv-bd{transform:scale(1)}
+.k-si.on .sv-a-glw{animation:sv-glw 1.2s ease-in-out 1}
+.k-si.on .sv-cl{opacity:.3;transition-delay:.9s}
+.k-si.on .sv-snk{transform:translateY(8px);opacity:.25}

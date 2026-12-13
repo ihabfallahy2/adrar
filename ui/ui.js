@@ -1115,7 +1115,7 @@
      mounted at rest and then moves into the state (CSS transitions, 0.7-1 s); setState('rest') moves back.
      el.dataset.state always holds the current state. Accessible label: i18n keys si.<state>.
      Loops stop under prefers-reduced-motion and html[data-k-perf=low] (CSS), and while the icon is off screen. */
-  const SI = (() => {
+  const SI_DEF = (() => {
     const R = c => `<circle class="si-r ${c || ''}" cx="32" cy="32" r="14"/>`;
     const A = (c, y2) => `<line class="si-a ${c || ''}" x1="32" y1="10" x2="32" y2="${y2 || 54}"/>`;
     const sg = `<line class="si-a si-x si-stk" x1="32" y1="10" x2="32" y2="19.5" style="transform-origin:32px 14.75px"/><line class="si-a si-x si-stk" x1="32" y1="27.5" x2="32" y2="36.5" style="transform-origin:32px 32px;animation-delay:.18s"/><line class="si-a si-x si-stk" x1="32" y1="44.5" x2="32" y2="54" style="transform-origin:32px 49.25px;animation-delay:.36s"/>`;
@@ -1138,12 +1138,44 @@
       loading: R('si-h') + `<circle class="si-r si-x si-md si-arc" cx="32" cy="32" r="14" style="stroke-linecap:round"/>` + A(),
     };
   })();
+
+  /* Variants: every state has 2-3 animated options with the same meaning (the states board, brand/states). The default of
+     each is the one in SI_DEF; the others are SI_EXTRA. The user's pick is kept per browser (localStorage adrar.si) and
+     applies to every symbol of that state; stateIcon(state, {variant}) shows one fixed variant (the Settings previews). */
+  const SI_ORDER = {"loading":["elastic-arc","stroke-pulse","orbit"],"working":["breathing","ripples","flow"],"waiting":["cursor","three-strokes","call"],"permission":["lock","double-beat"],"unread":["badge","glow"],"free":["rest","drift","back-to-the-a"],"paused":["pause","cooldown"],"scheduled":["clock-hand","countdown"],"uploading":["ascent","progress"],"openOnPC":["link","reflection","links"],"reconnecting":["signal","scan"],"offline":["cut","power-off"],"done":["tick","flash","summit"],"error":["shake","broken-stroke","alert"],"closed":["close","sinking"]};
+  const SI_DEFAULT = {"loading":"elastic-arc","working":"breathing","waiting":"three-strokes","permission":"lock","unread":"badge","free":"back-to-the-a","paused":"pause","scheduled":"clock-hand","uploading":"ascent","openOnPC":"reflection","reconnecting":"signal","offline":"cut","done":"summit","error":"shake","closed":"close"};
+  const SI_EXTRA = {
+    loading: {"stroke-pulse": "<circle class=\"sv-a-eq2 sv-ring\" cx=\"32\" cy=\"32\" r=\"14\" fill=\"none\" stroke-width=\"5\"/><line class=\"sv-a-eq sv-axis\" x1=\"32\" y1=\"10\" x2=\"32\" y2=\"54\" stroke-width=\"5\" stroke-linecap=\"round\"/>", "orbit": "<circle class=\"sv-h sv-ring\" cx=\"32\" cy=\"32\" r=\"14\" fill=\"none\" stroke-width=\"5\"/><g class=\"sv-x sv-a-orb\"><circle class=\"sv-fring\" cx=\"32\" cy=\"18\" r=\"3.6\"/></g><g class=\"sv-x sv-a-orb\" style=\"animation-delay: .14s\"><circle class=\"sv-fring\" cx=\"32\" cy=\"18\" r=\"2.8\" opacity=\".6\"/></g><g class=\"sv-x sv-a-orb\" style=\"animation-delay: .28s\"><circle class=\"sv-fring\" cx=\"32\" cy=\"18\" r=\"2\" opacity=\".3\"/></g><line class=\"sv-axis\" x1=\"32\" y1=\"10\" x2=\"32\" y2=\"54\" stroke-width=\"5\" stroke-linecap=\"round\"/>"},
+    working: {"ripples": "<circle class=\"sv-x sv-a-png sv-ring\" cx=\"32\" cy=\"32\" r=\"14\" fill=\"none\" stroke-width=\"2\"/><circle class=\"sv-x sv-a-png sv-ring\" cx=\"32\" cy=\"32\" r=\"14\" fill=\"none\" stroke-width=\"2\" style=\"animation-delay: 1.2s\"/><circle class=\"sv-ring\" cx=\"32\" cy=\"32\" r=\"14\" fill=\"none\" stroke-width=\"5\"/><line class=\"sv-axis\" x1=\"32\" y1=\"10\" x2=\"32\" y2=\"54\" stroke-width=\"5\" stroke-linecap=\"round\"/>", "flow": "<circle class=\"sv-ring\" cx=\"32\" cy=\"32\" r=\"14\" fill=\"none\" stroke-width=\"5\"/><line class=\"sv-h sv-axis\" x1=\"32\" y1=\"10\" x2=\"32\" y2=\"54\" stroke-width=\"5\" stroke-linecap=\"round\"/><line class=\"sv-x sv-a-flw2 sv-axis\" x1=\"32\" y1=\"10\" x2=\"32\" y2=\"54\" stroke-width=\"5\" stroke-linecap=\"round\" stroke-dasharray=\"12 100\"/><path class=\"sv-x sv-ring\" d=\"M26 44.65 A14 14 0 0 0 38 44.65\" fill=\"none\" stroke-width=\"5\"/>"},
+    waiting: {"cursor": "<circle class=\"sv-cw sv-ring\" cx=\"32\" cy=\"32\" r=\"14\" fill=\"none\" stroke-width=\"5\"/><line class=\"sv-a-blk sv-axis\" x1=\"32\" y1=\"10\" x2=\"32\" y2=\"54\" stroke-width=\"5\" stroke-linecap=\"round\"/>", "call": "<g class=\"sv-a-hop\"><circle class=\"sv-cw sv-ring\" cx=\"32\" cy=\"32\" r=\"14\" fill=\"none\" stroke-width=\"5\"/><line class=\"sv-axis\" x1=\"32\" y1=\"10\" x2=\"32\" y2=\"54\" stroke-width=\"5\" stroke-linecap=\"round\"/></g>"},
+    permission: {"double-beat": "<circle class=\"sv-cw sv-a-lub sv-ring\" cx=\"32\" cy=\"32\" r=\"14\" fill=\"none\" stroke-width=\"5\"/><line class=\"sv-axis\" x1=\"32\" y1=\"10\" x2=\"32\" y2=\"54\" stroke-width=\"5\" stroke-linecap=\"round\"/>"},
+    unread: {"glow": "<circle class=\"sv-cw sv-ring\" cx=\"32\" cy=\"32\" r=\"14\" fill=\"none\" stroke-width=\"5\"/><line class=\"sv-a-glw sv-axis\" x1=\"32\" y1=\"10\" x2=\"32\" y2=\"54\" stroke-width=\"5\" stroke-linecap=\"round\"/>"},
+    free: {"rest": "<g class=\"sv-a-slo\"><circle class=\"sv-cf sv-ring\" cx=\"32\" cy=\"32\" r=\"14\" fill=\"none\" stroke-width=\"5\"/><line class=\"sv-lf sv-axis\" x1=\"32\" y1=\"10\" x2=\"32\" y2=\"54\" stroke-width=\"5\" stroke-linecap=\"round\"/></g>", "drift": "<circle class=\"sv-h sv-ring\" cx=\"32\" cy=\"32\" r=\"14\" fill=\"none\" stroke-width=\"5\"/><circle class=\"sv-x sv-a-r24 sv-free\" cx=\"32\" cy=\"32\" r=\"14\" fill=\"none\" stroke-width=\"5\" stroke-dasharray=\"4 3.33\"/><line class=\"sv-lf sv-axis\" x1=\"32\" y1=\"10\" x2=\"32\" y2=\"54\" stroke-width=\"5\" stroke-linecap=\"round\"/>"},
+    paused: {"cooldown": "<circle class=\"sv-dim sv-ring\" cx=\"32\" cy=\"32\" r=\"14\" fill=\"none\" stroke-width=\"5\"/><circle class=\"sv-x sv-a-cdn sv-ghost\" cx=\"32\" cy=\"32\" r=\"14\" fill=\"none\" stroke-width=\"5\" stroke-dasharray=\"88\"/><line class=\"sv-axis\" x1=\"32\" y1=\"10\" x2=\"32\" y2=\"54\" stroke-width=\"5\" stroke-linecap=\"round\"/>"},
+    scheduled: {"countdown": "<circle class=\"sv-dim sv-ring\" cx=\"32\" cy=\"32\" r=\"14\" fill=\"none\" stroke-width=\"5\"/><circle class=\"sv-x sv-a-fil8 sv-ring\" cx=\"32\" cy=\"32\" r=\"14\" fill=\"none\" stroke-width=\"5\" stroke-dasharray=\"88\" stroke-dashoffset=\"88\"/><line class=\"sv-axis\" x1=\"32\" y1=\"10\" x2=\"32\" y2=\"54\" stroke-width=\"5\" stroke-linecap=\"round\"/>"},
+    uploading: {"progress": "<circle class=\"sv-dim sv-ring\" cx=\"32\" cy=\"32\" r=\"14\" fill=\"none\" stroke-width=\"5\"/><circle class=\"sv-x sv-a-fil sv-ring\" cx=\"32\" cy=\"32\" r=\"14\" fill=\"none\" stroke-width=\"5\" stroke-dasharray=\"88\" stroke-dashoffset=\"88\"/><line class=\"sv-axis\" x1=\"32\" y1=\"10\" x2=\"32\" y2=\"54\" stroke-width=\"5\" stroke-linecap=\"round\"/>"},
+    openOnPC: {"link": "<g class=\"sv-pcg\"><circle class=\"sv-ring\" cx=\"30\" cy=\"32\" r=\"13\" fill=\"none\" stroke-width=\"5\"/><line class=\"sv-axis\" x1=\"30\" y1=\"12\" x2=\"30\" y2=\"52\" stroke-width=\"5\" stroke-linecap=\"round\"/></g><g class=\"sv-x\"><rect class=\"sv-ghost\" x=\"84\" y=\"16\" width=\"34\" height=\"24\" rx=\"4\" fill=\"none\" stroke-width=\"4\"/><line class=\"sv-ghost\" x1=\"94\" y1=\"48\" x2=\"108\" y2=\"48\" stroke-width=\"4\" stroke-linecap=\"round\"/></g><circle class=\"sv-x sv-a-trf sv-faxis\" cx=\"50\" cy=\"32\" r=\"3.4\"/>", "links": "<g class=\"sv-lk1\"><circle class=\"sv-a-lkl sv-ring\" cx=\"32\" cy=\"32\" r=\"14\" fill=\"none\" stroke-width=\"5\"/></g><line class=\"sv-h sv-axis\" x1=\"32\" y1=\"10\" x2=\"32\" y2=\"54\" stroke-width=\"5\" stroke-linecap=\"round\"/><g class=\"sv-x sv-lk2\"><circle class=\"sv-a-lkr sv-axis\" cx=\"32\" cy=\"32\" r=\"14\" fill=\"none\" stroke-width=\"5\"/></g>"},
+    reconnecting: {"scan": "<circle class=\"sv-cs sv-ring\" cx=\"32\" cy=\"32\" r=\"14\" fill=\"none\" stroke-width=\"5\"/><line class=\"sv-a-swg sv-axis\" x1=\"32\" y1=\"10\" x2=\"32\" y2=\"54\" stroke-width=\"5\" stroke-linecap=\"round\"/>"},
+    offline: {"power-off": "<g class=\"sv-fade\"><circle class=\"sv-co sv-ring\" cx=\"32\" cy=\"32\" r=\"14\" fill=\"none\" stroke-width=\"5\"/><line class=\"sv-lf sv-axis\" x1=\"32\" y1=\"10\" x2=\"32\" y2=\"54\" stroke-width=\"5\" stroke-linecap=\"round\"/></g>"},
+    done: {"tick": "<circle class=\"sv-cd sv-ring\" cx=\"32\" cy=\"32\" r=\"14\" fill=\"none\" stroke-width=\"5\"/><line class=\"sv-h sv-axis\" x1=\"32\" y1=\"10\" x2=\"32\" y2=\"54\" stroke-width=\"5\" stroke-linecap=\"round\"/><path class=\"sv-x sv-ck sv-axis\" d=\"M25 32.5 L30 37.5 L39.5 27\" fill=\"none\" stroke-width=\"4.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>", "flash": "<g class=\"sv-x sv-a-bst sv-done\" stroke-width=\"3\" stroke-linecap=\"round\"><line x1=\"32\" y1=\"2\" x2=\"32\" y2=\"6\"/><line x1=\"32\" y1=\"58\" x2=\"32\" y2=\"62\"/><line x1=\"2\" y1=\"32\" x2=\"6\" y2=\"32\"/><line x1=\"58\" y1=\"32\" x2=\"62\" y2=\"32\"/><line x1=\"11\" y1=\"11\" x2=\"14\" y2=\"14\"/><line x1=\"50\" y1=\"50\" x2=\"53\" y2=\"53\"/><line x1=\"53\" y1=\"11\" x2=\"50\" y2=\"14\"/><line x1=\"11\" y1=\"53\" x2=\"14\" y2=\"50\"/></g><g class=\"sv-a-pop\"><circle class=\"sv-cd sv-ring\" cx=\"32\" cy=\"32\" r=\"14\" fill=\"none\" stroke-width=\"5\"/><line class=\"sv-axis\" x1=\"32\" y1=\"10\" x2=\"32\" y2=\"54\" stroke-width=\"5\" stroke-linecap=\"round\"/></g>"},
+    error: {"broken-stroke": "<circle class=\"sv-ce sv-ring\" cx=\"32\" cy=\"32\" r=\"14\" fill=\"none\" stroke-width=\"5\"/><line class=\"sv-b1 sv-axis\" x1=\"32\" y1=\"10\" x2=\"32\" y2=\"32\" stroke-width=\"5\" stroke-linecap=\"round\"/><line class=\"sv-b2 sv-axis\" x1=\"32\" y1=\"32\" x2=\"32\" y2=\"54\" stroke-width=\"5\" stroke-linecap=\"round\"/>", "alert": "<circle class=\"sv-ce sv-a-fls sv-ring\" cx=\"32\" cy=\"32\" r=\"14\" fill=\"none\" stroke-width=\"5\"/><line class=\"sv-axis\" x1=\"32\" y1=\"10\" x2=\"32\" y2=\"54\" stroke-width=\"5\" stroke-linecap=\"round\"/>"},
+    closed: {"sinking": "<g class=\"sv-snk\"><circle class=\"sv-cf sv-ring\" cx=\"32\" cy=\"32\" r=\"14\" fill=\"none\" stroke-width=\"5\"/><line class=\"sv-lf sv-axis\" x1=\"32\" y1=\"10\" x2=\"32\" y2=\"54\" stroke-width=\"5\" stroke-linecap=\"round\"/></g>"},
+  };
+  const SI = SI_DEF;
+  const SI_KEY = 'adrar.si';
+  let siPick = {};
+  try { const p = JSON.parse(localStorage.getItem(SI_KEY) || '{}'); if (p && typeof p === 'object') siPick = p; } catch (e) {}
+  const siMarkup = (state, variant) => {
+    const id = variant || siPick[state];
+    if (id && id !== SI_DEFAULT[state] && SI_EXTRA[state] && SI_EXTRA[state][id]) return SI_EXTRA[state][id];
+    return SI_DEF[state];
+  };
   const siObs = typeof IntersectionObserver === 'function' ? new IntersectionObserver(es => es.forEach(e => {
     const el = e.target;
     if (!el.isConnected) { siObs.unobserve(el); return; }
     el.classList.toggle('si-off', !e.isIntersecting);
   })) : null;
-  function siMount(el, state) { el.innerHTML = `<svg viewBox="0 0 64 64" aria-hidden="true" focusable="false">${SI[state]}</svg>`; }
+  function siMount(el, state) { el.innerHTML = `<svg viewBox="0 0 64 64" aria-hidden="true" focusable="false">${siMarkup(state, el._siVar)}</svg>`; }
   function siSet(el, state, instant) {
     if (!SI[state]) state = 'rest';
     const cur = el.dataset.state;
@@ -1169,6 +1201,7 @@
     el.className = 'k-si'; el.setAttribute('role', 'img');
     const px = o.size || 16; el.style.width = el.style.height = px + 'px';
     if (o.label) el._siLabel = o.label;
+    if (o.variant && SI_ORDER[state] && SI_ORDER[state].includes(o.variant)) el._siVar = o.variant;   // fixed variant: ignores the user's pick
     el.setState = s => siSet(el, s);
     siSet(el, state || 'rest', !o.animate);
     if (siObs) siObs.observe(el);
@@ -1176,6 +1209,19 @@
   }
   stateIcon.set = (el, state) => siSet(el, state);
   stateIcon.states = Object.keys(SI);
+  stateIcon.variants = state => (SI_ORDER[state] || []).slice();
+  stateIcon.defaultVariant = state => SI_DEFAULT[state] || null;
+  stateIcon.choice = state => { const id = siPick[state]; return id && (SI_ORDER[state] || []).includes(id) ? id : SI_DEFAULT[state] || null; };
+  /* choose(state, id): id null or the default clears the pick. Symbols already on screen switch right away and keep their state. */
+  stateIcon.choose = (state, id) => {
+    if (!SI_ORDER[state]) return false;
+    if (id && !SI_ORDER[state].includes(id)) return false;
+    if (!id || id === SI_DEFAULT[state]) delete siPick[state]; else siPick[state] = id;
+    try { if (Object.keys(siPick).length) localStorage.setItem(SI_KEY, JSON.stringify(siPick)); else localStorage.removeItem(SI_KEY); } catch (e) {}
+    document.querySelectorAll('.k-si').forEach(el => { if (el.dataset.state === state && !el._siVar) siMount(el, state); });
+    return true;
+  };
+  stateIcon.reset = () => Object.keys(siPick).slice().forEach(s => stateIcon.choose(s, null));
 
   window.AdrarUI = { icons, chev, esc, navBar, tabBar, appBar, cssOk, version: 1, onVisibility, setVisibility, registerBarHost, getBarState,
     stack, sheet, seg, search, contextMenu, swipe, empty, hero, menu, popover, chip,
