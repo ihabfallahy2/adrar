@@ -8,6 +8,8 @@ interface that run and watch coding-agent CLIs on your own machine.
 - **Questions and ideas** go to [Discussions](../../discussions). An idea becomes an issue once it is clear what to build.
 - **Bugs** go to an issue, with the steps to reproduce them.
 - **Security problems** never go to a public issue: see [SECURITY.md](SECURITY.md).
+- **License:** adrar is under the [Apache License 2.0](LICENSE). By contributing you agree that your contribution
+  is licensed under it too (section 5 of the license); no separate agreement is needed.
 
 ## Workflow
 

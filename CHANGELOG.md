@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Apache License 2.0 (#327)
+- adrar is now licensed under the Apache License 2.0: `LICENSE` holds the unmodified text and `NOTICE` the copyright line ("the adrar contributors") and the bundled xterm.js. The README gains a License section, `CONTRIBUTING.md` says contributions come under the same license, and the FAQ (English and Spanish) answers the license question, which said "To be announced". Why: the repository is public, and without a license its code could not be reused; Apache-2.0 adds a patent grant, covers contributions without a separate agreement and gives no rights to the adrar name or brand.
+- The README's Tests section, cut off by an earlier edit together with the start of "Third-party software", is restored.
+
 ### HTML and SVG previews in the chat (#328)
 - A fenced `html` or `svg` block in an agent message is shown as a live page with a Preview / Code switch, Expand and Copy. The frame follows the page's height up to about 70% of the window; Expand opens it large (a wide dialog on the desktop with a Wide / Phone width switch, full screen on phones) with Reload. GitHub text rendered with the same Markdown stays as code. Why: agents often answer with a small demo or mock-up, and seeing it meant copying it into a file and opening it by hand.
 - The page runs in an `<iframe srcdoc>` with `sandbox="allow-scripts"` and no `allow-same-origin`: an opaque origin, so it cannot read the cookie or token, call the API or reach the page. No server change and no request from adrar.
