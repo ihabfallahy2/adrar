@@ -92,9 +92,18 @@ class SidebarData(unittest.TestCase):
             with self.assertRaises(ValueError, msg=bad):
                 m.save_sidebar(bad)
 
+    def test_suggestion_send_validates_and_persists(self):
+        m = self.m
+        self.assertIs(m.save_sidebar({"suggestionSend": True})["suggestionSend"], True)
+        m.save_sidebar({"names": {}})   # omitted keys are kept
+        self.assertIs(m.read_sidebar()["suggestionSend"], True)
+        for bad in ("yes", 1, None):
+            with self.assertRaises(ValueError, msg=bad):
+                m.save_sidebar({"suggestionSend": bad})
+
     def test_sidebar_save_validates_and_persists(self):
         m = self.m
-        self.assertEqual(m.read_sidebar(), {"names": {}, "pinned": [], "hidden": [], "links": {}, "pending": {}, "pendingAuto": True})
+        self.assertEqual(m.read_sidebar(), {"names": {}, "pinned": [], "hidden": [], "links": {}, "pending": {}, "pendingAuto": True, "suggestionSend": False})
         out = m.save_sidebar({"names": {"claude:a": " My\nname "}, "pinned": ["claude:a", "claude:a"]})
         self.assertEqual(out["names"], {"claude:a": "My name"})
         self.assertEqual(out["pinned"], ["claude:a"])

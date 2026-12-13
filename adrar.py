@@ -2983,7 +2983,8 @@ def read_sidebar():
             "hidden": [x for x in d.get("hidden", []) if isinstance(x, str)] if isinstance(d.get("hidden"), list) else [],
             "links": clean_links(d.get("links")),
             "pending": clean_pending(d.get("pending")),
-            "pendingAuto": d["pendingAuto"] if isinstance(d.get("pendingAuto"), bool) else True}
+            "pendingAuto": d["pendingAuto"] if isinstance(d.get("pendingAuto"), bool) else True,
+            "suggestionSend": d["suggestionSend"] if isinstance(d.get("suggestionSend"), bool) else False}
 
 
 def clean_pending(v):
@@ -3050,6 +3051,10 @@ def save_sidebar(body):
         if not isinstance(body["pendingAuto"], bool):
             raise ValueError("invalid pendingAuto")
         cur["pendingAuto"] = body["pendingAuto"]
+    if "suggestionSend" in body:
+        if not isinstance(body["suggestionSend"], bool):
+            raise ValueError("invalid suggestionSend")
+        cur["suggestionSend"] = body["suggestionSend"]
     CONF_DIR.mkdir(parents=True, exist_ok=True)
     tmp = SIDEBAR_FILE.with_suffix(".tmp")
     tmp.write_text(json.dumps(cur, indent=1, ensure_ascii=False))
