@@ -77,3 +77,15 @@
     addEventListener("scroll", upd, { passive: true });
   }
 })();
+
+/* Icons chapter: show the resting symbol or every icon in its state (the CSS transitions play the move). */
+(function () {
+  var b = document.querySelectorAll("[data-sg]");
+  b.forEach(function (x) {
+    x.addEventListener("click", function () {
+      var on = x.dataset.sg === "on";
+      document.querySelectorAll(".sg").forEach(function (g) { g.classList.toggle("on", on); });
+      b.forEach(function (y) { y.setAttribute("aria-pressed", String(y === x)); });
+    });
+  });
+})();
