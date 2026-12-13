@@ -111,6 +111,17 @@ try {
   check("GitHub shows read On and write Off", await waitFor(`/On/.test(document.querySelector('.st-gh-read')?.textContent||'')`, 4000) && /Off/.test(await txt(".st-gh-write")));
   check("GitHub environment options are read-only and say how to change them", await ev(`!document.querySelector('.st-sec[data-cat=github] input,.st-sec[data-cat=github] select')`) && /environment/.test(await txt(".st-sec[data-cat=github]")));
   check("the sign-in card shows the adrar symbol, the connection node and the account joined by a line", await ev(`(()=>{const h=document.querySelector('.st-sec[data-cat=github] .st-gh-hero[data-state=rest]');return !!h&&h.querySelectorAll('.st-gh-end').length===2&&!!h.querySelector('.st-gh-node .k-si')&&h.querySelectorAll('.st-gh-line').length===2})()`));
+  // connected (a made-up token; GitHub is never reached with it) with the repositories answered by a stub of the page's fetch
+  fs.mkdirSync(`${tmp}/s/adrar`, { recursive: true }); fs.writeFileSync(`${tmp}/s/adrar/github-auth.json`, JSON.stringify({ token: "x", login: "octo-dev" }));
+  await ev(`window.__f=window.fetch;window.__opened=null;window.Adrar.openRepository=n=>{window.__opened=n;return true};window.fetch=(u,o)=>String(u).includes('/api/gh/auth/repos')?Promise.resolve(new Response(JSON.stringify({total:8,repos:[{name:'acme/api',private:true},{name:'octo-dev/adrar',private:false},{name:'octo-dev/b',private:true},{name:'octo-dev/c',private:false},{name:'octo-dev/d',private:false},{name:'octo-dev/e',private:false}]}),{status:200,headers:{'Content-Type':'application/json'}})):window.__f(u,o)`);
+  await click(".st-cat[data-cat=general]"); await click(".st-cat[data-cat=github]");
+  check("connected: the repositories hang from the account as branches", await waitFor(`document.querySelectorAll('.st-gh-tree .st-gh-chip[data-repo]').length===6`, 6000) && await ev(`[...document.querySelectorAll('.st-gh-tree .st-gh-chip[data-repo]')].map(b=>b.dataset.repo).join()`) === "acme/api,octo-dev/adrar,octo-dev/b,octo-dev/c,octo-dev/d,octo-dev/e");
+  check("a repository of another owner shows its owner, one of yours does not", await ev(`(()=>{const c=[...document.querySelectorAll('.st-gh-chip[data-repo]')];return !!c[0].querySelector('.st-gh-own')&&!c[1].querySelector('.st-gh-own')})()`));
+  check("private repositories carry a lock title; +2 more and the manage node close the tree", await ev(`document.querySelector('.st-gh-chip[data-repo="acme/api"]').title.length>0&&!document.querySelector('.st-gh-chip[data-repo="octo-dev/adrar"]').title&&/2/.test(document.querySelector('.st-gh-more').textContent)&&!!document.querySelector('.st-gh-add[data-gs=install]')&&document.querySelector('.st-gh-row.last .st-gh-add')!==null`));
+  await click('.st-gh-chip[data-repo="octo-dev/adrar"]');
+  check("clicking a repository opens it with Adrar.openRepository", await ev(`window.__opened==="octo-dev/adrar"`));
+  fs.rmSync(`${tmp}/s/adrar/github-auth.json`, { force: true }); await ev(`window.fetch=window.__f`);
+  await click(".st-cat[data-cat=general]"); await click(".st-cat[data-cat=github]");
   check("GitHub offers Connect GitHub, the only button, and sends nothing until pressed", await waitFor(`document.querySelectorAll('.st-sec[data-cat=github] button').length===1 && !!document.querySelector('.st-sec[data-cat=github] [data-gs=connect]')`, 4000));
 
   // ---- Server: read-only, no secrets ----

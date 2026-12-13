@@ -32,6 +32,28 @@
       el("span", { class: "st-gh-end st-gh-app" }, K.stateIcon("rest", { size: 34 })), el("span", { class: "st-gh-line" + (st === "loading" ? " go" : "") }),
       el("span", { class: "st-gh-node" }, K.stateIcon(st, { size: 30 })), el("span", { class: "st-gh-line" + (st === "loading" ? " go" : "") }), acc);
   };
+  /* The repositories the GitHub App can see, drawn as branches of the account (alphabetical, 6 shown, the last node manages them) */
+  const GS_REPO = ICON('<path d="M5 5.5A2.5 2.5 0 0 1 7.5 3H19v15H7.5A2.5 2.5 0 0 0 5 20.5z"/><path d="M5 20.5A2.5 2.5 0 0 0 7.5 23H19v-5"/>');
+  const GS_LOCK = ICON('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>');
+  const ghTree = s => {
+    const box = el("div", { class: "st-gh-tree", "data-gs": "tree" });
+    const row = (kid, cls) => el("div", { class: "st-gh-row" + (cls ? " " + cls : "") }, kid, el("span", { class: "st-gh-el" }));
+    const link = (txt, cls, k) => el("a", { class: "st-gh-chip " + cls, href: s.install_url, target: "_blank", rel: "noopener noreferrer", "data-gs": k }, txt);
+    const open = name => { if (window.Adrar && typeof window.Adrar.openRepository === "function") window.Adrar.openRepository(name); };
+    const draw = (list, total) => {
+      const shown = list.slice(0, 6), rows = shown.map((r, i) => {
+        const [o, n] = r.name.split("/"), mine = o.toLowerCase() === String(s.login || "").toLowerCase();
+        return row(el("button", { class: "st-gh-chip k-press", type: "button", "data-repo": r.name, title: r.private ? tr("set.gs.priv") : null, onclick: () => open(r.name) },
+          el("span", { class: "st-gh-ic", html: r.private ? GS_LOCK : GS_REPO }), mine ? null : el("span", { class: "st-gh-own" }, o + "/"), el("b", {}, n)), i === 0 ? "first" : "");
+      });
+      if (total > shown.length && s.install_url) rows.push(row(link(tr("set.gs.more", { n: total - shown.length }), "st-gh-more", "more")));
+      if (s.install_url) rows.push(row(link("+ " + tr(total ? "set.gs.manage" : "set.gs.install"), "st-gh-add", "install"), "last"));
+      if (rows.length) { if (rows.length === 1) rows[0].classList.add("first"); box.replaceChildren(...rows); }
+    };
+    draw([], 0);
+    api("/api/gh/auth/repos").then(d => draw(d.repos || [], d.total || 0)).catch(() => {});
+    return box;
+  };
   const ghSignIn = () => {
     const box = el("div", { class: "st-gs" }); let timer = null, alive = true;
     const stop = () => { alive = false; clearTimeout(timer); };
@@ -47,9 +69,9 @@
         el("div", { class: "st-gs-act" }, el("a", { class: "k-btn k-press", href: flow.verification_uri, target: "_blank", rel: "noopener noreferrer" }, tr("set.gs.open")),
           el("button", { class: "k-btn k-gray k-press", type: "button", onclick: () => { stop(); api("/api/gh/auth/disconnect", {}).catch(() => {}).then(load); } }, tr("set.gs.cancel"))),
         note("wait", tr("set.gs.wait")));
-      else if (s.connected) kids.push(ghHero("done", s.login), row(tr("set.gs.as"), s.login || "—", "st-gs-login"),
+      else if (s.connected) kids.push(el("div", { class: "st-gh-wrap" }, ghHero("done", s.login), ghTree(s)), row(tr("set.gs.as"), s.login || "—", "st-gs-login"),
         s.installed === 0 && s.install_url ? note("noinst", tr("set.gs.noinst")) : null,
-        el("div", { class: "st-gs-act" }, s.install_url ? el("a", { class: "k-btn k-press", href: s.install_url, target: "_blank", rel: "noopener noreferrer", "data-gs": "install" }, tr(s.installed === 0 ? "set.gs.install" : "set.gs.manage")) : null, el("button", { class: "k-btn k-gray k-press", type: "button", "data-gs": "disconnect", onclick: () => api("/api/gh/auth/disconnect", {}).then(load).catch(e => paint(s, null, e.message)) }, tr("set.gs.disc"))),
+        el("div", { class: "st-gs-act" }, el("button", { class: "k-btn k-gray k-press", type: "button", "data-gs": "disconnect", onclick: () => api("/api/gh/auth/disconnect", {}).then(load).catch(e => paint(s, null, e.message)) }, tr("set.gs.disc"))),
         note("rev", tr("set.gs.revoke")));
       else kids.push(ghHero(s.expired ? "error" : "rest"), s.expired ? note("exp", tr("set.gs.expired")) : null, el("p", { class: "st-p" }, tr("set.gs.why")),
         el("div", { class: "st-gs-act" }, el("button", { class: "k-btn k-press", type: "button", "data-gs": "connect", onclick: start }, tr("set.gs.connect"))), note("net", tr("set.gs.net")));

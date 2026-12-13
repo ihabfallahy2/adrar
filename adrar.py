@@ -1603,6 +1603,37 @@ def gh_installations(tok):
     return n
 
 
+GH_INSTALLS_LIST_URL = "https://api.github.com/user/installations?per_page=30"
+GH_REPOS_MAX = 100
+_gh_repos = {"at": 0, "tok": None, "data": None}
+
+
+def gh_auth_repos():
+    """GET /api/gh/auth/repos: the repositories the GitHub App can reach for the signed-in user, alphabetical. Cached 30 seconds."""
+    if not github_enabled():
+        raise GhBad("GitHub is disabled (ADRAR_GITHUB=1)", 403)
+    tok = gh_auth_token()
+    if not tok:
+        raise GhBad("not connected to GitHub", 409)
+    c = _gh_repos
+    if c["tok"] == tok and c["data"] is not None and time.time() - c["at"] < 30:
+        return c["data"]
+    rows, seen = [], set()
+    for inst in (gh_auth_http(GH_INSTALLS_LIST_URL, token=tok).get("installations") or [])[:10]:
+        iid = inst.get("id") if isinstance(inst, dict) else None
+        if not isinstance(iid, int):
+            continue
+        for r in (gh_auth_http("https://api.github.com/user/installations/%d/repositories?per_page=100" % iid, token=tok).get("repositories") or []):
+            n = r.get("full_name") if isinstance(r, dict) else None
+            if isinstance(n, str) and GH_SLUG.fullmatch(n) and n not in seen:
+                seen.add(n)
+                rows.append({"name": n, "private": bool(r.get("private"))})
+    rows.sort(key=lambda x: x["name"].lower())
+    out = {"repos": rows[:GH_REPOS_MAX], "total": len(rows)}
+    c.update({"at": time.time(), "tok": tok, "data": out})
+    return out
+
+
 def gh_auth_load():
     try:
         d = json.loads(GH_AUTH_FILE.read_text(encoding="utf-8"))
@@ -6576,6 +6607,8 @@ class Handler(BaseHTTPRequestHandler):
                             "sidebar": read_sidebar()})
             elif u.path == "/api/gh/auth":
                 self._json(gh_auth_status())
+            elif u.path == "/api/gh/auth/repos":
+                self._gh(lambda cwd: gh_auth_repos(), {})
             elif u.path.startswith("/api/gh/"):
                 self._gh(lambda cwd: gh_get(u.path, q, cwd), q)
             elif u.path == "/api/agents":
