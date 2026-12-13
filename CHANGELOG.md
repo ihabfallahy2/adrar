@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.19.0 - 2026-12-13
+
+Agents' HTML and SVG answers show as live previews in the chat, and adrar is licensed under Apache-2.0.
 
 ### Apache License 2.0 (#327)
 - adrar is now licensed under the Apache License 2.0: `LICENSE` holds the unmodified text and `NOTICE` the copyright line ("the adrar contributors") and the bundled xterm.js. The README gains a License section, `CONTRIBUTING.md` says contributions come under the same license, and the FAQ (English and Spanish) answers the license question, which said "To be announced". Why: the repository is public, and without a license its code could not be reused; Apache-2.0 adds a patent grant, covers contributions without a separate agreement and gives no rights to the adrar name or brand.
