@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.21.0 - 2026-12-13
+
+HTML files an agent writes can be previewed from the chat with their style sheets, scripts and images.
+
+### My work: the tapped pull request card renders properly again (#341)
+- On a phone, the card shown under "When you tap a pull request" (or an issue) sat beside its heading, ran the title into the repository and number, and drew its buttons as small pills; on a wide screen it showed even though the rows already carry those actions. Why: the page shared the `wk-acts` and `wk-btn` class names with the session panel's Work view, whose stylesheet loads later and won. The page now uses its own class names.
+
+### Preview the HTML files an agent writes (#339)
+- When an agent writes or edits an `.html` file, the chat shows a **Preview** button under that group of actions (visible with the actions folded). It opens the large preview with the page loaded from its own folder, so style sheets, scripts (modules included), images and `fetch()` of its own files work, plus **Open in a new tab**. Why: agents often write a demo to disk with its assets, which a chat block cannot show.
+- `POST /api/preview` (`{path, cwd?}`) returns `/preview/<key>/<name>`. The key is random, kept in memory for 12 hours (64 at most) and reads only the file's folder (never the home folder itself or `/`): no dot-files or dot-folders, no `..`, nothing outside once links are resolved. Under `/preview/` the key is the only credential (no cookie or token read or set; the Host check stays), and every response carries `Content-Security-Policy: sandbox allow-scripts`, `nosniff`, `no-referrer` and `no-store`, so the page has an opaque origin even in its own tab. For its module scripts and `fetch()` to work from that origin, `GET /preview/` accepts `Origin: null` and answers `Access-Control-Allow-Origin: *`; every other path keeps its Origin rules.
+
 ## 0.20.1 - 2026-12-13
 
 The website now deploys by itself with every release.

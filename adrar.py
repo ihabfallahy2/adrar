@@ -43,7 +43,7 @@ import urllib.request
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlencode, urlparse
+from urllib.parse import parse_qs, quote, unquote, urlencode, urlparse
 
 DEFAULT_HOST = "127.0.0.1"
 
@@ -6201,6 +6201,67 @@ def served_file(path):
     return real
 
 
+# ---------------------------------------------------------------- previews of HTML files (#339)
+# POST /api/preview hands out a random key for the folder of an .html file; GET /preview/<key>/<path> serves that folder
+# read-only, with a CSP sandbox so the page has an opaque origin wherever it is opened. The key is the only credential
+# there (no cookie or token is read), it lives in memory and expires; dot-files, ".." and paths out of the folder are refused.
+
+PREVIEW_TYPES = {".html": "text/html; charset=utf-8", ".htm": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+                 ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json",
+                 ".svg": "image/svg+xml", ".wasm": "application/wasm"}
+PREVIEW_TTL = 12 * 3600
+PREVIEW_MAX = 64
+PREVIEW_EXT = (".html", ".htm")
+_previews = {}          # key -> (folder realpath, expiry)
+_previews_lock = threading.Lock()
+
+
+def preview_url(path, cwd=None):
+    """The /preview/ address of an .html file: an existing key of its folder, or a new one."""
+    if not isinstance(path, str) or not path or "\0" in path:
+        raise ValueError("invalid path")
+    p = Path(os.path.expanduser(path))
+    if not p.is_absolute():
+        if not isinstance(cwd, str) or not os.path.isabs(cwd):
+            raise ValueError("invalid path")
+        p = Path(cwd) / p
+    real = Path(os.path.realpath(p))
+    if real.suffix.lower() not in PREVIEW_EXT or not real.is_file():
+        raise ValueError("not an HTML file")
+    folder, now = str(real.parent), time.time()
+    if folder in ("/", os.path.realpath(os.path.expanduser("~"))):
+        raise ValueError("move the page into its own folder to preview it")   # a key would read the whole home folder
+    with _previews_lock:
+        for k in [k for k, (_, exp) in _previews.items() if exp <= now]:
+            del _previews[k]
+        key = next((k for k, (d, _) in _previews.items() if d == folder), None)
+        if key is None:
+            while len(_previews) >= PREVIEW_MAX:
+                del _previews[min(_previews, key=lambda k: _previews[k][1])]
+            key = secrets.token_urlsafe(24)
+        _previews[key] = (folder, now + PREVIEW_TTL)
+    return {"url": f"/preview/{key}/{quote(real.name)}", "name": real.name}
+
+
+def preview_file(rest):
+    """The file behind /preview/<key>/<path>, or None. A folder serves its index.html."""
+    key, _, sub = rest.partition("/")
+    with _previews_lock:
+        hit = _previews.get(key)
+    if not hit or hit[1] <= time.time():
+        return None
+    folder = hit[0]
+    parts = [x for x in unquote(sub).split("/") if x]
+    if any(x.startswith(".") or "\0" in x or "\\" in x for x in parts):
+        return None
+    real = os.path.realpath(os.path.join(folder, *parts))
+    if os.path.commonpath([folder, real]) != folder:
+        return None
+    if os.path.isdir(real):
+        real = os.path.join(real, "index.html")
+    return Path(real) if os.path.isfile(real) else None
+
+
 def send_key(name, key):
     if key not in ALLOWED_KEYS:
         raise ValueError("key not allowed")
@@ -6514,6 +6575,8 @@ class Handler(BaseHTTPRequestHandler):
         want = {f"{scheme}://{host.strip().lower()}"}
         if os.environ.get("ADRAR_TLS_RELAY") == "1" and is_loopback(self.client_address[0]):
             want.add(f"https://{host.strip().lower()}")   # a local TLS relay hands the bytes over without saying so
+        if not post and origin.strip() == "null" and urlparse(self.path).path.startswith("/preview/"):
+            return True   # a previewed page (opaque origin) loading its own files; the key in the path is the credential
         if origin.strip().lower() not in want:
             self._json({"error": "origin not allowed"}, 403)
             return False
@@ -6562,6 +6625,11 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
+        if u.path.startswith("/preview/"):
+            f = preview_file(u.path[len("/preview/"):])
+            if f is None:
+                return self._json({"error": "not found"}, 404)
+            return self._file(f, preview=True)
         if not self._authed():
             body = ("<!doctype html><meta name=viewport content='width=device-width'>"
                     "<body style='font-family:sans-serif;background:#111;color:#eee;padding:24px'>"
@@ -6945,9 +7013,11 @@ class Handler(BaseHTTPRequestHandler):
             st.resize(cols, rows)
         self._json({"ok": True})
 
-    def _file(self, path):
+    def _file(self, path, preview=False):
         size = path.stat().st_size
         ctype = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+        if preview:
+            ctype = PREVIEW_TYPES.get(path.suffix.lower(), ctype)
         start, end = 0, size - 1
         m = re.fullmatch(r"bytes=(\d*)-(\d*)", self.headers.get("Range", ""))
         if m and size:
@@ -6964,7 +7034,14 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(206 if m and size else 200)
         self.send_header("Content-Type", ctype)
         self.send_header("Accept-Ranges", "bytes")
-        self.send_header("Cache-Control", "private, max-age=86400")
+        if preview:
+            self.send_header("Content-Security-Policy", "sandbox allow-scripts")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Cache-Control", "no-store")
+        else:
+            self.send_header("Cache-Control", "private, max-age=86400")
         self.send_header("Content-Disposition", "inline")
         if m and size:
             self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
@@ -7016,6 +7093,8 @@ class Handler(BaseHTTPRequestHandler):
             if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
                 return self._json({"error": "Content-Type must be application/json"}, 415)
             b = self._body()
+            if u.path == "/api/preview":
+                return self._json(preview_url(b.get("path"), b.get("cwd")))
             if u.path == "/api/capture":
                 if not valid_target(b.get("name", "")):
                     return self._json({"error": "invalid terminal"}, 400)

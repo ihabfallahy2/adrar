@@ -46,6 +46,7 @@ const ICON={
   music:SVG('<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',1.9),
   mic:SVG('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',1.9),
   expand:SVG('<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>',1.9),
+  ext:SVG('<path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/>',1.9),
   copy:SVG('<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',1.9),
   check:SVG('<path d="M5 12.5l4.5 4.5L19 7.5"/>',2.4),
   bulb:SVG('<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1 2V16h5.2v-.2c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/>',1.8),
@@ -608,14 +609,26 @@ function pvBlock(lang,code){
     +'<button type="button" class="pv-x" aria-label="'+esc(tr("pv.expand"))+'" title="'+esc(tr("pv.expand"))+'">'+ICON.expand+'</button>'
     +'<button class="cpy" type="button">'+tr("copy")+'</button></div>'
     +'<pre class="code" hidden>'+esc(code)+'</pre><div class="pv-box">'+pvFrame(pvDoc(lang,code),"pv-f")+"</div></div>"}
-function pvOpen(cb){
-  const lang=cb.querySelector(".lang").textContent,doc=pvDoc(lang,cb.querySelector("pre").textContent);
-  const stage=el("div",{class:"pv-stage",html:pvFrame(doc,"pv-big")});
-  const reload=el("button",{type:"button",class:"pv-rl","aria-label":tr("pv.reload"),title:tr("pv.reload"),html:ICON.refresh,onclick:()=>{stage.innerHTML=pvFrame(doc,"pv-big")}});
+function pvOpen(cb){return pvSheet({doc:pvDoc(cb.querySelector(".lang").textContent,cb.querySelector("pre").textContent)})}
+/* The large preview: {doc} (a chat block, srcdoc) or {url, name} (an HTML file served sandboxed under /preview/, #339) */
+function pvSheet(o){
+  const frame=()=>o.url?`<iframe class="pv-big" sandbox="allow-scripts" referrerpolicy="no-referrer" title="${esc(tr("pv.frame"))}" src="${esc(o.url)}"></iframe>`:pvFrame(o.doc,"pv-big");
+  const stage=el("div",{class:"pv-stage",html:frame()});
+  const reload=el("button",{type:"button",class:"pv-rl","aria-label":tr("pv.reload"),title:tr("pv.reload"),html:ICON.refresh,onclick:()=>{stage.innerHTML=frame()}});
   const bar=el("div",{class:"pv-bar"});
   if(K.device.kind!=="phone"){const w=K.seg({items:[{id:"wide",label:tr("pv.wide")},{id:"phone",label:tr("pv.phone")}],selected:"wide",onChange:v=>stage.classList.toggle("narrow",v==="phone")});bar.append(w.el)}
   bar.append(reload);
-  const s=K.sheet({title:tr("pv.title"),content:el("div",{class:"pv-wrap"},bar,stage),detents:["large"]});s.el.classList.add("pv-sheet");return s}
+  if(o.url)bar.append(el("a",{class:"pv-rl pv-nt",href:o.url,target:"_blank",rel:"noopener noreferrer","aria-label":tr("pv.newtab"),title:tr("pv.newtab"),html:ICON.ext}));
+  const s=K.sheet({title:o.name||tr("pv.title"),content:el("div",{class:"pv-wrap"},bar,stage),detents:["large"]});s.el.classList.add("pv-sheet");return s}
+/* the Preview chip of an .html file the agent wrote: asks the server for its /preview/ address */
+const PV_FILE=/\.html?$/i;
+function pvFileChip(path,cwd){
+  const name=path.split("/").pop();
+  const b=el("button",{type:"button",class:"pv-file k-press",title:path},el("span",{class:"pv-fi",html:ICON.monitor}),el("span",{class:"pv-fn"},name),el("span",{class:"pv-fl"},tr("pv.file")));
+  b.addEventListener("click",async()=>{if(b.disabled)return;b.disabled=true;
+    try{const d=await api("/api/preview",{path,cwd:cwd||undefined});pvSheet({url:d.url,name:d.name})}catch(e){toast(tr("pv.fail")+(e.message?": "+e.message:""),true)}
+    finally{b.disabled=false}});
+  return b}
 document.addEventListener("click",e=>{
   const t=e.target.closest(".cb-pv .pv-t");
   if(t){const cb=t.closest(".cb-pv"),code=t.dataset.v==="code";cb.querySelectorAll(".pv-t").forEach(b=>b.setAttribute("aria-selected",String(b===t)));
@@ -655,7 +668,7 @@ function Chat(agent,cwdOf){
     if(group&&lastKind==="tool")return group;
     const list=el("div",{class:"list"}),label=el("span",{class:"lbl"},""),spin=K.stateIcon("loading",{size:14}),icon=K.stateIcon("free",{size:18});spin.classList.add("tsp");
     const d=el("details",{class:"tools"},el("summary",{},el("span",{class:"ic"},icon),label,spin,el("span",{class:"chev",html:ICON.chev})),list);
-    group={d,list,label,spin,icon,n:0,errs:0,names:[],first:null,files:new Set(),test:""};if(dsk)d.open=true;node.append(d);return group}
+    group={d,list,label,spin,icon,n:0,errs:0,names:[],first:null,files:new Set(),test:"",pv:null,pvs:new Set()};if(dsk)d.open=true;node.append(d);return group}
   /* «3 actions · 2 files · tests pass»: files are the paths of the edit and write calls, tests the last command that looks like a test run */
   function updGroup(g){const more=g.files.size||g.test?[g.files.size?tr("tools.files",{n:g.files.size}):"",g.test?tr(g.test==="ok"?"tools.testok":"tools.testbad"):""].filter(Boolean).join(" · "):[...new Set(g.names)].slice(0,3).join(", ");
     g.icon.setState(g.errs?"error":"free");
@@ -671,6 +684,9 @@ function Chat(agent,cwdOf){
     else if(e.k==="tool"){
       const g=toolGroup();g.n++;g.first=g.first||e;g.names.push(e.name);const txt=e.text||"";
       if(/^(Edit|Write|MultiEdit|NotebookEdit|apply_patch)$/.test(e.name)&&txt.trim())g.files.add(rel(txt.split("\n")[0].trim()));
+      const fp=txt.split("\n")[0].trim();
+      if(/^(Edit|Write|MultiEdit)$/.test(e.name)&&PV_FILE.test(fp)&&!g.pvs.has(fp)){g.pvs.add(fp);   // an HTML file: a Preview chip under the group, shown even when it is folded
+        if(!g.pv){g.pv=el("div",{class:"pv-files"});g.d.after(g.pv)}g.pv.append(pvFileChip(fp,cwdOf&&cwdOf()))}
       updGroup(g);
       const d=el("details",{class:"tool"+(/^(Bash|shell|run_command|exec)$/.test(e.name)&&/\b(test|tests|pytest|jest|vitest|unittest|tox)\b/.test(txt)?" tst-cmd":"")},el("summary",{},el("span",{class:"ic2","aria-hidden":"true",html:/^(Edit|Write|MultiEdit|NotebookEdit|apply_patch|Read)$/.test(e.name)?ICON.file:/^(Bash|shell|run_command|exec)$/.test(e.name)?ICON.term:ICON.wrench}),el("span",{class:"tn"},e.name),el("span",{class:"ta"},rel(txt.split("\n")[0])),el("span",{class:"tst wait"},"…")));
       if(txt.includes("\n")||txt.length>60)d.append(el("pre",{class:"k-select"},txt));g.list.append(d);lastTool=d;lastKind="tool";
@@ -2362,7 +2378,7 @@ function PgWork(body,ent){
       const r=hmRow({cls:"hm-it wk-row"+(sel?" sel":""),lead:"",title:i.title,onclick:()=>{PG.wsel=sel?"":id+":"+selKey(i);key="";paint()},
         meta:[el("span",{class:"wk-rn",title:i.repo},i.repo.split("/").pop()+" #"+i.number),i.updated?el("span",{},tsAgo(i.updated)):null].filter(Boolean),
         line:null,actions:[i.draft?el("span",{class:"wk-tag"},tr("hm.draft")):null,
-          el("button",{class:"wk-btn",type:"button",onclick:()=>work(i)},tr("hm.workon")),ext(i)].filter(Boolean)});
+          el("button",{class:"mw-btn",type:"button",onclick:()=>work(i)},tr("hm.workon")),ext(i)].filter(Boolean)});
       const lead=r.querySelector(".hm-lead");lead.classList.add("wk-ic");
       const ck=id==="prs"?(w.checks||{})[i.repo+"#"+i.number]:null,cs=!ck||!(ck.passed+ck.failed+ck.pending)?"":ck.failed?"bad":ck.pending?"run":"ok";
       if(id==="issues")lead.append(el("span",{class:"wk-dot","aria-hidden":"true"}));
@@ -2375,10 +2391,10 @@ function PgWork(body,ent){
         return el("section",{class:"wk-sec"+(id===PG.wseg?" cur":""),"data-seg":id},el("h2",{class:"wk-sh"},tr(l)),
           it.length?el("div",{class:"wk-list"},...it.map(i=>wkRow(i,id))):el("p",{class:"hm-mut"},tr("hm.none")))});
     const cur=ok?rows(PG.wseg).find(i=>PG.wsel===PG.wseg+":"+selKey(i)):null;
-    const acts=cur?el("section",{class:"wk-acts"},el("h2",{class:"wk-sh"},tr(PG.wseg==="issues"?"pg.tapi":"pg.tapacts")),
-      el("div",{class:"wk-card"},el("b",{},cur.title),el("small",{},cur.repo.split("/").pop()+" #"+cur.number+(cur.updated?" · "+tsAgo(cur.updated):"")),
-        el("div",{class:"wk-ab"},el("button",{class:"wk-btn pri",type:"button",onclick:()=>work(cur)},tr("hm.workon")),
-          (a=>{a.classList.add("wk-btn");a.append(" GitHub");return a})(ghLink(cur.url,[el("span",{html:K.icons.external})],"")) ))):null;
+    const acts=cur?el("section",{class:"mw-acts"},el("h2",{class:"wk-sh"},tr(PG.wseg==="issues"?"pg.tapi":"pg.tapacts")),
+      el("div",{class:"mw-card"},el("b",{},cur.title),el("small",{},cur.repo.split("/").pop()+" #"+cur.number+(cur.updated?" · "+tsAgo(cur.updated):"")),
+        el("div",{class:"mw-ab"},el("button",{class:"mw-btn pri",type:"button",onclick:()=>work(cur)},tr("hm.workon")),
+          (a=>{a.classList.add("mw-btn");a.append(" GitHub");return a})(ghLink(cur.url,[el("span",{html:K.icons.external})],"")) ))):null;
     body.replaceChildren(el("div",{class:"wk-head"},el("h1",{},tr("nav.mywork")),el("p",{class:"wk-lead"},tr("pg.worklead"))),
       el("div",{class:"pg-bar wk-bar"},seg,rf.el),...secs,...(acts?[acts]:[]))};
   paint();
