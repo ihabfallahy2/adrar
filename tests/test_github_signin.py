@@ -150,6 +150,31 @@ class SignIn(unittest.TestCase):
         self.assertIsNone(self.m.gh_auth_status()["install_url"])
         os.environ.pop("ADRAR_GITHUB_APP_SLUG")
 
+    def test_repos_alphabetical_validated_and_cached(self):
+        with self.assertRaises(self.m.GhBad) as c:
+            self.m.gh_auth_repos()
+        self.assertEqual(c.exception.code, 409)
+        self.m.STATE_DIR.mkdir(parents=True, exist_ok=True)
+        self.m.GH_AUTH_FILE.write_text(json.dumps({"token": "ghu_t", "login": "octo-dev"}))
+        inst = {"installations": [{"id": 7}, {"id": "x"}, {"id": 8}]}
+        r7 = {"repositories": [{"full_name": "octo-dev/zeta", "private": True}, {"full_name": "octo-dev/Alpha", "private": False},
+                               {"full_name": "bad name/x"}, {"full_name": 5}, "junk"]}
+        r8 = {"repositories": [{"full_name": "octo-dev/zeta", "private": True}, {"full_name": "acme/beta"}]}
+        with self.http(inst, r7, r8):
+            out = self.m.gh_auth_repos()
+        self.assertEqual([x["name"] for x in out["repos"]], ["acme/beta", "octo-dev/Alpha", "octo-dev/zeta"])
+        self.assertEqual((out["repos"][2]["private"], out["repos"][0]["private"], out["total"]), (True, False, 3))
+        self.assertEqual([c[0] for c in self.calls], [self.m.GH_INSTALLS_LIST_URL, "https://api.github.com/user/installations/7/repositories?per_page=100",
+                                                      "https://api.github.com/user/installations/8/repositories?per_page=100"])
+        self.assertTrue(all(c[2] == "ghu_t" for c in self.calls))
+        n = len(self.calls)
+        self.assertEqual(self.m.gh_auth_repos(), out)          # cached
+        self.assertEqual(len(self.calls), n)
+        os.environ.pop("ADRAR_GITHUB")
+        with self.assertRaises(self.m.GhBad) as c:
+            self.m.gh_auth_repos()
+        self.assertEqual(c.exception.code, 403)
+
     def test_disconnect(self):
         self.m.STATE_DIR.mkdir(parents=True, exist_ok=True)
         self.m.GH_AUTH_FILE.write_text(json.dumps({"token": "ghu_t"}))
