@@ -1647,6 +1647,20 @@ html .pg-repos,html .pg-repopage{--k-nav-h:0px}
 .rd-sec.cur>.wk-sh{display:block}
 @media (min-width:700px){.rd-sec{display:block}}
 
+/* Choice card with long text (#279): room around each option, a clear gap between title and description, the number kept on the first line */
+.ask .opt{align-items:flex-start;padding-top:12px;padding-bottom:12px}
+.ask .opt .l{gap:4px}
+.ask .opt small{line-height:18px;overflow-wrap:anywhere}
+.ask .opt .l{overflow-wrap:anywhere}
+html.dsk .ask .opt{padding:12px 16px;gap:14px;line-height:1.4}
+html.dsk .ask .opt .n:not(.box){line-height:1.4}
+html.dsk .ask .opt small{font-weight:400;line-height:1.5}
+html.dsk .ask .opts{gap:10px}
+:root.dsk .sessv .ask.k-glass{gap:14px}
+html:not(.dsk) .composer .ask .opts{gap:10px}
+html:not(.dsk) .composer .ask .opt{padding:12px 16px}
+html:not(.dsk) .composer .ask .opt small{margin-top:2px}
+
 /* state symbols that replaced spinners, dots and plain text (#280) */
 .ld{display:inline-flex;align-items:center;gap:6px}
 .att .prog .pg{display:inline-flex;flex-direction:column;align-items:center;gap:2px}
