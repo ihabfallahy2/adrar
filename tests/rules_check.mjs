@@ -114,6 +114,14 @@ try {
   const info = await (await srvFetch("/api/rules?cwd=" + encodeURIComponent(repos + "/pr"))).json();
   const claudeText = await ev(`document.querySelector('.rl-pa[data-agent=claude] .rl-pre').textContent`);
   check("the live preview equals the text the server hands over", claudeText === info.text && await ev(`rulesRender({global:"Global rule",project:"Project rule",local:""},${JSON.stringify(info.precedence)})`) === info.text, info.text);
+  // the restart-after-a-change switch adds one rule, in the preview and in what the server hands over
+  check("restart switch starts off", await ev(`document.querySelector('.k-sw[data-set=restart]')?.getAttribute('aria-checked')`) === "false");
+  await click(".k-sw[data-set=restart]"); await waitFor(`/## Restart/.test(document.querySelector('.rl-pa[data-agent=claude] .rl-pre')?.textContent||'')`, 6000);
+  const info2 = await (await srvFetch("/api/rules?cwd=" + encodeURIComponent(repos + "/pr"))).json();
+  check("switching restart on stores it and adds the rule to the text agents receive", rules()?.restart === true && /## Restart\nAfter you finish a change/.test(info2.text)
+    && await ev(`document.querySelector('.rl-pa[data-agent=claude] .rl-pre').textContent`) === info2.text, info2.text);
+  await click(".k-sw[data-set=restart]"); await waitFor(`!/## Restart/.test(document.querySelector('.rl-pa[data-agent=claude] .rl-pre')?.textContent||'')`, 6000);
+  check("switching it off removes the rule", rules()?.restart === false && !/Restart/.test((await (await srvFetch("/api/rules?cwd=" + encodeURIComponent(repos + "/pr"))).json()).text));
   // the files the agents already load, for the selected project
   await waitFor(`document.querySelectorAll('.rl-nf').length>=10`, 6000);
   const nf = id => `.rl-nf[data-id=${id}]`;

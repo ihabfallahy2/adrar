@@ -36,7 +36,7 @@ const res = (id, text) => ({ type: "user", timestamp: "2026-01-01T10:00:0" + id 
 const rows = [
   { type: "ai-title", aiTitle: "Sign-up form validation" },
   { type: "user", timestamp: "2026-01-01T10:00:00Z", cwd: repo, entrypoint: "cli", message: { role: "user", content: "Validate the email and the phone in the sign-up form and add tests." } },
-  { type: "assistant", timestamp: "2026-01-01T10:00:01Z", cwd: repo, entrypoint: "cli", message: { id: "m0", role: "assistant", model: "claude-test", content: [{ type: "text", text: "I added the validation in `signup/validate.ts` and twelve new tests." }] } },
+  { type: "assistant", timestamp: "2026-01-01T10:00:01Z", cwd: repo, entrypoint: "cli", message: { id: "m0", role: "assistant", model: "claude-test", content: [{ type: "text", text: "I added the validation in `signup/validate.ts` and twelve new tests. Spec: `https://example.com/spec` (see https://example.com/guide)." }] } },
   use(2, "Edit", { file_path: `${repo}/signup/validate.ts`, old_string: "b", new_string: "B" }), res(2, "ok"),
   use(3, "Write", { file_path: `${repo}/signup/validate.test.ts`, content: "t1" }), res(3, "ok"),
   use(4, "Bash", { command: "npm test", description: "Run the tests" }), res(4, "12 passed"),
@@ -106,6 +106,7 @@ try {
       && await ev(`document.querySelectorAll('#dsk-ctx .cb-ck').length`) === 2 && /#4705/.test(await ev(`document.querySelector('#dsk-ctx .cb-prl')?.textContent||''`))
       && await ev(`document.querySelectorAll('#dsk-ctx .cb-f').length`) === 3 && /\+3/.test(await ev(`document.querySelector('#dsk-ctx .cb-f:nth-of-type(2)')?.textContent||''`)));
     check(`${tag}: transcript is centred up to 760 px`, (await rect(".sessv .chat")).w <= 761 && (await rect(".sessv .chat")).w >= 600);
+    check(`${tag}: addresses in a message are links, a code-styled one keeps its code style (#299)`, await ev(`JSON.stringify([...document.querySelectorAll('.sessv .chat .md a')].map(a=>[a.getAttribute('href'),a.target,a.rel,!!a.querySelector('code')]))`) === JSON.stringify([["https://example.com/spec", "_blank", "noopener", true], ["https://example.com/guide", "_blank", "noopener", false]]), await ev(`document.querySelector('.sessv .chat .md')?.innerHTML`));
     check(`${tag}: tool calls are compact rows`, await ev(`document.querySelectorAll('.sessv details.tool').length`) === 3 && (await rect(".sessv details.tool")).h <= 40);
     check(`${tag}: the question is a card in the transcript with numbered options and an "other answer" field`,
       await ev(`!!document.querySelector('.sessv .k-vsc .ask')`) && await ev(`document.querySelectorAll('.ask .opt').length`) === 2 && await vis(".ask .oth") && /Waiting for you/.test(await ev(`document.querySelector('.ask .ask-h')?.textContent||''`)));

@@ -1411,7 +1411,11 @@ def github_info(cwd, lists=True):
 # token, stored 0600 in the state directory and handed to `gh` as GH_TOKEN; without it `gh` keeps using the user's own login. The device
 # code never leaves the server; the page only sees the short user code to type at github.com/login/device. The client id is public (a GitHub
 # App registered for adrar); ADRAR_GITHUB_CLIENT_ID replaces it for embedding products or a user's own app.
-GH_CLIENT_ID = ""
+GH_CLIENT_ID = "Iv23liyHYKO9TSugg9MA"
+GH_APP_SLUG = "adrar-app"
+GH_SLUG_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,39}")
+GH_INSTALLS_URL = "https://api.github.com/user/installations?per_page=1"
+_gh_inst = {"at": 0, "tok": None, "n": None}
 GH_AUTH_FILE = STATE_DIR / "github-auth.json"
 GH_DEVICE_URL = "https://github.com/login/device/code"
 GH_TOKEN_URL = "https://github.com/login/oauth/access_token"
@@ -1446,6 +1450,25 @@ def gh_auth_http(url, data=None, token=None):
     return d
 
 
+def gh_app_slug():
+    s = os.environ.get("ADRAR_GITHUB_APP_SLUG", "").strip() or GH_APP_SLUG
+    return s if GH_SLUG_RE.fullmatch(s) else ""
+
+
+def gh_installations(tok):
+    """How many installations of the app the signed-in user can use (None when unknown); cached 30 seconds."""
+    c = _gh_inst
+    if c["tok"] == tok and time.time() - c["at"] < 30:
+        return c["n"]
+    try:
+        n = gh_auth_http(GH_INSTALLS_URL, token=tok).get("total_count")
+        n = n if isinstance(n, int) and n >= 0 else None
+    except GhError:
+        n = None
+    c.update({"at": time.time(), "tok": tok, "n": n})
+    return n
+
+
 def gh_auth_load():
     try:
         d = json.loads(GH_AUTH_FILE.read_text(encoding="utf-8"))
@@ -1472,8 +1495,14 @@ def gh_auth_status():
     expired = isinstance(exp, (int, float)) and exp <= time.time()
     with _gh_dev_lock:
         pending = bool(_gh_dev) and _gh_dev.get("expires", 0) > time.time()
-    return {"enabled": github_enabled(), "configured": bool(gh_client_id()), "connected": bool(d) and not expired, "expired": bool(d) and expired,
-            "login": str(d.get("login") or "")[:60] if d else "", "pending": pending}
+    out = {"enabled": github_enabled(), "configured": bool(gh_client_id()), "connected": bool(d) and not expired, "expired": bool(d) and expired,
+           "login": str(d.get("login") or "")[:60] if d else "", "pending": pending, "installed": None, "install_url": None}
+    slug = gh_app_slug()
+    if slug:
+        out["install_url"] = "https://github.com/apps/%s/installations/new" % slug
+    if out["connected"] and github_enabled():
+        out["installed"] = gh_installations(d["token"])
+    return out
 
 
 def gh_auth_start():
@@ -3543,6 +3572,8 @@ RULES_FIELD_MAX = 500           # characters of the deprecated deploy and notify
 RULES_PROJECTS_MAX = 200
 RULES_LOCAL_MAX = 500           # chats with their own rules; the least recently used go first
 RULES_LOCAL_KEEP = 30 * 86400   # chat rules of a conversation not saved or launched for 30 days are pruned
+RULES_RESTART = ("After you finish a change the user asked for, restart whatever serves it (the project's server or app) so the change "
+                 "is visible, and say that you did. If you do not know how to restart it, ask once.")
 RULES_PRECEDENCE = "If rules conflict, chat rules override project rules, which override global rules."
 RULES_AGY_INTRO = "Follow these rules for this session. Acknowledge them in one short line and wait for my task."
 # Deprecated structured policy (before #160): read from old rules.json files and from POST /api/rules, and converted into
@@ -3626,7 +3657,8 @@ def rules_load():
     d = d if isinstance(d, dict) else {}
     projects = d.get("projects") if isinstance(d.get("projects"), dict) else {}
     locals_ = d.get("locals") if isinstance(d.get("locals"), dict) else {}
-    return {"global": rules_layer(d.get("global") if isinstance(d.get("global"), dict) else {}),
+    return {"restart": d.get("restart") is True,
+            "global": rules_layer(d.get("global") if isinstance(d.get("global"), dict) else {}),
             "projects": {k: rules_layer(v) for k, v in projects.items() if isinstance(k, str) and isinstance(v, dict)},
             "locals": {k: {**rules_layer(v), "ts": v.get("ts") if isinstance(v.get("ts"), (int, float)) else 0}
                        for k, v in locals_.items() if isinstance(k, str) and rules_session_ok(k) and isinstance(v, dict)}}
@@ -3661,9 +3693,10 @@ def project_key(cwd):
     return f"git:{norm}" if norm else "path:" + os.path.realpath(root)
 
 
-def rules_merge(g, p, l=None):
-    """The rules of the three levels, local (chat) > project > global, one text per level."""
-    return {"rules": {"global": g["rules"], "project": p["rules"] if p else "", "local": l["rules"] if l else ""}}
+def rules_merge(g, p, l=None, restart=False):
+    """The rules of the three levels, local (chat) > project > global, one text per level; `restart` is the global flag
+    that asks agents to restart what serves a finished change."""
+    return {"rules": {"global": g["rules"], "project": p["rules"] if p else "", "local": l["rules"] if l else ""}, "restart": bool(restart)}
 
 
 def rules_render(eff):
@@ -3674,6 +3707,8 @@ def rules_render(eff):
     parts = [f"## {t}\n{r}" for t, r in free]
     if len(free) > 1:
         parts.append(RULES_PRECEDENCE)
+    if eff.get("restart"):
+        parts.append("## Restart\n" + RULES_RESTART)
     return ("Rules set in adrar for this session:\n\n" + "\n\n".join(parts)) if parts else ""
 
 
@@ -3698,11 +3733,11 @@ def rules_info(cwd=None, session=None, chat=False):
     key = project_key(os.path.expanduser(cwd)) if cwd else None
     proj = data["projects"].get(key) if key else None
     loc = data["locals"].get(session) if session else None
-    eff = rules_merge(data["global"], proj, loc)
+    eff = rules_merge(data["global"], proj, loc, data["restart"])
     text = rules_render(eff)
     return {"global": data["global"], "project": {"key": key, **(proj or rules_layer({}))} if key else None,
             "local": {"key": session, **(loc or rules_layer({}))} if chat else None,
-            "effective": eff, "text": text,
+            "effective": eff, "text": text, "restart": data["restart"], "restartText": RULES_RESTART,
             "projectName": rules_project_name(os.path.expanduser(cwd)) if key else "",
             "delivery": {a.id: a.rules_delivery for a in AGENTS.values() if "inject_rules" in a.capabilities},
             "agyIntro": RULES_AGY_INTRO, "precedence": RULES_PRECEDENCE,
@@ -3742,6 +3777,17 @@ def rules_save(scope, cwd, policy, rules, session=None, chat=False):
             raise ValueError("invalid scope")
         _auto_write(RULES_FILE, json.dumps({"version": 1, **data}, ensure_ascii=False, indent=1))
     return rules_info(cwd, session, chat)
+
+
+def rules_set_restart(on, cwd=None):
+    """Turn the global 'restart after a finished change' rule on or off. It reaches agents when they start."""
+    if not isinstance(on, bool):
+        raise ValueError("invalid restart flag")
+    with _rules_lock:
+        data = rules_load()
+        data["restart"] = on
+        _auto_write(RULES_FILE, json.dumps({"version": 1, **data}, ensure_ascii=False, indent=1))
+    return rules_info(cwd)
 
 
 def rules_touch(session):
@@ -6828,6 +6874,8 @@ class Handler(BaseHTTPRequestHandler):
                     if err:
                         return self._json(*err)
                 try:
+                    if b.get("scope") == "restart":
+                        return self._json(rules_set_restart(b.get("on"), cwd))
                     info = rules_save(b.get("scope"), cwd, b.get("policy"), b.get("rules", ""), getattr(self, "_wk_session", None))
                     if b.get("scope") == "local" and getattr(self, "_wk_term", None):
                         loc = info["local"]

@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.15.0 - 2026-12-13
+
+Each state can use any of its animated icons, Connect GitHub works without setup and links to the app install, agents can be asked to restart what serves a change, the choice card breathes better, and web addresses in the chat are clickable.
+
+### Choose the icon of each state (#283)
+- Settings has a new Icons section with one row per state and a tile for each of its animated variants (22 more than the app shipped, from the states board), with live previews, the default marked and a "Restore defaults" button.
+- The pick is kept in the browser (`adrar.si`) and applies at once to every symbol of that state. `AdrarUI.stateIcon` gains `variants`, `choice`, `choose`, `reset` and a `variant` option; existing calls are unchanged.
+
+### GitHub App defaults (#297)
+- Connect GitHub works out of the box: the public client id and slug of the adrar GitHub App (`adrar-app`) are the defaults. `ADRAR_GITHUB_CLIENT_ID` and `ADRAR_GITHUB_APP_SLUG` still override them.
+
+### Install link for the GitHub App (#289)
+- After connecting, Settings > GitHub shows "Choose repositories" (a link to install the GitHub App) when the app is not installed for you yet, and "Manage repositories" otherwise. adrar checks the installations with `GET /user/installations`, cached 30 seconds. `GET /api/gh/auth` gains `installed` and `install_url`; new option `ADRAR_GITHUB_APP_SLUG`.
+
+### Restart after a change (#285)
+- Settings > Rules gains a switch, off by default: "Ask agents to restart what serves a finished change". When on, one rule is added to what every agent receives ("After you finish a change the user asked for, restart whatever serves it..."), so changes become visible without asking. It applies to sessions that start afterwards; adrar itself runs nothing. Stored as `restart` in `rules.json`; `POST /api/rules` accepts `{"scope": "restart", "on": true|false}`.
+
+### Choice card spacing (#279)
+- The choice card ("Waiting for you") breathes better when questions or option descriptions are long: more padding and space between options, a clear gap between an option's title and its description, and the number stays on the first line.
+
+### Clickable web addresses in chat messages (#299)
+- A bare `http(s)://` address in a message is now a link, and so is an inline code span that is exactly one address (it keeps its code style), such as `https://github.com/login/device` in sign-in instructions. Trailing punctuation and a closing parenthesis the address did not open stay outside the link. Links open in a new tab; code blocks are unchanged.
+
 ## 0.14.0 - 2026-12-13
 
 My work loads in milliseconds, Home shows the decisions agents leave for you, adrar can sign in to GitHub with its own token, the UI uses the state symbols everywhere, and the site gains an Icons chapter.
