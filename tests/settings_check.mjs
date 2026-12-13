@@ -70,7 +70,7 @@ try {
   await shot("settings-general.png");
   // ---- icons: pick the animated variant of a state ----
   await click('.st-cat[data-cat=icons]');
-  check("Icons lists every state with its variants", await waitFor(`document.querySelectorAll('.st-ic').length===15&&document.querySelectorAll('.st-ico').length===37`, 4000));
+  check("Icons lists every state with its variants", await waitFor(`document.querySelectorAll('.st-ic').length===19&&document.querySelectorAll('.st-ico').length===49`, 4000));
   check("the default variant of each state is the one selected", await ev(`[...document.querySelectorAll('.st-ic')].every(r=>r.querySelectorAll('.st-ico.on').length===1)&&document.querySelector('.st-ic[data-state=working] .st-ico.on').dataset.variant==='breathing'`));
   await ev(`localStorage.removeItem('adrar.si')`);
   check("picking a variant stores it and marks it", await ev(`(()=>{document.querySelector('.st-ic[data-state=working] .st-ico[data-variant=ripples]').click();return JSON.parse(localStorage.getItem('adrar.si')).working==='ripples'&&document.querySelector('.st-ic[data-state=working] .st-ico[data-variant=ripples]').getAttribute('aria-checked')==='true'&&AdrarUI.stateIcon.choice('working')==='ripples'})()`));

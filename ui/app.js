@@ -381,7 +381,7 @@ function BgPanel(){
       const age=st==="run"?0:Math.max(0,Date.now()/1000-(b.end||b.since)),tk=b.tokens?" · "+tr("sb.tokens",{n:b.tokens}):"";
       return el("div",{class:"bgi",style:age?`opacity:${Math.max(.45,1-age/600*.55).toFixed(2)}`:null},el("span",{class:"ic",html:b.kind==="agent"?ICON.spark:ICON.term}),
         el("div",{class:"tx"},el("div",{class:"t1"},srv(b.title)),el("div",{class:"t2"},(b.kind==="agent"?tr("bg.sub"):tr("bg.cmd"))+" · "+when+tk)),
-        el("span",{class:"stt "+st,"aria-label":LBL[st]},K.stateIcon(st==="run"?"working":st==="error"?"error":st==="stopped"?"paused":"done",{size:16})))}));
+        el("span",{class:"stt "+st,"aria-label":LBL[st]},K.stateIcon(st==="run"?"working":st==="error"?"error.processing":st==="stopped"?"paused":"done",{size:16})))}));
   }
   return{node,set:draw};
 }
@@ -671,7 +671,7 @@ function Chat(agent,cwdOf){
     group={d,list,label,spin,icon,n:0,errs:0,names:[],first:null,files:new Set(),test:"",pv:null,pvs:new Set()};if(dsk)d.open=true;node.append(d);return group}
   /* «3 actions · 2 files · tests pass»: files are the paths of the edit and write calls, tests the last command that looks like a test run */
   function updGroup(g){const more=g.files.size||g.test?[g.files.size?tr("tools.files",{n:g.files.size}):"",g.test?tr(g.test==="ok"?"tools.testok":"tools.testbad"):""].filter(Boolean).join(" · "):[...new Set(g.names)].slice(0,3).join(", ");
-    g.icon.setState(g.errs?"error":"free");
+    g.icon.setState(g.errs?"error.processing":"free");
     g.label.textContent=(g.n===1?`${g.first.name} · ${rel((g.first.text||"").split("\n")[0]).replace(/^\/home\/[^/]+/,"~").slice(0,60)}`:tr("tools.n",{n:g.n})+" · "+more)+(g.errs?" · "+tr("tools.err",{n:g.errs}):"");}
   function add(e){count++;
     if(e.k==="user"){const t=Date.parse(e.ts)||0;if(t-lastTurn>10*60e3)node.append(el("div",{class:"turn-time"},hm(e.ts)));lastTurn=t;
@@ -847,7 +847,7 @@ function TermView(ent,name,agent0,mode0){
     const chip=(cls,kids,fn,label)=>el("button",{type:"button",class:"ch-chip k-press "+cls,onclick:fn,"aria-label":label||null},...kids);
     row.replaceChildren(...[
       b?chip("br",[el("span",{html:ICON.git,class:"ci"}),el("span",{class:"cn"},b)],()=>openDetails(tgt,{tab:"branch",onTerm}),tr("cx.branch")+" "+b):null,
-      pr?chip("pr",[K.stateIcon(ps==="bad"?"error":ps==="run"?"working":ps==="ok"?"done":"rest",{size:14}),el("span",{class:"cn"},"#"+pr.number+(ps?" · "+tr("ch.prc."+ps):""))],()=>openDetails(tgt,{tab:"checks",onTerm}),tr("ch.pr")+" #"+pr.number):null,
+      pr?chip("pr",[K.stateIcon(ps==="bad"?"error.checks":ps==="run"?"working":ps==="ok"?"done":"rest",{size:14}),el("span",{class:"cn"},"#"+pr.number+(ps?" · "+tr("ch.prc."+ps):""))],()=>openDetails(tgt,{tab:"checks",onTerm}),tr("ch.pr")+" #"+pr.number):null,
       mode==="term"?chip("md",[el("span",{html:ICON.chat,class:"ci"}),el("span",{class:"cn"},tr("ch.chat"))],()=>setMode("chat")):chip("md",[el("span",{html:ICON.term,class:"ci"}),el("span",{class:"cn"},tr("terminal"))],onTerm)
     ].filter(Boolean))}
   /* the header follows the state of the agent, its branch and the phone subtitle */
@@ -1615,7 +1615,7 @@ function Workbench(box,target,opt){
     }
     out.push(ctxSec(tr("d.activity"),...ak));
     if(d.background&&d.background.length)out.push(ctxSec(tr("cx.bg"),el("ul",{class:"cx-bgl"},...d.background.map(b=>
-      el("li",{class:"bg-"+b.state},K.stateIcon(b.state==="running"?"working":b.state==="error"?"error":"done",{size:14,label:tr(b.state==="running"?"cx.run":b.state==="error"?"cx.error":"cx.done")}),el("span",{class:"cx-ts"},b.title),el("span",{class:"cx-tt"},tr(b.state==="running"?"cx.run":b.state==="error"?"cx.error":"cx.done")))))));
+      el("li",{class:"bg-"+b.state},K.stateIcon(b.state==="running"?"working":b.state==="error"?"error.processing":"done",{size:14,label:tr(b.state==="running"?"cx.run":b.state==="error"?"cx.error":"cx.done")}),el("span",{class:"cx-ts"},b.title),el("span",{class:"cx-tt"},tr(b.state==="running"?"cx.run":b.state==="error"?"cx.error":"cx.done")))))));
     return out}
   /* --- Cambios --- */
   async function loadDiff(path,sig){
@@ -1719,7 +1719,7 @@ function openDetailsFull(target){
 /* ---------- Details as on the design boards: Branch, Pull request with its checks, Changes, Background ----------
    One set of sections for the top of the PC panel and the phone sheet. Data: /api/context (git, github, background) and /api/changes. */
 const IC_EXT=SVG('<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',1.8);
-const CK_ST={failed:["error","ch.k.bad",0],pending:["working","ch.k.run",1],passed:["done","ch.k.ok",2]};
+const CK_ST={failed:["error.checks","ch.k.bad",0],pending:["working","ch.k.run",1],passed:["done","ch.k.ok",2]};
 const cbSec=(title,...kids)=>el("section",{class:"cb-sec"},el("h3",{},title),...kids);
 const cbBranchName=(ctx,chg)=>(chg&&chg.available&&chg.branch)||(ctx&&ctx.git&&ctx.git.branch)||"";
 function cbBranchBody(ctx,chg){
@@ -1746,7 +1746,7 @@ function cbChangesBody(chg,onFile,max){
   if(max&&chg.files.length>max)rows.push(el("button",{type:"button",class:"cb-more",onclick:()=>onFile&&onFile(null)},tr("wb.showall",{n:chg.files.length})));
   return rows}
 function cbBgBody(ctx){const bg=ctx&&ctx.background||[];if(!bg.length)return null;
-  return bg.map(b=>el("div",{class:"cb-bg bg-"+b.state},K.stateIcon(b.state==="running"?"working":b.state==="error"?"error":"done",{size:16,label:tr(b.state==="running"?"cx.run":b.state==="error"?"cx.error":"cx.done")}),
+  return bg.map(b=>el("div",{class:"cb-bg bg-"+b.state},K.stateIcon(b.state==="running"?"working":b.state==="error"?"error.processing":"done",{size:16,label:tr(b.state==="running"?"cx.run":b.state==="error"?"cx.error":"cx.done")}),
     el("span",{class:"cb-bgt"},b.title),el("span",{class:"cb-cs"},tr(b.state==="running"?"cx.run":b.state==="error"?"cx.error":"cx.done"))))}
 function cbTop(ctx,chg,onFile){
   const bg=cbBgBody(ctx);
@@ -2094,7 +2094,7 @@ function hmChecks(g){if(!g||!g.available)return null;
   else if(g.ci){st=g.ci==="success"?"ok":/fail|cancel|timed|error/.test(g.ci)?"bad":"pend";txt=tr("hm.ci")}
   else return null;
   const u=pr&&ghUrl(pr.url);
-  return el(u?"a":"span",Object.assign({class:"hm-bdg "+st},u?{href:u,target:"_blank",rel:"noopener noreferrer",onclick:e=>e.stopPropagation()}:{}),K.stateIcon(st==="ok"?"done":st==="bad"?"error":st==="pend"?"working":"rest",{size:14}),txt)}
+  return el(u?"a":"span",Object.assign({class:"hm-bdg "+st},u?{href:u,target:"_blank",rel:"noopener noreferrer",onclick:e=>e.stopPropagation()}:{}),K.stateIcon(st==="ok"?"done":st==="bad"?"error.checks":st==="pend"?"working":"rest",{size:14}),txt)}
 function hmOpenSession(s){const x=(cache?.sessions||[]).find(q=>q.id===s.id);openAny(x||{id:s.id,agent:s.agent})}
 function hmProject(p){
   const wts=p.worktrees||[];
@@ -2382,7 +2382,7 @@ function PgWork(body,ent){
       const lead=r.querySelector(".hm-lead");lead.classList.add("wk-ic");
       const ck=id==="prs"?(w.checks||{})[i.repo+"#"+i.number]:null,cs=!ck||!(ck.passed+ck.failed+ck.pending)?"":ck.failed?"bad":ck.pending?"run":"ok";
       if(id==="issues")lead.append(el("span",{class:"wk-dot","aria-hidden":"true"}));
-      else lead.append(K.stateIcon(cs==="ok"?"done":cs==="bad"?"error":cs==="run"?"working":"rest",{size:24}));
+      else lead.append(K.stateIcon(cs==="ok"?"done":cs==="bad"?"error.checks":cs==="run"?"working":"rest",{size:24}));
       if(cs)r.querySelector(".hm-rm").append(el("span",{class:"wk-ck "+cs},tr("ch.prc."+cs)));
       if(i.draft)r.querySelector(".hm-rt").after(el("span",{class:"wk-tag wk-tm"},tr("hm.draft")));
       r.append(el("span",{class:"wk-chev",html:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>',"aria-hidden":"true"}));return r};
@@ -2480,7 +2480,7 @@ function PgRepo(body,ent,root){
     const prs=mine?(w.prs||[]).filter(i=>(i.repo||"").toLowerCase()===lc):[],iss=mine?(w.issues||[]).filter(i=>(i.repo||"").toLowerCase()===lc):[],ses=sessOf(p);
     const item=(kind,i)=>{const ck=kind==="pr"?(w.checks||{})[i.repo+"#"+i.number]:null,cs=!ck||!(ck.passed+ck.failed+ck.pending)?"":ck.failed?"bad":ck.pending?"run":"ok";
       const r=el("button",{type:"button",class:"rd-row",onclick:()=>{if(dsk)pgOpenItem(slug,root,kind,i.number);else{const u=ghUrl(i.url);if(u)window.open(u,"_blank","noopener,noreferrer")}}},
-        el("span",{class:"rd-ic"},kind==="pr"?K.stateIcon(cs==="ok"?"done":cs==="bad"?"error":cs==="run"?"working":"rest",{size:24}):el("span",{class:"wk-dot","aria-hidden":"true"})),
+        el("span",{class:"rd-ic"},kind==="pr"?K.stateIcon(cs==="ok"?"done":cs==="bad"?"error.checks":cs==="run"?"working":"rest",{size:24}):el("span",{class:"wk-dot","aria-hidden":"true"})),
         el("span",{class:"rd-m"},el("b",{},i.title),el("small",{},"#"+i.number+(cs?" · "+tr("ch.prc."+cs):"")+(i.updated?" · "+tsAgo(i.updated):""))),
         el("span",{class:"wk-chev",html:pgChev,"aria-hidden":"true"}));return r};
     const sec=(id,h,n,rows,empty)=>el("section",{class:"rd-sec"+(rtab===id?" cur":""),"data-t":id},el("h2",{class:"wk-sh"},h),
