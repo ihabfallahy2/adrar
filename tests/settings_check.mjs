@@ -110,6 +110,7 @@ try {
   await click(".st-cat[data-cat=github]");
   check("GitHub shows read On and write Off", await waitFor(`/On/.test(document.querySelector('.st-gh-read')?.textContent||'')`, 4000) && /Off/.test(await txt(".st-gh-write")));
   check("GitHub environment options are read-only and say how to change them", await ev(`!document.querySelector('.st-sec[data-cat=github] input,.st-sec[data-cat=github] select')`) && /environment/.test(await txt(".st-sec[data-cat=github]")));
+  check("the sign-in card shows the adrar symbol, the connection node and the account joined by a line", await ev(`(()=>{const h=document.querySelector('.st-sec[data-cat=github] .st-gh-hero[data-state=rest]');return !!h&&h.querySelectorAll('.st-gh-end').length===2&&!!h.querySelector('.st-gh-node .k-si')&&h.querySelectorAll('.st-gh-line').length===2})()`));
   check("GitHub offers Connect GitHub, the only button, and sends nothing until pressed", await waitFor(`document.querySelectorAll('.st-sec[data-cat=github] button').length===1 && !!document.querySelector('.st-sec[data-cat=github] [data-gs=connect]')`, 4000));
 
   // ---- Server: read-only, no secrets ----
