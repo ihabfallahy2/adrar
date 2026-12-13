@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.19.0 - 2026-12-13
+
+Agents' HTML and SVG answers show as live previews in the chat, and adrar is licensed under Apache-2.0.
 
 ### Connected repositories drawn as branches (#330)
 - Once connected, the Sign in with GitHub card draws the repositories the GitHub App can see as branches of your account: alphabetical, the first 6, a lock on private ones, `owner/` in grey for repositories that are not yours, "+N more" and a last node that manages them on GitHub (it replaces the "Manage repositories" button). Clicking a repository opens it with `Adrar.openRepository`: the repository page for a known project, GitHub otherwise.
