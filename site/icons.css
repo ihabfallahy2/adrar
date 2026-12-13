@@ -128,4 +128,18 @@
 .dp .sg.on .a-glw{animation:glw 1.2s ease-in-out 1}
 .dp .sg.on .cl{opacity:.3;transition-delay:.9s}
 .dp .sg.on .snk{transform:translateY(8px);opacity:.25}
+/* error causes (#351) */
+@keyframes stl{0%{transform:rotate(0);opacity:0}6%{opacity:1}45%{transform:rotate(330deg)}52%{transform:rotate(300deg)}58%,88%{transform:rotate(312deg);opacity:1}100%{transform:rotate(312deg);opacity:0}}
+@keyframes spk{0%,9%,13%,38%,45%,100%{opacity:1;transform:translateX(0)}10%,12%{opacity:.15;transform:translateX(1px)}40%,43%{opacity:.25;transform:translateX(-1px)}}
+@keyframes dro{0%{transform:translateY(0);opacity:0}12%{opacity:1}45%,58%{transform:translateY(-20px);opacity:1}85%,100%{transform:translateY(-4px);opacity:0}}
+@keyframes gap{0%,100%{stroke-dasharray:0 8 72 8}50%{stroke-dasharray:0 13 62 13}}
+.dp .sg.on .a-stl{animation:stl 2.6s cubic-bezier(.3,0,.3,1) infinite}
+.dp .sg.on .a-spk{animation:spk 2.2s linear infinite}
+.dp .sg .fal{transform-origin:32px 54px}.dp .sg.on .fal{transform:rotate(22deg);transition:transform .9s cubic-bezier(.34,1.56,.64,1)}
+.dp .sg .xk{stroke-dasharray:32;stroke-dashoffset:32}.dp .sg.on .xk{stroke-dashoffset:0;transition-delay:.35s}
+.dp .sg.on .ul1{transform:translateX(-5px) rotate(-8deg)}.dp .sg.on .ul2{transform:translateX(5px) rotate(8deg)}
+.dp .sg.on .a-dro{animation:dro 2s cubic-bezier(.45,0,.55,1) infinite}
+.dp .sg.on .a-gap{animation:gap 2.4s cubic-bezier(.45,0,.55,1) infinite}
+.dp .sg.on .a-shk1{animation:shk 2.4s cubic-bezier(.36,.07,.19,.97) .3s 1}
+.dp .sg.on .ne{transform:rotate(90deg) scaleY(.55)}
 @media (prefers-reduced-motion:reduce){.sg *{animation:none!important;transition:none!important}}
