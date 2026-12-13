@@ -1,5 +1,36 @@
 # Changelog
 
+## Unreleased
+
+### Continue in a new chat without AI (#263)
+- The chat's more menu gains **Continue in a new chat (no AI)**, for every agent. adrar builds a draft from the chat's transcript itself, with no model call and no new network access: the original request, the last messages, the files the chat edited, the git branch (and its pull request when GitHub is on and already known) and where the old transcript is. You edit it in a sheet, then it is sent as the first message of a new chat of the same agent in the same folder. An option, off by default, closes the old chat afterwards. New endpoints `GET /api/handoff?id=` (the draft) and `POST /api/handoff` (`{id, text, close?}`).
+
+### Send a suggestion with one click (#301)
+- The suggestion chip above the message box (the agent's suggested next message) only filled the box. Settings > General > Suggestions gains a switch, off by default: "Send a suggestion with one click". When on, the chip reads "Send: ..." and a click sends it straight to the agent; Tab still only fills the box. Stored as `suggestionSend` with the shared preferences (`/api/sidebar`), so it applies on every device.
+
+## 0.15.0 - 2026-12-13
+
+Each state can use any of its animated icons, Connect GitHub works without setup and links to the app install, agents can be asked to restart what serves a change, the choice card breathes better, and web addresses in the chat are clickable.
+
+### Choose the icon of each state (#283)
+- Settings has a new Icons section with one row per state and a tile for each of its animated variants (22 more than the app shipped, from the states board), with live previews, the default marked and a "Restore defaults" button.
+- The pick is kept in the browser (`adrar.si`) and applies at once to every symbol of that state. `AdrarUI.stateIcon` gains `variants`, `choice`, `choose`, `reset` and a `variant` option; existing calls are unchanged.
+
+### GitHub App defaults (#297)
+- Connect GitHub works out of the box: the public client id and slug of the adrar GitHub App (`adrar-app`) are the defaults. `ADRAR_GITHUB_CLIENT_ID` and `ADRAR_GITHUB_APP_SLUG` still override them.
+
+### Install link for the GitHub App (#289)
+- After connecting, Settings > GitHub shows "Choose repositories" (a link to install the GitHub App) when the app is not installed for you yet, and "Manage repositories" otherwise. adrar checks the installations with `GET /user/installations`, cached 30 seconds. `GET /api/gh/auth` gains `installed` and `install_url`; new option `ADRAR_GITHUB_APP_SLUG`.
+
+### Restart after a change (#285)
+- Settings > Rules gains a switch, off by default: "Ask agents to restart what serves a finished change". When on, one rule is added to what every agent receives ("After you finish a change the user asked for, restart whatever serves it..."), so changes become visible without asking. It applies to sessions that start afterwards; adrar itself runs nothing. Stored as `restart` in `rules.json`; `POST /api/rules` accepts `{"scope": "restart", "on": true|false}`.
+
+### Choice card spacing (#279)
+- The choice card ("Waiting for you") breathes better when questions or option descriptions are long: more padding and space between options, a clear gap between an option's title and its description, and the number stays on the first line.
+
+### Clickable web addresses in chat messages (#299)
+- A bare `http(s)://` address in a message is now a link, and so is an inline code span that is exactly one address (it keeps its code style), such as `https://github.com/login/device` in sign-in instructions. Trailing punctuation and a closing parenthesis the address did not open stay outside the link. Links open in a new tab; code blocks are unchanged.
+
 ## 0.14.0 - 2026-12-13
 
 My work loads in milliseconds, Home shows the decisions agents leave for you, adrar can sign in to GitHub with its own token, the UI uses the state symbols everywhere, and the site gains an Icons chapter.
@@ -7,15 +38,6 @@ My work loads in milliseconds, Home shows the decisions agents leave for you, ad
 ### My work loads at once (#273, #275)
 - My work ran its three GitHub searches and then one request per pull request for its checks one after another: about 10 s with ten open pull requests. They now run in parallel (about 2.4 s).
 - The last good result is kept in the state directory (`mywork.json`, 0600) and served right away after a restart, then refreshed in the background as before; before, every restart meant waiting for GitHub again. Errors are never saved.
-
-### Restart after a change (#285)
-- Settings > Rules gains a switch, off by default: "Ask agents to restart what serves a finished change". When on, one rule is added to what every agent receives ("After you finish a change the user asked for, restart whatever serves it..."), so changes become visible without asking. It applies to sessions that start afterwards; adrar itself runs nothing. Stored as `restart` in `rules.json`; `POST /api/rules` accepts `{"scope": "restart", "on": true|false}`.
-
-### Install link for the GitHub App (#289)
-- After connecting, Settings > GitHub shows "Choose repositories" (a link to install the GitHub App) when the app is not installed for you yet, and "Manage repositories" otherwise. adrar checks the installations with `GET /user/installations`, cached 30 seconds. `GET /api/gh/auth` gains `installed` and `install_url`; new option `ADRAR_GITHUB_APP_SLUG`.
-
-### Choice card spacing (#279)
-- The choice card ("Waiting for you") breathes better when questions or option descriptions are long: more padding and space between options, a clear gap between an option's title and its description, and the number stays on the first line.
 
 ### Pending decisions on Home (#284)
 - An idle agent that ends its turn with a suggested next step (the ghost text of its input box) now appears in "Needs your attention" on Home as a decision for you, with **Now** (opens the session), **Later** (moves it to a "Later" section that survives restarts) and **Dismiss** (a different suggestion in the same session shows again). A session can also be marked by hand from its menu.
@@ -26,27 +48,12 @@ My work loads in milliseconds, Home shows the decisions agents leave for you, ad
 - Settings > GitHub gains "Connect GitHub": the OAuth device flow of a GitHub App. adrar shows a short code, you approve it at github.com/login/device, and adrar keeps its own token (0600, in the state directory) and gives it to `gh` as `GH_TOKEN`. Without it `gh` keeps using your own login, so existing setups do not change. Disconnect removes the token.
 - Opt-in and explicit: it needs `ADRAR_GITHUB=1`, nothing is sent to GitHub until you press Connect, and write actions keep their confirmation. New option `ADRAR_GITHUB_CLIENT_ID` (a public client id) selects the GitHub App; new endpoints `GET /api/gh/auth` and `POST /api/gh/auth/start|poll|disconnect`.
 
-## Unreleased
-
-### Continue in a new chat without AI (#263)
-- The chat's more menu gains **Continue in a new chat (no AI)**, for every agent. adrar builds a draft from the chat's transcript itself, with no model call and no new network access: the original request, the last messages, the files the chat edited, the git branch (and its pull request when GitHub is on and already known) and where the old transcript is. You edit it in a sheet, then it is sent as the first message of a new chat of the same agent in the same folder. An option, off by default, closes the old chat afterwards. New endpoints `GET /api/handoff?id=` (the draft) and `POST /api/handoff` (`{id, text, close?}`).
-
-### Send a suggestion with one click (#301)
-- The suggestion chip above the message box (the agent's suggested next message) only filled the box. Settings > General > Suggestions gains a switch, off by default: "Send a suggestion with one click". When on, the chip reads "Send: ..." and a click sends it straight to the agent; Tab still only fills the box. Stored as `suggestionSend` with the shared preferences (`/api/sidebar`), so it applies on every device.
-
-### GitHub App defaults (#297)
-- Connect GitHub works out of the box: the public client id and slug of the adrar GitHub App (`adrar-app`) are the defaults. `ADRAR_GITHUB_CLIENT_ID` and `ADRAR_GITHUB_APP_SLUG` still override them.
-
 ### State symbols where the UI used spinners, dots and text (#280)
 - The tool-call spinner and the list and project loading texts use the `loading` symbol; the typing indicator uses `working`.
 - Blocked-action prompts use `permission`; a session also open in a terminal shows `openOnPC`; attachment progress shows `uploading`; the next run of an automation shows `scheduled`.
 - The terminal disconnected banner and the offline error use `offline`; the "retrying" line uses `reconnecting`.
 - Background tasks drop their hand-drawn check, cross and stop for `done`, `error` and `paused`.
 - `closed` has no moment in the UI yet and stays unused.
-
-### Choose the icon of each state (#283)
-- Settings has a new Icons section with one row per state and a tile for each of its animated variants (22 more than the app shipped, from the states board), with live previews, the default marked and a "Restore defaults" button.
-- The pick is kept in the browser (`adrar.si`) and applies at once to every symbol of that state. `AdrarUI.stateIcon` gains `variants`, `choice`, `choose`, `reset` and a `variant` option; existing calls are unchanged.
 
 ### Icons chapter on the site (#276)
 - The documentation (English and Spanish) gains an "Icons" chapter that lists the 15 states with all 37 animated variants of the states board, in light and dark, marks the variant adrar uses and can show the resting symbol or every icon in its state.
