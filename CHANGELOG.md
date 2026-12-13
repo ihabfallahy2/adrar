@@ -28,6 +28,9 @@ My work loads in milliseconds, Home shows the decisions agents leave for you, ad
 
 ## Unreleased
 
+### Send a suggestion with one click (#301)
+- The suggestion chip above the message box (the agent's suggested next message) only filled the box. Settings > General > Suggestions gains a switch, off by default: "Send a suggestion with one click". When on, the chip reads "Send: ..." and a click sends it straight to the agent; Tab still only fills the box. Stored as `suggestionSend` with the shared preferences (`/api/sidebar`), so it applies on every device.
+
 ### GitHub App defaults (#297)
 - Connect GitHub works out of the box: the public client id and slug of the adrar GitHub App (`adrar-app`) are the defaults. `ADRAR_GITHUB_CLIENT_ID` and `ADRAR_GITHUB_APP_SLUG` still override them.
 
