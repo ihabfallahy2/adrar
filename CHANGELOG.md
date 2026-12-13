@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### The website deploys with every release (#340)
+- The Pages workflow runs on every push to `main`, so the website and its Releases page follow each release without a manual deploy; it can still be started by hand. A failed deploy is retried once after a minute, since GitHub Pages sometimes fails a deploy that succeeds on the next try. Why: the site was deployed by hand from `develop` and fell behind after releases.
+
 ### Preview the HTML files an agent writes (#339)
 - When an agent writes or edits an `.html` file, the chat shows a **Preview** button under that group of actions (visible with the actions folded). It opens the large preview with the page loaded from its own folder, so style sheets, scripts (modules included), images and `fetch()` of its own files work, plus **Open in a new tab**. Why: agents often write a demo to disk with its assets, which a chat block cannot show.
 - `POST /api/preview` (`{path, cwd?}`) returns `/preview/<key>/<name>`. The key is random, kept in memory for 12 hours (64 at most) and reads only the file's folder (never the home folder itself or `/`): no dot-files or dot-folders, no `..`, nothing outside once links are resolved. Under `/preview/` the key is the only credential (no cookie or token read or set; the Host check stays), and every response carries `Content-Security-Policy: sandbox allow-scripts`, `nosniff`, `no-referrer` and `no-store`, so the page has an opaque origin even in its own tab. For its module scripts and `fetch()` to work from that origin, `GET /preview/` accepts `Origin: null` and answers `Access-Control-Allow-Origin: *`; every other path keeps its Origin rules.
