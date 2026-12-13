@@ -387,8 +387,10 @@ function termRow(t){
     el("span",{class:"k-t"},el("b",{},trName(t)),el("small",{},agentLabel(t.agent)+" · "+short(t.cwd)),st),
     el("span",{class:"tr"},el("span",{class:"tm"},ago(t.created),el("span",{html:ICON.chev,style:"display:grid;color:var(--k-label3)"})),bgBadge(bgRun(t.bg))));
   return row}
+const IC_PEND=SVG('<path d="M12 8v5M12 16.5h.01"/><circle cx="12" cy="12" r="9"/>',1.8);
 const termMenu=t=>[{label:tr("open"),icon:"bubble",onTap:()=>openTerm(t,"chat")},{label:tr("m.term"),icon:ICON.term,onTap:()=>openTerm(t,"term")},
-  {label:tr("m.copycmd"),icon:ICON.pc,onTap:()=>copyAttach(t.name)},"-",{label:tr("m.kill"),icon:ICON.power,destructive:true,onTap:()=>killTerm(t)}];
+  {label:tr("m.copycmd"),icon:ICON.pc,onTap:()=>copyAttach(t.name)},
+  {label:tr(pendMap()[t.name]?.manual&&pendMap()[t.name].state!=="off"?"pd.unmark":"pd.mark"),icon:IC_PEND,onTap:()=>pendMark(t)},"-",{label:tr("m.kill"),icon:ICON.power,destructive:true,onTap:()=>killTerm(t)}];
 function sessRow(s,timeFn){
   const pv0=srv(s.preview||""),hasAtt=/\[(?:Attachments|Adjuntos)/.test(pv0);
   const prev=pv0?clean(pv0.replace(/\s*\[(?:Attachments|Adjuntos)[\s\S]*$/,"")+(hasAtt?"  📎":"")):"";
@@ -1999,6 +2001,15 @@ function hmCard(t,kind){
     el("span",{class:"hm-main"},el("span",{class:"hm-ct"},el("span",{class:"hm-rt",title},title),wait?el("span",{class:"hm-tag"},tr("si.waiting")):null,auto),sub),
     wait?el("button",{class:"hm-reply",type:"button",onclick:e=>{e.stopPropagation();go()}},tr("hm.reply")):null);
   return r}
+/* a pending decision: what the agent suggests, with Now (open the session), Later and Dismiss */
+function pendCard(it){const t=it.t,later=it.state==="later",title=trName(t);
+  const btn=(cls,key,fn)=>el("button",{class:cls,type:"button","data-pend":key,onclick:e=>{e.stopPropagation();fn()}},tr("pd."+key));
+  return el("div",{class:"hm-cd hm-wait hm-pend","data-pend-of":t.name,role:"button",tabindex:"0",onclick:e=>{if(e.target.closest("a,button"))return;openTerm(t)},
+      onkeydown:e=>{if((e.key==="Enter"||e.key===" ")&&e.target===e.currentTarget){e.preventDefault();openTerm(t)}}},
+    el("span",{class:"hm-st"},K.stateIcon("waiting",{size:44})),
+    el("span",{class:"hm-main"},el("span",{class:"hm-ct"},el("span",{class:"hm-rt",title},title),el("span",{class:"hm-tag"},tr("pd.tag"))),
+      it.text?el("span",{class:"hm-line"},it.text):null),
+    el("span",{class:"hm-pa"},btn("hm-reply","now",()=>openTerm(t)),later?null:btn("hm-pb","later",()=>pendSet(it,"later")),btn("hm-pb","dismiss",()=>pendSet(it,it.manual?null:"off"))))}
 function hmChecks(g){if(!g||!g.available)return null;
   const pr=g.pr;let st="",txt="";
   if(pr){const c=pr.checks||{};st=c.failed?"bad":c.pending?"pend":(c.passed?"ok":"");txt="#"+pr.number+(pr.draft?" · "+tr("hm.draft"):"")}
@@ -2033,14 +2044,15 @@ function hmItem(it,kind){
 function hmEmpty(){return el("aside",{class:"hm-sec hm-empty"},el("div",{class:"hm-sh"},el("h2",{},tr("hm.emptyh"))),
   el("div",{class:"hm-ec"},K.stateIcon("free",{size:72}),el("span",{class:"hm-tf","aria-hidden":"true"},"ⴰ"),el("span",{class:"hm-et"},tr("hm.idle")),el("span",{class:"hm-ed"},tr("hm.empty.t"))))}
 function hmPaint(){const E=HM.els;if(!E||!cache||!hmShown())return;
-  const d=cache,att=d.terminals.filter(wants),run=d.terminals.filter(t=>!wants(t)&&(t.working||bgRun(t.bg)>0));
+  const d=cache,att=d.terminals.filter(wants),pend=pendItems(d),pnow=pend.filter(x=>x.state==="open"),plater=pend.filter(x=>x.state==="later"),run=d.terminals.filter(t=>!wants(t)&&(t.working||bgRun(t.bg)>0));
   const recent=d.sessions.filter(s=>s.kind==="interactive").slice(0,8);
   const key=JSON.stringify([hmGreet(),hmStatus(),att.map(t=>[t.name,trName(t),agentSummary(t).text,t.automation]),run.map(t=>[t.name,trName(t),agentSummary(t).text,bgDur(t.created),t.automation]),
-    HM.proj,recent.map(s=>[s.id,s.title,ago(s.mtime),s.live])]);
+    HM.proj,recent.map(s=>[s.id,s.title,ago(s.mtime),s.live]),pend.map(x=>[x.t.name,trName(x.t),x.text,x.state])]);
   if(key===HM.key)return;HM.key=key;
   E.head.querySelector("h1").textContent=hmGreet();E.head.querySelector("p").textContent=hmStatus();
   const out=[];
-  if(att.length)out.push(hmSec(tr("hm.attn"),el("div",{class:"hm-rows hm-cards"},...att.map(t=>hmCard(t,"wait"))),"hm-attn"));
+  if(att.length||pnow.length)out.push(hmSec(tr("hm.attn"),el("div",{class:"hm-rows hm-cards"},...att.map(t=>hmCard(t,"wait")),...pnow.map(pendCard)),"hm-attn"));
+  if(plater.length)out.push(hmSec(tr("pd.later"),el("div",{class:"hm-rows hm-cards"},...plater.map(pendCard)),"hm-later",{n:plater.length}));
   if(run.length)out.push(hmSec(tr("hm.run"),el("div",{class:"hm-rows hm-cards hm-runs"},...run.map(t=>hmCard(t,"run"))),"hm-runsec"));
   const pj=HM.proj?.projects||[];
   const proj=hmSec(tr("hm.proj"),pj.length?el("div",{class:"hm-grid hm-pg"},...pj.map(hmProject)):el("p",{class:"hm-mut"},...(HM.proj?[tr("hm.noproj")]:[el("span",{class:"ld"},K.stateIcon("loading",{size:14}),tr("loading"))])),"hm-projsec");
@@ -2058,8 +2070,24 @@ function dskGroup(sec){const n=Math.round((()=>{const a=new Date();a.setHours(0,
 /* Barra lateral: preferencias locales en localStorage (adrar.sb*) y las compartidas (nombres, fijadas, ocultas) en el servidor (/api/sidebar). */
 const SB_AGENTS=["claude","codex","gemini"];
 const sbPrefs=()=>(cache&&cache.sidebar)||{names:{},pinned:[],hidden:[]};
-function sbSave(patch){const cur=sbPrefs();if(cache)cache.sidebar=Object.assign(cur,patch);dskKey="";dskPaint();ROOT.hist.render(cache,true);
-  api("/api/sidebar",patch).then(r=>{if(cache)cache.sidebar=r;dskKey="";dskPaint();ROOT.hist.render(cache,true)}).catch(e=>toast(e.message,true))}
+function sbSave(patch){const cur=sbPrefs();if(cache)cache.sidebar=Object.assign(cur,patch);dskKey="";dskPaint();ROOT.hist.render(cache,true);HM.key="";hmPaint();
+  return api("/api/sidebar",patch).then(r=>{if(cache)cache.sidebar=r;dskKey="";dskPaint();ROOT.hist.render(cache,true);HM.key="";hmPaint()}).catch(e=>toast(e.message,true))}
+/* Decisions the agent leaves for you (Home): an idle agent that ends its turn with a suggested next step (the ghost text of its
+   input box), or a session you marked by hand. state: open (Needs your attention), later (Later) or off (dismissed: a different
+   suggestion in the same terminal shows again). The automatic detection is a setting; marks made by hand always show. */
+const pendMap=()=>sbPrefs().pending||{};
+const pendAuto=()=>sbPrefs().pendingAuto!==false;
+function pendItems(d){const m=pendMap(),out=[];
+  for(const t of d.terminals){if(t.dead||wants(t)||t.working||bgRun(t.bg)>0)continue;
+    const e=m[t.name],sg=(t.live&&t.live.suggestion)||"";
+    if(e&&e.manual&&e.state!=="off")out.push({t,text:e.text||sg,state:e.state,manual:true});
+    else if(pendAuto()&&sg&&!(e&&e.text===sg&&e.state==="off"))out.push({t,text:sg,state:e&&e.text===sg&&e.state==="later"?"later":"open",manual:false})}
+  return out}
+const pendSet=(it,state)=>{const m=Object.assign({},pendMap());
+  if(state===null)delete m[it.t.name];else m[it.t.name]={state,text:it.text||"",manual:it.manual};
+  return sbSave({pending:m})};
+const pendMark=t=>{const m=pendMap(),on=m[t.name]&&m[t.name].manual&&m[t.name].state!=="off";
+  return pendSet({t,text:(t.live&&t.live.suggestion)||"",manual:true},on?null:"open")};
 const sbToggle=(key,id)=>{const l=sbPrefs()[key];return l.includes(id)?l.filter(x=>x!==id):[id,...l]};
 const sbSeen=()=>store.get("seen",null);
 function sbRename(s){

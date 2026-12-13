@@ -20,6 +20,38 @@
   const card = (...kids) => el("div", { class: "st-card" }, ...kids);
   const info = () => ST.info ? Promise.resolve(ST.info) : api("/api/settings").then(d => (ST.info = d));
   /* a block whose content needs the server facts: shows a placeholder, then fills in */
+  /* Sign in with GitHub (device flow): the user code is typed at github.com; the device code never reaches the page */
+  const ghSignIn = () => {
+    const box = el("div", { class: "st-gs" }); let timer = null, alive = true;
+    const stop = () => { alive = false; clearTimeout(timer); };
+    const note = (k, v) => el("p", { class: "st-p st-note", "data-gs": k }, v);
+    const paint = (s, flow, msg) => {
+      if (!box.isConnected && box.dataset.on) return stop();
+      box.dataset.on = "1";
+      const kids = [];
+      if (!s.enabled) kids.push(note("off", tr("set.gs.off")));
+      else if (!s.configured) kids.push(note("cfg", tr("set.gs.cfg")));
+      else if (flow) kids.push(el("p", { class: "st-p" }, tr("set.gs.step")),
+        el("div", { class: "st-gs-code", "data-gs": "code" }, flow.user_code),
+        el("div", { class: "st-gs-act" }, el("a", { class: "k-btn k-press", href: flow.verification_uri, target: "_blank", rel: "noopener noreferrer" }, tr("set.gs.open")),
+          el("button", { class: "k-btn k-gray k-press", type: "button", onclick: () => { stop(); api("/api/gh/auth/disconnect", {}).catch(() => {}).then(load); } }, tr("set.gs.cancel"))),
+        note("wait", tr("set.gs.wait")));
+      else if (s.connected) kids.push(row(tr("set.gs.as"), s.login || "—", "st-gs-login"),
+        el("div", { class: "st-gs-act" }, el("button", { class: "k-btn k-gray k-press", type: "button", "data-gs": "disconnect", onclick: () => api("/api/gh/auth/disconnect", {}).then(load).catch(e => paint(s, null, e.message)) }, tr("set.gs.disc"))),
+        note("rev", tr("set.gs.revoke")));
+      else kids.push(s.expired ? note("exp", tr("set.gs.expired")) : null, el("p", { class: "st-p" }, tr("set.gs.why")),
+        el("div", { class: "st-gs-act" }, el("button", { class: "k-btn k-press", type: "button", "data-gs": "connect", onclick: start }, tr("set.gs.connect"))), note("net", tr("set.gs.net")));
+      if (msg) kids.push(el("p", { class: "st-p st-err", role: "alert" }, msg));
+      box.replaceChildren(...kids.filter(Boolean));
+    };
+    const load = () => { alive = true; return api("/api/gh/auth").then(s => { paint(s); }).catch(() => box.replaceChildren(el("p", { class: "wk-mut" }, tr("set.failed")))); };
+    const poll = (s, flow, iv) => { timer = setTimeout(() => { if (!alive) return; api("/api/gh/auth/poll", {}).then(r => {
+      if (!alive) return; if (r.status === "pending") return poll(s, flow, (r.interval || iv)); stop();
+      if (r.status === "connected") return load(); load().then(() => paint(Object.assign({}, s), null, T(r.status === "denied" ? "set.gs.denied" : "set.gs.timeout"))); }).catch(e => { stop(); paint(s, null, e.message); }); }, iv * 1000); };
+    const start = () => api("/api/gh/auth/start", {}).then(flow => { alive = true; api("/api/gh/auth").then(s => { paint(s, flow); poll(s, flow, flow.interval || 5); }); })
+      .catch(e => api("/api/gh/auth").then(s => paint(s, null, e.message)));
+    load(); return box;
+  };
   const withInfo = fn => { const box = el("div", { class: "st-fill" }, el("p", { class: "wk-mut" }, tr("set.loading")));
     info().then(d => box.replaceChildren(fn(d))).catch(() => box.replaceChildren(el("p", { class: "wk-mut" }, tr("set.failed")))); return box; };
   const refreshAgents = () => api("/api/agents").then(d => { if (typeof setAgentCatalog === "function") setAgentCatalog(d.agents); return d.agents; }).catch(() => AGENT_CATALOG);
@@ -33,6 +65,11 @@
     const cats = [
       { id: "general", title: T("set.c.general"), blocks: [
         { id: "language", title: T("set.lang"), keys: [T("set.auto")], render: () => card(langRow()) },
+        { id: "pending", title: T("set.pd.t"), keys: [T("set.pd.auto"), T("set.pd.t")], render: () => {
+          const sw = el("button", { class: "k-sw", type: "button", role: "switch", "data-set": "pendingAuto", "aria-label": T("set.pd.auto") });
+          const paint = () => { const on = pendAuto(); sw.classList.toggle("k-on", on); sw.setAttribute("aria-checked", String(on)); };
+          sw.addEventListener("click", () => { sbSave({ pendingAuto: !pendAuto() }); paint(); }); paint();
+          return card(el("p", { class: "st-p" }, T("set.pd.sub")), el("div", { class: "st-row" }, el("span", { class: "st-rl" }, T("set.pd.auto")), sw)); } },
         { id: "about", title: T("set.about.t"), keys: [T("set.version"), "adrar"], render: () => card(el("p", { class: "st-p" }, T("set.about")), withInfo(d => row(T("set.version"), d.version, "st-version"))) }] },
       { id: "agents", title: T("set.c.agents"), blocks: [
         { id: "installed", title: T("set.ag.t"), keys: [T("set.ag.cmd"), T("set.ag.inst"), ...AGENT_CATALOG.flatMap(a => [a.label, a.command])], render: () => {
@@ -48,7 +85,8 @@
       { id: "rules", title: T("set.c.rules"), intro: T("rl.sec.sub"), blocks: window.rulesSettingsBlocks ? window.rulesSettingsBlocks() : [] },
       { id: "automations", title: T("set.c.auto"), blocks: [{ id: "runners", title: T("rn.title"), keys: [T("rn.add"), T("rn.url"), T("rn.token")], render: () => card(auRunnersSection()) }] },
       { id: "github", title: T("set.c.github"), blocks: [{ id: "github", title: T("set.gh.t"), keys: ["ADRAR_GITHUB", "ADRAR_GITHUB_WRITE", "gh"], render: () => card(withInfo(d => el("div", {},
-        row(T("set.gh.read"), yn(d.github.enabled), "st-gh-read"), row(T("set.gh.write"), yn(d.github.write), "st-gh-write"), el("p", { class: "st-p st-note" }, T("set.gh.how"))))) }] },
+        row(T("set.gh.read"), yn(d.github.enabled), "st-gh-read"), row(T("set.gh.write"), yn(d.github.write), "st-gh-write"), el("p", { class: "st-p st-note" }, T("set.gh.how"))))) },
+        { id: "ghsign", title: T("set.gs.t"), keys: [T("set.gs.t"), T("set.gs.connect"), "login", "device"], render: () => card(ghSignIn()) }] },
       { id: "server", title: T("set.c.server"), blocks: [
         { id: "server", title: T("set.sv.t"), keys: [T("set.sv.host"), T("set.sv.port"), T("set.sv.hosts"), "ADRAR_ALLOWED_HOSTS", "ADRAR_TRUST_PROXY", "token", "cookie"], render: () => card(withInfo(d => { const s = d.server; return el("div", {},
           row(T("set.sv.host"), s.host, "st-host"), row(T("set.sv.port"), String(s.port), "st-port"), row(T("set.sv.loop"), T(s.loopback ? "set.yes" : "set.no")),

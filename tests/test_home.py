@@ -178,6 +178,36 @@ esac
         self.m.mywork_info()
         self.assertEqual(len((self.tmp / "q.log").read_text().splitlines()), n)   # cached
 
+    def test_mywork_saved_across_restart(self):
+        os.environ["ADRAR_GITHUB"] = "1"
+        self.gh()
+        self.m.mywork_info()
+        self.settled()
+        self.assertEqual(oct(self.m.MYWORK_FILE.stat().st_mode & 0o777), "0o600")
+        saved = json.loads(self.m.MYWORK_FILE.read_text())
+        saved["t"] = 1                                      # saved long ago
+        self.m.MYWORK_FILE.write_text(json.dumps(saved))
+        self.m._mywork.update(t=0, val=None, busy=False)   # a new server process
+        d = self.m.mywork_info()
+        self.assertFalse(d.get("loading"))                  # the saved result, at once
+        self.assertEqual(d["prs"][0]["number"], 5)
+        self.assertTrue(d["refreshing"])                    # and refreshed in the background
+        for _ in range(100):
+            if not self.m._mywork["busy"]:
+                break
+            time.sleep(0.05)
+        self.assertGreater(self.m._mywork["t"], 1)
+
+    def test_mywork_error_not_saved(self):
+        os.environ["ADRAR_GITHUB"] = "1"
+        self.gh(fail=True)
+        self.m.mywork_info()
+        for _ in range(100):
+            if self.m.mywork_info().get("reason") == "error":
+                break
+            time.sleep(0.05)
+        self.assertFalse(self.m.MYWORK_FILE.exists())
+
     def test_mywork_error(self):
         os.environ["ADRAR_GITHUB"] = "1"
         self.gh(fail=True)
