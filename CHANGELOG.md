@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Apache License 2.0 (#327)
+- adrar is now licensed under the Apache License 2.0: `LICENSE` holds the unmodified text and `NOTICE` the copyright line ("the adrar contributors") and the bundled xterm.js. The README gains a License section, `CONTRIBUTING.md` says contributions come under the same license, and the FAQ (English and Spanish) answers the license question, which said "To be announced". Why: the repository is public, and without a license its code could not be reused; Apache-2.0 adds a patent grant, covers contributions without a separate agreement and gives no rights to the adrar name or brand.
+- The README's Tests section, cut off by an earlier edit together with the start of "Third-party software", is restored.
+
 ## 0.18.0 - 2026-12-13
 
 The Connect GitHub card draws the connection between adrar and your GitHub account.
