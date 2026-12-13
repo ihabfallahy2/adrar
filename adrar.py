@@ -32,6 +32,7 @@ import ssl
 import subprocess
 import sys
 import threading
+from concurrent.futures import ThreadPoolExecutor
 import struct
 import termios
 import tempfile
@@ -2389,22 +2390,27 @@ def mywork_fetch():
         return {"available": False, "reason": "gh-missing"}
     fields = "number,title,repository,url,updatedAt,isDraft"
     out = {"available": True}
+
+    def search(q):
+        key, args = q
+        f = fields if key != "issues" else "number,title,repository,url,updatedAt"
+        rows = gh_json([*args, "--json", f, "--limit", "10"]) or []
+        return key, [i for i in map(mywork_item, rows) if i][:10]
+
+    def checks(i):
+        try:
+            d = gh_json(["pr", "view", str(i["number"]), "-R", i["repo"], "--json", "statusCheckRollup"])
+        except GhError:
+            return None   # a failure just leaves that PR without checks
+        if isinstance(d, dict) and isinstance(d.get("statusCheckRollup"), list):
+            return f"{i['repo']}#{i['number']}", gh_checks(d["statusCheckRollup"])
+        return None
+
     try:
-        for key, args in MYWORK_QUERIES:
-            f = fields if key != "issues" else "number,title,repository,url,updatedAt"
-            rows = gh_json([*args, "--json", f, "--limit", "10"]) or []
-            out[key] = [i for i in map(mywork_item, rows) if i][:10]
-        # checks of my own pull requests (a separate map keyed "owner/repo#n", so the items keep their shape); a failure just leaves a PR without it
-        out["checks"] = {}
-        for i in out.get("prs", []):
-            if not i["repo"]:
-                continue
-            try:
-                d = gh_json(["pr", "view", str(i["number"]), "-R", i["repo"], "--json", "statusCheckRollup"])
-            except GhError:
-                continue
-            if isinstance(d, dict) and isinstance(d.get("statusCheckRollup"), list):
-                out["checks"][f"{i['repo']}#{i['number']}"] = gh_checks(d["statusCheckRollup"])
+        # the searches and then the checks of my own pull requests run in parallel (a separate map keyed "owner/repo#n", so the items keep their shape)
+        with ThreadPoolExecutor(max_workers=6) as ex:
+            out.update(ex.map(search, MYWORK_QUERIES))
+            out["checks"] = dict(r for r in ex.map(checks, [i for i in out.get("prs", []) if i["repo"]]) if r)
     except GhError as e:
         return {"available": False, "reason": "error", "message": str(e)[:160]}
     return out
