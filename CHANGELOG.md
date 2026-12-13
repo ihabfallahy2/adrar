@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.22.0 - 2026-12-14
+
+The error symbol says what failed: processing, checks, connection or authentication, each with its own animated variants.
 
 ### Error icons by cause (#351)
 - The error symbol now says what failed: **processing error** (a tool, background task or automation failed), **checks failed** (tests, CI or pull request checks), **connection error** (a request to an outside service) and **authentication error** (expired session, access denied). Each cause has three animated variants of its own, chosen in Settings → Icons and listed on the website's Icons page. Why: the three error variants read as different kinds of failure while they were only visual alternatives of one state.
