@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Choose the icon of each state (#283)
+- Settings has a new Icons section with one row per state and a tile for each of its animated variants (22 more than the app shipped, from the states board), with live previews, the default marked and a "Restore defaults" button.
+- The pick is kept in the browser (`adrar.si`) and applies at once to every symbol of that state. `AdrarUI.stateIcon` gains `variants`, `choice`, `choose`, `reset` and a `variant` option; existing calls are unchanged.
+
 ### Icons chapter on the site (#276)
 - The documentation (English and Spanish) gains an "Icons" chapter that lists the 15 states with all 37 animated variants of the states board, in light and dark, marks the variant adrar uses and can show the resting symbol or every icon in its state.
 

@@ -66,8 +66,19 @@ try {
   check("the gear is marked as current", await ev(`document.querySelector('.tb-gear').classList.contains('on')`));
   check("no section tab is marked while in Settings", await cnt("#top .tb-tab.on") === 0);
   check("the gear icon has a size", await ev(`(()=>{const r=document.querySelector('.tb-gear svg').getBoundingClientRect();return r.width>=12&&r.height>=12})()`));
-  check("categories", await cats() === "general,agents,rules,automations,github,server,shortcuts", await cats());
+  check("categories", await cats() === "general,icons,agents,rules,automations,github,server,shortcuts", await cats());
   await shot("settings-general.png");
+  // ---- icons: pick the animated variant of a state ----
+  await click('.st-cat[data-cat=icons]');
+  check("Icons lists every state with its variants", await waitFor(`document.querySelectorAll('.st-ic').length===15&&document.querySelectorAll('.st-ico').length===37`, 4000));
+  check("the default variant of each state is the one selected", await ev(`[...document.querySelectorAll('.st-ic')].every(r=>r.querySelectorAll('.st-ico.on').length===1)&&document.querySelector('.st-ic[data-state=working] .st-ico.on').dataset.variant==='breathing'`));
+  await ev(`localStorage.removeItem('adrar.si')`);
+  check("picking a variant stores it and marks it", await ev(`(()=>{document.querySelector('.st-ic[data-state=working] .st-ico[data-variant=ripples]').click();return JSON.parse(localStorage.getItem('adrar.si')).working==='ripples'&&document.querySelector('.st-ic[data-state=working] .st-ico[data-variant=ripples]').getAttribute('aria-checked')==='true'&&AdrarUI.stateIcon.choice('working')==='ripples'})()`));
+  check("symbols of that state use the new variant right away", await ev(`(()=>{const e=AdrarUI.stateIcon('working');document.body.append(e);const r=!!e.querySelector('.sv-a-png');e.remove();return r})()`));
+  check("the previews keep their own variant", await ev(`!!document.querySelector('.st-ic[data-state=working] .st-ico[data-variant=breathing] .k-si .si-bre')`));
+  await shot("settings-icons.png");
+  check("Restore defaults clears the pick", await ev(`(()=>{document.querySelector('.st-icr').click();return localStorage.getItem('adrar.si')===null&&AdrarUI.stateIcon.choice('working')==='breathing'})()`));
+  await click('.st-cat[data-cat=general]');
   const home = async () => { await click(".tb-tab[data-tb=agents]"); return waitFor(`!document.querySelector('.st-cat')`, 5000); };   // the closed page leaves the DOM after its transition
   check("home is shown again", await home());
   await key(",", { code: "Comma", ctrlKey: true });
@@ -116,7 +127,7 @@ try {
   await setInput(".st-q", "zzzz-nothing");
   check("search with no match shows an empty state", await cnt(".st-empty") === 1 && await cnt(".st-cat") === 0);
   await setInput(".st-q", "");
-  check("clearing the search restores the categories", await cnt(".st-cat") === 7);
+  check("clearing the search restores the categories", await cnt(".st-cat") === 8);
 
   // ---- shortcuts window ----
   await click(".st-cat[data-cat=shortcuts]"); await ev(`document.querySelector('.st-keys').focus()`); await click(".st-keys");
@@ -125,7 +136,7 @@ try {
   check("focus moves into the window", await ev(`document.activeElement===document.querySelector('.kb-win')`));
   await shot("shortcuts-window.png");
   await key("Escape", { code: "Escape" });
-  check("Esc closes the window and returns focus", await cnt(".kb-win") === 0 && await ev(`document.activeElement&&document.activeElement.classList.contains('st-keys')`) && await cnt(".st-cat") === 7);
+  check("Esc closes the window and returns focus", await cnt(".kb-win") === 0 && await ev(`document.activeElement&&document.activeElement.classList.contains('st-keys')`) && await cnt(".st-cat") === 8);
   await ev(`document.activeElement&&document.activeElement.blur()`);
   await key("?", { code: "Slash", shiftKey: true });
   check("? opens the window", await waitFor(`document.querySelector('.kb-win')`, 3000));
@@ -154,16 +165,16 @@ try {
 
   // ---- extension API ----
   const bad = await ev(`[Adrar.registerSettingsSection(), Adrar.registerSettingsSection({id:"x"}), Adrar.registerSettingsSection({id:"rules",title:"T",render(){}}), Adrar.registerSettingsSection({id:"bad id",title:"T",render(){}}), Adrar.registerSettingsSection({id:"nt",render(){}})]`);
-  check("invalid sections are rejected without throwing", bad.every(x => x === null) && await cnt(".st-cat") === 7, JSON.stringify(bad));
+  check("invalid sections are rejected without throwing", bad.every(x => x === null) && await cnt(".st-cat") === 8, JSON.stringify(bad));
   await ev(`window.__h=Adrar.registerSettingsSection({id:"acme",title:"Acme tools",render(c){c.textContent="hello from acme"}})`);
-  check("a registered section appears as a category", await cats() === "general,agents,rules,automations,github,server,shortcuts,acme");
+  check("a registered section appears as a category", await cats() === "general,icons,agents,rules,automations,github,server,shortcuts,acme");
   await click(".st-cat[data-cat=acme]");
   check("its render() fills the content area", await txt(".st-ext[data-ext=acme]") === "hello from acme");
   await setInput(".st-q", "acme");
   check("search finds it by title", await cats() === "acme");
   await setInput(".st-q", "");
   await ev(`window.__h.unregister()`);
-  check("unregister removes it", await cnt(".st-cat") === 7 && await ev(`document.querySelector('.st-cat.on')?.dataset.cat==="general"`));
+  check("unregister removes it", await cnt(".st-cat") === 8 && await ev(`document.querySelector('.st-cat.on')?.dataset.cat==="general"`));
 
   // ---- PC layout: category column with search on the left, sections in cards on the right ----
   await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
@@ -180,7 +191,7 @@ try {
   await send("Page.navigate", { url: `http://127.0.0.1:${port}/` });   // a fresh load: the phone layout is chosen at start
   await waitFor(`window.Adrar&&document.querySelector('.tb-gear')`, 12000); await ev(`Adrar.setVisibility(true)`);
   await click(".tb-gear"); await waitFor(`document.querySelector('.st-pr')`, 6000);
-  check("phone: the grouped list replaces the category column", await waitFor(`document.querySelectorAll('.st-grp').length===3&&document.querySelectorAll('.st-pr').length===7&&getComputedStyle(document.querySelector('.st-cats')).display==='none'`, 4000));
+  check("phone: the grouped list replaces the category column", await waitFor(`document.querySelectorAll('.st-grp').length===3&&document.querySelectorAll('.st-pr').length===8&&getComputedStyle(document.querySelector('.st-cats')).display==='none'`, 4000));
   check("phone: the groups are Appearance, Work and System", await ev(`[...document.querySelectorAll('.st-gh')].map(e=>e.textContent).join()`) === "Appearance,Work,System");
   check("phone: rows show the current value", await waitFor(`/of/.test(document.querySelector('.st-pr[data-cat=agents] .st-pv')?.textContent||'')&&/Read/.test(document.querySelector('.st-pr[data-cat=github] .st-pv')?.textContent||'')`, 6000));
   check("phone: the top bar shows on the list", await ev(`getComputedStyle(document.querySelector('#top')).display!=='none'`));
@@ -192,7 +203,7 @@ try {
   check("phone: nothing scrolls sideways in a category", await ev(`document.documentElement.scrollWidth<=innerWidth`));
   await shot("settings-phone-category.png");
   await click(".st-back");
-  check("phone: back returns to the list and shows the top bar", await waitFor(`document.querySelectorAll('.st-pr').length===7&&getComputedStyle(document.querySelector('#top')).display!=='none'`, 3000));
+  check("phone: back returns to the list and shows the top bar", await waitFor(`document.querySelectorAll('.st-pr').length===8&&getComputedStyle(document.querySelector('#top')).display!=='none'`, 3000));
   await setInput(".st-q", "language");
   check("phone: search shows matching sections instead of the list", await waitFor(`document.querySelectorAll('.st-pr').length===0||document.querySelector('.st-pl').hidden`, 3000) && await cnt(".st-block") === 1);
   await setInput(".st-q", "");
