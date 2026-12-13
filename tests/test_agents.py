@@ -56,6 +56,25 @@ class AgentRegistry(unittest.TestCase):
         self.assertIn("review", gemini["launchModeNote"])
         self.assertNotIn("--dangerously-skip-permissions", json.dumps(gemini))
 
+    def test_duplicate_transcript_id_resolves_to_the_newest(self):
+        # a conversation resumed from another folder: Claude writes a second transcript with the same id there
+        sid = "aaaaaaaa-1111-2222-3333-444444444444"
+        old = self.tmp / ".claude" / "projects" / "-old-folder" / f"{sid}.jsonl"
+        new = self.tmp / ".claude" / "projects" / "-new-folder" / f"{sid}.jsonl"
+        for path, cwd, text in ((old, "/old/folder", "before the move"), (new, "/new/folder", "after the move")):
+            path.parent.mkdir(parents=True)
+            path.write_text(json.dumps({"type": "user", "cwd": cwd, "sessionId": sid, "timestamp": "2026-01-01T00:00:00Z",
+                                        "message": {"role": "user", "content": text}}) + "\n")
+        now = time.time()
+        os.utime(old, (now - 3600, now - 3600))
+        os.utime(new, (now, now))
+        self.assertEqual(self.m.find_session(f"claude:{sid}"), ("claude", str(new)))
+        rows = [r for r in self.m.list_sessions() if r["id"] == f"claude:{sid}"]
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["cwd"], "/new/folder")
+        os.utime(old, (now + 60, now + 60))   # whichever is written last wins
+        self.assertEqual(self.m.find_session(f"claude:{sid}"), ("claude", str(old)))
+
     def test_handoff_text_starts_with_stable_marker_and_is_recognised(self):
         text = self.m.handoff_text("Did A and B.", "/tmp/x.jsonl")
         self.assertTrue(text.startswith(self.m.HANDOFF_MARK + "\n"))

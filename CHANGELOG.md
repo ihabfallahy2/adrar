@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Chat of a conversation resumed in another folder (#262)
+- A conversation resumed from another folder (for example after the project folder was renamed) has two transcripts with the same id, and adrar read the first one it found, which no longer changes. Its chat stopped updating: a sent message turned grey and disappeared although the agent had received it and answered. adrar now reads the transcript written last, and the session list shows each conversation once.
+
 ## 0.13.2 - 2026-12-13
 
 Maintenance release with no change to the app: the Pages workflow moves to the current artifact upload action and a browser check that failed now and then in CI is fixed.
