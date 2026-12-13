@@ -10,6 +10,13 @@
 - Settings > GitHub gains "Connect GitHub": the OAuth device flow of a GitHub App. adrar shows a short code, you approve it at github.com/login/device, and adrar keeps its own token (0600, in the state directory) and gives it to `gh` as `GH_TOKEN`. Without it `gh` keeps using your own login, so existing setups do not change. Disconnect removes the token.
 - Opt-in and explicit: it needs `ADRAR_GITHUB=1`, nothing is sent to GitHub until you press Connect, and write actions keep their confirmation. New option `ADRAR_GITHUB_CLIENT_ID` (a public client id) selects the GitHub App; new endpoints `GET /api/gh/auth` and `POST /api/gh/auth/start|poll|disconnect`.
 
+### State symbols where the UI used spinners, dots and text (#280)
+- The tool-call spinner and the list and project loading texts use the `loading` symbol; the typing indicator uses `working`.
+- Blocked-action prompts use `permission`; a session also open in a terminal shows `openOnPC`; attachment progress shows `uploading`; the next run of an automation shows `scheduled`.
+- The terminal disconnected banner and the offline error use `offline`; the "retrying" line uses `reconnecting`.
+- Background tasks drop their hand-drawn check, cross and stop for `done`, `error` and `paused`.
+- `closed` has no moment in the UI yet and stays unused.
+
 ### Icons chapter on the site (#276)
 - The documentation (English and Spanish) gains an "Icons" chapter that lists the 15 states with all 37 animated variants of the states board, in light and dark, marks the variant adrar uses and can show the resting symbol or every icon in its state.
 
