@@ -1,9 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.18.0 - 2026-12-13
+
+The Connect GitHub card draws the connection between adrar and your GitHub account.
 
 ### Sign-in card with the connection drawn (#318)
 - Settings > GitHub > Sign in with GitHub now opens with the adrar symbol and your GitHub account (your avatar once connected, loaded only with `ADRAR_GITHUB=1` like the other avatars) joined by a dashed line. The node in the middle is a state symbol: resting before connecting, loading (with a moving line) while the code is pending, done with a green ring when connected, error when the connection expired.
+
+## 0.17.1 - 2026-12-13
+
+The website gains a Releases page, generated from this changelog.
 
 ### Releases page on the website (#315)
 - The documentation (English and Spanish) gains a **Releases** page under a new "Project" heading: every version with its date, summary and changes, newest first, each with its own anchor (`#v0-16-0`), in "On this page" and in the search. Issue numbers link to GitHub. The Spanish page keeps the notes in English, as the changelog is written. It is linked from every documentation page and the landing footer.
