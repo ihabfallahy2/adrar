@@ -79,9 +79,22 @@ class SidebarData(unittest.TestCase):
         self.assertEqual(s["codex:x2"]["kind"], "interactive")
         self.assertEqual(s["codex:x2"]["project"], "q")
 
+    def test_pending_decisions_validate_and_persist(self):
+        m = self.m
+        out = m.save_sidebar({"pending": {"adrar-ab": {"state": "later", "text": " a\nb ", "manual": False}}, "pendingAuto": False})
+        self.assertEqual(out["pending"], {"adrar-ab": {"state": "later", "text": "a b", "manual": False}})
+        self.assertIs(m.read_sidebar()["pendingAuto"], False)
+        m.save_sidebar({"names": {}})   # omitted keys are kept
+        self.assertEqual(list(m.read_sidebar()["pending"]), ["adrar-ab"])
+        for bad in ({"pending": []}, {"pending": {"a b": {"state": "open"}}}, {"pending": {"adrar-ab": {"state": "x"}}},
+                    {"pending": {"adrar-ab": {"state": "open", "text": 5}}}, {"pending": {"adrar-ab": {"state": "open", "text": "x" * 301}}},
+                    {"pendingAuto": "yes"}):
+            with self.assertRaises(ValueError, msg=bad):
+                m.save_sidebar(bad)
+
     def test_sidebar_save_validates_and_persists(self):
         m = self.m
-        self.assertEqual(m.read_sidebar(), {"names": {}, "pinned": [], "hidden": [], "links": {}})
+        self.assertEqual(m.read_sidebar(), {"names": {}, "pinned": [], "hidden": [], "links": {}, "pending": {}, "pendingAuto": True})
         out = m.save_sidebar({"names": {"claude:a": " My\nname "}, "pinned": ["claude:a", "claude:a"]})
         self.assertEqual(out["names"], {"claude:a": "My name"})
         self.assertEqual(out["pinned"], ["claude:a"])

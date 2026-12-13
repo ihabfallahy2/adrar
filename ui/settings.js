@@ -65,6 +65,11 @@
     const cats = [
       { id: "general", title: T("set.c.general"), blocks: [
         { id: "language", title: T("set.lang"), keys: [T("set.auto")], render: () => card(langRow()) },
+        { id: "pending", title: T("set.pd.t"), keys: [T("set.pd.auto"), T("set.pd.t")], render: () => {
+          const sw = el("button", { class: "k-sw", type: "button", role: "switch", "data-set": "pendingAuto", "aria-label": T("set.pd.auto") });
+          const paint = () => { const on = pendAuto(); sw.classList.toggle("k-on", on); sw.setAttribute("aria-checked", String(on)); };
+          sw.addEventListener("click", () => { sbSave({ pendingAuto: !pendAuto() }); paint(); }); paint();
+          return card(el("p", { class: "st-p" }, T("set.pd.sub")), el("div", { class: "st-row" }, el("span", { class: "st-rl" }, T("set.pd.auto")), sw)); } },
         { id: "about", title: T("set.about.t"), keys: [T("set.version"), "adrar"], render: () => card(el("p", { class: "st-p" }, T("set.about")), withInfo(d => row(T("set.version"), d.version, "st-version"))) }] },
       { id: "agents", title: T("set.c.agents"), blocks: [
         { id: "installed", title: T("set.ag.t"), keys: [T("set.ag.cmd"), T("set.ag.inst"), ...AGENT_CATALOG.flatMap(a => [a.label, a.command])], render: () => {

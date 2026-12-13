@@ -1187,6 +1187,8 @@ html.dsk #pg-hist{max-width:1272px;padding-top:28px}
 .hm-tag{font-weight:400;font-size:14px;color:var(--k-blue)}
 .hm-cd .hm-line{font-size:15px;color:var(--k-label1);opacity:1;white-space:normal;overflow:visible}
 .hm-sub{font-size:14px;color:var(--k-label2)}
+.hm-pa{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.hm-pb{min-height:44px;padding:0 14px;border-radius:12px;background:var(--k-fill);color:var(--k-label);font-weight:500;font-size:15px}
 .hm-reply{min-height:44px;display:flex;align-items:center;padding:0 20px;border-radius:12px;background:var(--k-st-wait);color:var(--k-on-fill);font-weight:600;font-size:15px}
 .hm-in .hm-grid{grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
 .hm-in .hm-proj{min-height:0;gap:10px;cursor:pointer}
