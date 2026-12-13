@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Sign-in card with the connection drawn (#318)
+- Settings > GitHub > Sign in with GitHub now opens with the adrar symbol and your GitHub account (your avatar once connected, loaded only with `ADRAR_GITHUB=1` like the other avatars) joined by a dashed line. The node in the middle is a state symbol: resting before connecting, loading (with a moving line) while the code is pending, done with a green ring when connected, error when the connection expired.
+
 ## 0.16.0 - 2026-12-13
 
 The agent's suggested next message can be sent with one click.
