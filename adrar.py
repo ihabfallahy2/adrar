@@ -2654,7 +2654,18 @@ def find_session(sid):
         return None, None
     adapter = AGENTS.get(agent)
     hits = [f for f in adapter.files() if Path(f).stem == stem] if adapter else []
+    if len(hits) > 1:
+        # the same conversation resumed from another folder leaves a second transcript with the same id (Claude keeps
+        # one per project folder): the live one is the one written last, the others no longer change
+        hits.sort(key=_mtime_or_zero, reverse=True)
     return (agent, hits[0]) if hits else (None, None)
+
+
+def _mtime_or_zero(path):
+    try:
+        return os.path.getmtime(path)
+    except OSError:
+        return 0
 
 
 def one_line(text, n):
@@ -2703,8 +2714,14 @@ def list_sessions(limit=60):
             continue
         rows.append((mtime, agent, f))
     rows.sort(reverse=True)
+    seen, unique = set(), []
+    for row in rows:   # one row per conversation: the newest transcript when several share an id (see find_session)
+        sid = sid_for(row[1], row[2])
+        if sid not in seen:
+            seen.add(sid)
+            unique.append(row)
     result = []
-    for mtime, agent, f in rows[:limit]:
+    for mtime, agent, f in unique[:limit]:
         try:
             d = parsed(agent, f)
         except OSError:
