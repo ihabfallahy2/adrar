@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.13.2 - 2026-12-13
+
+Maintenance release with no change to the app: the Pages workflow moves to the current artifact upload action and a browser check that failed now and then in CI is fixed.
+
+### Pages workflow (#260)
+- `actions/upload-pages-artifact` goes from v3 to v5, the update Dependabot proposed in #255. Since v4 it leaves hidden files out of the artifact; `site/` has none, so the published site does not change.
+
+### flow_check (#226)
+- The "PR opened, checks running" step read each part of the lane separately while the lane was being redrawn, so one read could see the old lane and another the new one, and the check failed now and then in CI. It now reads every part in one evaluation and waits until all of them hold together.
+
 ## 0.13.1 - 2026-12-11
 
 The app screens now match the approved designs on PC, tablet and phone, in light and dark. 0.13.0 had put the new top bar on top of the old sidebar and bottom tab bar; this release replaces them: one navigation on every size, the session sidebar only beside a chat on PC, and phone layouts of their own instead of the PC ones made smaller.
