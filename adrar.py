@@ -2163,6 +2163,7 @@ _proj_lock = threading.Lock()
 MYWORK_TTL = 120
 _mywork = {"t": 0, "val": None, "busy": False}
 _mywork_lock = threading.Lock()
+MYWORK_FILE = STATE_DIR / "mywork.json"   # the last good result, served at once after a restart while it is refreshed
 MYWORK_QUERIES = (("prs", ["search", "prs", "--author=@me", "--state=open"]),
                   ("review", ["search", "prs", "--review-requested=@me", "--state=open"]),
                   ("issues", ["search", "issues", "--assignee=@me", "--state=open"]))
@@ -2575,6 +2576,27 @@ def _mywork_refresh():
         val = {"available": False, "reason": "error", "message": str(e)[:160]}
     with _mywork_lock:
         _mywork.update(t=time.time(), val=val, busy=False)
+    if val.get("available"):
+        try:
+            STATE_DIR.mkdir(parents=True, exist_ok=True)
+            tmp = MYWORK_FILE.with_suffix(".tmp")
+            tmp.write_text(json.dumps({"t": _mywork["t"], "val": val}))
+            os.chmod(tmp, 0o600)
+            os.replace(tmp, MYWORK_FILE)
+        except OSError:
+            pass
+
+
+def _mywork_load():
+    """The result saved by an earlier run, or None; kept with its own time, so it is refreshed right away."""
+    try:
+        d = json.loads(MYWORK_FILE.read_text())
+    except (OSError, ValueError):
+        return None
+    if isinstance(d, dict) and isinstance(d.get("t"), (int, float)) and isinstance(d.get("val"), dict) \
+            and d["val"].get("available") is True:
+        return d
+    return None
 
 
 def mywork_info():
@@ -2582,6 +2604,8 @@ def mywork_info():
     if not github_enabled():
         return {"available": False, "reason": "disabled"}
     with _mywork_lock:
+        if _mywork["val"] is None and not _mywork["busy"] and (saved := _mywork_load()):
+            _mywork.update(t=saved["t"], val=saved["val"])
         stale = time.time() - _mywork["t"] >= MYWORK_TTL
         start = stale and not _mywork["busy"]
         if start:
