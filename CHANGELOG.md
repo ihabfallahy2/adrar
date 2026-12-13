@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Choice card spacing (#279)
+- The choice card ("Waiting for you") breathes better when questions or option descriptions are long: more padding and space between options, a clear gap between an option's title and its description, and the number stays on the first line.
+
 ### Pending decisions on Home (#284)
 - An idle agent that ends its turn with a suggested next step (the ghost text of its input box) now appears in "Needs your attention" on Home as a decision for you, with **Now** (opens the session), **Later** (moves it to a "Later" section that survives restarts) and **Dismiss** (a different suggestion in the same session shows again). A session can also be marked by hand from its menu.
 - Settings > General > Pending decisions turns the automatic detection off for people who prefer not to be nudged; marks made by hand always show. Stored with the other sidebar preferences (`pending` and `pendingAuto` in `/api/sidebar`); no new network access or background behaviour.
