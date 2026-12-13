@@ -21,6 +21,17 @@
   const info = () => ST.info ? Promise.resolve(ST.info) : api("/api/settings").then(d => (ST.info = d));
   /* a block whose content needs the server facts: shows a placeholder, then fills in */
   /* Sign in with GitHub (device flow): the user code is typed at github.com; the device code never reaches the page */
+  /* The adrar symbol and the GitHub account joined by a dashed line; the node in the middle is the connection state */
+  const ghHero = (st, login) => {
+    const acc = el("span", { class: "st-gh-end st-gh-acc", html: ICONS.github });
+    if (/^[A-Za-z0-9-]{1,39}$/.test(login || "")) {
+      const i = el("img", { src: "https://github.com/" + login + ".png?size=120", alt: "", referrerpolicy: "no-referrer" });
+      i.onload = () => acc.replaceChildren(i);
+    }
+    return el("div", { class: "st-gh-hero", "aria-hidden": "true", "data-state": st },
+      el("span", { class: "st-gh-end st-gh-app" }, K.stateIcon("rest", { size: 34 })), el("span", { class: "st-gh-line" + (st === "loading" ? " go" : "") }),
+      el("span", { class: "st-gh-node" }, K.stateIcon(st, { size: 30 })), el("span", { class: "st-gh-line" + (st === "loading" ? " go" : "") }), acc);
+  };
   const ghSignIn = () => {
     const box = el("div", { class: "st-gs" }); let timer = null, alive = true;
     const stop = () => { alive = false; clearTimeout(timer); };
@@ -31,16 +42,16 @@
       const kids = [];
       if (!s.enabled) kids.push(note("off", tr("set.gs.off")));
       else if (!s.configured) kids.push(note("cfg", tr("set.gs.cfg")));
-      else if (flow) kids.push(el("p", { class: "st-p" }, tr("set.gs.step")),
+      else if (flow) kids.push(ghHero("loading"), el("p", { class: "st-p" }, tr("set.gs.step")),
         el("div", { class: "st-gs-code", "data-gs": "code" }, flow.user_code),
         el("div", { class: "st-gs-act" }, el("a", { class: "k-btn k-press", href: flow.verification_uri, target: "_blank", rel: "noopener noreferrer" }, tr("set.gs.open")),
           el("button", { class: "k-btn k-gray k-press", type: "button", onclick: () => { stop(); api("/api/gh/auth/disconnect", {}).catch(() => {}).then(load); } }, tr("set.gs.cancel"))),
         note("wait", tr("set.gs.wait")));
-      else if (s.connected) kids.push(row(tr("set.gs.as"), s.login || "—", "st-gs-login"),
+      else if (s.connected) kids.push(ghHero("done", s.login), row(tr("set.gs.as"), s.login || "—", "st-gs-login"),
         s.installed === 0 && s.install_url ? note("noinst", tr("set.gs.noinst")) : null,
         el("div", { class: "st-gs-act" }, s.install_url ? el("a", { class: "k-btn k-press", href: s.install_url, target: "_blank", rel: "noopener noreferrer", "data-gs": "install" }, tr(s.installed === 0 ? "set.gs.install" : "set.gs.manage")) : null, el("button", { class: "k-btn k-gray k-press", type: "button", "data-gs": "disconnect", onclick: () => api("/api/gh/auth/disconnect", {}).then(load).catch(e => paint(s, null, e.message)) }, tr("set.gs.disc"))),
         note("rev", tr("set.gs.revoke")));
-      else kids.push(s.expired ? note("exp", tr("set.gs.expired")) : null, el("p", { class: "st-p" }, tr("set.gs.why")),
+      else kids.push(ghHero(s.expired ? "error" : "rest"), s.expired ? note("exp", tr("set.gs.expired")) : null, el("p", { class: "st-p" }, tr("set.gs.why")),
         el("div", { class: "st-gs-act" }, el("button", { class: "k-btn k-press", type: "button", "data-gs": "connect", onclick: start }, tr("set.gs.connect"))), note("net", tr("set.gs.net")));
       if (msg) kids.push(el("p", { class: "st-p st-err", role: "alert" }, msg));
       box.replaceChildren(...kids.filter(Boolean));
