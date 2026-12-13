@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Dependabot updates can merge (#258)
+- The `pr-flow` check accepts pull requests opened by `dependabot[bot]` from a `dependabot/` branch without an issue; every other pull request keeps the branch-name and `Closes #N` rule, and the Tests workflow still gates the merge. Why: the weekly action updates could never pass the check, so they stayed blocked.
+
 ## 0.13.1 - 2026-12-11
 
 The app screens now match the approved designs on PC, tablet and phone, in light and dark. 0.13.0 had put the new top bar on top of the old sidebar and bottom tab bar; this release replaces them: one navigation on every size, the session sidebar only beside a chat on PC, and phone layouts of their own instead of the PC ones made smaller.

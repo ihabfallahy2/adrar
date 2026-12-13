@@ -23,7 +23,12 @@ jobs:
         env:
           BRANCH: ${{ github.head_ref }}
           BODY: ${{ github.event.pull_request.body }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
+          # Dependabot's weekly action updates have no issue; the Tests workflow still gates them.
+          if [ "$AUTHOR" = "dependabot[bot]" ] && [[ "$BRANCH" == dependabot/* ]]; then
+            echo "Dependabot update: no issue needed"; exit 0
+          fi
           if ! [[ "$BRANCH" =~ ^(feature|fix|chore)/([0-9]+)- ]]; then
             echo "::error::Branch '$BRANCH' must be named feature/N-..., fix/N-... or chore/N-... (N = issue number)"; exit 1
           fi

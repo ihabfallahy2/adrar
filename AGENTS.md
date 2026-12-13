@@ -22,7 +22,8 @@ constraint or destructive step is unclear, stop and ask.
    GitHub merges only when the required CI checks pass. Rulesets on `main` and `develop` enforce this: changes only
    through pull requests, required status checks, no force push and no deletion. Every issue has exactly one branch
    and one pull request (ISSUE -> BRANCH -> PR); the `pr-flow` workflow checks the branch name and the `Closes #N`
-   line, and when the pull request merges it closes the issue and deletes the branch.
+   line, and when the pull request merges it closes the issue and deletes the branch. Dependabot's weekly action
+   updates are the only pull requests without an issue.
 4. `main` is release-ready. Promote `develop` to `main` through a release pull request with a Semantic
    Versioning increment of `VERSION` and a `CHANGELOG.md` update. The release pull request has no issue of its
    own to close; the issues of its changes were already closed when their pull requests merged into `develop`.
