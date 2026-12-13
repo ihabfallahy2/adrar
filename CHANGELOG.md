@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### My work: the tapped pull request card renders properly again (#341)
+- On a phone, the card shown under "When you tap a pull request" (or an issue) sat beside its heading, ran the title into the repository and number, and drew its buttons as small pills; on a wide screen it showed even though the rows already carry those actions. Why: the page shared the `wk-acts` and `wk-btn` class names with the session panel's Work view, whose stylesheet loads later and won. The page now uses its own class names.
+
 ## 0.20.1 - 2026-12-13
 
 The website now deploys by itself with every release.
