@@ -116,10 +116,16 @@ try {
   // the PR opens, its checks are running
   fs.writeFileSync(`${fx}/no_pr.txt`, "develop\n");
   setPr({ state: "OPEN", statusCheckRollup: [{ name: "build", status: "IN_PROGRESS", conclusion: "" }, { name: "lint", status: "COMPLETED", conclusion: "SUCCESS" }] });
-  check("PR opened, checks running: dashes flow, a packet travels, the node pulses and spins", await until("done,done,run cur,todo") &&
-    await anim(`.fl-lane.mine .fl-s.act.run`) === "fl-flow" && await anim(`.fl-lane.mine .fl-pk.run`) === "fl-move" &&
-    await anim(`.fl-lane.mine .fl-n.cur .fl-ring`) === "fl-ring" && await anim(`.fl-lane.mine .fl-n[data-n=checks] .fl-spin`) === "fl-rot" &&
-    await ev(`!!document.querySelector('.fl-lane.mine .fl-n.chg[data-n=pr]')`) && /^1 check running/.test(await sub()), await sub());
+  // Every part is read in one evaluation and retried until all hold together: the lane is redrawn on each refresh,
+  // so separate reads could see the old lane for one part and the new one for another (#226).
+  const running = `(()=>{const a=s=>{const e=document.querySelector(s);return e?getComputedStyle(e).animationName:''};
+    const r={states:${states(br)},flow:a('.fl-lane.mine .fl-s.act.run'),move:a('.fl-lane.mine .fl-pk.run'),
+      ring:a('.fl-lane.mine .fl-n.cur .fl-ring'),spin:a('.fl-lane.mine .fl-n[data-n=checks] .fl-spin'),
+      chg:!!document.querySelector('.fl-lane.mine .fl-n.chg[data-n=pr]'),sub:document.querySelector('.fl-box .fl-sub')?.textContent||''};
+    r.ok=r.states==="done,done,run cur,todo"&&r.flow==="fl-flow"&&r.move==="fl-move"&&r.ring==="fl-ring"&&r.spin==="fl-rot"&&r.chg&&/^1 check running/.test(r.sub);
+    return r})()`;
+  const runOk = await waitFor(`${running}.ok`, 35000);
+  check("PR opened, checks running: dashes flow, a packet travels, the node pulses and spins", runOk, runOk ? await sub() : j(await ev(running)));
   await shot("flow-work-dark.png");
   setPr({ state: "OPEN", statusCheckRollup: [{ name: "build", status: "COMPLETED", conclusion: "FAILURE" }, { name: "lint", status: "COMPLETED", conclusion: "SUCCESS" }] });
   check("a check fails", await until("done,done,fail cur,todo") && /^1 check failed/.test(await sub()), await sub());
