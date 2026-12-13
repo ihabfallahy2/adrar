@@ -339,6 +339,140 @@ def continue_new(sid):
     return {"name": name, "sent": True}
 
 
+# ---------------------------------------------------------------- handoff without AI (#263)
+# A draft first message for a new chat, built from the parsed transcript with no model call; the user edits it first.
+HANDOFF_REQUEST_CLIP = 3000     # the original request
+HANDOFF_USER_CLIP = 2000        # each recent user message, in full up to this
+HANDOFF_AGENT_CLIP = 500        # each recent agent reply, trimmed
+HANDOFF_RECENT_USER = 8         # how many recent user messages are included
+HANDOFF_MESSAGES = 9000         # budget of the recent-messages section
+HANDOFF_TOTAL = 12000           # budget of the whole draft
+HANDOFF_FILES = 30
+HANDOFF_POST_MAX = 40000        # longest text POST /api/handoff accepts
+HANDOFF_FILE_TOOLS = {"edit", "write", "multiedit", "notebookedit", "write_file", "replace", "apply_patch", "edit_file",
+                      "create_file", "replace_file_content", "write_to_file"}
+
+
+def _hclip(text, n):
+    text = (text or "").strip()
+    return text if len(text) <= n else text[:n].rstrip() + " [...]"
+
+
+def handoff_files(events):
+    """Paths of the files edit/write tools touched, deduplicated, newest first, capped."""
+    seen, out = set(), []
+    for e in reversed(events):
+        if e.get("k") != "tool" or str(e.get("name", "")).lower() not in HANDOFF_FILE_TOOLS:
+            continue
+        t = (e.get("text") or "").strip()
+        if not t or "\n" in t or t in seen or len(t) > 400:
+            continue
+        seen.add(t)
+        out.append(t)
+        if len(out) >= HANDOFF_FILES:
+            break
+    return out
+
+
+def _handoff_cached_pr(cwd, branch):
+    """The PR of the branch, only if the (opt-in) PR map already holds it; nothing is fetched."""
+    if not github_enabled():
+        return ""
+    try:
+        hit = gh_repo_of(cwd)
+        if isinstance(hit, dict):
+            return ""
+        with _prmap_lock:
+            e = _prmap.get(f"{hit[0]}/{hit[1]}".lower())
+            val = (e or {}).get("val") or {}
+        pr = (val.get("branches") or {}).get(branch)
+        if isinstance(pr, dict) and pr.get("number"):
+            return f"Pull request: #{pr['number']} ({pr.get('state') or '?'})"
+    except Exception:  # noqa: BLE001
+        pass
+    return ""
+
+
+def handoff_draft(sid):
+    agent, f = find_session(sid)
+    if not f:
+        raise ValueError("not found")
+    d = parsed(agent, f)
+    cwd, ev = d.get("cwd") or "", d.get("events") or []
+    real = [i for i, e in enumerate(ev) if e.get("k") == "user" and (e.get("text") or "").strip() != "[image]"]
+    first = ev[real[0]].get("text") or "" if real else ""
+    if first.startswith(HANDOFF_MARK):   # the chat was itself a continuation: its text is the origin
+        first = first[len(HANDOFF_MARK):]
+    parts = [HANDOFF_MARK,
+             "I am continuing an earlier chat of this project. This text was assembled by adrar from that chat's "
+             "transcript, without any AI."]
+    if d.get("title"):
+        parts.append("Title: " + _hclip(str(d["title"]), 200))
+    if first.strip():
+        parts.append("Original request:\n" + _hclip(first, HANDOFF_REQUEST_CLIP))
+    recent = [i for i in real[1:] if not is_handoff(ev[i].get("text") or "")][-HANDOFF_RECENT_USER:]
+    keep = []
+    if recent:
+        for e in ev[recent[0]:]:
+            t = (e.get("text") or "").strip()
+            if e.get("k") == "user" and t != "[image]" and not is_handoff(t):
+                keep.append(("You", _hclip(t, HANDOFF_USER_CLIP)))
+            elif e.get("k") == "agent" and t:
+                keep.append(("Agent", _hclip(t, HANDOFF_AGENT_CLIP)))
+        while keep and sum(len(t) + 12 for _, t in keep) > HANDOFF_MESSAGES:
+            keep.pop(0)   # the oldest go first
+        while keep and keep[0][0] == "Agent":
+            keep.pop(0)
+    if keep:
+        parts.append("Last messages:\n\n" + "\n\n".join(f"{who}: {t}" for who, t in keep))
+    files = handoff_files(ev)
+    if files:
+        parts.append("Files touched (newest first):\n" + "\n".join("- " + x for x in files))
+    meta = []
+    if cwd and os.path.isdir(cwd):
+        try:
+            b = (_git_out(["rev-parse", "--abbrev-ref", "HEAD"], cwd, 3) or "").strip()
+        except (OSError, subprocess.SubprocessError):
+            b = ""
+        if b and b != "HEAD":
+            meta.append("Git branch: " + b)
+            pr = _handoff_cached_pr(cwd, b)
+            if pr:
+                meta.append(pr)
+    if cwd:
+        meta.append("Folder: " + cwd)
+    meta.append(f"Previous session: {sid}\nTranscript: {f}")
+    parts.append("\n".join(meta))
+    tail = "Tell me in two lines what is still pending and wait for my instructions."
+    text = "\n\n".join(parts)
+    if len(text) > HANDOFF_TOTAL - len(tail) - 2:
+        text = text[:HANDOFF_TOTAL - len(tail) - 6].rstrip() + " [...]"
+    return {"text": text + "\n\n" + tail, "agent": agent, "cwd": cwd}
+
+
+def handoff_start(sid, text, close=False):
+    agent, f = find_session(sid)
+    if not f:
+        raise ValueError("not found")
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("text required")
+    if len(text) > HANDOFF_POST_MAX:
+        raise ValueError("text too long")
+    text = text.strip()
+    if not text.startswith(HANDOFF_MARK):
+        text = HANDOFF_MARK + "\n" + text
+    cwd = parsed(agent, f).get("cwd") or "~"
+    old = next((t["name"] for t in list_terminals() if t.get("session") == sid), None)
+    name = launch(agent, cwd, "")
+    sent = send_first(name, agent, text)
+    closed = False
+    if sent and close is True and old and old != name:
+        tmux("kill-session", "-t", old, check=True)
+        forget_open(old)
+        closed = True
+    return {"name": name, "sent": sent, "closed": closed}
+
+
 # ---------------------------------------------------------------- parsers
 
 def parse_claude(path):
@@ -6483,6 +6617,11 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"title": d["title"], "cwd": d["cwd"], "agent": agent, "term": term, "terms": brief(terms),
                             "total": len(d["events"]), "events": d["events"][since:][-400:],
                             "mtime": os.path.getmtime(f), "bg": background(sid, f)})
+            elif u.path == "/api/handoff":
+                try:
+                    self._json(handoff_draft(q.get("id", [""])[0]))
+                except ValueError as exc:
+                    self._json({"error": str(exc)}, 404 if str(exc) == "not found" else 400)
             elif u.path == "/api/context":
                 term, sess = q.get("term", [None])[0], q.get("session", [None])[0]
                 if (term is None) == (sess is None):
@@ -6888,6 +7027,13 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(info)
                 except ValueError as exc:
                     return self._json({"error": str(exc)}, 400)
+            if u.path == "/api/handoff":
+                if not isinstance(b.get("id"), str) or not b["id"] or not isinstance(b.get("text"), str):
+                    return self._json({"error": "invalid request"}, 400)
+                try:
+                    return self._json(handoff_start(b["id"], b["text"], b.get("close") is True))
+                except ValueError as exc:
+                    return self._json({"error": str(exc)}, 404 if str(exc) == "not found" else 400)
             if u.path == "/api/continue":
                 return self._json(continue_new(b.get("id", "")))
             if u.path == "/api/run":
