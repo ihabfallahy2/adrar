@@ -24,7 +24,8 @@ constraint or destructive step is unclear, stop and ask.
    and one pull request (ISSUE -> BRANCH -> PR); the `pr-flow` workflow checks the branch name and the `Closes #N`
    line, and when the pull request merges it closes the issue and deletes the branch.
 4. `main` is release-ready. Promote `develop` to `main` through a release pull request with a Semantic
-   Versioning increment of `VERSION` and a `CHANGELOG.md` update. The release pull request has no issue of its
+   Versioning increment of `VERSION`, a `CHANGELOG.md` update and the website's Releases page regenerated
+   from it (`python3 tools/site_releases.py`). The release pull request has no issue of its
    own to close; the issues of its changes were already closed when their pull requests merged into `develop`.
 5. Never force-push shared branches or bypass checks. Record why a change was made in the issue, the pull
    request and `CHANGELOG.md`.

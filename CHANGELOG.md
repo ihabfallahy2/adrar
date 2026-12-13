@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Releases page on the website (#315)
+- The documentation (English and Spanish) gains a **Releases** page under a new "Project" heading: every version with its date, summary and changes, newest first, each with its own anchor (`#v0-16-0`), in "On this page" and in the search. Issue numbers link to GitHub. The Spanish page keeps the notes in English, as the changelog is written. It is linked from every documentation page and the landing footer.
+- `tools/site_releases.py` (standard library only) builds the page and its search entries from `CHANGELOG.md`, leaving out "Unreleased"; a unit test fails when the page is out of date, and the release step in `AGENTS.md` now runs it. Why: the release notes were only on GitHub, and a generated page cannot drift from the changelog.
+
 ## 0.17.0 - 2026-12-13
 
 A chat can continue in a new one without AI: adrar drafts the first message from the transcript and you edit it before it is sent.
