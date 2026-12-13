@@ -1,0 +1,131 @@
+/* adrar icon gallery (docs chapter "Icons"). Geometry, keyframes and timings are the states board's (brand/states/states.css),
+   scoped under .sg; colours are tokens so light and dark both work. */
+.dp{--g-ring:#B45309;--g-axis:#1C1712;--g-wait:#2F5D8A;--g-free:#8A7B6C;--g-soft:#A8998A;--g-done:#4D7C0F;--g-err:#8F1D14;--g-pause:#6B5A4A;--g-dim:#6B5A4A;--g-ghost:#6B5A4A;--g-track:#D6C8B8;--g-track2:#E7DED3;--g-bg:var(--soft)}
+:root[data-theme=dark] .dp{--g-ring:#E0A84E;--g-axis:#F3EDE6;--g-wait:#8DB4DC;--g-done:#A3C76A;--g-err:#E5675A;--g-pause:#CDBFB0;--g-ghost:#CDBFB0;--g-track:#3A3027;--g-track2:#241D16}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .dp{--g-ring:#E0A84E;--g-axis:#F3EDE6;--g-wait:#8DB4DC;--g-done:#A3C76A;--g-err:#E5675A;--g-pause:#CDBFB0;--g-ghost:#CDBFB0;--g-track:#3A3027;--g-track2:#241D16}}
+.dp .gtool{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.dp .gtool button{min-height:40px;padding:0 16px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--body);font:500 14px Inter,sans-serif;cursor:pointer}
+.dp .gtool button[aria-pressed=true]{background:var(--cur);color:var(--curt);border-color:var(--tipb)}
+.dp .gst{display:flex;flex-direction:column;gap:10px;scroll-margin-top:16px}
+.dp .gst h2{margin-top:14px}
+.dp .gst>p{font-size:15px;color:var(--muted)}
+.dp .gv{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+.dp .gc{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.dp .gc.def{border-color:var(--brand)}
+.dp .gs{height:92px;border-radius:10px;background:var(--g-bg);display:grid;place-items:center}
+.dp .gs svg{width:64px;height:64px}
+.dp .gn{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font:600 16px 'Space Grotesk',sans-serif;color:var(--text)}
+.dp .gn em{font:600 11px Inter,sans-serif;font-style:normal;letter-spacing:.06em;text-transform:uppercase;color:var(--curt);background:var(--cur);border:1px solid var(--tipb);border-radius:6px;padding:2px 6px}
+.dp .gc p{font-size:14px!important;line-height:1.5!important;color:var(--body)}
+.dp .sg .g-ring{stroke:var(--g-ring)}.dp .sg .g-axis{stroke:var(--g-axis)}.dp .sg .g-ghost{stroke:var(--g-ghost)}.dp .sg .g-done{stroke:var(--g-done)}.dp .sg .g-wait{stroke:var(--g-wait)}.dp .sg .g-free{stroke:var(--g-free)}.dp .sg .g-bg{stroke:var(--g-bg)}
+.dp .sg .f-g-axis{fill:var(--g-axis)}.dp .sg .f-g-ring{fill:var(--g-ring)}.dp .sg .f-g-wait{fill:var(--g-wait)}.dp .sg .f-g-done{fill:var(--g-done)}.dp .sg .f-g-ghost{fill:var(--g-ghost)}.dp .sg .f-g-free{fill:var(--g-free)}.dp .sg .f-g-bg{fill:var(--g-bg)}
+.dp .sg svg{overflow:visible}
+.dp .gs .sg{display:grid;place-items:center;width:100%;height:100%}
+.dp .sg svg{overflow:visible}
+.dp .sg svg *{transform-origin:32px 32px;transition:stroke .7s ease,fill .7s ease,opacity .7s ease,transform .9s cubic-bezier(.4,0,.2,1),stroke-dasharray 1s cubic-bezier(.6,0,.2,1),stroke-dashoffset 1s cubic-bezier(.6,0,.2,1),stroke-width .9s cubic-bezier(.4,0,.2,1)}
+.dp .sg .x{opacity:0}
+.dp .sg.on .x{opacity:1}
+.dp .sg.on .h{opacity:0}
+.dp .sg.on .dim{stroke:var(--g-track)}
+.dp .sg.on .dim2{stroke:var(--g-track2)}
+.dp .sg.on .dl2{stroke:var(--g-track2)}
+.dp .sg.on .dl{stroke:var(--g-dim)}
+.dp .sg.on .cw{stroke:var(--g-wait)}
+.dp .sg.on .cf{stroke:var(--g-free)}
+.dp .sg.on .lf{stroke:var(--g-soft)}
+.dp .sg.on .cd{stroke:var(--g-done)}
+.dp .sg.on .ce{stroke:var(--g-err)}
+.dp .sg.on .cs{stroke:var(--g-pause)}
+.dp .sg.on .co{stroke:var(--g-dim)}
+@keyframes rot{to{transform:rotate(360deg)}}
+@keyframes mdd{0%{stroke-dasharray:1 88;stroke-dashoffset:0}50%{stroke-dasharray:55 88;stroke-dashoffset:-12}100%{stroke-dasharray:55 88;stroke-dashoffset:-87}}
+@keyframes eqd{to{transform:scaleY(.3)}}
+@keyframes eqr{to{transform:scale(.9)}}
+@keyframes bre{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.93)}}
+@keyframes png{0%{transform:scale(1);opacity:.7}100%{transform:scale(1.9);opacity:0}}
+@keyframes flw{from{stroke-dashoffset:12}to{stroke-dashoffset:-46}}
+@keyframes blk{0%,100%{opacity:1}50%{opacity:.12}}
+@keyframes dot{0%,60%,100%{opacity:.25;transform:translateY(0)}30%{opacity:1;transform:translateY(-3px)}}
+@keyframes hop{0%,45%,100%{transform:translateY(0)}12%{transform:translateY(-10px)}24%{transform:translateY(0)}32%{transform:translateY(-4px)}}
+@keyframes slo{0%,100%{opacity:1}50%{opacity:.55}}
+@keyframes trf{0%{transform:translateX(0);opacity:0}15%,85%{opacity:1}100%{transform:translateX(30px);opacity:0}}
+@keyframes mir{0%,20%{transform:translateX(0);opacity:0}50%,80%{transform:translateX(11px);opacity:.5}100%{transform:translateX(0);opacity:0}}
+@keyframes lkl{to{transform:translateX(4px)}}
+@keyframes lkr{to{transform:translateX(-4px)}}
+@keyframes pop{0%{transform:scale(1)}20%{transform:scale(.88)}50%{transform:scale(1.08)}75%,100%{transform:scale(1)}}
+@keyframes bst{0%,15%{opacity:0;transform:scale(.7)}35%{opacity:1}70%,100%{opacity:0;transform:scale(1.25)}}
+@keyframes flg{0%,100%{transform:skewY(0)}50%{transform:skewY(-12deg)}}
+@keyframes shk{0%,40%,100%{transform:translateX(0)}5%{transform:translateX(-6px)}10%{transform:translateX(5px)}15%{transform:translateX(-4px)}20%{transform:translateX(3px)}25%{transform:translateX(-1px)}}
+@keyframes fls{0%,30%,60%,100%{opacity:1}15%,45%{opacity:.2}}
+@keyframes swg{0%,100%{transform:rotate(0)}25%{transform:rotate(-28deg)}75%{transform:rotate(28deg)}}
+@keyframes lub{0%,45%,100%{stroke-width:5}10%{stroke-width:8}22%{stroke-width:5}32%{stroke-width:7}}
+@keyframes cdn{from{stroke-dashoffset:0}to{stroke-dashoffset:88}}
+@keyframes fil{from{stroke-dashoffset:88}to{stroke-dashoffset:0}}
+@keyframes clm{0%{transform:translateY(0);opacity:0}20%,75%{opacity:1}100%{transform:translateY(-38px);opacity:0}}
+@keyframes glw{0%,100%{stroke-width:5}40%{stroke-width:9}}
+.dp .sg.on .a-md{animation:rot 1.6s linear infinite,mdd 1.6s cubic-bezier(.4,0,.2,1) infinite}
+.dp .sg.on .a-eq{animation:eqd .9s cubic-bezier(.45,0,.55,1) infinite alternate}
+.dp .sg.on .a-eq2{animation:eqr .9s cubic-bezier(.45,0,.55,1) infinite alternate}
+.dp .sg.on .a-orb{animation:rot 1.8s cubic-bezier(.55,.1,.45,.9) infinite}
+.dp .sg.on .a-bre{animation:bre 3s cubic-bezier(.45,0,.55,1) infinite}
+.dp .sg.on .a-png{animation:png 2.4s cubic-bezier(0,0,.2,1) infinite}
+.dp .sg.on .a-flw{animation:flw 1.5s cubic-bezier(.45,0,.55,1) infinite}
+.dp .sg.on .a-flw2{animation:flw2 1.4s cubic-bezier(.45,0,.55,1) infinite alternate}
+@keyframes flw2{from{stroke-dashoffset:0}to{stroke-dashoffset:-32}}
+.dp .sg.on .a-blk{animation:blk 1.2s cubic-bezier(.45,0,.55,1) infinite}
+.dp .sg.on .a-dot{animation:dot 1.4s ease-in-out infinite}
+.dp .sg.on .a-stk{animation:stk 1.4s ease-in-out infinite}
+@keyframes stk{0%,60%,100%{opacity:.3;transform:scaleY(.8)}30%{opacity:1;transform:scaleY(1)}}
+.dp .sg.on .a-hop{animation:hop 2.6s cubic-bezier(.3,0,.3,1) infinite}
+.dp .sg.on .a-slo{animation:slo 6s ease-in-out infinite}
+.dp .sg.on .a-r24{animation:rot 24s linear infinite}
+.dp .sg .ta{stroke-dasharray:44 100;stroke-dashoffset:0}
+.dp .sg.on .ta{stroke-dasharray:0 100;stroke-dashoffset:-22;opacity:0}
+.dp .sg.on .sa{transform:scale(.4);stroke-width:12.5px;transition-delay:.25s}
+.dp .sg .pcg{transform:translateX(34px)}
+.dp .sg.on .pcg{transform:none}
+.dp .sg.on .a-trf{animation:trf 1.8s cubic-bezier(.45,0,.55,1) .9s infinite}
+.dp .sg.on .a-mir{animation:mir 3.6s cubic-bezier(.45,0,.55,1) infinite}
+.dp .sg.on .lk1{transform:translateX(-8px) scale(.78)}
+.dp .sg .lk2{transform:translateX(0) scale(.78)}
+.dp .sg.on .lk2{transform:translateX(8px) scale(.78)}
+.dp .sg.on .a-lkl{animation:lkl 2s cubic-bezier(.45,0,.55,1) 1s infinite alternate}
+.dp .sg.on .a-lkr{animation:lkr 2s cubic-bezier(.45,0,.55,1) 1s infinite alternate}
+.dp .sg .ck{stroke-dasharray:28;stroke-dashoffset:28}
+.dp .sg.on .ck{stroke-dashoffset:0;transition-delay:.35s}
+.dp .sg.on .a-pop{animation:pop .9s cubic-bezier(.3,0,.3,1) 1}
+.dp .sg.on .a-bst{animation:bst 1.3s cubic-bezier(.2,.8,.3,1) 1 forwards}
+.dp .sg .fl{transform-origin:33px 13.5px;transform:scaleX(0)}
+.dp .sg.on .fl{transform:scaleX(1);transition-delay:.3s}
+.dp .sg.on .a-flg{transform-origin:33px 13.5px;animation:flg 1.6s cubic-bezier(.45,0,.55,1) 1.2s infinite}
+.dp .sg.on .a-shk{animation:shk 2.4s cubic-bezier(.36,.07,.19,.97) infinite}
+.dp .sg .b1{transform-origin:32px 30px}
+.dp .sg .b2{transform-origin:32px 34px}
+.dp .sg.on .b1{transform:translate(-2px,-4px) rotate(-9deg)}
+.dp .sg.on .b2{transform:translate(2px,4px) rotate(9deg)}
+.dp .sg.on .a-fls{animation:fls 2.4s ease-in-out infinite}
+.dp .sg.on .a-rot2{animation:rot 2.2s linear infinite}
+.dp .sg.on .a-swg{animation:swg 2.4s cubic-bezier(.45,0,.55,1) infinite}
+.dp .sg .u1{transform-origin:32px 10px}
+.dp .sg .u2{transform-origin:32px 54px}
+.dp .sg.on .u1,.sg.on .u2{transform:scaleY(.62)}
+.dp .sg.on .dg{opacity:.55}
+.dp .sg.on .fade{opacity:.35}
+.dp .sg .kh{stroke-dasharray:44 100;stroke-dashoffset:0}
+.dp .sg.on .kh{stroke-dasharray:12 100;stroke-dashoffset:-22}
+.dp .sg.on .a-lub{animation:lub 1.6s ease-in-out infinite}
+.dp .sg.on .z1{transform:translateX(-5px) scaleY(.45)}
+.dp .sg.on .z2{transform:translateX(5px) scaleY(.45)}
+.dp .sg.on .a-cdn{animation:cdn 4.4s linear forwards}
+.dp .sg .hd{stroke-dasharray:44 100;stroke-dashoffset:0}
+.dp .sg.on .hd{stroke-dasharray:12 100;stroke-dashoffset:-10}
+.dp .sg.on .a-tick{animation:rot 6s steps(12) 1s infinite}
+.dp .sg.on .a-fil8{animation:fil 4s steps(8) infinite}
+.dp .sg.on .a-clm{animation:clm 1.6s cubic-bezier(.45,0,.55,1) infinite}
+.dp .sg.on .a-fil{animation:fil 3s cubic-bezier(.45,0,.55,1) infinite}
+.dp .sg .bd{transform-origin:50px 14px;transform:scale(0);transition:transform .6s cubic-bezier(.34,1.56,.64,1)}
+.dp .sg.on .bd{transform:scale(1)}
+.dp .sg.on .a-glw{animation:glw 1.2s ease-in-out 1}
+.dp .sg.on .cl{opacity:.3;transition-delay:.9s}
+.dp .sg.on .snk{transform:translateY(8px);opacity:.25}
+@media (prefers-reduced-motion:reduce){.sg *{animation:none!important;transition:none!important}}

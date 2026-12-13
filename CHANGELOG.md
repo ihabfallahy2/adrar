@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Icons chapter on the site (#276)
+- The documentation (English and Spanish) gains an "Icons" chapter that lists the 15 states with all 37 animated variants of the states board, in light and dark, marks the variant adrar uses and can show the resting symbol or every icon in its state.
+
 ## 0.13.3 - 2026-12-13
 
 Fixes a chat that stopped updating after its conversation was resumed in another folder.
