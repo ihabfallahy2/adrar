@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Error icons by cause (#351)
+- The error symbol now says what failed: **processing error** (a tool, background task or automation failed), **checks failed** (tests, CI or pull request checks), **connection error** (a request to an outside service) and **authentication error** (expired session, access denied). Each cause has three animated variants of its own, chosen in Settings → Icons and listed on the website's Icons page. Why: the three error variants read as different kinds of failure while they were only visual alternatives of one state.
+- `AdrarUI.stateIcon` accepts `"<state>.<cause>"` (`error.processing`, `error.checks`, `error.connection`, `error.auth`); an unknown cause falls back to its base state, and plain `error` keeps its meaning and variants.
+
 ## 0.21.0 - 2026-12-13
 
 HTML files an agent writes can be previewed from the chat with their style sheets, scripts and images.

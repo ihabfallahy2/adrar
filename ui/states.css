@@ -164,3 +164,18 @@
 .k-si.on .sv-a-glw{animation:sv-glw 1.2s ease-in-out 1}
 .k-si.on .sv-cl{opacity:.3;transition-delay:.9s}
 .k-si.on .sv-snk{transform:translateY(8px);opacity:.25}
+
+/* error causes (#351): processing, checks, connection, authentication; each has its own variants */
+@keyframes sv-stl{0%{transform:rotate(0);opacity:0}6%{opacity:1}45%{transform:rotate(330deg)}52%{transform:rotate(300deg)}58%,88%{transform:rotate(312deg);opacity:1}100%{transform:rotate(312deg);opacity:0}}
+@keyframes sv-spk{0%,9%,13%,38%,45%,100%{opacity:1;transform:translateX(0)}10%,12%{opacity:.15;transform:translateX(1px)}40%,43%{opacity:.25;transform:translateX(-1px)}}
+@keyframes sv-dro{0%{transform:translateY(0);opacity:0}12%{opacity:1}45%,58%{transform:translateY(-20px);opacity:1}85%,100%{transform:translateY(-4px);opacity:0}}
+@keyframes sv-gap{0%,100%{stroke-dasharray:0 8 72 8}50%{stroke-dasharray:0 13 62 13}}
+.k-si.on .sv-a-stl{animation:sv-stl 2.6s cubic-bezier(.3,0,.3,1) infinite}
+.k-si.on .sv-a-spk{animation:sv-spk 2.2s linear infinite}
+.k-si .sv-fal{transform-origin:32px 54px}.k-si.on .sv-fal{transform:rotate(22deg);transition:transform .9s cubic-bezier(.34,1.56,.64,1)}
+.k-si .sv-xk{stroke-dasharray:32;stroke-dashoffset:32}.k-si.on .sv-xk{stroke-dashoffset:0;transition-delay:.35s}
+.k-si.on .sv-ul1{transform:translateX(-5px) rotate(-8deg)}.k-si.on .sv-ul2{transform:translateX(5px) rotate(8deg)}
+.k-si.on .sv-a-dro{animation:sv-dro 2s cubic-bezier(.45,0,.55,1) infinite}
+.k-si.on .sv-a-gap{animation:sv-gap 2.4s cubic-bezier(.45,0,.55,1) infinite}
+.k-si.on .sv-a-shk1{animation:sv-shk 2.4s cubic-bezier(.36,.07,.19,.97) .3s 1}
+.k-si.on .sv-ne{transform:rotate(90deg) scaleY(.55)}

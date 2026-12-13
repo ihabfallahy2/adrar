@@ -73,7 +73,7 @@
         s.installed === 0 && s.install_url ? note("noinst", tr("set.gs.noinst")) : null,
         el("div", { class: "st-gs-act" }, el("button", { class: "k-btn k-gray k-press", type: "button", "data-gs": "disconnect", onclick: () => api("/api/gh/auth/disconnect", {}).then(load).catch(e => paint(s, null, e.message)) }, tr("set.gs.disc"))),
         note("rev", tr("set.gs.revoke")));
-      else kids.push(ghHero(s.expired ? "error" : "rest"), s.expired ? note("exp", tr("set.gs.expired")) : null, el("p", { class: "st-p" }, tr("set.gs.why")),
+      else kids.push(ghHero(s.expired ? "error.auth" : "rest"), s.expired ? note("exp", tr("set.gs.expired")) : null, el("p", { class: "st-p" }, tr("set.gs.why")),
         el("div", { class: "st-gs-act" }, el("button", { class: "k-btn k-press", type: "button", "data-gs": "connect", onclick: start }, tr("set.gs.connect"))), note("net", tr("set.gs.net")));
       if (msg) kids.push(el("p", { class: "st-p st-err", role: "alert" }, msg));
       box.replaceChildren(...kids.filter(Boolean));
@@ -89,7 +89,7 @@
   const withInfo = fn => { const box = el("div", { class: "st-fill" }, el("p", { class: "wk-mut" }, tr("set.loading")));
     info().then(d => box.replaceChildren(fn(d))).catch(() => box.replaceChildren(el("p", { class: "wk-mut" }, tr("set.failed")))); return box; };
   /* Icons: one row per state, each variant a tile with its live preview; the pick is kept by AdrarUI.stateIcon */
-  const IC_STATES = ["loading", "working", "waiting", "permission", "unread", "free", "paused", "scheduled", "uploading", "openOnPC", "reconnecting", "offline", "done", "error", "closed"];
+  const IC_STATES = ["loading", "working", "waiting", "permission", "unread", "free", "paused", "scheduled", "uploading", "openOnPC", "reconnecting", "offline", "done", "error", "error.processing", "error.checks", "error.connection", "error.auth", "closed"];
   function iconsBlock() {
     const U = K.stateIcon, box = el("div", { class: "st-ics" });
     const mark = () => box.querySelectorAll(".st-ico").forEach(b => { const on = U.choice(b.closest(".st-ic").dataset.state) === b.dataset.variant; b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); });

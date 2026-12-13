@@ -118,7 +118,7 @@ html .pg-settings{--k-nav-h:0px}
 .st-gh-node{width:46px;height:46px;flex:none;margin:0 8px;border-radius:50%;display:grid;place-items:center;border:1px solid var(--d-bd);background:var(--d-surf)}
 @media (prefers-reduced-motion:reduce){.st-gh-line.go{animation:none}}
 .st-gh-hero[data-state=done] .st-gh-node{border-color:var(--k-st-done,#4D7C0F);box-shadow:0 0 0 3px color-mix(in srgb,var(--k-st-done,#4D7C0F) 18%,transparent)}
-.st-gh-hero[data-state=error] .st-gh-node{border-color:var(--k-st-err,#8F1D14)}
+.st-gh-hero[data-state^=error] .st-gh-node{border-color:var(--k-st-err,#8F1D14)}
 .st-gh-hero[data-state=loading] .st-gh-node{border-color:var(--k-st-work,#B45309)}
 .st-gh-wrap{width:fit-content;max-width:100%;margin:0 auto}.st-gh-wrap .st-gh-hero{padding-bottom:10px}.st-gh-wrap .st-gh-line{width:72px}
 .st-gh-tree{margin:0 0 var(--s3)}
