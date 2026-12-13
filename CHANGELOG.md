@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### The website deploys with every release (#340)
+- The Pages workflow runs on every push to `main`, so the website and its Releases page follow each release without a manual deploy; it can still be started by hand. A failed deploy is retried once after a minute, since GitHub Pages sometimes fails a deploy that succeeds on the next try. Why: the site was deployed by hand from `develop` and fell behind after releases.
+
 ## 0.20.0 - 2026-12-13
 
 The Connect GitHub card draws the repositories adrar can see as branches of your account.
