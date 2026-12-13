@@ -1193,8 +1193,12 @@ def valid_gh_branch(b):
 
 
 def _run(cmd, cwd=None, timeout=GH_TIMEOUT):
-    return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout,
-                          env={**os.environ, "GIT_OPTIONAL_LOCKS": "0", "GH_PROMPT_DISABLED": "1", "NO_COLOR": "1"})
+    env = {**os.environ, "GIT_OPTIONAL_LOCKS": "0", "GH_PROMPT_DISABLED": "1", "NO_COLOR": "1"}
+    if cmd and cmd[0] == "gh":
+        tok = gh_auth_token()
+        if tok:
+            env["GH_TOKEN"] = tok
+    return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout, env=env)
 
 
 def gh_checks(rollup):
@@ -1400,6 +1404,154 @@ def github_info(cwd, lists=True):
     if err:
         out["refresh_error"] = err
     return out
+
+
+# ---------- Sign in with GitHub (device flow) ----------
+# Opt-in: nothing here talks to github.com until the user presses "Connect" in Settings (needs ADRAR_GITHUB=1). adrar then holds its own
+# token, stored 0600 in the state directory and handed to `gh` as GH_TOKEN; without it `gh` keeps using the user's own login. The device
+# code never leaves the server; the page only sees the short user code to type at github.com/login/device. The client id is public (a GitHub
+# App registered for adrar); ADRAR_GITHUB_CLIENT_ID replaces it for embedding products or a user's own app.
+GH_CLIENT_ID = ""
+GH_AUTH_FILE = STATE_DIR / "github-auth.json"
+GH_DEVICE_URL = "https://github.com/login/device/code"
+GH_TOKEN_URL = "https://github.com/login/oauth/access_token"
+GH_VERIFY_URL = "https://github.com/login/device"
+GH_USER_URL = "https://api.github.com/user"
+GH_CLIENT_RE = re.compile(r"[A-Za-z0-9._-]{1,64}")
+GH_DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
+_gh_dev = {}
+_gh_dev_lock = threading.Lock()
+
+
+def gh_client_id():
+    cid = os.environ.get("ADRAR_GITHUB_CLIENT_ID", "").strip() or GH_CLIENT_ID
+    return cid if GH_CLIENT_RE.fullmatch(cid) else ""
+
+
+def gh_auth_http(url, data=None, token=None):
+    """One request to github.com / api.github.com (only the fixed URLs above); returns the decoded JSON. Raises GhError."""
+    hdr = {"Accept": "application/json", "User-Agent": "adrar"}
+    if token:
+        hdr["Authorization"] = "Bearer " + token
+    req = urllib.request.Request(url, data=urlencode(data).encode() if data is not None else None, headers=hdr)
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            d = json.loads(r.read(65536).decode("utf-8", "replace") or "null")
+    except urllib.error.HTTPError as e:
+        raise GhError("GitHub answered %d" % e.code)
+    except (urllib.error.URLError, OSError, ValueError):
+        raise GhError("could not reach GitHub")
+    if not isinstance(d, dict):
+        raise GhError("bad answer from GitHub")
+    return d
+
+
+def gh_auth_load():
+    try:
+        d = json.loads(GH_AUTH_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(d, dict) or not isinstance(d.get("token"), str) or not d["token"]:
+        return None
+    return d
+
+
+def gh_auth_token():
+    """adrar's own GitHub token when connected and not expired, else None (gh then uses the user's own login)."""
+    if not github_enabled():
+        return None
+    d = gh_auth_load()
+    if not d or (isinstance(d.get("expires_at"), (int, float)) and d["expires_at"] <= time.time()):
+        return None
+    return d["token"]
+
+
+def gh_auth_status():
+    d = gh_auth_load()
+    exp = d.get("expires_at") if d else None
+    expired = isinstance(exp, (int, float)) and exp <= time.time()
+    with _gh_dev_lock:
+        pending = bool(_gh_dev) and _gh_dev.get("expires", 0) > time.time()
+    return {"enabled": github_enabled(), "configured": bool(gh_client_id()), "connected": bool(d) and not expired, "expired": bool(d) and expired,
+            "login": str(d.get("login") or "")[:60] if d else "", "pending": pending}
+
+
+def gh_auth_start():
+    """POST /api/gh/auth/start: begin the device flow. Returns the user code to type at GitHub (never the device code)."""
+    if not github_enabled():
+        raise GhBad("GitHub is disabled (ADRAR_GITHUB=1)", 403)
+    cid = gh_client_id()
+    if not cid:
+        raise GhBad("Sign in with GitHub is not configured (ADRAR_GITHUB_CLIENT_ID)", 503)
+    d = gh_auth_http(GH_DEVICE_URL, {"client_id": cid})
+    dc, uc = d.get("device_code"), d.get("user_code")
+    if not isinstance(dc, str) or not isinstance(uc, str) or not dc or not 0 < len(uc) <= 32:
+        raise GhError(str(d.get("error_description") or d.get("error") or "bad answer from GitHub")[:160])
+    ttl = d.get("expires_in") if isinstance(d.get("expires_in"), int) and 0 < d["expires_in"] <= 1800 else 900
+    iv = d.get("interval") if isinstance(d.get("interval"), int) and 1 <= d["interval"] <= 60 else 5
+    with _gh_dev_lock:
+        _gh_dev.clear()
+        _gh_dev.update({"device_code": dc, "client_id": cid, "interval": iv, "next": time.time() + iv, "expires": time.time() + ttl})
+    return {"user_code": uc, "verification_uri": GH_VERIFY_URL, "expires_in": ttl, "interval": iv}
+
+
+def gh_auth_poll():
+    """POST /api/gh/auth/poll: ask GitHub once whether the user approved. status: pending, connected, denied, expired."""
+    if not github_enabled():
+        raise GhBad("GitHub is disabled (ADRAR_GITHUB=1)", 403)
+    with _gh_dev_lock:
+        st = dict(_gh_dev)
+        if not st:
+            raise GhBad("no sign-in in progress", 409)
+        if st["expires"] <= time.time():
+            _gh_dev.clear()
+            return {"status": "expired"}
+        if st["next"] > time.time():
+            return {"status": "pending", "interval": st["interval"]}
+        _gh_dev["next"] = time.time() + st["interval"]
+    d = gh_auth_http(GH_TOKEN_URL, {"client_id": st["client_id"], "device_code": st["device_code"], "grant_type": GH_DEVICE_GRANT})
+    err = d.get("error")
+    if err in ("authorization_pending", "slow_down"):
+        iv = st["interval"] + (5 if err == "slow_down" else 0)
+        with _gh_dev_lock:
+            if _gh_dev:
+                _gh_dev.update({"interval": iv, "next": time.time() + iv})
+        return {"status": "pending", "interval": iv}
+    if err in ("expired_token", "access_denied"):
+        with _gh_dev_lock:
+            _gh_dev.clear()
+        return {"status": "expired" if err == "expired_token" else "denied"}
+    tok = d.get("access_token")
+    if err or not isinstance(tok, str) or not tok or len(tok) > 500:
+        raise GhError(str(d.get("error_description") or err or "bad answer from GitHub")[:160])
+    try:
+        login = str(gh_auth_http(GH_USER_URL, token=tok).get("login") or "")
+    except GhError:
+        login = ""
+    rec = {"token": tok, "login": login if GH_LOGIN.fullmatch(login) else "", "client_id": st["client_id"], "created": int(time.time())}
+    if isinstance(d.get("expires_in"), int) and d["expires_in"] > 0:
+        rec["expires_at"] = int(time.time()) + d["expires_in"]
+    try:
+        STATE_DIR.mkdir(parents=True, exist_ok=True)
+        _auto_write(GH_AUTH_FILE, json.dumps(rec))
+    except OSError as e:
+        raise GhError("could not save: " + str(e)[:100])
+    with _gh_dev_lock:
+        _gh_dev.clear()
+    return {"status": "connected", "login": rec["login"]}
+
+
+def gh_auth_disconnect():
+    """POST /api/gh/auth/disconnect: forget adrar's token (revoke the app itself in GitHub > Settings > Applications)."""
+    with _gh_dev_lock:
+        _gh_dev.clear()
+    try:
+        GH_AUTH_FILE.unlink()
+    except FileNotFoundError:
+        pass
+    except OSError as e:
+        raise GhError("could not remove: " + str(e)[:100])
+    return {"ok": True}
 
 
 # ---------- GitHub workspace: item detail, runs, repository view, write actions (all through the user's own `gh`) ----------
@@ -6187,6 +6339,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"agents": agent_catalog(), "sessions": sessions,
                             "terminals": [t for t in terms if not t.get("run")], "shells": [t for t in terms if t.get("run")],
                             "sidebar": read_sidebar()})
+            elif u.path == "/api/gh/auth":
+                self._json(gh_auth_status())
             elif u.path.startswith("/api/gh/"):
                 self._gh(lambda cwd: gh_get(u.path, q, cwd), q)
             elif u.path == "/api/agents":
@@ -6593,6 +6747,9 @@ class Handler(BaseHTTPRequestHandler):
                 if not valid_target(b.get("name", "")):
                     return self._json({"error": "invalid terminal"}, 400)
                 return self._json(pc_capture(b["name"], b.get("what")))
+            if u.path in ("/api/gh/auth/start", "/api/gh/auth/poll", "/api/gh/auth/disconnect"):
+                fn = {"start": gh_auth_start, "poll": gh_auth_poll, "disconnect": gh_auth_disconnect}[u.path.rsplit("/", 1)[1]]
+                return self._gh(lambda cwd: fn(), {})
             if u.path == "/api/gh/link":
                 bq = {k: [b[k]] for k in ("term", "session") if isinstance(b.get(k), str)}
                 return self._gh(lambda cwd: gh_set_link(b, cwd, work_key(bq)), bq)
