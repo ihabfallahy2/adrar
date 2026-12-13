@@ -1,9 +1,11 @@
 # Deploys site/ to GitHub Pages.
-# Disabled on purpose: it only runs when started by hand (workflow_dispatch) and Pages is not enabled
-# for this repository. Add a push trigger on main and enable Pages (Source: GitHub Actions) only
-# when the project is made public.
+# Runs on every push to main (every merge into main is a release, so the site and its Releases page follow the
+# released version) and can be started by hand (workflow_dispatch). The github-pages environment only accepts
+# main and develop.
 name: Pages
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -17,11 +19,19 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.retry.outputs.page_url || steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site
+      # deploy-pages sometimes fails with "Deployment failed, try again later" and the same artifact deploys on the
+      # next try, so a failure is retried once after a short wait.
       - id: deployment
+        uses: actions/deploy-pages@v5
+        continue-on-error: true
+      - if: steps.deployment.outcome == 'failure'
+        run: sleep 60
+      - id: retry
+        if: steps.deployment.outcome == 'failure'
         uses: actions/deploy-pages@v5
