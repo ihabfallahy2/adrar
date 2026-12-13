@@ -46,6 +46,12 @@ class SignIn(unittest.TestCase):
         with self.http(self.DEV):
             return self.m.gh_auth_start()
 
+    def test_defaults_are_the_public_app(self):
+        os.environ.pop("ADRAR_GITHUB_CLIENT_ID")
+        self.assertTrue(self.m.gh_client_id().startswith("Iv"))
+        self.assertEqual(self.m.gh_app_slug(), "adrar-app")
+        os.environ["ADRAR_GITHUB_CLIENT_ID"] = "Iv1.testclient"
+
     def test_disabled_and_unconfigured(self):
         os.environ.pop("ADRAR_GITHUB")
         with self.assertRaises(self.m.GhBad) as c:

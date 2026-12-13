@@ -1411,8 +1411,8 @@ def github_info(cwd, lists=True):
 # token, stored 0600 in the state directory and handed to `gh` as GH_TOKEN; without it `gh` keeps using the user's own login. The device
 # code never leaves the server; the page only sees the short user code to type at github.com/login/device. The client id is public (a GitHub
 # App registered for adrar); ADRAR_GITHUB_CLIENT_ID replaces it for embedding products or a user's own app.
-GH_CLIENT_ID = ""
-GH_APP_SLUG = ""
+GH_CLIENT_ID = "Iv23liyHYKO9TSugg9MA"
+GH_APP_SLUG = "adrar-app"
 GH_SLUG_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,39}")
 GH_INSTALLS_URL = "https://api.github.com/user/installations?per_page=1"
 _gh_inst = {"at": 0, "tok": None, "n": None}
