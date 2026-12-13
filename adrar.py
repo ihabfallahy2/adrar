@@ -2928,7 +2928,20 @@ def read_sidebar():
     return {"names": {k: v for k, v in names.items() if isinstance(v, str)},
             "pinned": [x for x in d.get("pinned", []) if isinstance(x, str)] if isinstance(d.get("pinned"), list) else [],
             "hidden": [x for x in d.get("hidden", []) if isinstance(x, str)] if isinstance(d.get("hidden"), list) else [],
-            "links": clean_links(d.get("links"))}
+            "links": clean_links(d.get("links")),
+            "pending": clean_pending(d.get("pending")),
+            "pendingAuto": d["pendingAuto"] if isinstance(d.get("pendingAuto"), bool) else True}
+
+
+def clean_pending(v):
+    """Home's pending decisions per terminal {terminal name: {"state": "open"|"later"|"off", "text": str, "manual": bool}}:
+    "off" is a dismissed suggestion (a different one in the same terminal shows again); anything malformed is dropped."""
+    out = {}
+    for k, x in (v.items() if isinstance(v, dict) else []):
+        if (isinstance(k, str) and LINK_KEY.fullmatch(k) and isinstance(x, dict) and x.get("state") in ("open", "later", "off")
+                and isinstance(x.get("text", ""), str) and isinstance(x.get("manual", False), bool)):
+            out[k] = {"state": x["state"], "text": one_line(x.get("text", ""), 300), "manual": x.get("manual", False)}
+    return out
 
 
 def clean_links(v):
@@ -2971,6 +2984,19 @@ def save_sidebar(body):
         if not isinstance(links, dict) or len(links) > SIDEBAR_MAX or clean_links(links) != links:
             raise ValueError("invalid links")
         cur["links"] = links
+    if "pending" in body:
+        pend = body["pending"]
+        if not isinstance(pend, dict) or len(pend) > SIDEBAR_MAX or any(
+                isinstance(x, dict) and isinstance(x.get("text", ""), str) and len(x.get("text", "")) > 300 for x in pend.values()):
+            raise ValueError("invalid pending")
+        cleaned = clean_pending(pend)
+        if len(cleaned) != len(pend):
+            raise ValueError("invalid pending")
+        cur["pending"] = cleaned
+    if "pendingAuto" in body:
+        if not isinstance(body["pendingAuto"], bool):
+            raise ValueError("invalid pendingAuto")
+        cur["pendingAuto"] = body["pendingAuto"]
     CONF_DIR.mkdir(parents=True, exist_ok=True)
     tmp = SIDEBAR_FILE.with_suffix(".tmp")
     tmp.write_text(json.dumps(cur, indent=1, ensure_ascii=False))

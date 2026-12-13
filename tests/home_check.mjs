@@ -185,6 +185,24 @@ try {
   check("mobile keeps the agent list below the Home block", await ev(`document.querySelectorAll('#home-body .k-list .k-row').length`) >= 2);
   await send("Emulation.setTouchEmulationEnabled", { enabled: false });
   await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+  // pending decisions: an idle agent whose input box shows a suggested next step
+  const SEPL = "\x1b[38;5;244m" + "─".repeat(100) + "\x1b[39m";
+  fs.writeFileSync(`${tmp}/idle.txt`, "  Here is the plan.\n" + SEPL + "\n❯\xa0\x1b[7mr\x1b[27m\x1b[2mestart the server and check the change\x1b[22m\n" + SEPL + "\n  ● main\n");
+  spawnSync("tmux", ["-L", sock, "new-session", "-d", "-s", "adrar-claude-idle", "-c", repos.delta, "-x", "100", "-y", "30", "sh", "-c", `cat ${tmp}/idle.txt; sleep 600`]);
+  await sleep(1500); await load("en", true);
+  check("idle agent with a suggestion is a pending decision in Needs your attention", await waitFor(`document.querySelectorAll('.hm-attn .hm-pend').length===1`, 15000) && /restart the server and check the change/.test(await ev(`document.querySelector('.hm-pend .hm-line')?.textContent||''`)), await ev(`document.querySelector('.hm-pend')?.textContent`));
+  check("it has Now, Later and Dismiss", await ev(`[...document.querySelectorAll('.hm-pend button')].map(b=>b.textContent).join(',')`) === "Now,Later,Dismiss");
+  await shot("home-pending.png");
+  await ev(`document.querySelector('.hm-pend [data-pend=later]').click()`);
+  check("Later moves it to the Later section", await waitFor(`document.querySelectorAll('.hm-later .hm-pend').length===1&&document.querySelectorAll('.hm-attn .hm-pend').length===0`, 8000));
+  await load("en", true);
+  check("Later survives a reload", await waitFor(`document.querySelectorAll('.hm-later .hm-pend').length===1`, 8000));
+  await ev(`document.querySelector('.hm-pend [data-pend=dismiss]').click()`);
+  check("Dismiss removes it", await waitFor(`document.querySelectorAll('.hm-pend').length===0`, 8000));
+  await ev(`api("/api/sidebar",{pending:{},pendingAuto:false})`); await load("en", true);
+  check("with the setting off a suggestion is not shown", await ev(`document.querySelectorAll('.hm-pend').length`) === 0);
+  await ev(`api("/api/sidebar",{pendingAuto:true})`);
+  spawnSync("tmux", ["-L", sock, "kill-session", "-t", "adrar-claude-idle"]);
   // GitHub off
   srv.kill(); await sleep(500); start(false); errs = [];
   for (let i = 0; i < 50; i++) { try { if ((await fetch(`http://127.0.0.1:${port}/api/agents`, { headers: { "X-Adrar-Token": tok } })).ok) break; } catch {} await sleep(200); }
