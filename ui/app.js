@@ -562,9 +562,21 @@ function ansi(str){
 
 /* ---------- markdown ---------- */
 function esc(s){return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
-function inline(s){return s.split(/(`[^`\n]+`)/).map((p,i)=>i%2?"<code>"+esc(p.slice(1,-1))+"</code>":
-  esc(p).replace(/\*\*([^*]+)\*\*/g,"<strong>$1</strong>").replace(/(^|[\s(])\*([^*\s][^*]*?)\*(?=[\s).,:;!?]|$)/g,"$1<em>$2</em>")
-    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g,'<a href="$2" target="_blank" rel="noopener">$1</a>')).join("")}
+const emph=s=>esc(s).replace(/\*\*([^*]+)\*\*/g,"<strong>$1</strong>").replace(/(^|[\s(])\*([^*\s][^*]*?)\*(?=[\s).,:;!?]|$)/g,"$1<em>$2</em>");
+const lnk=(href,inner)=>'<a href="'+esc(href)+'" target="_blank" rel="noopener">'+inner+"</a>";
+/* a bare address ends before trailing punctuation, and before a closing parenthesis it did not open */
+function urlEnd(u){const n=c=>u.split(c).length-1;
+  while(/[.,;:!?'"]$/.test(u)||(u.endsWith(")")&&n(")")>n("(")))u=u.slice(0,-1);return u}
+/* text outside code: markdown links [text](url) and bare http(s) addresses become links */
+function linkify(s){let out="",at=0;
+  for(const m of s.matchAll(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)|https?:\/\/[^\s<>"'`]+/g)){
+    if(m[1]){out+=emph(s.slice(at,m.index))+lnk(m[2],emph(m[1]));at=m.index+m[0].length;continue}
+    const u=urlEnd(m[0]);if(!/^https?:\/\/./.test(u))continue;
+    out+=emph(s.slice(at,m.index))+lnk(u,esc(u));at=m.index+u.length}
+  return out+emph(s.slice(at))}
+/* an inline code span that is exactly one address opens it, keeping the code style */
+function inline(s){return s.split(/(`[^`\n]+`)/).map((p,i)=>{if(!(i%2))return linkify(p);const c=p.slice(1,-1);
+  return /^https?:\/\/[^\s<>"'`]+$/.test(c)?lnk(c,"<code>"+esc(c)+"</code>"):"<code>"+esc(c)+"</code>"}).join("")}
 function md(src){
   const L=src.split("\n"),out=[];let i=0,para=[],list=null;
   const fp=()=>{if(para.length){out.push("<p>"+para.map(inline).join("<br>")+"</p>");para=[]}};
