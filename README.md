@@ -74,11 +74,23 @@ Release notes are in [`CHANGELOG.md`](CHANGELOG.md).
 ## Tests
 
 ```sh
-python3 -m unittest discover ## Contributing
+python3 -m unittest discover -s tests
+for f in tests/*.mjs; do node "$f"; done   # browser checks, one at a time
+```
+
+Tests use temporary HOME/XDG directories and a private tmux socket; they never start a real agent. Some are skipped if `tmux` is missing.
+
+## Contributing
 
 Questions and ideas go to [Discussions](../../discussions); bugs and focused proposals to issues. [`CONTRIBUTING.md`](CONTRIBUTING.md) explains the workflow, the project rules and how to run the tests. Report vulnerabilities privately as described in [`SECURITY.md`](SECURITY.md).
 
-ontains unmodified copies of [xterm.js](https://github.com/xtermjs/xterm.js) 6.0.0 and its fit
+## License
+
+adrar is licensed under the [Apache License 2.0](LICENSE); see also [`NOTICE`](NOTICE). Contributions are accepted under the same license. The license grants no rights to the adrar name or its brand.
+
+## Third-party software
+
+`ui/vendor/xterm/` contains unmodified copies of [xterm.js](https://github.com/xtermjs/xterm.js) 6.0.0 and its fit
 addon 0.11.0 (MIT licence, copyright The xterm.js authors; licence texts next to the files). Versions and the
 registry integrity hashes are in `ui/vendor/xterm/VERSIONS`. They are served locally; nothing is loaded from a CDN.
 
