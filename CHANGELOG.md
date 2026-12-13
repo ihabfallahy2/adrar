@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Pages workflow (#260)
+- `actions/upload-pages-artifact` goes from v3 to v5, the update Dependabot proposed in #255. Since v4 it leaves hidden files out of the artifact; `site/` has none, so the published site does not change.
+
 ## 0.13.1 - 2026-12-11
 
 The app screens now match the approved designs on PC, tablet and phone, in light and dark. 0.13.0 had put the new top bar on top of the old sidebar and bottom tab bar; this release replaces them: one navigation on every size, the session sidebar only beside a chat on PC, and phone layouts of their own instead of the PC ones made smaller.
