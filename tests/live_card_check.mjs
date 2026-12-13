@@ -68,6 +68,13 @@ try {
   await ev(`document.querySelector('.sbar .bgb').click()`); await sleep(300);
   check("popover lists background agents", await ev(`document.querySelectorAll('.sbpop .sbp').length`) === 2, await ev(`document.querySelector('.sbpop')?.textContent`));
   await shot("statusbar-popover.png");
+  await ev(`document.querySelector('.composer textarea').value=""`);
+  await ev(`api("/api/sidebar",{suggestionSend:true})`); await open("idle");
+  check("send mode: chip says it sends", /^Send: run the tests/.test(await ev(`document.querySelector('.sgchip')?.textContent||''`)), await ev(`document.querySelector('.sgchip')?.textContent`));
+  await ev(`document.querySelector('.sgchip').click()`); await sleep(1200);
+  const idlePane = spawnSync("tmux", ["-L", sock, "capture-pane", "-p", "-t", "adrar-claude-idle"], { env }).stdout.toString();
+  check("send mode: one click sends the suggestion to the agent", (idlePane.match(/run the tests and fix what fails/g) || []).length >= 2 && await ev(`document.querySelector('.composer textarea').value`) === "", idlePane.split("\n").slice(-3).join(" / "));
+  await ev(`api("/api/sidebar",{suggestionSend:false})`);
 
   await open("menu");
   check("menu: three options, clean question", await ev(`document.querySelectorAll('.ask .opt').length`) === 3 && /Do you want to make this edit/.test(await ev(`document.querySelector('.ask .q')?.textContent||''`)) && !/Add the parser/.test(await ev(`document.querySelector('.ask')?.textContent||''`)), await ev(`document.querySelector('.ask')?.textContent`));

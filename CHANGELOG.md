@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Send a suggestion with one click (#301)
+- The suggestion chip above the message box (the agent's suggested next message) only filled the box. Settings > General > Suggestions gains a switch, off by default: "Send a suggestion with one click". When on, the chip reads "Send: ..." and a click sends it straight to the agent; Tab still only fills the box. Stored as `suggestionSend` with the shared preferences (`/api/sidebar`), so it applies on every device.
+
 ## 0.15.0 - 2026-12-13
 
 Each state can use any of its animated icons, Connect GitHub works without setup and links to the app install, agents can be asked to restart what serves a change, the choice card breathes better, and web addresses in the chat are clickable.

@@ -83,6 +83,11 @@
           const paint = () => { const on = pendAuto(); sw.classList.toggle("k-on", on); sw.setAttribute("aria-checked", String(on)); };
           sw.addEventListener("click", () => { sbSave({ pendingAuto: !pendAuto() }); paint(); }); paint();
           return card(el("p", { class: "st-p" }, T("set.pd.sub")), el("div", { class: "st-row" }, el("span", { class: "st-rl" }, T("set.pd.auto")), sw)); } },
+        { id: "suggest", title: T("set.sg.t"), keys: [T("set.sg.send"), T("set.sg.t")], render: () => {
+          const sw = el("button", { class: "k-sw", type: "button", role: "switch", "data-set": "suggestionSend", "aria-label": T("set.sg.send") });
+          const paint = () => { const on = sgSend(); sw.classList.toggle("k-on", on); sw.setAttribute("aria-checked", String(on)); };
+          sw.addEventListener("click", () => { sbSave({ suggestionSend: !sgSend() }); paint(); }); paint();
+          return card(el("p", { class: "st-p" }, T("set.sg.sub")), el("div", { class: "st-row" }, el("span", { class: "st-rl" }, T("set.sg.send")), sw)); } },
         { id: "about", title: T("set.about.t"), keys: [T("set.version"), "adrar"], render: () => card(el("p", { class: "st-p" }, T("set.about")), withInfo(d => row(T("set.version"), d.version, "st-version"))) }] },
       { id: "icons", title: T("set.c.icons"), blocks: [{ id: "icons", title: T("set.ic.t"), keys: IC_STATES.flatMap(s => [T("si." + s), ...K.stateIcon.variants(s).map(v => T("si.v." + s + "." + v))]), render: iconsBlock }] },
       { id: "agents", title: T("set.c.agents"), blocks: [

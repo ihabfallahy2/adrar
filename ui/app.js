@@ -1039,13 +1039,15 @@ const srcL=x=>SRCL[x]?tr(SRCL[x]):x;
   // sugerencia (texto fantasma del campo de la CLI) y barra de estado (modo, rama, agentes en segundo plano, avisos)
   const sbDismissed=()=>store.get("sbdis","");
   function useSuggestion(){const t=state.live?.suggestion;if(!t||ta.value)return false;ta.value=t;autoH();updSend();ta.focus();ta.setSelectionRange(t.length,t.length);drawExtras(state.live||{});return true}
-  sgChip.addEventListener("click",useSuggestion);
+  // one click sends it when Settings > General > Suggestions says so; Tab always only fills the composer
+  function chipSuggestion(){if(!sgSend())return useSuggestion();const t=state.live?.suggestion;if(!t||ta.value)return;ta.value=t;send()}
+  sgChip.addEventListener("click",chipSuggestion);
   ta.addEventListener("keydown",e=>{if(e.key==="Tab"&&!e.shiftKey&&!ta.value&&mode==="chat"&&state.live?.suggestion&&!state.attention){e.preventDefault();useSuggestion()}});
   ta.addEventListener("input",()=>drawExtras(state.live||{}));
   function drawExtras(lv){
     const sg=!dead&&!state.attention&&!ta.value&&mode==="chat"&&lv.mode==="input"?lv.suggestion:"";
     sgRow.hidden=!sg;
-    if(sg){sgChip.textContent=tr("sg.label",{t:sg});sgChip.setAttribute("aria-label",tr("sg.aria",{t:sg}));sgChip.title=sg}
+    if(sg){const s=sgSend();sgChip.textContent=tr(s?"sg.slabel":"sg.label",{t:sg});sgChip.setAttribute("aria-label",tr(s?"sg.saria":"sg.aria",{t:sg}));sgChip.title=sg}
     const f=lv.footer||{},bgl=f.background?.length?f.background:(state.bg||[]).filter(b=>b.state==="running").map(b=>({name:srv(b.title),activity:"",elapsed:bgDur(b.since),tokens:""}));
     const ml=f.mode_label?(MODES[state.mode||""]??f.mode_label.replace(/\s*mode$/,"")):"",note=(f.notices||[]).find(n=>n!==sbDismissed());
     const parts=[];
@@ -1063,7 +1065,7 @@ const srcL=x=>SRCL[x]?tr(SRCL[x]):x;
     const p=state.prompt;
     const b=!state.attention&&blk(state);
     const lv=state.live||{},wk=!state.attention&&!b&&lv.mode==="working"?lv.working:null;
-    const k=JSON.stringify([state.attention,p,dead,b&&b.id,wk,lv.suggestion,lv.footer,sbDismissed()]);if(k===liveKey)return;liveKey=k;
+    const k=JSON.stringify([state.attention,p,dead,b&&b.id,wk,lv.suggestion,lv.footer,sbDismissed(),sgSend()]);if(k===liveKey)return;liveKey=k;
     drawExtras(lv);
     const out=[];
     if(dead)out.push(el("div",{class:"gone k-glass"},tr("gone")));
@@ -2089,6 +2091,7 @@ function sbSave(patch){const cur=sbPrefs();if(cache)cache.sidebar=Object.assign(
    suggestion in the same terminal shows again). The automatic detection is a setting; marks made by hand always show. */
 const pendMap=()=>sbPrefs().pending||{};
 const pendAuto=()=>sbPrefs().pendingAuto!==false;
+const sgSend=()=>sbPrefs().suggestionSend===true;
 function pendItems(d){const m=pendMap(),out=[];
   for(const t of d.terminals){if(t.dead||wants(t)||t.working||bgRun(t.bg)>0)continue;
     const e=m[t.name],sg=(t.live&&t.live.suggestion)||"";

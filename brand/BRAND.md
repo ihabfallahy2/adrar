@@ -270,6 +270,7 @@ Only three verified Amazigh words are permitted in product copy, paired with the
 - Wordmark & horizontal lockups: [wordmark-light.svg](./wordmark-light.svg), [wordmark-dark.svg](./wordmark-dark.svg), [lockup-horizontal-light.svg](./lockup-horizontal-light.svg), [lockup-horizontal-dark.svg](./lockup-horizontal-dark.svg)
 - App icon: [app-icon.svg](./app-icon.svg) (rounded tile on soft surface `#F3ECE3`) and [app-icon-maskable.svg](./app-icon-maskable.svg) (full bleed; the symbol stays inside the maskable safe circle). The app serves them as PNG (`ui/icons/`: 180 Apple touch, 192, 512, maskable 512) and uses `ui/icons/icon.svg`, the 16 px optical symbol (`r 15`, stroke `8`) that follows the light or dark scheme, as the tab icon.
 - Animated brand logo: [logo-animated.svg](./logo-animated.svg) (pure CSS, `prefers-color-scheme: dark` and `prefers-reduced-motion: reduce`)
+- GitHub App logo (`1024 × 1024`, GitHub does not accept SVG): [github-app-logo.png](./github-app-logo.png), rendered from `app-icon.svg` with `rsvg-convert -w 1024 -h 1024`
 - Social previews (`1280 × 640`): [social-preview-light.svg](./social-preview-light.svg), [social-preview-light.png](./social-preview-light.png), [social-preview-dark.svg](./social-preview-dark.svg), [social-preview-dark.png](./social-preview-dark.png)
 - State animations: [states/states.css](./states/states.css), [states/states.html](./states/states.html)
 - Design boards: 31 screenshots and issue mapping in [reference/README.md](./reference/README.md)
