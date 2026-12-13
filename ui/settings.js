@@ -37,7 +37,8 @@
           el("button", { class: "k-btn k-gray k-press", type: "button", onclick: () => { stop(); api("/api/gh/auth/disconnect", {}).catch(() => {}).then(load); } }, tr("set.gs.cancel"))),
         note("wait", tr("set.gs.wait")));
       else if (s.connected) kids.push(row(tr("set.gs.as"), s.login || "—", "st-gs-login"),
-        el("div", { class: "st-gs-act" }, el("button", { class: "k-btn k-gray k-press", type: "button", "data-gs": "disconnect", onclick: () => api("/api/gh/auth/disconnect", {}).then(load).catch(e => paint(s, null, e.message)) }, tr("set.gs.disc"))),
+        s.installed === 0 && s.install_url ? note("noinst", tr("set.gs.noinst")) : null,
+        el("div", { class: "st-gs-act" }, s.install_url ? el("a", { class: "k-btn k-press", href: s.install_url, target: "_blank", rel: "noopener noreferrer", "data-gs": "install" }, tr(s.installed === 0 ? "set.gs.install" : "set.gs.manage")) : null, el("button", { class: "k-btn k-gray k-press", type: "button", "data-gs": "disconnect", onclick: () => api("/api/gh/auth/disconnect", {}).then(load).catch(e => paint(s, null, e.message)) }, tr("set.gs.disc"))),
         note("rev", tr("set.gs.revoke")));
       else kids.push(s.expired ? note("exp", tr("set.gs.expired")) : null, el("p", { class: "st-p" }, tr("set.gs.why")),
         el("div", { class: "st-gs-act" }, el("button", { class: "k-btn k-press", type: "button", "data-gs": "connect", onclick: start }, tr("set.gs.connect"))), note("net", tr("set.gs.net")));

@@ -11,6 +11,9 @@ My work loads in milliseconds, Home shows the decisions agents leave for you, ad
 ### Restart after a change (#285)
 - Settings > Rules gains a switch, off by default: "Ask agents to restart what serves a finished change". When on, one rule is added to what every agent receives ("After you finish a change the user asked for, restart whatever serves it..."), so changes become visible without asking. It applies to sessions that start afterwards; adrar itself runs nothing. Stored as `restart` in `rules.json`; `POST /api/rules` accepts `{"scope": "restart", "on": true|false}`.
 
+### Install link for the GitHub App (#289)
+- After connecting, Settings > GitHub shows "Choose repositories" (a link to install the GitHub App) when the app is not installed for you yet, and "Manage repositories" otherwise. adrar checks the installations with `GET /user/installations`, cached 30 seconds. `GET /api/gh/auth` gains `installed` and `install_url`; new option `ADRAR_GITHUB_APP_SLUG`.
+
 ### Pending decisions on Home (#284)
 - An idle agent that ends its turn with a suggested next step (the ghost text of its input box) now appears in "Needs your attention" on Home as a decision for you, with **Now** (opens the session), **Later** (moves it to a "Later" section that survives restarts) and **Dismiss** (a different suggestion in the same session shows again). A session can also be marked by hand from its menu.
 - Settings > General > Pending decisions turns the automatic detection off for people who prefer not to be nudged; marks made by hand always show. Stored with the other sidebar preferences (`pending` and `pendingAuto` in `/api/sidebar`); no new network access or background behaviour.
