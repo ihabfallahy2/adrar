@@ -2378,7 +2378,7 @@ function PgWork(body,ent){
       const r=hmRow({cls:"hm-it wk-row"+(sel?" sel":""),lead:"",title:i.title,onclick:()=>{PG.wsel=sel?"":id+":"+selKey(i);key="";paint()},
         meta:[el("span",{class:"wk-rn",title:i.repo},i.repo.split("/").pop()+" #"+i.number),i.updated?el("span",{},tsAgo(i.updated)):null].filter(Boolean),
         line:null,actions:[i.draft?el("span",{class:"wk-tag"},tr("hm.draft")):null,
-          el("button",{class:"wk-btn",type:"button",onclick:()=>work(i)},tr("hm.workon")),ext(i)].filter(Boolean)});
+          el("button",{class:"mw-btn",type:"button",onclick:()=>work(i)},tr("hm.workon")),ext(i)].filter(Boolean)});
       const lead=r.querySelector(".hm-lead");lead.classList.add("wk-ic");
       const ck=id==="prs"?(w.checks||{})[i.repo+"#"+i.number]:null,cs=!ck||!(ck.passed+ck.failed+ck.pending)?"":ck.failed?"bad":ck.pending?"run":"ok";
       if(id==="issues")lead.append(el("span",{class:"wk-dot","aria-hidden":"true"}));
@@ -2391,10 +2391,10 @@ function PgWork(body,ent){
         return el("section",{class:"wk-sec"+(id===PG.wseg?" cur":""),"data-seg":id},el("h2",{class:"wk-sh"},tr(l)),
           it.length?el("div",{class:"wk-list"},...it.map(i=>wkRow(i,id))):el("p",{class:"hm-mut"},tr("hm.none")))});
     const cur=ok?rows(PG.wseg).find(i=>PG.wsel===PG.wseg+":"+selKey(i)):null;
-    const acts=cur?el("section",{class:"wk-acts"},el("h2",{class:"wk-sh"},tr(PG.wseg==="issues"?"pg.tapi":"pg.tapacts")),
-      el("div",{class:"wk-card"},el("b",{},cur.title),el("small",{},cur.repo.split("/").pop()+" #"+cur.number+(cur.updated?" · "+tsAgo(cur.updated):"")),
-        el("div",{class:"wk-ab"},el("button",{class:"wk-btn pri",type:"button",onclick:()=>work(cur)},tr("hm.workon")),
-          (a=>{a.classList.add("wk-btn");a.append(" GitHub");return a})(ghLink(cur.url,[el("span",{html:K.icons.external})],"")) ))):null;
+    const acts=cur?el("section",{class:"mw-acts"},el("h2",{class:"wk-sh"},tr(PG.wseg==="issues"?"pg.tapi":"pg.tapacts")),
+      el("div",{class:"mw-card"},el("b",{},cur.title),el("small",{},cur.repo.split("/").pop()+" #"+cur.number+(cur.updated?" · "+tsAgo(cur.updated):"")),
+        el("div",{class:"mw-ab"},el("button",{class:"mw-btn pri",type:"button",onclick:()=>work(cur)},tr("hm.workon")),
+          (a=>{a.classList.add("mw-btn");a.append(" GitHub");return a})(ghLink(cur.url,[el("span",{html:K.icons.external})],"")) ))):null;
     body.replaceChildren(el("div",{class:"wk-head"},el("h1",{},tr("nav.mywork")),el("p",{class:"wk-lead"},tr("pg.worklead"))),
       el("div",{class:"pg-bar wk-bar"},seg,rf.el),...secs,...(acts?[acts]:[]))};
   paint();
