@@ -45,6 +45,7 @@ const ICON={
   x:SVG('<path d="M6 6l12 12M18 6L6 18"/>',3),
   music:SVG('<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',1.9),
   mic:SVG('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',1.9),
+  expand:SVG('<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>',1.9),
   copy:SVG('<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',1.9),
   check:SVG('<path d="M5 12.5l4.5 4.5L19 7.5"/>',2.4),
   bulb:SVG('<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1 2V16h5.2v-.2c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/>',1.8),
@@ -134,7 +135,7 @@ function copyText(t){
   if(navigator.clipboard&&isSecureContext)return navigator.clipboard.writeText(t).then(ok,()=>copyFallback(t,ok));copyFallback(t,ok)}
 function copyFallback(t,ok){const a=el("textarea",{style:"position:fixed;top:0;left:0;opacity:0",readonly:true});a.value=t;document.body.append(a);
   a.select();a.setSelectionRange(0,t.length);let r=false;try{r=document.execCommand("copy")}catch{}a.remove();r?ok():toast(tr("copy.fail"),true)}
-document.addEventListener("click",e=>{const b=e.target.closest(".cb .cpy");if(b){copyText(b.parentElement.querySelector("pre").textContent);b.textContent=tr("copied");setTimeout(()=>b.textContent=tr("copy"),1500)}});
+document.addEventListener("click",e=>{const b=e.target.closest(".cb .cpy");if(b){copyText(b.closest(".cb").querySelector("pre").textContent);b.textContent=tr("copied");setTimeout(()=>b.textContent=tr("copy"),1500)}});
 function fileChip(a){return el("a",{class:"fchip",href:fileURL(a.path),target:"_blank",rel:"noopener",html:a.type.startsWith("audio/")?ICON.music:ICON.file},
   el("span",{class:"grow"},el("div",{class:"nm"},a.name),el("div",{class:"sz"},a.sz||"")))}
 function attView(a,single){const url=a.url||fileURL(a.path);
@@ -592,12 +593,44 @@ function linkify(s){let out="",at=0;
 /* an inline code span that is exactly one address opens it, keeping the code style */
 function inline(s){return s.split(/(`[^`\n]+`)/).map((p,i)=>{if(!(i%2))return linkify(p);const c=p.slice(1,-1);
   return /^https?:\/\/[^\s<>"'`]+$/.test(c)?lnk(c,"<code>"+esc(c)+"</code>"):"<code>"+esc(c)+"</code>"}).join("")}
-function md(src){
+/* HTML and SVG blocks of an agent message (#328): a Preview / Code switch, the preview in an iframe with sandbox="allow-scripts"
+   and no allow-same-origin, so the page runs with an opaque origin and cannot reach adrar's cookie, token, API or document.
+   A script appended to the page reports its height with postMessage; the frame follows it between PV_MIN and pvMax(). */
+const PV_LANG=/^(html?|svg)$/i,PV_MIN=80,pvMax=()=>Math.round(Math.min(640,Math.max(240,innerHeight*.7)));
+const PV_SIZE='<script>(()=>{let l=0;const s=()=>{const d=document.documentElement,h=Math.ceil(Math.max(d.getBoundingClientRect().height,document.body?document.body.scrollHeight:0));if(h!==l){l=h;parent.postMessage({adrarPv:h},"*")}};addEventListener("load",s);if(window.ResizeObserver){const r=new ResizeObserver(s);r.observe(document.documentElement);if(document.body)r.observe(document.body)}s()})()<\/script>';
+function pvDoc(lang,code){
+  return(/^svg$/i.test(lang)?'<!DOCTYPE html><html><head><meta charset="utf-8"><style>html,body{margin:0}body{display:flex;justify-content:center;padding:12px;box-sizing:border-box}svg{max-width:100%;height:auto}</style></head><body>'+code+"</body></html>":code)+PV_SIZE}
+const pvFrame=(doc,cls)=>`<iframe class="${cls}" sandbox="allow-scripts" referrerpolicy="no-referrer" title="${esc(tr("pv.frame"))}" srcdoc="${esc(doc)}"></iframe>`;
+function pvBlock(lang,code){
+  return'<div class="cb cb-pv"><div class="pv-hd"><span class="lang">'+esc(lang)+'</span><span class="pv-sw" role="tablist">'
+    +'<button type="button" role="tab" class="pv-t" data-v="pv" aria-selected="true">'+tr("pv.preview")+'</button>'
+    +'<button type="button" role="tab" class="pv-t" data-v="code" aria-selected="false">'+tr("pv.code")+'</button></span>'
+    +'<button type="button" class="pv-x" aria-label="'+esc(tr("pv.expand"))+'" title="'+esc(tr("pv.expand"))+'">'+ICON.expand+'</button>'
+    +'<button class="cpy" type="button">'+tr("copy")+'</button></div>'
+    +'<pre class="code" hidden>'+esc(code)+'</pre><div class="pv-box">'+pvFrame(pvDoc(lang,code),"pv-f")+"</div></div>"}
+function pvOpen(cb){
+  const lang=cb.querySelector(".lang").textContent,doc=pvDoc(lang,cb.querySelector("pre").textContent);
+  const stage=el("div",{class:"pv-stage",html:pvFrame(doc,"pv-big")});
+  const reload=el("button",{type:"button",class:"pv-rl","aria-label":tr("pv.reload"),title:tr("pv.reload"),html:ICON.refresh,onclick:()=>{stage.innerHTML=pvFrame(doc,"pv-big")}});
+  const bar=el("div",{class:"pv-bar"});
+  if(K.device.kind!=="phone"){const w=K.seg({items:[{id:"wide",label:tr("pv.wide")},{id:"phone",label:tr("pv.phone")}],selected:"wide",onChange:v=>stage.classList.toggle("narrow",v==="phone")});bar.append(w.el)}
+  bar.append(reload);
+  const s=K.sheet({title:tr("pv.title"),content:el("div",{class:"pv-wrap"},bar,stage),detents:["large"]});s.el.classList.add("pv-sheet");return s}
+document.addEventListener("click",e=>{
+  const t=e.target.closest(".cb-pv .pv-t");
+  if(t){const cb=t.closest(".cb-pv"),code=t.dataset.v==="code";cb.querySelectorAll(".pv-t").forEach(b=>b.setAttribute("aria-selected",String(b===t)));
+    cb.querySelector("pre").hidden=!code;cb.querySelector(".pv-box").hidden=code;return}
+  const x=e.target.closest(".cb-pv .pv-x");if(x)pvOpen(x.closest(".cb-pv"))});
+addEventListener("message",e=>{const h=e.data&&e.data.adrarPv;if(e.origin!=="null"||typeof h!=="number"||!isFinite(h))return;
+  for(const f of document.querySelectorAll("iframe.pv-f"))if(f.contentWindow===e.source){f.style.height=Math.min(Math.max(Math.round(h),PV_MIN),pvMax())+"px";break}});
+/* md(text, {preview}): preview turns complete ```html / ```svg blocks into previews (only for agent messages, never for GitHub text) */
+function md(src,o={}){
   const L=src.split("\n"),out=[];let i=0,para=[],list=null;
   const fp=()=>{if(para.length){out.push("<p>"+para.map(inline).join("<br>")+"</p>");para=[]}};
   const fl=()=>{if(list){out.push(`<${list.t}>`+list.items.map(x=>"<li>"+inline(x)+"</li>").join("")+`</${list.t}>`);list=null}};
   while(i<L.length){const l=L[i];let m;
-    if(/^\s*```/.test(l)){fp();fl();const lang=l.replace(/^\s*```/,"").trim().split(/\s/)[0];const b=[];i++;while(i<L.length&&!/^\s*```/.test(L[i]))b.push(L[i++]);i++;
+    if(/^\s*```/.test(l)){fp();fl();const lang=l.replace(/^\s*```/,"").trim().split(/\s/)[0];const b=[];i++;while(i<L.length&&!/^\s*```/.test(L[i]))b.push(L[i++]);const closed=i<L.length;i++;
+      if(o.preview&&closed&&PV_LANG.test(lang)&&b.join("").trim()){out.push(pvBlock(lang,b.join("\n")));continue}
       out.push('<div class="cb">'+(lang?'<span class="lang">'+esc(lang)+'</span>':'')+'<button class="cpy" type="button">'+tr("copy")+'</button><pre class="code">'+esc(b.join("\n"))+"</pre></div>");continue}
     if(/^\s*\|.*\|\s*$/.test(l)){fp();fl();const rows=[];while(i<L.length&&/^\s*\|.*\|\s*$/.test(L[i]))rows.push(L[i++]);
       const cells=r=>r.trim().replace(/^\||\|$/g,"").split("|").map(c=>c.trim());
@@ -633,7 +666,7 @@ function Chat(agent,cwdOf){
       if(group)group.spin.remove();
       node.append(userMsg(e.text));lastKind="user";group=null;lastTool=null}
     else if(e.k==="agent"){if(group)group.spin.remove();
-      node.append(el("div",{class:"msg agent md k-select",html:md(e.text)}),el("div",{class:"acts"},el("button",{"aria-label":tr("copy"),title:tr("copy"),html:ICON.copy,onclick:ev=>{copyText(e.text);const b=ev.currentTarget;b.innerHTML=ICON.check;setTimeout(()=>b.innerHTML=ICON.copy,1500)}})));
+      node.append(el("div",{class:"msg agent md k-select",html:md(e.text,{preview:true})}),el("div",{class:"acts"},el("button",{"aria-label":tr("copy"),title:tr("copy"),html:ICON.copy,onclick:ev=>{copyText(e.text);const b=ev.currentTarget;b.innerHTML=ICON.check;setTimeout(()=>b.innerHTML=ICON.copy,1500)}})));
       lastKind="agent";group=null;lastTool=null}
     else if(e.k==="tool"){
       const g=toolGroup();g.n++;g.first=g.first||e;g.names.push(e.name);const txt=e.text||"";

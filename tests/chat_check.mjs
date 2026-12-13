@@ -37,6 +37,8 @@ const rows = [
   { type: "ai-title", aiTitle: "Sign-up form validation" },
   { type: "user", timestamp: "2026-01-01T10:00:00Z", cwd: repo, entrypoint: "cli", message: { role: "user", content: "Validate the email and the phone in the sign-up form and add tests." } },
   { type: "assistant", timestamp: "2026-01-01T10:00:01Z", cwd: repo, entrypoint: "cli", message: { id: "m0", role: "assistant", model: "claude-test", content: [{ type: "text", text: "I added the validation in `signup/validate.ts` and twelve new tests. Spec: `https://example.com/spec` (see https://example.com/guide)." }] } },
+  // an HTML demo (#328): a 300 px block, so the frame's height shows that its script ran and reported the height
+  { type: "assistant", timestamp: "2026-01-01T10:00:01Z", cwd: repo, entrypoint: "cli", message: { id: "m1", role: "assistant", model: "claude-test", content: [{ type: "text", text: "A demo of the form:\n\n```html\n<!DOCTYPE html>\n<html><body style=\"margin:0;font-family:sans-serif\">\n<div id=\"box\" style=\"height:300px;background:#E0A84E;display:grid;place-items:center\">Sign up</div>\n<script>document.getElementById('box').textContent += ' ✓';</script>\n</body></html>\n```" }] } },
   use(2, "Edit", { file_path: `${repo}/signup/validate.ts`, old_string: "b", new_string: "B" }), res(2, "ok"),
   use(3, "Write", { file_path: `${repo}/signup/validate.test.ts`, content: "t1" }), res(3, "ok"),
   use(4, "Bash", { command: "npm test", description: "Run the tests" }), res(4, "12 passed"),
@@ -90,6 +92,30 @@ try {
   const vis = s => ev(`(()=>{const e=document.querySelector(${j(s)});if(!e)return false;const r=e.getBoundingClientRect();const c=getComputedStyle(e);return r.width>0&&r.height>0&&c.visibility!=="hidden"&&c.display!=="none"})()`);
   const rect = s => ev(`(()=>{const e=document.querySelector(${j(s)});if(!e)return null;const r=e.getBoundingClientRect();return{x:r.x,y:r.y,w:r.width,h:r.height,b:r.bottom,r:r.right}})()`);
   const noScroll = async () => await ev(`document.documentElement.scrollWidth <= innerWidth`);
+  // HTML preview (#328): sandboxed frame without same-origin access, height from its content, Code tab, expanded view
+  const pvChecks = async (tag, wide) => {
+    await ev(`document.querySelector('.sessv .cb-pv')?.scrollIntoView({block:'center'})`);
+    check(`${tag}: an HTML block shows a preview with a Preview / Code switch`, await ev(`[...document.querySelectorAll('.sessv .cb-pv .pv-t')].map(b=>b.textContent+':'+b.getAttribute('aria-selected')).join('|')`) === "Preview:true|Code:false" && !(await vis(".sessv .cb-pv pre")) && await vis(".sessv .cb-pv iframe.pv-f"));
+    check(`${tag}: the frame is sandboxed with scripts only and the page cannot reach it`, await ev(`(()=>{const f=document.querySelector('.sessv .pv-f');return f.getAttribute('sandbox')==='allow-scripts'&&f.contentDocument===null})()`));
+    check(`${tag}: the frame takes its content's height (its script ran)`, await waitFor(`Math.abs(document.querySelector('.sessv .pv-f').getBoundingClientRect().height-300)<=2`, 6000), JSON.stringify(await rect(".sessv .pv-f")));
+    await shot(`${wide ? "pc" : "mob"}-${tag.split(" ")[1]}-preview`);
+    await ev(`document.querySelector('.sessv .cb-pv .pv-t[data-v=code]').click()`); await sleep(200);
+    check(`${tag}: Code shows the source and hides the preview`, await vis(".sessv .cb-pv pre") && !(await vis(".sessv .cb-pv .pv-f")) && /id="box"/.test(await ev(`document.querySelector('.sessv .cb-pv pre').textContent`)));
+    await ev(`document.querySelector('.sessv .cb-pv .pv-t[data-v=pv]').click()`); await sleep(200);
+    await ev(`document.querySelector('.sessv .cb-pv .pv-x').click()`); await sleep(700);
+    const sh = await rect(".k-sheet.pv-sheet"), big = await rect(".pv-sheet .pv-big");
+    check(`${tag}: Expand opens the preview large`, !!sh && !!big && (wide ? sh.w >= 1200 && big.h >= 600 : sh.w >= 389 && big.h >= 600) && await vis(".pv-sheet .pv-rl"), JSON.stringify({ sh, big }));
+    if (wide) {
+      await ev(`[...document.querySelectorAll('.pv-sheet .k-seg button')].find(b=>b.textContent==='Phone').click()`);
+      await waitFor(`Math.abs(document.querySelector('.pv-sheet .pv-big').getBoundingClientRect().width-390)<=1`, 4000);
+      const nb = await rect(".pv-sheet .pv-big");
+      check(`${tag}: the Phone width shows the page 390 px wide`, Math.abs(nb.w - 390) <= 1, JSON.stringify(nb) + await ev(`document.querySelector('.pv-stage').className+' '+document.querySelectorAll('.pv-sheet').length`));
+    } else check(`${tag}: no width switch on the phone`, !(await ev(`!!document.querySelector('.pv-sheet .k-seg')`)));
+    check(`${tag}: no sideways scroll with the preview open`, await noScroll());
+    await shot(`${wide ? "pc" : "mob"}-${tag.split(" ")[1]}-preview-large`);
+    await ev(`document.querySelector('.pv-sheet .k-sclose').click()`); await sleep(700);
+    check(`${tag}: the expanded preview closes`, await ev(`!document.querySelector('.pv-sheet')`));
+  };
 
   // ---- PC, 1440 px
   for (const scheme of ["light", "dark"]) {
@@ -107,6 +133,7 @@ try {
       && await ev(`document.querySelectorAll('#dsk-ctx .cb-f').length`) === 3 && /\+3/.test(await ev(`document.querySelector('#dsk-ctx .cb-f:nth-of-type(2)')?.textContent||''`)));
     check(`${tag}: transcript is centred up to 760 px`, (await rect(".sessv .chat")).w <= 761 && (await rect(".sessv .chat")).w >= 600);
     check(`${tag}: addresses in a message are links, a code-styled one keeps its code style (#299)`, await ev(`JSON.stringify([...document.querySelectorAll('.sessv .chat .md a')].map(a=>[a.getAttribute('href'),a.target,a.rel,!!a.querySelector('code')]))`) === JSON.stringify([["https://example.com/spec", "_blank", "noopener", true], ["https://example.com/guide", "_blank", "noopener", false]]), await ev(`document.querySelector('.sessv .chat .md')?.innerHTML`));
+    await pvChecks(tag, true);
     check(`${tag}: tool calls are compact rows`, await ev(`document.querySelectorAll('.sessv details.tool').length`) === 3 && (await rect(".sessv details.tool")).h <= 40);
     check(`${tag}: the question is a card in the transcript with numbered options and an "other answer" field`,
       await ev(`!!document.querySelector('.sessv .k-vsc .ask')`) && await ev(`document.querySelectorAll('.ask .opt').length`) === 2 && await vis(".ask .oth") && /Waiting for you/.test(await ev(`document.querySelector('.ask .ask-h')?.textContent||''`)));
@@ -154,6 +181,7 @@ try {
     check(`${tag}: back button and the title with its state`, await vis(".sessv .k-nav [data-k=back]") && /Sign-up form validation/.test(await ev(`document.querySelector('.sessv .k-ttl .h-t')?.textContent||''`)) && await vis(".sessv .k-ttl .k-si") && /Claude · api · waiting for you/.test(await ev(`document.querySelector('.sessv .k-ttl small')?.textContent||''`)), await ev(`document.querySelector('.sessv .k-ttl')?.textContent`));
     check(`${tag}: no tab bar and no permanent sidebar or panel`, !(await vis(".k-tabbar")) && !(await vis("#dsk-side")) && !(await vis("#dsk-ctx")));
     check(`${tag}: chips under the header: branch, pull request with checks, terminal`, await ev(`[...document.querySelectorAll('.ch-chips .ch-chip')].map(c=>c.textContent).join('|')`) === "feature/42-validacion|#4705 · checks failed|Terminal", await ev(`[...document.querySelectorAll('.ch-chips .ch-chip')].map(c=>c.textContent).join('|')`));
+    await ev(`document.querySelector('.sessv .k-vsc').scrollTop=0`); await sleep(300);   // the transcript is longer than the screen
     const nav = await rect(".sessv .k-nav"), chips = await rect(".ch-chips"), first = await rect(".sessv .k-vsc .msg");
     check(`${tag}: chip row sits right under the header and above the transcript`, Math.abs(chips.y - nav.b) <= 2 && first.y >= chips.b - 1, JSON.stringify({ nav, chips, first }));
     check(`${tag}: tool calls are folded into one line`, await ev(`document.querySelector('.sessv .tools .lbl')?.textContent`) === "3 actions · 2 files · tests pass" && await ev(`document.querySelectorAll('.sessv details.tools').length`) === 1);
@@ -162,6 +190,7 @@ try {
     check(`${tag}: the composer reads "Or type another answer"`, await ev(`document.querySelector('.composer textarea').placeholder`) === "Or type another answer");
     check(`${tag}: no sideways scroll`, await noScroll());
     await shot(`mob-${scheme}-chat`);
+    await pvChecks(tag, false);
     await ev(`document.querySelector('.ch-chip.pr').click()`); await waitFor(`document.querySelector('.cd .cb-ck')`, 15000); await sleep(900);
     const sh = await rect(".k-sheet");
     check(`${tag}: details open as a bottom sheet with Checks / Changes / Branch and the terminal button`, !!sh && sh.b >= 843 && sh.y > 100 && await ev(`[...document.querySelectorAll('.cd .k-seg button')].map(b=>b.textContent).join('|')`) === "Checks|Changes|Branch" && await vis(".cd-term") && /#4705/.test(await ev(`document.querySelector('.cd-pr')?.textContent||''`)), JSON.stringify(sh));
