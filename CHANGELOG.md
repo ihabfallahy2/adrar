@@ -4,6 +4,9 @@
 
 The agent's suggested next message can be sent with one click.
 
+### Continue in a new chat without AI (#263)
+- The chat's more menu gains **Continue in a new chat (no AI)**, for every agent. adrar builds a draft from the chat's transcript itself, with no model call and no new network access: the original request, the last messages, the files the chat edited, the git branch (and its pull request when GitHub is on and already known) and where the old transcript is. You edit it in a sheet, then it is sent as the first message of a new chat of the same agent in the same folder. An option, off by default, closes the old chat afterwards. New endpoints `GET /api/handoff?id=` (the draft) and `POST /api/handoff` (`{id, text, close?}`).
+
 ### Send a suggestion with one click (#301)
 - The suggestion chip above the message box (the agent's suggested next message) only filled the box. Settings > General > Suggestions gains a switch, off by default: "Send a suggestion with one click". When on, the chip reads "Send: ..." and a click sends it straight to the agent; Tab still only fills the box. Stored as `suggestionSend` with the shared preferences (`/api/sidebar`), so it applies on every device.
 

@@ -122,6 +122,15 @@ try {
   check("PC: the Terminal side of the switch shows the terminal", await ev(`document.querySelector('.sessv').classList.contains('tmode')&&document.querySelector('.sessv .ch-seg .on').dataset.m==='term'`));
   await ev(`document.querySelector('.sessv .ch-seg [data-m=chat]').click()`); await sleep(1200);
   check("PC: and back to the chat", await ev(`!document.querySelector('.sessv').classList.contains('tmode')&&!!document.querySelector('.sessv .k-vsc .ask')`));
+  for (const scheme of ["light", "dark"]) {   // "Continue in a new chat (no AI)" on PC: same sheet, from the more menu (nothing is sent)
+    await open(1440, 900, false, scheme); await waitFor(`document.querySelector('.cb-ck')`, 20000); await sleep(400);
+    await ev(`document.querySelector('.sessv [data-k=more]').click()`); await sleep(500);
+    await ev(`[...document.querySelectorAll('.k-cmenu [role=menuitem]')].find(b=>/Continue in a new chat/.test(b.textContent)).click()`);
+    check(`PC ${scheme}: the more menu opens the draft sheet`, await waitFor(`document.querySelector('.k-sheet .hdf-ta')`, 8000)
+      && await ev(`document.querySelector('.hdf-ta').value.startsWith('[adrar:handoff]')`) && await noScroll());
+    await sleep(500); await shot(`pc-${scheme}-handoff`);
+    await ev(`document.querySelector('.k-scrim').click()`); await sleep(900);
+  }
 
   // ---- tablet, 834 px: the sidebar stays, the details open over the chat
   for (const scheme of ["light", "dark"]) {
@@ -171,6 +180,15 @@ try {
   check("Phone: the Terminal chip opens the terminal view and turns into Chat", await ev(`document.querySelector('.sessv').classList.contains('tmode')&&document.querySelector('.ch-chip.md').textContent==='Chat'`));
   await ev(`document.querySelector('.ch-chip.md').click()`); await sleep(1200);
   check("Phone: Chat brings the conversation back", await ev(`!document.querySelector('.sessv').classList.contains('tmode')&&!!document.querySelector('.sessv .k-vsc .msg')`));
+  // "Continue in a new chat (no AI)": the more menu opens a sheet with the draft built from the transcript (nothing is sent)
+  await ev(`document.querySelector('.sessv .k-nav [data-k=more]').click()`); await sleep(500);
+  await ev(`[...document.querySelectorAll('.k-cmenu [role=menuitem]')].find(b=>/Continue in a new chat/.test(b.textContent)).click()`);
+  check("Phone: the more menu offers Continue in a new chat (no AI) and its sheet shows the draft", await waitFor(`document.querySelector('.k-sheet .hdf-ta')`, 8000)
+    && await ev(`document.querySelector('.hdf-ta').value.startsWith('[adrar:handoff]')&&/Sign-up form validation/.test(document.querySelector('.hdf-ta').value)&&/Validate the email and the phone/.test(document.querySelector('.hdf-ta').value)&&/signup\\/validate\\.ts/.test(document.querySelector('.hdf-ta').value)`),
+    await ev(`document.querySelector('.hdf-ta')?'':'no sheet'`));
+  check("Phone: the sheet has the count, the close option off by default and the start button", await ev(`/characters/.test(document.querySelector('.hdf-n').textContent)&&document.querySelector('.hdf-cl input').checked===false&&/Start new chat/.test(document.querySelector('.hdf .k-btn').textContent)`) && await noScroll());
+  await shot("mob-light-handoff");
+  await ev(`document.querySelector('.k-scrim').click()`); await sleep(900);
   check("no console errors", errs.length === 0, errs.join(" | "));
 } catch (e) { console.log("ERROR", e); process.exitCode = 1; }
 done();
