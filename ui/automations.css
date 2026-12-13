@@ -20,6 +20,7 @@
 .au-lastb:hover{background:var(--d-hover);color:var(--d-tx)}
 .au-lastb:focus-visible{outline:2px solid var(--k-tint)}
 .au-last.mut{opacity:.8}
+.au-last{display:inline-flex;align-items:center;gap:5px}
 .au-st{display:inline-flex;align-items:center;gap:5px;font-weight:var(--fw-med)}
 .au-sti{display:inline-grid;width:14px;height:14px}.au-sti svg{width:14px;height:14px}
 .au-st-done{color:var(--k-green-t)}.au-st-failed,.au-st-timeout{color:var(--k-red-t)}.au-st-waiting{color:var(--k-st-wait)}.au-st-running{color:var(--k-link)}.au-st-skipped{color:var(--d-mut)}

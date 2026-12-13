@@ -207,7 +207,7 @@ function PgAuto(body, ent) {
   const statusChip = a => {
     const l = a.last_run;
     if (a.running) return el("span", { class: "au-last" }, auStatus(l && l.status === "waiting" ? "waiting" : "running"));
-    if (a.enabled && a.next_run && !l) return el("span", { class: "au-last" }, tr("au.next", { t: auStamp(a.next_run) }));
+    if (a.enabled && a.next_run && !l) return el("span", { class: "au-last" }, K.stateIcon("scheduled", { size: 14 }), tr("au.next", { t: auStamp(a.next_run) }));
     return el("span", { class: "au-last" + (l ? "" : " mut") }, l ? tr("au.lastat", { t: auStamp(l.started) }) : tr("au.never"));
   };
   const openRemote = a => { const r = auRunner(a.runner); if (r) window.open(r.url + "/", "_blank", "noopener"); };

@@ -355,7 +355,7 @@ function BgPanel(){
     const show=last.length===1||open;
     node.hidden=!last.length;node.classList.toggle("open",show);list.hidden=!show;head.setAttribute("aria-expanded",String(show));
     const run=bgRun(last),act=last.filter(b=>b.state==="running");
-    head.replaceChildren(el("span",{class:"bic",html:run?"":ICON.check},run?K.stateIcon("working",{size:20}):null),
+    head.replaceChildren(el("span",{class:"bic"},K.stateIcon(run?"working":"done",{size:20})),
       el("span",{class:"tx"},el("b",{},run?bgN(run,"bg.aria"):bgN(last.length,"bg.finished")),
         el("small",{},(run?act:last).map(b=>b.title).join(" · "))),
       el("span",{class:"chev",html:ICON.chev}));
@@ -364,7 +364,7 @@ function BgPanel(){
       const age=st==="run"?0:Math.max(0,Date.now()/1000-(b.end||b.since)),tk=b.tokens?" · "+tr("sb.tokens",{n:b.tokens}):"";
       return el("div",{class:"bgi",style:age?`opacity:${Math.max(.45,1-age/600*.55).toFixed(2)}`:null},el("span",{class:"ic",html:b.kind==="agent"?ICON.spark:ICON.term}),
         el("div",{class:"tx"},el("div",{class:"t1"},srv(b.title)),el("div",{class:"t2"},(b.kind==="agent"?tr("bg.sub"):tr("bg.cmd"))+" · "+when+tk)),
-        el("span",{class:"stt "+st,"aria-label":LBL[st],html:st==="run"?"":st==="error"?ICON.x:st==="stopped"?ICON.stop:ICON.check},st==="run"?K.stateIcon("working",{size:16}):null))}));
+        el("span",{class:"stt "+st,"aria-label":LBL[st]},K.stateIcon(st==="run"?"working":st==="error"?"error":st==="stopped"?"paused":"done",{size:16})))}));
   }
   return{node,set:draw};
 }
@@ -375,20 +375,22 @@ const homeLead=()=>{const d=cache;if(!d)return"";const w=d.terminals.filter(t=>t
   return [bgN(d.terminals.length,"c.agent"),w?bgN(w,"c.working"):"",a?bgN(a,"c.waiting"):""].filter(Boolean).join(" · ")};
 function paintLeads(){
   for(const[id,txt]of[["home",homeLead()],["hist",cache?bgN(histItems().length,"c.session"):""]]){const l=$("#"+id+"-lead");
-    l.classList.toggle("off",!online&&!!cache);l.textContent=!online&&cache?tr("err.retrying"):txt}}
+    const off=!online&&!!cache;l.classList.toggle("off",off);if(off)l.replaceChildren(K.stateIcon("reconnecting",{size:14}),tr("err.retrying"));else l.textContent=txt}}
 function busyUI(){return !!document.querySelector(".k-swp.k-swon,.k-cmenu")}
 function termRow(t){
   const b=!t.attention&&blk(t),badge=wants(t)?"ask":t.working?"work":null;
   const st=t.attention?el("span",{class:"st st-ask"},el("span",{},tr("st.waiting")+((t.prompt?.question?.length)?" · "+t.prompt.question.slice(-1)[0]:""))):
-    b?el("span",{class:"st st-ask"},el("span",{},tr("blk.title")+" · "+(b.text||b.tool).split("\n")[0])):
+    b?el("span",{class:"st st-ask"},K.stateIcon("permission",{size:14}),el("span",{},tr("blk.title")+" · "+(b.text||b.tool).split("\n")[0])):
     t.working?el("span",{class:"st st-work"},el("span",{},statusText(t.status)||tr("st.working"))):
-    el("span",{class:"st"},el("span",{},t.attached?tr("st.attached"):tr("st.free")));
+    el("span",{class:"st"},t.attached?K.stateIcon("openOnPC",{size:14}):null,el("span",{},t.attached?tr("st.attached"):tr("st.free")));
   const row=el("button",{class:"k-row arow","data-term":t.name,onclick:()=>openTerm(t)},av(t.agent,badge),
     el("span",{class:"k-t"},el("b",{},trName(t)),el("small",{},agentLabel(t.agent)+" · "+short(t.cwd)),st),
     el("span",{class:"tr"},el("span",{class:"tm"},ago(t.created),el("span",{html:ICON.chev,style:"display:grid;color:var(--k-label3)"})),bgBadge(bgRun(t.bg))));
   return row}
+const IC_PEND=SVG('<path d="M12 8v5M12 16.5h.01"/><circle cx="12" cy="12" r="9"/>',1.8);
 const termMenu=t=>[{label:tr("open"),icon:"bubble",onTap:()=>openTerm(t,"chat")},{label:tr("m.term"),icon:ICON.term,onTap:()=>openTerm(t,"term")},
-  {label:tr("m.copycmd"),icon:ICON.pc,onTap:()=>copyAttach(t.name)},"-",{label:tr("m.kill"),icon:ICON.power,destructive:true,onTap:()=>killTerm(t)}];
+  {label:tr("m.copycmd"),icon:ICON.pc,onTap:()=>copyAttach(t.name)},
+  {label:tr(pendMap()[t.name]?.manual&&pendMap()[t.name].state!=="off"?"pd.unmark":"pd.mark"),icon:IC_PEND,onTap:()=>pendMark(t)},"-",{label:tr("m.kill"),icon:ICON.power,destructive:true,onTap:()=>killTerm(t)}];
 function sessRow(s,timeFn){
   const pv0=srv(s.preview||""),hasAtt=/\[(?:Attachments|Adjuntos)/.test(pv0);
   const prev=pv0?clean(pv0.replace(/\s*\[(?:Attachments|Adjuntos)[\s\S]*$/,"")+(hasAtt?"  📎":"")):"";
@@ -424,7 +426,8 @@ ROOT.home={kind:"home",ms:3000,sc:T.home.sc,key:"home",renderKey:"",
   tick:guarded(async()=>{const me=ROOT.home;
     try{const d=await refresh();lastErr="";me.render(d)}
     catch(e){lastErr=e.message;if(!cache){me.renderKey="";$("#home-body").replaceChildren(errState(e.message,()=>{$("#home-body").replaceChildren(skelRows(3));me.tick()}))}else paintLeads()}})};
-function errState(msg,retry){return K.empty({icon:"refresh",title:online?tr("err.load"):tr("err.offline"),text:msg,action:{text:tr("retry"),onTap:retry}})}
+function errState(msg,retry){const e=K.empty({icon:"refresh",title:online?tr("err.load"):tr("err.offline"),text:msg,action:{text:tr("retry"),onTap:retry}});
+  if(!online)e.querySelector(".k-eico")?.replaceChildren(K.stateIcon("offline",{size:40}));return e}
 
 /* ---------- Historial ---------- */
 let hq="",hf="all";
@@ -590,7 +593,7 @@ function Chat(agent,cwdOf){
   const rel=t=>{const c=cwdOf&&cwdOf();return c&&t.startsWith(c.replace(/\/$/,"")+"/")?t.slice(c.replace(/\/$/,"").length+1):t};   // paths inside the project folder are shown relative to it
   function toolGroup(){
     if(group&&lastKind==="tool")return group;
-    const list=el("div",{class:"list"}),label=el("span",{class:"lbl"},""),spin=el("span",{class:"spin"}),icon=K.stateIcon("free",{size:18});
+    const list=el("div",{class:"list"}),label=el("span",{class:"lbl"},""),spin=K.stateIcon("loading",{size:14}),icon=K.stateIcon("free",{size:18});spin.classList.add("tsp");
     const d=el("details",{class:"tools"},el("summary",{},el("span",{class:"ic"},icon),label,spin,el("span",{class:"chev",html:ICON.chev})),list);
     group={d,list,label,spin,icon,n:0,errs:0,names:[],first:null,files:new Set(),test:""};if(dsk)d.open=true;node.append(d);return group}
   /* «3 actions · 2 files · tests pass»: files are the paths of the edit and write calls, tests the last command that looks like a test run */
@@ -625,7 +628,7 @@ function Chat(agent,cwdOf){
   }
   let onUser=null,sid=null;
   function pending(text){node.querySelectorAll(".hello").forEach(n=>n.remove());node.append(userMsg(text,true))}
-  function finish(){node.querySelectorAll(".tools .spin").forEach(s=>s.remove())}
+  function finish(){node.querySelectorAll(".tools .tsp").forEach(s=>s.remove())}
   function setTools(on){store.set("tools",on);node.querySelectorAll("details.tools").forEach(d=>d.hidden=!on)}
   return{node,add,pending,finish,setTools,set onUser(f){onUser=f},set sid(v){sid=v},get count(){return count},reset(){node.replaceChildren();group=null;lastTool=null;lastTurn=0;lastKind=null;count=0}};
 }
@@ -633,7 +636,7 @@ function jumpButton(ent){
   const b=el("button",{class:"jump k-glass k-press off","aria-label":tr("jump"),html:ICON.down,onclick:()=>ent.sc.scrollTo({top:ent.sc.scrollHeight,behavior:"smooth"})});
   ent.el.append(b);let off=true;
   ent.sc.addEventListener("scroll",()=>{const v=nearBottom(ent.sc);if(v!==off){off=v;b.classList.toggle("off",v)}},{passive:true});return b}
-function typingRow(){const txt=el("small");const n=el("div",{class:"typing",hidden:true},el("span",{class:"bub","aria-hidden":"true"},el("i"),el("i"),el("i")),txt);
+function typingRow(){const txt=el("small");const n=el("div",{class:"typing",hidden:true},el("span",{class:"bub","aria-hidden":"true"},K.stateIcon("working",{size:16})),txt);
   return{node:n,set(on,s){n.hidden=!on;if(on&&txt.textContent!==s)txt.textContent=s}}}
 
 /* ---------- agente controlable: conversación / terminal ---------- */
@@ -822,7 +825,7 @@ const srcL=x=>SRCL[x]?tr(SRCL[x]):x;
     sugs.replaceChildren(...hits.map(sk=>skillRow(sk)),el("button",{class:"k-row skall",onclick:openSkills},el("span",{class:"k-t"},el("b",{},tr("sk.all")))));
     sugs.hidden=!hits.length;footer.classList.toggle("sugon",!!hits.length)}
   function openSkills(){sugs.hidden=true;footer.classList.remove("sugon");
-    const box=el("div",{class:"skl"},el("div",{class:"k-row"},el("span",{class:"k-t"},el("small",{},tr("loading")))));
+    const box=el("div",{class:"skl"},el("div",{class:"k-row"},el("span",{class:"k-t"},el("small",{class:"ld"},K.stateIcon("loading",{size:14}),tr("loading")))));
     const inp=el("input",{placeholder:tr("search"),autocapitalize:"off",autocorrect:"off",spellcheck:"false",enterkeyhint:"search","aria-label":tr("sk.search"),
       oninput:()=>draw()});
     let all=[];
@@ -909,7 +912,7 @@ const srcL=x=>SRCL[x]?tr(SRCL[x]):x;
       if(a.type.startsWith("image/")&&a.url)kids.push(el("img",{src:a.url,alt:""}));
       else if(a.type.startsWith("video/")&&a.url)kids.push(el("video",{src:a.url,muted:true,playsinline:true,preload:"metadata"}));
       else kids.push(el("span",{html:a.type.startsWith("audio/")?ICON.music:ICON.file,style:"display:contents"}),el("span",{class:"ext"},ext),el("span",{class:"fn"},a.name));
-      if(a.status!=="ok")kids.push(el("span",{class:"prog"},a.status==="err"?tr("err"):a.status==="prep"?"…":Math.round(a.p*100)+"%"));
+      if(a.status!=="ok")kids.push(el("span",{class:"prog"},a.status==="err"?tr("err"):el("span",{class:"pg"},K.stateIcon(a.status==="prep"?"loading":"uploading",{size:16}),a.status==="prep"?null:el("span",{class:"pc"},Math.round(a.p*100)+"%"))));
       kids.push(el("button",{class:"x","aria-label":tr("remove"),html:ICON.x,onclick:()=>{a.xhr?.abort();atts.splice(atts.indexOf(a),1);renderTray();updSend()}}));
       const n=el("div",{class:"att"+(a.status==="err"?" err":""),title:a.name+(a.err?" — "+a.err:"")},kids);
       n.querySelector("svg")?.classList.add("ic");return n}));
@@ -923,7 +926,7 @@ const srcL=x=>SRCL[x]?tr(SRCL[x]):x;
       shrink(f0).then(f=>{if(!atts.includes(a))return;a.status="up";a.name=f.name;a.type=f.type||a.type;renderTray();
         const x=a.xhr=new XMLHttpRequest();
         x.open("POST",`/api/upload?name=${encodeURIComponent(name)}&filename=${encodeURIComponent(f.name||"file")}`);
-        x.upload.onprogress=e=>{if(e.lengthComputable){a.p=e.loaded/e.total;const pr=tray.children[atts.indexOf(a)]?.querySelector(".prog");if(pr)pr.textContent=Math.round(a.p*100)+"%"}};
+        x.upload.onprogress=e=>{if(e.lengthComputable){a.p=e.loaded/e.total;const pr=tray.children[atts.indexOf(a)]?.querySelector(".prog .pc");if(pr)pr.textContent=Math.round(a.p*100)+"%"}};
         x.onload=()=>{let j={};try{j=JSON.parse(x.responseText)}catch{}
           if(x.status===200&&j.path){a.info=j;a.status="ok"}else{a.status="err";a.err=j.error||tr("err.http",{n:x.status});toast(a.name+": "+a.err,true)}renderTray()};
         x.onerror=()=>{a.status="err";a.err=tr("err.offline");renderTray()};
@@ -943,7 +946,7 @@ const srcL=x=>SRCL[x]?tr(SRCL[x]):x;
   function openXterm(){
     footer.style.display="none";
     const host=xtHost=el("div",{class:"tpane xt"});
-    const ban=el("div",{class:"xt-ban",hidden:true},el("span",{},tr("xt.off")),el("button",{class:"k-btn k-gray k-sm",type:"button",onclick:()=>xt?.reconnect()},tr("xt.reconnect")));
+    const ban=el("div",{class:"xt-ban",hidden:true},K.stateIcon("offline",{size:16}),el("span",{},tr("xt.off")),el("button",{class:"k-btn k-gray k-sm",type:"button",onclick:()=>xt?.reconnect()},tr("xt.reconnect")));
     v.insertBefore(host,footer);host.append(ban);
     const body=el("div",{class:"xt-body"});host.prepend(body);
     loadXterm().then(()=>{if(xtHost!==host)return;xt=XTerm(name,body,on=>{ban.hidden=!on})}).catch(()=>{ban.hidden=false})}
@@ -1084,7 +1087,7 @@ const srcL=x=>SRCL[x]?tr(SRCL[x]):x;
       // Claude Code (modo auto) ha bloqueado una acción sin preguntar: se aprueba diciéndoselo, sin ir a /permissions.
       const what=(b.text||"").trim();
       out.push(el("div",{class:"ask blk k-glass",role:"group","aria-label":tr("blk.title")},
-        el("div",{class:"q"},el("span",{class:"bh"},el("span",{html:ICON.shield,style:"display:contents"}),tr("blk.title")),
+        el("div",{class:"q"},el("span",{class:"bh"},K.stateIcon("permission",{size:16}),tr("blk.title")),
           el("b",{},tr("blk.wants",{a:agentLabel(agent),tool:b.tool||tr("blk.atool")})),el("div",{},tr("blk.reason",{r:srv(b.reason)}))),
         what?el("pre",{class:"k-select"},what):null,
         el("div",{class:"row2"},
@@ -1903,7 +1906,7 @@ function hmTray(){const E=HM.els;if(!E)return;const tray=E.tray;
     if(a.type.startsWith("image/")&&a.url)kids.push(el("img",{src:a.url,alt:""}));
     else if(a.type.startsWith("video/")&&a.url)kids.push(el("video",{src:a.url,muted:true,playsinline:true,preload:"metadata"}));
     else kids.push(el("span",{html:a.type.startsWith("audio/")?ICON.music:ICON.file,style:"display:contents"}),el("span",{class:"ext"},ext),el("span",{class:"fn"},a.name));
-    if(a.status==="up"||a.status==="err")kids.push(el("span",{class:"prog"},a.status==="err"?tr("err"):Math.round(a.p*100)+"%"));
+    if(a.status==="up"||a.status==="err")kids.push(el("span",{class:"prog"},a.status==="err"?tr("err"):el("span",{class:"pg"},K.stateIcon("uploading",{size:16}),el("span",{class:"pc"},Math.round(a.p*100)+"%"))));
     kids.push(el("button",{class:"x",type:"button","aria-label":tr("remove"),html:ICON.x,disabled:HM.busy,onclick:()=>{if(HM.busy)return;a.url&&URL.revokeObjectURL(a.url);HM.atts.splice(HM.atts.indexOf(a),1);hmTray()}}));
     const n=el("div",{class:"att"+(a.status==="err"?" err":""),title:a.name+(a.err?" — "+a.err:"")},kids);
     n.querySelector("svg")?.classList.add("ic");return n}));
@@ -1913,7 +1916,7 @@ async function hmUpload(a,cwd){if(a.status==="ok"&&a.cwd===cwd)return a.info;
   a.status="up";a.p=0;a.err="";hmTray();const f=await shrinkImg(a.file);
   return new Promise((ok,ko)=>{const x=new XMLHttpRequest();
     x.open("POST",`/api/upload?cwd=${encodeURIComponent(cwd)}&filename=${encodeURIComponent(f.name||"file")}`);
-    x.upload.onprogress=e=>{if(e.lengthComputable){a.p=e.loaded/e.total;const pr=HM.els?.tray.children[HM.atts.indexOf(a)]?.querySelector(".prog");if(pr)pr.textContent=Math.round(a.p*100)+"%"}};
+    x.upload.onprogress=e=>{if(e.lengthComputable){a.p=e.loaded/e.total;const pr=HM.els?.tray.children[HM.atts.indexOf(a)]?.querySelector(".prog .pc");if(pr)pr.textContent=Math.round(a.p*100)+"%"}};
     x.onload=()=>{let j={};try{j=JSON.parse(x.responseText)}catch{}
       if(x.status===200&&j.path){Object.assign(a,{info:j,cwd,status:"ok"});hmTray();ok(j)}
       else{a.status="err";a.err=j.error||tr("err.http",{n:x.status});hmTray();ko(new Error(a.name+": "+a.err))}};
@@ -1998,6 +2001,15 @@ function hmCard(t,kind){
     el("span",{class:"hm-main"},el("span",{class:"hm-ct"},el("span",{class:"hm-rt",title},title),wait?el("span",{class:"hm-tag"},tr("si.waiting")):null,auto),sub),
     wait?el("button",{class:"hm-reply",type:"button",onclick:e=>{e.stopPropagation();go()}},tr("hm.reply")):null);
   return r}
+/* a pending decision: what the agent suggests, with Now (open the session), Later and Dismiss */
+function pendCard(it){const t=it.t,later=it.state==="later",title=trName(t);
+  const btn=(cls,key,fn)=>el("button",{class:cls,type:"button","data-pend":key,onclick:e=>{e.stopPropagation();fn()}},tr("pd."+key));
+  return el("div",{class:"hm-cd hm-wait hm-pend","data-pend-of":t.name,role:"button",tabindex:"0",onclick:e=>{if(e.target.closest("a,button"))return;openTerm(t)},
+      onkeydown:e=>{if((e.key==="Enter"||e.key===" ")&&e.target===e.currentTarget){e.preventDefault();openTerm(t)}}},
+    el("span",{class:"hm-st"},K.stateIcon("waiting",{size:44})),
+    el("span",{class:"hm-main"},el("span",{class:"hm-ct"},el("span",{class:"hm-rt",title},title),el("span",{class:"hm-tag"},tr("pd.tag"))),
+      it.text?el("span",{class:"hm-line"},it.text):null),
+    el("span",{class:"hm-pa"},btn("hm-reply","now",()=>openTerm(t)),later?null:btn("hm-pb","later",()=>pendSet(it,"later")),btn("hm-pb","dismiss",()=>pendSet(it,it.manual?null:"off"))))}
 function hmChecks(g){if(!g||!g.available)return null;
   const pr=g.pr;let st="",txt="";
   if(pr){const c=pr.checks||{};st=c.failed?"bad":c.pending?"pend":(c.passed?"ok":"");txt="#"+pr.number+(pr.draft?" · "+tr("hm.draft"):"")}
@@ -2032,17 +2044,18 @@ function hmItem(it,kind){
 function hmEmpty(){return el("aside",{class:"hm-sec hm-empty"},el("div",{class:"hm-sh"},el("h2",{},tr("hm.emptyh"))),
   el("div",{class:"hm-ec"},K.stateIcon("free",{size:72}),el("span",{class:"hm-tf","aria-hidden":"true"},"ⴰ"),el("span",{class:"hm-et"},tr("hm.idle")),el("span",{class:"hm-ed"},tr("hm.empty.t"))))}
 function hmPaint(){const E=HM.els;if(!E||!cache||!hmShown())return;
-  const d=cache,att=d.terminals.filter(wants),run=d.terminals.filter(t=>!wants(t)&&(t.working||bgRun(t.bg)>0));
+  const d=cache,att=d.terminals.filter(wants),pend=pendItems(d),pnow=pend.filter(x=>x.state==="open"),plater=pend.filter(x=>x.state==="later"),run=d.terminals.filter(t=>!wants(t)&&(t.working||bgRun(t.bg)>0));
   const recent=d.sessions.filter(s=>s.kind==="interactive").slice(0,8);
   const key=JSON.stringify([hmGreet(),hmStatus(),att.map(t=>[t.name,trName(t),agentSummary(t).text,t.automation]),run.map(t=>[t.name,trName(t),agentSummary(t).text,bgDur(t.created),t.automation]),
-    HM.proj,recent.map(s=>[s.id,s.title,ago(s.mtime),s.live])]);
+    HM.proj,recent.map(s=>[s.id,s.title,ago(s.mtime),s.live]),pend.map(x=>[x.t.name,trName(x.t),x.text,x.state])]);
   if(key===HM.key)return;HM.key=key;
   E.head.querySelector("h1").textContent=hmGreet();E.head.querySelector("p").textContent=hmStatus();
   const out=[];
-  if(att.length)out.push(hmSec(tr("hm.attn"),el("div",{class:"hm-rows hm-cards"},...att.map(t=>hmCard(t,"wait"))),"hm-attn"));
+  if(att.length||pnow.length)out.push(hmSec(tr("hm.attn"),el("div",{class:"hm-rows hm-cards"},...att.map(t=>hmCard(t,"wait")),...pnow.map(pendCard)),"hm-attn"));
+  if(plater.length)out.push(hmSec(tr("pd.later"),el("div",{class:"hm-rows hm-cards"},...plater.map(pendCard)),"hm-later",{n:plater.length}));
   if(run.length)out.push(hmSec(tr("hm.run"),el("div",{class:"hm-rows hm-cards hm-runs"},...run.map(t=>hmCard(t,"run"))),"hm-runsec"));
   const pj=HM.proj?.projects||[];
-  const proj=hmSec(tr("hm.proj"),pj.length?el("div",{class:"hm-grid hm-pg"},...pj.map(hmProject)):el("p",{class:"hm-mut"},HM.proj?tr("hm.noproj"):tr("loading")),"hm-projsec");
+  const proj=hmSec(tr("hm.proj"),pj.length?el("div",{class:"hm-grid hm-pg"},...pj.map(hmProject)):el("p",{class:"hm-mut"},...(HM.proj?[tr("hm.noproj")]:[el("span",{class:"ld"},K.stateIcon("loading",{size:14}),tr("loading"))])),"hm-projsec");
   out.push(el("div",{class:"hm-lower"},proj,!att.length&&!run.length?hmEmpty():null));
   out.push(hmSec(tr("hm.recent"),recent.length?el("div",{class:"hm-rows hm-rec"},...recent.map(s=>hmRow({tag:"button",cls:"hm-r",lead:hmMark(s.agent),leadCls:"hm-mk "+s.agent,title:(sbPrefs().names[s.id]||srv(s.title)),onclick:()=>openAny(s),
     meta:[K.chip(s.project||base(s.cwd),{icon:K.icons.folder}),el("span",{},ago(s.mtime))]}))):el("p",{class:"hm-mut"},tr("hm.nosess")),"hm-recsec"));
@@ -2057,8 +2070,24 @@ function dskGroup(sec){const n=Math.round((()=>{const a=new Date();a.setHours(0,
 /* Barra lateral: preferencias locales en localStorage (adrar.sb*) y las compartidas (nombres, fijadas, ocultas) en el servidor (/api/sidebar). */
 const SB_AGENTS=["claude","codex","gemini"];
 const sbPrefs=()=>(cache&&cache.sidebar)||{names:{},pinned:[],hidden:[]};
-function sbSave(patch){const cur=sbPrefs();if(cache)cache.sidebar=Object.assign(cur,patch);dskKey="";dskPaint();ROOT.hist.render(cache,true);
-  api("/api/sidebar",patch).then(r=>{if(cache)cache.sidebar=r;dskKey="";dskPaint();ROOT.hist.render(cache,true)}).catch(e=>toast(e.message,true))}
+function sbSave(patch){const cur=sbPrefs();if(cache)cache.sidebar=Object.assign(cur,patch);dskKey="";dskPaint();ROOT.hist.render(cache,true);HM.key="";hmPaint();
+  return api("/api/sidebar",patch).then(r=>{if(cache)cache.sidebar=r;dskKey="";dskPaint();ROOT.hist.render(cache,true);HM.key="";hmPaint()}).catch(e=>toast(e.message,true))}
+/* Decisions the agent leaves for you (Home): an idle agent that ends its turn with a suggested next step (the ghost text of its
+   input box), or a session you marked by hand. state: open (Needs your attention), later (Later) or off (dismissed: a different
+   suggestion in the same terminal shows again). The automatic detection is a setting; marks made by hand always show. */
+const pendMap=()=>sbPrefs().pending||{};
+const pendAuto=()=>sbPrefs().pendingAuto!==false;
+function pendItems(d){const m=pendMap(),out=[];
+  for(const t of d.terminals){if(t.dead||wants(t)||t.working||bgRun(t.bg)>0)continue;
+    const e=m[t.name],sg=(t.live&&t.live.suggestion)||"";
+    if(e&&e.manual&&e.state!=="off")out.push({t,text:e.text||sg,state:e.state,manual:true});
+    else if(pendAuto()&&sg&&!(e&&e.text===sg&&e.state==="off"))out.push({t,text:sg,state:e&&e.text===sg&&e.state==="later"?"later":"open",manual:false})}
+  return out}
+const pendSet=(it,state)=>{const m=Object.assign({},pendMap());
+  if(state===null)delete m[it.t.name];else m[it.t.name]={state,text:it.text||"",manual:it.manual};
+  return sbSave({pending:m})};
+const pendMark=t=>{const m=pendMap(),on=m[t.name]&&m[t.name].manual&&m[t.name].state!=="off";
+  return pendSet({t,text:(t.live&&t.live.suggestion)||"",manual:true},on?null:"open")};
 const sbToggle=(key,id)=>{const l=sbPrefs()[key];return l.includes(id)?l.filter(x=>x!==id):[id,...l]};
 const sbSeen=()=>store.get("seen",null);
 function sbRename(s){

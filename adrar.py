@@ -32,6 +32,7 @@ import ssl
 import subprocess
 import sys
 import threading
+from concurrent.futures import ThreadPoolExecutor
 import struct
 import termios
 import tempfile
@@ -1192,8 +1193,12 @@ def valid_gh_branch(b):
 
 
 def _run(cmd, cwd=None, timeout=GH_TIMEOUT):
-    return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout,
-                          env={**os.environ, "GIT_OPTIONAL_LOCKS": "0", "GH_PROMPT_DISABLED": "1", "NO_COLOR": "1"})
+    env = {**os.environ, "GIT_OPTIONAL_LOCKS": "0", "GH_PROMPT_DISABLED": "1", "NO_COLOR": "1"}
+    if cmd and cmd[0] == "gh":
+        tok = gh_auth_token()
+        if tok:
+            env["GH_TOKEN"] = tok
+    return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout, env=env)
 
 
 def gh_checks(rollup):
@@ -1399,6 +1404,154 @@ def github_info(cwd, lists=True):
     if err:
         out["refresh_error"] = err
     return out
+
+
+# ---------- Sign in with GitHub (device flow) ----------
+# Opt-in: nothing here talks to github.com until the user presses "Connect" in Settings (needs ADRAR_GITHUB=1). adrar then holds its own
+# token, stored 0600 in the state directory and handed to `gh` as GH_TOKEN; without it `gh` keeps using the user's own login. The device
+# code never leaves the server; the page only sees the short user code to type at github.com/login/device. The client id is public (a GitHub
+# App registered for adrar); ADRAR_GITHUB_CLIENT_ID replaces it for embedding products or a user's own app.
+GH_CLIENT_ID = ""
+GH_AUTH_FILE = STATE_DIR / "github-auth.json"
+GH_DEVICE_URL = "https://github.com/login/device/code"
+GH_TOKEN_URL = "https://github.com/login/oauth/access_token"
+GH_VERIFY_URL = "https://github.com/login/device"
+GH_USER_URL = "https://api.github.com/user"
+GH_CLIENT_RE = re.compile(r"[A-Za-z0-9._-]{1,64}")
+GH_DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
+_gh_dev = {}
+_gh_dev_lock = threading.Lock()
+
+
+def gh_client_id():
+    cid = os.environ.get("ADRAR_GITHUB_CLIENT_ID", "").strip() or GH_CLIENT_ID
+    return cid if GH_CLIENT_RE.fullmatch(cid) else ""
+
+
+def gh_auth_http(url, data=None, token=None):
+    """One request to github.com / api.github.com (only the fixed URLs above); returns the decoded JSON. Raises GhError."""
+    hdr = {"Accept": "application/json", "User-Agent": "adrar"}
+    if token:
+        hdr["Authorization"] = "Bearer " + token
+    req = urllib.request.Request(url, data=urlencode(data).encode() if data is not None else None, headers=hdr)
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            d = json.loads(r.read(65536).decode("utf-8", "replace") or "null")
+    except urllib.error.HTTPError as e:
+        raise GhError("GitHub answered %d" % e.code)
+    except (urllib.error.URLError, OSError, ValueError):
+        raise GhError("could not reach GitHub")
+    if not isinstance(d, dict):
+        raise GhError("bad answer from GitHub")
+    return d
+
+
+def gh_auth_load():
+    try:
+        d = json.loads(GH_AUTH_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(d, dict) or not isinstance(d.get("token"), str) or not d["token"]:
+        return None
+    return d
+
+
+def gh_auth_token():
+    """adrar's own GitHub token when connected and not expired, else None (gh then uses the user's own login)."""
+    if not github_enabled():
+        return None
+    d = gh_auth_load()
+    if not d or (isinstance(d.get("expires_at"), (int, float)) and d["expires_at"] <= time.time()):
+        return None
+    return d["token"]
+
+
+def gh_auth_status():
+    d = gh_auth_load()
+    exp = d.get("expires_at") if d else None
+    expired = isinstance(exp, (int, float)) and exp <= time.time()
+    with _gh_dev_lock:
+        pending = bool(_gh_dev) and _gh_dev.get("expires", 0) > time.time()
+    return {"enabled": github_enabled(), "configured": bool(gh_client_id()), "connected": bool(d) and not expired, "expired": bool(d) and expired,
+            "login": str(d.get("login") or "")[:60] if d else "", "pending": pending}
+
+
+def gh_auth_start():
+    """POST /api/gh/auth/start: begin the device flow. Returns the user code to type at GitHub (never the device code)."""
+    if not github_enabled():
+        raise GhBad("GitHub is disabled (ADRAR_GITHUB=1)", 403)
+    cid = gh_client_id()
+    if not cid:
+        raise GhBad("Sign in with GitHub is not configured (ADRAR_GITHUB_CLIENT_ID)", 503)
+    d = gh_auth_http(GH_DEVICE_URL, {"client_id": cid})
+    dc, uc = d.get("device_code"), d.get("user_code")
+    if not isinstance(dc, str) or not isinstance(uc, str) or not dc or not 0 < len(uc) <= 32:
+        raise GhError(str(d.get("error_description") or d.get("error") or "bad answer from GitHub")[:160])
+    ttl = d.get("expires_in") if isinstance(d.get("expires_in"), int) and 0 < d["expires_in"] <= 1800 else 900
+    iv = d.get("interval") if isinstance(d.get("interval"), int) and 1 <= d["interval"] <= 60 else 5
+    with _gh_dev_lock:
+        _gh_dev.clear()
+        _gh_dev.update({"device_code": dc, "client_id": cid, "interval": iv, "next": time.time() + iv, "expires": time.time() + ttl})
+    return {"user_code": uc, "verification_uri": GH_VERIFY_URL, "expires_in": ttl, "interval": iv}
+
+
+def gh_auth_poll():
+    """POST /api/gh/auth/poll: ask GitHub once whether the user approved. status: pending, connected, denied, expired."""
+    if not github_enabled():
+        raise GhBad("GitHub is disabled (ADRAR_GITHUB=1)", 403)
+    with _gh_dev_lock:
+        st = dict(_gh_dev)
+        if not st:
+            raise GhBad("no sign-in in progress", 409)
+        if st["expires"] <= time.time():
+            _gh_dev.clear()
+            return {"status": "expired"}
+        if st["next"] > time.time():
+            return {"status": "pending", "interval": st["interval"]}
+        _gh_dev["next"] = time.time() + st["interval"]
+    d = gh_auth_http(GH_TOKEN_URL, {"client_id": st["client_id"], "device_code": st["device_code"], "grant_type": GH_DEVICE_GRANT})
+    err = d.get("error")
+    if err in ("authorization_pending", "slow_down"):
+        iv = st["interval"] + (5 if err == "slow_down" else 0)
+        with _gh_dev_lock:
+            if _gh_dev:
+                _gh_dev.update({"interval": iv, "next": time.time() + iv})
+        return {"status": "pending", "interval": iv}
+    if err in ("expired_token", "access_denied"):
+        with _gh_dev_lock:
+            _gh_dev.clear()
+        return {"status": "expired" if err == "expired_token" else "denied"}
+    tok = d.get("access_token")
+    if err or not isinstance(tok, str) or not tok or len(tok) > 500:
+        raise GhError(str(d.get("error_description") or err or "bad answer from GitHub")[:160])
+    try:
+        login = str(gh_auth_http(GH_USER_URL, token=tok).get("login") or "")
+    except GhError:
+        login = ""
+    rec = {"token": tok, "login": login if GH_LOGIN.fullmatch(login) else "", "client_id": st["client_id"], "created": int(time.time())}
+    if isinstance(d.get("expires_in"), int) and d["expires_in"] > 0:
+        rec["expires_at"] = int(time.time()) + d["expires_in"]
+    try:
+        STATE_DIR.mkdir(parents=True, exist_ok=True)
+        _auto_write(GH_AUTH_FILE, json.dumps(rec))
+    except OSError as e:
+        raise GhError("could not save: " + str(e)[:100])
+    with _gh_dev_lock:
+        _gh_dev.clear()
+    return {"status": "connected", "login": rec["login"]}
+
+
+def gh_auth_disconnect():
+    """POST /api/gh/auth/disconnect: forget adrar's token (revoke the app itself in GitHub > Settings > Applications)."""
+    with _gh_dev_lock:
+        _gh_dev.clear()
+    try:
+        GH_AUTH_FILE.unlink()
+    except FileNotFoundError:
+        pass
+    except OSError as e:
+        raise GhError("could not remove: " + str(e)[:100])
+    return {"ok": True}
 
 
 # ---------- GitHub workspace: item detail, runs, repository view, write actions (all through the user's own `gh`) ----------
@@ -2010,6 +2163,7 @@ _proj_lock = threading.Lock()
 MYWORK_TTL = 120
 _mywork = {"t": 0, "val": None, "busy": False}
 _mywork_lock = threading.Lock()
+MYWORK_FILE = STATE_DIR / "mywork.json"   # the last good result, served at once after a restart while it is refreshed
 MYWORK_QUERIES = (("prs", ["search", "prs", "--author=@me", "--state=open"]),
                   ("review", ["search", "prs", "--review-requested=@me", "--state=open"]),
                   ("issues", ["search", "issues", "--assignee=@me", "--state=open"]))
@@ -2389,22 +2543,27 @@ def mywork_fetch():
         return {"available": False, "reason": "gh-missing"}
     fields = "number,title,repository,url,updatedAt,isDraft"
     out = {"available": True}
+
+    def search(q):
+        key, args = q
+        f = fields if key != "issues" else "number,title,repository,url,updatedAt"
+        rows = gh_json([*args, "--json", f, "--limit", "10"]) or []
+        return key, [i for i in map(mywork_item, rows) if i][:10]
+
+    def checks(i):
+        try:
+            d = gh_json(["pr", "view", str(i["number"]), "-R", i["repo"], "--json", "statusCheckRollup"])
+        except GhError:
+            return None   # a failure just leaves that PR without checks
+        if isinstance(d, dict) and isinstance(d.get("statusCheckRollup"), list):
+            return f"{i['repo']}#{i['number']}", gh_checks(d["statusCheckRollup"])
+        return None
+
     try:
-        for key, args in MYWORK_QUERIES:
-            f = fields if key != "issues" else "number,title,repository,url,updatedAt"
-            rows = gh_json([*args, "--json", f, "--limit", "10"]) or []
-            out[key] = [i for i in map(mywork_item, rows) if i][:10]
-        # checks of my own pull requests (a separate map keyed "owner/repo#n", so the items keep their shape); a failure just leaves a PR without it
-        out["checks"] = {}
-        for i in out.get("prs", []):
-            if not i["repo"]:
-                continue
-            try:
-                d = gh_json(["pr", "view", str(i["number"]), "-R", i["repo"], "--json", "statusCheckRollup"])
-            except GhError:
-                continue
-            if isinstance(d, dict) and isinstance(d.get("statusCheckRollup"), list):
-                out["checks"][f"{i['repo']}#{i['number']}"] = gh_checks(d["statusCheckRollup"])
+        # the searches and then the checks of my own pull requests run in parallel (a separate map keyed "owner/repo#n", so the items keep their shape)
+        with ThreadPoolExecutor(max_workers=6) as ex:
+            out.update(ex.map(search, MYWORK_QUERIES))
+            out["checks"] = dict(r for r in ex.map(checks, [i for i in out.get("prs", []) if i["repo"]]) if r)
     except GhError as e:
         return {"available": False, "reason": "error", "message": str(e)[:160]}
     return out
@@ -2417,6 +2576,27 @@ def _mywork_refresh():
         val = {"available": False, "reason": "error", "message": str(e)[:160]}
     with _mywork_lock:
         _mywork.update(t=time.time(), val=val, busy=False)
+    if val.get("available"):
+        try:
+            STATE_DIR.mkdir(parents=True, exist_ok=True)
+            tmp = MYWORK_FILE.with_suffix(".tmp")
+            tmp.write_text(json.dumps({"t": _mywork["t"], "val": val}))
+            os.chmod(tmp, 0o600)
+            os.replace(tmp, MYWORK_FILE)
+        except OSError:
+            pass
+
+
+def _mywork_load():
+    """The result saved by an earlier run, or None; kept with its own time, so it is refreshed right away."""
+    try:
+        d = json.loads(MYWORK_FILE.read_text())
+    except (OSError, ValueError):
+        return None
+    if isinstance(d, dict) and isinstance(d.get("t"), (int, float)) and isinstance(d.get("val"), dict) \
+            and d["val"].get("available") is True:
+        return d
+    return None
 
 
 def mywork_info():
@@ -2424,6 +2604,8 @@ def mywork_info():
     if not github_enabled():
         return {"available": False, "reason": "disabled"}
     with _mywork_lock:
+        if _mywork["val"] is None and not _mywork["busy"] and (saved := _mywork_load()):
+            _mywork.update(t=saved["t"], val=saved["val"])
         stale = time.time() - _mywork["t"] >= MYWORK_TTL
         start = stale and not _mywork["busy"]
         if start:
@@ -2770,7 +2952,20 @@ def read_sidebar():
     return {"names": {k: v for k, v in names.items() if isinstance(v, str)},
             "pinned": [x for x in d.get("pinned", []) if isinstance(x, str)] if isinstance(d.get("pinned"), list) else [],
             "hidden": [x for x in d.get("hidden", []) if isinstance(x, str)] if isinstance(d.get("hidden"), list) else [],
-            "links": clean_links(d.get("links"))}
+            "links": clean_links(d.get("links")),
+            "pending": clean_pending(d.get("pending")),
+            "pendingAuto": d["pendingAuto"] if isinstance(d.get("pendingAuto"), bool) else True}
+
+
+def clean_pending(v):
+    """Home's pending decisions per terminal {terminal name: {"state": "open"|"later"|"off", "text": str, "manual": bool}}:
+    "off" is a dismissed suggestion (a different one in the same terminal shows again); anything malformed is dropped."""
+    out = {}
+    for k, x in (v.items() if isinstance(v, dict) else []):
+        if (isinstance(k, str) and LINK_KEY.fullmatch(k) and isinstance(x, dict) and x.get("state") in ("open", "later", "off")
+                and isinstance(x.get("text", ""), str) and isinstance(x.get("manual", False), bool)):
+            out[k] = {"state": x["state"], "text": one_line(x.get("text", ""), 300), "manual": x.get("manual", False)}
+    return out
 
 
 def clean_links(v):
@@ -2813,6 +3008,19 @@ def save_sidebar(body):
         if not isinstance(links, dict) or len(links) > SIDEBAR_MAX or clean_links(links) != links:
             raise ValueError("invalid links")
         cur["links"] = links
+    if "pending" in body:
+        pend = body["pending"]
+        if not isinstance(pend, dict) or len(pend) > SIDEBAR_MAX or any(
+                isinstance(x, dict) and isinstance(x.get("text", ""), str) and len(x.get("text", "")) > 300 for x in pend.values()):
+            raise ValueError("invalid pending")
+        cleaned = clean_pending(pend)
+        if len(cleaned) != len(pend):
+            raise ValueError("invalid pending")
+        cur["pending"] = cleaned
+    if "pendingAuto" in body:
+        if not isinstance(body["pendingAuto"], bool):
+            raise ValueError("invalid pendingAuto")
+        cur["pendingAuto"] = body["pendingAuto"]
     CONF_DIR.mkdir(parents=True, exist_ok=True)
     tmp = SIDEBAR_FILE.with_suffix(".tmp")
     tmp.write_text(json.dumps(cur, indent=1, ensure_ascii=False))
@@ -6181,6 +6389,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"agents": agent_catalog(), "sessions": sessions,
                             "terminals": [t for t in terms if not t.get("run")], "shells": [t for t in terms if t.get("run")],
                             "sidebar": read_sidebar()})
+            elif u.path == "/api/gh/auth":
+                self._json(gh_auth_status())
             elif u.path.startswith("/api/gh/"):
                 self._gh(lambda cwd: gh_get(u.path, q, cwd), q)
             elif u.path == "/api/agents":
@@ -6587,6 +6797,9 @@ class Handler(BaseHTTPRequestHandler):
                 if not valid_target(b.get("name", "")):
                     return self._json({"error": "invalid terminal"}, 400)
                 return self._json(pc_capture(b["name"], b.get("what")))
+            if u.path in ("/api/gh/auth/start", "/api/gh/auth/poll", "/api/gh/auth/disconnect"):
+                fn = {"start": gh_auth_start, "poll": gh_auth_poll, "disconnect": gh_auth_disconnect}[u.path.rsplit("/", 1)[1]]
+                return self._gh(lambda cwd: fn(), {})
             if u.path == "/api/gh/link":
                 bq = {k: [b[k]] for k in ("term", "session") if isinstance(b.get(k), str)}
                 return self._gh(lambda cwd: gh_set_link(b, cwd, work_key(bq)), bq)

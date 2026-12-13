@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.14.0 - 2026-12-13
+
+My work loads in milliseconds, Home shows the decisions agents leave for you, adrar can sign in to GitHub with its own token, the UI uses the state symbols everywhere, and the site gains an Icons chapter.
+
+### My work loads at once (#273, #275)
+- My work ran its three GitHub searches and then one request per pull request for its checks one after another: about 10 s with ten open pull requests. They now run in parallel (about 2.4 s).
+- The last good result is kept in the state directory (`mywork.json`, 0600) and served right away after a restart, then refreshed in the background as before; before, every restart meant waiting for GitHub again. Errors are never saved.
+
+### Pending decisions on Home (#284)
+- An idle agent that ends its turn with a suggested next step (the ghost text of its input box) now appears in "Needs your attention" on Home as a decision for you, with **Now** (opens the session), **Later** (moves it to a "Later" section that survives restarts) and **Dismiss** (a different suggestion in the same session shows again). A session can also be marked by hand from its menu.
+- Settings > General > Pending decisions turns the automatic detection off for people who prefer not to be nudged; marks made by hand always show. Stored with the other sidebar preferences (`pending` and `pendingAuto` in `/api/sidebar`); no new network access or background behaviour.
+
+### Sign in with GitHub (#189)
+- Until the public GitHub App is registered, Connect needs `ADRAR_GITHUB_CLIENT_ID` set to the client id of your own GitHub App; without it the card says sign in is not configured and nothing else changes.
+- Settings > GitHub gains "Connect GitHub": the OAuth device flow of a GitHub App. adrar shows a short code, you approve it at github.com/login/device, and adrar keeps its own token (0600, in the state directory) and gives it to `gh` as `GH_TOKEN`. Without it `gh` keeps using your own login, so existing setups do not change. Disconnect removes the token.
+- Opt-in and explicit: it needs `ADRAR_GITHUB=1`, nothing is sent to GitHub until you press Connect, and write actions keep their confirmation. New option `ADRAR_GITHUB_CLIENT_ID` (a public client id) selects the GitHub App; new endpoints `GET /api/gh/auth` and `POST /api/gh/auth/start|poll|disconnect`.
+
+### State symbols where the UI used spinners, dots and text (#280)
+- The tool-call spinner and the list and project loading texts use the `loading` symbol; the typing indicator uses `working`.
+- Blocked-action prompts use `permission`; a session also open in a terminal shows `openOnPC`; attachment progress shows `uploading`; the next run of an automation shows `scheduled`.
+- The terminal disconnected banner and the offline error use `offline`; the "retrying" line uses `reconnecting`.
+- Background tasks drop their hand-drawn check, cross and stop for `done`, `error` and `paused`.
+- `closed` has no moment in the UI yet and stays unused.
+
+### Icons chapter on the site (#276)
+- The documentation (English and Spanish) gains an "Icons" chapter that lists the 15 states with all 37 animated variants of the states board, in light and dark, marks the variant adrar uses and can show the resting symbol or every icon in its state.
+
 ## 0.13.3 - 2026-12-13
 
 Fixes a chat that stopped updating after its conversation was resumed in another folder.
