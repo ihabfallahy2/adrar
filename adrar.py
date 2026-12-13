@@ -3543,6 +3543,8 @@ RULES_FIELD_MAX = 500           # characters of the deprecated deploy and notify
 RULES_PROJECTS_MAX = 200
 RULES_LOCAL_MAX = 500           # chats with their own rules; the least recently used go first
 RULES_LOCAL_KEEP = 30 * 86400   # chat rules of a conversation not saved or launched for 30 days are pruned
+RULES_RESTART = ("After you finish a change the user asked for, restart whatever serves it (the project's server or app) so the change "
+                 "is visible, and say that you did. If you do not know how to restart it, ask once.")
 RULES_PRECEDENCE = "If rules conflict, chat rules override project rules, which override global rules."
 RULES_AGY_INTRO = "Follow these rules for this session. Acknowledge them in one short line and wait for my task."
 # Deprecated structured policy (before #160): read from old rules.json files and from POST /api/rules, and converted into
@@ -3626,7 +3628,8 @@ def rules_load():
     d = d if isinstance(d, dict) else {}
     projects = d.get("projects") if isinstance(d.get("projects"), dict) else {}
     locals_ = d.get("locals") if isinstance(d.get("locals"), dict) else {}
-    return {"global": rules_layer(d.get("global") if isinstance(d.get("global"), dict) else {}),
+    return {"restart": d.get("restart") is True,
+            "global": rules_layer(d.get("global") if isinstance(d.get("global"), dict) else {}),
             "projects": {k: rules_layer(v) for k, v in projects.items() if isinstance(k, str) and isinstance(v, dict)},
             "locals": {k: {**rules_layer(v), "ts": v.get("ts") if isinstance(v.get("ts"), (int, float)) else 0}
                        for k, v in locals_.items() if isinstance(k, str) and rules_session_ok(k) and isinstance(v, dict)}}
@@ -3661,9 +3664,10 @@ def project_key(cwd):
     return f"git:{norm}" if norm else "path:" + os.path.realpath(root)
 
 
-def rules_merge(g, p, l=None):
-    """The rules of the three levels, local (chat) > project > global, one text per level."""
-    return {"rules": {"global": g["rules"], "project": p["rules"] if p else "", "local": l["rules"] if l else ""}}
+def rules_merge(g, p, l=None, restart=False):
+    """The rules of the three levels, local (chat) > project > global, one text per level; `restart` is the global flag
+    that asks agents to restart what serves a finished change."""
+    return {"rules": {"global": g["rules"], "project": p["rules"] if p else "", "local": l["rules"] if l else ""}, "restart": bool(restart)}
 
 
 def rules_render(eff):
@@ -3674,6 +3678,8 @@ def rules_render(eff):
     parts = [f"## {t}\n{r}" for t, r in free]
     if len(free) > 1:
         parts.append(RULES_PRECEDENCE)
+    if eff.get("restart"):
+        parts.append("## Restart\n" + RULES_RESTART)
     return ("Rules set in adrar for this session:\n\n" + "\n\n".join(parts)) if parts else ""
 
 
@@ -3698,11 +3704,11 @@ def rules_info(cwd=None, session=None, chat=False):
     key = project_key(os.path.expanduser(cwd)) if cwd else None
     proj = data["projects"].get(key) if key else None
     loc = data["locals"].get(session) if session else None
-    eff = rules_merge(data["global"], proj, loc)
+    eff = rules_merge(data["global"], proj, loc, data["restart"])
     text = rules_render(eff)
     return {"global": data["global"], "project": {"key": key, **(proj or rules_layer({}))} if key else None,
             "local": {"key": session, **(loc or rules_layer({}))} if chat else None,
-            "effective": eff, "text": text,
+            "effective": eff, "text": text, "restart": data["restart"], "restartText": RULES_RESTART,
             "projectName": rules_project_name(os.path.expanduser(cwd)) if key else "",
             "delivery": {a.id: a.rules_delivery for a in AGENTS.values() if "inject_rules" in a.capabilities},
             "agyIntro": RULES_AGY_INTRO, "precedence": RULES_PRECEDENCE,
@@ -3742,6 +3748,17 @@ def rules_save(scope, cwd, policy, rules, session=None, chat=False):
             raise ValueError("invalid scope")
         _auto_write(RULES_FILE, json.dumps({"version": 1, **data}, ensure_ascii=False, indent=1))
     return rules_info(cwd, session, chat)
+
+
+def rules_set_restart(on, cwd=None):
+    """Turn the global 'restart after a finished change' rule on or off. It reaches agents when they start."""
+    if not isinstance(on, bool):
+        raise ValueError("invalid restart flag")
+    with _rules_lock:
+        data = rules_load()
+        data["restart"] = on
+        _auto_write(RULES_FILE, json.dumps({"version": 1, **data}, ensure_ascii=False, indent=1))
+    return rules_info(cwd)
 
 
 def rules_touch(session):
@@ -6828,6 +6845,8 @@ class Handler(BaseHTTPRequestHandler):
                     if err:
                         return self._json(*err)
                 try:
+                    if b.get("scope") == "restart":
+                        return self._json(rules_set_restart(b.get("on"), cwd))
                     info = rules_save(b.get("scope"), cwd, b.get("policy"), b.get("rules", ""), getattr(self, "_wk_session", None))
                     if b.get("scope") == "local" and getattr(self, "_wk_term", None):
                         loc = info["local"]
