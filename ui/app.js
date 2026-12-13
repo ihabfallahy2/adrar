@@ -201,6 +201,21 @@ async function handoff(sid,btn){if(!sid||btn.disabled)return;btn.disabled=true;c
   catch(e){toast(e.message,true)}
   btn.disabled=false;btn.textContent=txt}
 
+/* ---------- seguir en un chat nuevo sin IA: borrador editable armado por el servidor (#263) ---------- */
+async function handoffSheet(sid,agent,oldName){
+  let r;try{r=await api("/api/handoff?id="+encodeURIComponent(sid))}catch(e){return toast(e.message,true)}
+  const ta=el("textarea",{class:"hdf-ta k-select",rows:12,spellcheck:false});ta.value=r.text;
+  const cnt=el("div",{class:"hdf-n"}),upd=()=>{cnt.textContent=tr("hdf.chars",{n:ta.value.length})};ta.addEventListener("input",upd);upd();
+  const cb=el("input",{type:"checkbox"}),go=el("button",{class:"k-btn k-lg k-press"},tr("hdf.start"));
+  const s=K.sheet({title:tr("hdf.title"),detents:["large"],content:el("div",{class:"hdf"},el("p",{class:"foot"},tr("hdf.note")),ta,cnt,
+    el("label",{class:"hdf-cl"},cb,el("span",{},tr("hdf.close"))),go,
+    el("button",{class:"k-btn k-lg k-gray k-press",onclick:()=>s.close()},tr("cancel")))});
+  go.onclick=async()=>{if(!ta.value.trim()||go.disabled)return;go.disabled=true;go.textContent=tr("cont.opening");
+    try{const x=await api("/api/handoff",{id:sid,text:ta.value,close:cb.checked});vibe();s.close();
+      if(!x.sent)toast(tr("cont.trust"),true);
+      if(tab!=="home")showTab("home");popToRoot("home");setTimeout(()=>openTerm({name:x.name,agent:r.agent||agent,title:tr("newchat")}),T.home.views.length?560:0)}
+    catch(e){toast(e.message,true);go.disabled=false;go.textContent=tr("hdf.start")}}}
+
 /* ---------- confirmación (hoja, sin diálogos del navegador) ---------- */
 function confirmSheet({title,text,ok,destructive=true}){
   return new Promise(res=>{let done=false;const fin=v=>{if(done)return;done=true;s.close();res(v)};
@@ -969,7 +984,7 @@ const srcL=x=>SRCL[x]?tr(SRCL[x]):x;
   const modeIcon=()=>mode==="term"?ICON.chat:ICON.term;
   const navActs=()=>[{id:"more",icon:"more",label:tr("more"),onTap:()=>navMenu(ent,"more",moreItems())}];
   function moreItems(){const tools=store.get("tools",true);
-    const common=[{label:tr("cx.details"),icon:ICON.lines,onTap:()=>dsk?dskDetails():openDetails({kind:"term",name},{onTerm:()=>setMode("term")})},{label:tr("mdl.title"),icon:ICON.spark,onTap:openModel},{label:tr("rl.menu"),icon:ICON.shield,onTap:()=>rulesChatSheet({term:name})},agent==="claude"?{label:tr("m.perm"),icon:ICON.shield,onTap:()=>key("BTab")}:null,
+    const common=[{label:tr("cx.details"),icon:ICON.lines,onTap:()=>dsk?dskDetails():openDetails({kind:"term",name},{onTerm:()=>setMode("term")})},{label:tr("mdl.title"),icon:ICON.spark,onTap:openModel},state.session?{label:tr("hdf.menu"),icon:ICON.chat,onTap:()=>handoffSheet(state.session,agent,name)}:null,{label:tr("rl.menu"),icon:ICON.shield,onTap:()=>rulesChatSheet({term:name})},agent==="claude"?{label:tr("m.perm"),icon:ICON.shield,onTap:()=>key("BTab")}:null,
       {label:tr("m.copycmd"),icon:ICON.pc,onTap:()=>copyAttach(name)},"-",{label:tr("m.kill"),icon:ICON.power,destructive:true,onTap:kill}];
     return (mode==="term"&&xtHost?[]:mode==="term"?[{label:tr("m.bigger"),icon:ICON.textUp,onTap:()=>zoom(1)},{label:tr("m.smaller"),icon:ICON.textDn,onTap:()=>zoom(-1)},
       {label:fitted?tr("m.orig"):tr("m.fit"),icon:ICON.fit,onTap:()=>fit(!fitted)}]:
