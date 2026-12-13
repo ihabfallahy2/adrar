@@ -6,6 +6,10 @@
 - Once connected, the Sign in with GitHub card draws the repositories the GitHub App can see as branches of your account: alphabetical, the first 6, a lock on private ones, `owner/` in grey for repositories that are not yours, "+N more" and a last node that manages them on GitHub (it replaces the "Manage repositories" button). Clicking a repository opens it with `Adrar.openRepository`: the repository page for a known project, GitHub otherwise.
 - New `GET /api/gh/auth/repos` (needs a connection; cached 30 seconds) lists `GET /user/installations` and each installation's repositories with your own token, only while Settings > GitHub is open and you are connected. No other network access.
 
+## 0.19.0 - 2026-12-13
+
+Agents' HTML and SVG answers show as live previews in the chat, and adrar is licensed under Apache-2.0.
+
 ### Apache License 2.0 (#327)
 - adrar is now licensed under the Apache License 2.0: `LICENSE` holds the unmodified text and `NOTICE` the copyright line ("the adrar contributors") and the bundled xterm.js. The README gains a License section, `CONTRIBUTING.md` says contributions come under the same license, and the FAQ (English and Spanish) answers the license question, which said "To be announced". Why: the repository is public, and without a license its code could not be reused; Apache-2.0 adds a patent grant, covers contributions without a separate agreement and gives no rights to the adrar name or brand.
 - The README's Tests section, cut off by an earlier edit together with the start of "Third-party software", is restored.
