@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.13.2 - 2026-12-13
+
+Maintenance release with no change to the app: the Pages workflow moves to the current artifact upload action and a browser check that failed now and then in CI is fixed.
 
 ### Pages workflow (#260)
 - `actions/upload-pages-artifact` goes from v3 to v5, the update Dependabot proposed in #255. Since v4 it leaves hidden files out of the artifact; `site/` has none, so the published site does not change.
