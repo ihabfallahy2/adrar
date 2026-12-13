@@ -77,6 +77,21 @@ class Rules(unittest.TestCase):
         self.assertLess(t.index("## Project rules"), t.index("## Global rules"))      # priority order
         self.assertIn(m.RULES_PRECEDENCE, t)
 
+    def test_restart_flag(self):
+        m = self.m
+        g = m.rules_clean({}, "")
+        self.assertEqual(m.rules_render(m.rules_merge(g, None)), "")                      # off: nothing
+        t = m.rules_render(m.rules_merge(g, None, None, True))
+        self.assertIn("## Restart\n" + m.RULES_RESTART, t)
+        self.assertNotIn(m.RULES_PRECEDENCE, t)
+        self.assertIn("## Restart", m.rules_set_restart(True)["text"])
+        self.assertIs(m.rules_load()["restart"], True)
+        m.rules_save("global", None, None, "be kind")                                      # saving rules keeps the flag
+        self.assertIs(m.rules_load()["restart"], True)
+        self.assertNotIn("## Restart", m.rules_set_restart(False)["text"])
+        with self.assertRaises(ValueError):
+            m.rules_set_restart("yes")
+
     def test_validation(self):
         m = self.m
         for pol, rules in (({"stop_at": "ship"}, ""), ({"deploy": 3}, ""), ({}, 5), ("x", ""), ({}, "x" * (m.RULES_MAX + 1)),
