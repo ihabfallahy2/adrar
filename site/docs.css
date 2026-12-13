@@ -45,6 +45,7 @@
 .dp .nv:hover{color:var(--text)}
 .dp .nv span{font-family:'Noto Sans Tifinagh',sans-serif;font-size:18px;color:var(--brand);width:20px;text-align:center}
 .dp .nv[aria-current]{background:var(--cur);color:var(--curt);font-weight:600}
+.dp .chap .lab~.lab{margin-top:18px}
 .dp .tnote{margin:20px 12px 0;font-size:13px;line-height:1.5;color:var(--muted)}
 .dp main{flex:999 1 560px;min-width:0;max-width:760px;display:flex;flex-direction:column;gap:22px}
 .dp .crumb{font-size:14px;line-height:normal;color:var(--muted)}
@@ -95,6 +96,11 @@
 .dp summary{cursor:pointer;font-weight:600;font-size:17px;line-height:1.5;padding:16px 0;color:var(--text)}
 .dp details[open] summary{padding-bottom:6px}
 .dp details p{padding-bottom:16px}
+/* releases */
+.dp .rel{display:flex;flex-direction:column;gap:14px;padding-top:8px;border-top:1px solid var(--border)}
+.dp .rel h2{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.dp .rel .rdate{margin-top:-10px;font-size:15px;color:var(--muted)}
+.dp .rtag{font-family:Inter,sans-serif;font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;padding:3px 10px;border-radius:999px;background:var(--cur);color:var(--curt)}
 /* previous / next */
 .dp .pnav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:18px}
 .dp .pn{display:flex;flex-direction:column;gap:6px;padding:18px 20px;border-radius:14px;border:1px solid var(--border);background:var(--surface);text-decoration:none;color:var(--text)}
@@ -104,7 +110,7 @@
 .dp .pt{display:flex;align-items:center;gap:10px;font-weight:600;font-size:17px}
 .dp .pt .tf{font-family:'Noto Sans Tifinagh',sans-serif;color:var(--brand)}
 /* on this page */
-.dp .otp{flex:1 1 200px;max-width:220px;display:flex;flex-direction:column;gap:10px;font-size:14px;position:sticky;top:16px}
+.dp .otp{flex:1 1 200px;max-width:220px;display:flex;flex-direction:column;gap:10px;font-size:14px;position:sticky;top:16px;max-height:calc(100vh - 32px);overflow-y:auto}
 .dp .otp .lab{margin:0}
 .dp .otp a{color:var(--body);text-decoration:none;border-left:2px solid var(--border);padding-left:12px}
 .dp .otp a:hover{color:var(--link)}
