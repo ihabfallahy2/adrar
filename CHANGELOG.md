@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.23.0 - 2026-12-14
+
+Every state icon now says why: loading, working, free, paused, offline and done each split by cause. HTML previews are kept off the network, and a preview's address is of no use without your login.
 
 ### HTML file previews: a leaked address is of no use without the login (#356)
 - A preview key now does nothing until a request with adrar's cookie or token opens it. The preview frame's own load carries the cookie. After that the key serves the page's files (which load without the cookie) until 30 minutes pass without a request.
