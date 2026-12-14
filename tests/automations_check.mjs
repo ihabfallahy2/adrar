@@ -265,6 +265,26 @@ try {
   check("card shows the AI-on-failure badge", await waitFor(`(()=>{const c=[...document.querySelectorAll('.au-card')].find(x=>x.querySelector('.au-name').textContent==='Fails then asks');return c&&/AI on failure/.test(c.querySelector('.au-meta').textContent)})()`, 6000));
   const ofAuto = (await api("/api/automations")).automations.find(a => a.name === "Fails then asks");
   check("stored with on_failure in propose mode", ofAuto && ofAuto.on_failure && ofAuto.on_failure.mode === "propose" && /Explain the failure/.test(ofAuto.on_failure.prompt));
+
+  // ---- 8. act follow-ups ask on every trigger; gh-review's output only goes to a proposing follow-up (#165) ----
+  await click(".au-newbtn");
+  await click('.au-kindsel button[data-kind="tool"]');
+  await setVal(".au-name-in", "Digest then fix");
+  await pickMenu(".au-fold", "proj");
+  await pickMenu(".au-toolm", "GitHub review digest");
+  await click(".au-ofchk");
+  check("gh-review: the follow-up's Act is disabled, with the reason", await waitFor(`(()=>{const a=document.querySelector('.au-ofmode [data-mode=act]');return a&&a.disabled&&document.querySelector('.au-ofmode [data-mode=propose]').classList.contains('on')&&/written by other people/.test(document.querySelector('.au-ofbox').textContent)})()`, 3000));
+  await pickMenu(".au-toolm", "Run tests");
+  check("another tool enables Act again", await waitFor(`!document.querySelector('.au-ofmode [data-mode=act]').disabled`, 3000));
+  await click(".au-ofmode [data-mode=act]");
+  await setVal(".au-ofprompt", "Fix the failing tests.");
+  await click(".au-save");
+  check("an act follow-up on a schedule asks for confirmation", await waitFor(`/reads the output of the failed run/.test(document.querySelector('.k-sheet.k-on')?.textContent||'')`, 4000));
+  await shot("followup-act-confirm.png");
+  await click(".k-sheet.k-on .cnf .k-red");
+  check("saved once confirmed", await waitFor(`[...document.querySelectorAll('.au-card')].some(x=>x.querySelector('.au-name').textContent==='Digest then fix')`, 6000));
+  const actOf = (await api("/api/automations")).automations.find(a => a.name === "Digest then fix");
+  check("stored as a confirmed act follow-up", actOf && actOf.on_failure && actOf.on_failure.mode === "act" && actOf.on_failure.confirmed === true);
   check("no console errors", errs.length === 0, JSON.stringify(errs));
 } catch (e) { check("script ran to the end", false, String(e).slice(0, 300)); try { await globalThis.__shot("failure.png"); } catch {} console.log("page errors:", JSON.stringify(errs)); }
 fs.writeFileSync(path.join(out, "automations-check.json"), JSON.stringify(results, null, 1));

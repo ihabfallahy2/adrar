@@ -21,6 +21,9 @@
     "au.mode.act.t": "A normal session with approvals on. Edits and commands still ask you; waiting approvals appear in Needs your attention.",
     "au.act.q": "Run with full permissions?", "au.act.t": "In Act mode with a GitHub trigger the agent starts unattended, with its default permissions, on events from GitHub. Only authors with write access to the repository start a run; events from anyone else are skipped.", "au.act.ok": "Save and allow", "au.run.mode.act": "Act", "au.run.mode.propose": "Propose",
     "au.mode.noro": "{a} has no read-only mode, so it can only run in Act mode.",
+    "au.ofact.t": "In Act mode the follow-up agent starts unattended, with its default permissions, and reads the output of the failed run.",
+    "au.of.untrusted": "This tool's output holds text written by other people, so the follow-up can only propose.",
+    "au.of.untrusted.noro": "This tool's output holds text written by other people, so the follow-up can only propose, and {a} has no read-only mode. Choose another agent.",
     "au.t.schedule": "Schedule", "au.t.github": "GitHub", "au.every": "Repeat", "au.p.hourly": "Hourly", "au.p.daily": "Daily at", "au.p.weekdays": "Weekdays at",
     "au.p.weekly": "Weekly on", "au.p.custom": "Custom cron", "au.time": "Time", "au.minute": "Minute", "au.cron": "Cron expression", "au.cron.h": "minute hour day-of-month month day-of-week, local time zone",
     "au.preview": "Next runs", "au.preview.none": "This schedule never runs.", "au.preview.bad": "Not a valid cron expression.",
@@ -79,6 +82,9 @@
     "au.mode.act.t": "Una sesión normal con aprobaciones. Las ediciones y comandos te siguen preguntando; las aprobaciones pendientes salen en Te esperan.",
     "au.act.q": "¿Ejecutar con todos los permisos?", "au.act.t": "En modo Actuar con un disparador de GitHub el agente arranca sin supervisión, con sus permisos por defecto, ante eventos de GitHub. Solo las personas con acceso de escritura al repositorio inician una ejecución; los eventos de cualquier otra persona se omiten.", "au.act.ok": "Guardar y permitir", "au.run.mode.act": "Actuar", "au.run.mode.propose": "Proponer",
     "au.mode.noro": "{a} no tiene modo de solo lectura, así que solo puede ejecutarse en modo Actuar.",
+    "au.ofact.t": "En modo Actuar el agente de seguimiento arranca sin supervisión, con sus permisos por defecto, y lee la salida de la ejecución fallida.",
+    "au.of.untrusted": "La salida de esta herramienta contiene texto escrito por otras personas, así que el seguimiento solo puede proponer.",
+    "au.of.untrusted.noro": "La salida de esta herramienta contiene texto escrito por otras personas, así que el seguimiento solo puede proponer, y {a} no tiene modo de solo lectura. Elige otro agente.",
     "au.t.schedule": "Horario", "au.t.github": "GitHub", "au.every": "Repetir", "au.p.hourly": "Cada hora", "au.p.daily": "Cada día a las", "au.p.weekdays": "De lunes a viernes a las",
     "au.p.weekly": "Cada semana el", "au.p.custom": "Cron personalizado", "au.time": "Hora", "au.minute": "Minuto", "au.cron": "Expresión cron", "au.cron.h": "minuto hora día-del-mes mes día-de-la-semana, zona horaria local",
     "au.preview": "Próximas ejecuciones", "au.preview.none": "Este horario no se ejecuta nunca.", "au.preview.bad": "No es una expresión cron válida.",
@@ -173,6 +179,7 @@ const AU = { list: null, tpl: null, t: 0, view: "list", edit: null, hist: null, 
 const AU_PREVIEW = 3;                                  // runs shown under an expanded card; the rest are on the history page
 const auKind = a => (a && a.kind) || "agent";
 const auToolReadonly = (info, id) => ((info && info.tools) || []).some(t => t.id === id && t.readonly);
+const auToolUntrusted = (info, id) => ((info && info.tools) || []).some(t => t.id === id && t.untrusted);   // its output holds others' text (#165)
 const auKindBadge = a => auKind(a) === "command" ? tr("au.k.command") : tr("au.k.badge.tool", { n: tr("au.tool." + a.tool) });
 const auSummary = a => auKind(a) === "command" ? a.command : auKind(a) === "tool" ? tr("au.tool." + a.tool + ".d") : a.prompt;                                  // runs shown under an expanded card; the rest are on the history page
 const auRunners = () => (AU.list && AU.list.runners) || [];
@@ -381,7 +388,7 @@ function PgAuto(body, ent) {
     const cmd = el("textarea", { class: "au-ta au-cmd", rows: "6", maxlength: "4096", spellcheck: "false", placeholder: tr("au.cmd.ph"), "aria-label": tr("au.cmd"), oninput: e => { f.command = e.target.value; } });
     cmd.value = f.command;
     const toolMenu = K.menu({ className: "au-toolm", label: tr("au.tool"), search: false, minWidth: 280, value: f.tool,
-      items: tools.map(t => ({ id: t.id, label: tr("au.tool." + t.id), desc: tr("au.tool." + t.id + ".d") })), onChange: v => { f.tool = v; syncKind(); } });
+      items: tools.map(t => ({ id: t.id, label: tr("au.tool." + t.id), desc: tr("au.tool." + t.id + ".d") })), onChange: v => { f.tool = v; syncKind(); syncOf(); } });
     const toolNote = el("p", { class: "au-hint" }), toolBadge = el("span", { class: "au-toolb" });
     const modeNote = el("p", { class: "au-hint" });
     const modeSeg = el("div", { class: "hm-seg au-mode", role: "radiogroup", "aria-label": tr("au.mode") });
@@ -430,10 +437,12 @@ function PgAuto(body, ent) {
       if (!ofMdm.el.hidden) ofMdm.set(modelItems(a), f.of.model);
       if (!ofEfm.el.hidden) ofEfm.set([{ id: "", label: tr("effort") + " \u00b7 " + tr("eff.auto"), short: tr("eff.auto") }, ...(a.efforts || []).map(id => ({ id, label: EFFN[id] || id }))], f.of.effort);
       ofAgm.set(agents.map(x => ({ id: x.id, label: x.label, icon: MARK[x.id] || MARK.claude })), f.of.agent);
-      if (!ro && f.of.mode === "propose") f.of.mode = "act";
+      const untrusted = f.kind === "tool" && auToolUntrusted(rinfo, f.tool);
+      if (untrusted) f.of.mode = "propose"; else if (!ro && f.of.mode === "propose") f.of.mode = "act";
       ofSeg.replaceChildren(...["propose", "act"].map(m => el("button", { type: "button", role: "radio", class: f.of.mode === m ? "on" : "", "aria-checked": String(f.of.mode === m), "data-mode": m,
-        disabled: m === "propose" && !ro ? "disabled" : null, onclick: () => { f.of.mode = m; syncOf(); } }, tr(m === "act" ? "au.mode.act" : "au.mode.propose"))));
-      ofNote.textContent = (ro ? "" : tr("au.mode.noro", { a: a.label }) + " ") + tr(f.of.mode === "act" ? "au.mode.act.t" : "au.mode.propose.t");
+        disabled: (m === "propose" && !ro && !untrusted) || (m === "act" && untrusted) ? "disabled" : null, onclick: () => { f.of.mode = m; syncOf(); } }, tr(m === "act" ? "au.mode.act" : "au.mode.propose"))));
+      ofNote.textContent = untrusted ? (ro ? tr("au.of.untrusted") + " " + tr("au.mode.propose.t") : tr("au.of.untrusted.noro", { a: a.label }))
+        : (ro ? "" : tr("au.mode.noro", { a: a.label }) + " ") + tr(f.of.mode === "act" ? "au.mode.act.t" : "au.mode.propose.t");
     };
     const rowOf = field(tr("au.of"), el("label", { class: "au-inl au-ofl" }, ofChk, tr("au.of.on")), el("p", { class: "au-hint" }, tr("au.of.h")), ofBox);
 
@@ -490,8 +499,10 @@ function PgAuto(body, ent) {
         if (!f.id) delete out.id; if (f.trigger.type === "github") { if (!f.trigger.branch) delete f.trigger.branch; }
         delete out.on_failure;
         if (f.kind !== "agent" && f.of && rinfo.followup) { out.on_failure = { agent: f.of.agent, mode: f.of.mode, prompt: f.of.prompt }; if (f.of.model) out.on_failure.model = f.of.model; if (f.of.effort) out.on_failure.effort = f.of.effort; }
-        if ((effMode() === "act" || (out.on_failure && out.on_failure.mode === "act")) && f.trigger.type === "github") {
-          if (!await confirmSheet({ title: tr("au.act.q"), text: tr("au.act.t"), ok: tr("au.act.ok") })) return;
+        const ghAct = effMode() === "act" && f.trigger.type === "github", ofAct = !!(out.on_failure && out.on_failure.mode === "act");
+        if (ghAct || ofAct) {   // an act follow-up asks on every trigger (#165)
+          const text = [ghAct || (ofAct && f.trigger.type === "github") ? tr("au.act.t") : "", ofAct ? tr("au.ofact.t") : ""].filter(Boolean).join(" ");
+          if (!await confirmSheet({ title: tr("au.act.q"), text, ok: tr("au.act.ok") })) return;
           out.confirm_act = true; }
         const a = await api("/api/automations", out); if (!remote) store.set("cwd", a.cwd); toast(tr("au.saved")); AU.edit = null; await load(); go("list");
       } catch (e) { err.textContent = e.message; err.hidden = false; } finally { save.disabled = false; save.textContent = tr("au.save"); } }) }, tr("au.save"));
