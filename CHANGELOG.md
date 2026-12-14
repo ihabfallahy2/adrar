@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.23.1 - 2026-12-14
+
+An HTML preview's address is of no use without your login, and HTML blocks in the chat stay off the network.
+
+### HTML file previews: a leaked address is of no use without the login (#356)
+- A preview key now does nothing until a request with adrar's cookie or token opens it. The preview frame's own load carries the cookie. After that the key serves the page's files (which load without the cookie) until 30 minutes pass without a request.
+- Every Preview press mints a new key.
+- `/preview/` answers `Access-Control-Allow-Origin: null` (the page's own opaque origin) instead of `*`.
+- Why: the key in the address was the only credential for 12 hours, and any site that learned it could read the folder.
+
+### Chat HTML previews: no way out to other hosts (#357)
+- An HTML or SVG block previewed in the chat now carries a Content-Security-Policy that keeps it off the network. Inline scripts and styles, `data:` and `blob:` still work, and libraries can still load from jsDelivr, unpkg, cdnjs and esm.sh (plus Google Fonts for fonts). Other hosts are refused: no external images, `fetch()` or forms.
+- Why: the sandbox already kept a block away from adrar, but a block could still contact any host, either to track or to send out what it shows.
+
 ## 0.23.0 - 2026-12-14
 
 Every state icon that can mean more than one thing now shows its cause, and file previews stay off the network.

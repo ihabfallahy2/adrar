@@ -46,7 +46,7 @@ const rows = [
   { type: "user", timestamp: "2026-01-01T10:00:00Z", cwd: repo, entrypoint: "cli", message: { role: "user", content: "Validate the email and the phone in the sign-up form and add tests." } },
   { type: "assistant", timestamp: "2026-01-01T10:00:01Z", cwd: repo, entrypoint: "cli", message: { id: "m0", role: "assistant", model: "claude-test", content: [{ type: "text", text: "I added the validation in `signup/validate.ts` and twelve new tests. Spec: `https://example.com/spec` (see https://example.com/guide)." }] } },
   // an HTML demo (#328): a 300 px block, so the frame's height shows that its script ran and reported the height
-  { type: "assistant", timestamp: "2026-01-01T10:00:01Z", cwd: repo, entrypoint: "cli", message: { id: "m1", role: "assistant", model: "claude-test", content: [{ type: "text", text: "A demo of the form:\n\n```html\n<!DOCTYPE html>\n<html><body style=\"margin:0;font-family:sans-serif\">\n<div id=\"box\" style=\"height:300px;background:#E0A84E;display:grid;place-items:center\">Sign up</div>\n<script>document.getElementById('box').textContent += ' ✓';</script>\n</body></html>\n```" }] } },
+  { type: "assistant", timestamp: "2026-01-01T10:00:01Z", cwd: repo, entrypoint: "cli", message: { id: "m1", role: "assistant", model: "claude-test", content: [{ type: "text", text: "A demo of the form:\n\n```html\n<!DOCTYPE html>\n<html><body style=\"margin:0;font-family:sans-serif\">\n<div id=\"box\" style=\"height:300px;background:#E0A84E;display:grid;place-items:center\">Sign up</div>\n<script>document.getElementById('box').textContent += ' ✓'; addEventListener('securitypolicyviolation', e => parent.postMessage({ pvTest: 'chat-blocked:' + e.effectiveDirective + ':' + document.compatMode }, '*')); fetch('http://127.0.0.1:9/x').catch(() => {});</script>\n</body></html>\n```" }] } },
   use(2, "Edit", { file_path: `${repo}/signup/validate.ts`, old_string: "b", new_string: "B" }), res(2, "ok"),
   use(3, "Write", { file_path: `${repo}/signup/validate.test.ts`, content: "t1" }), res(3, "ok"),
   use(4, "Bash", { command: "npm test", description: "Run the tests" }), res(4, "12 passed"),
@@ -121,6 +121,7 @@ try {
   };
   // HTML preview (#328): sandboxed frame without same-origin access, height from its content, Code tab, expanded view
   const pvChecks = async (tag, wide) => {
+    await ev(`window.__pvc=window.__pvc||[];if(!window.__pvcl){window.__pvcl=1;addEventListener("message",e=>{if(e.data&&e.data.pvTest)__pvc.push(e.data.pvTest)})}`);
     await ev(`document.querySelector('.sessv .cb-pv')?.scrollIntoView({block:'center'})`);
     check(`${tag}: an HTML block shows a preview with a Preview / Code switch`, await ev(`[...document.querySelectorAll('.sessv .cb-pv .pv-t')].map(b=>b.textContent+':'+b.getAttribute('aria-selected')).join('|')`) === "Preview:true|Code:false" && !(await vis(".sessv .cb-pv pre")) && await vis(".sessv .cb-pv iframe.pv-f"));
     check(`${tag}: the frame is sandboxed with scripts only and the page cannot reach it`, await ev(`(()=>{const f=document.querySelector('.sessv .pv-f');return f.getAttribute('sandbox')==='allow-scripts'&&f.contentDocument===null})()`));
@@ -129,7 +130,9 @@ try {
     await ev(`document.querySelector('.sessv .cb-pv .pv-t[data-v=code]').click()`); await sleep(200);
     check(`${tag}: Code shows the source and hides the preview`, await vis(".sessv .cb-pv pre") && !(await vis(".sessv .cb-pv .pv-f")) && /id="box"/.test(await ev(`document.querySelector('.sessv .cb-pv pre').textContent`)));
     await ev(`document.querySelector('.sessv .cb-pv .pv-t[data-v=pv]').click()`); await sleep(200);
-    await ev(`document.querySelector('.sessv .cb-pv .pv-x').click()`); await sleep(700);
+    await ev(`__pvc.length=0;document.querySelector('.sessv .cb-pv .pv-x').click()`); await sleep(700);
+    check(`${tag}: the expanded block cannot fetch from another host and keeps standards mode`, await waitFor(`__pvc.includes("chat-blocked:connect-src:CSS1Compat")`, 6000), await ev(`JSON.stringify(__pvc)`));
+
     const sh = await rect(".k-sheet.pv-sheet"), big = await rect(".pv-sheet .pv-big");
     check(`${tag}: Expand opens the preview large`, !!sh && !!big && (wide ? sh.w >= 1200 && big.h >= 600 : sh.w >= 389 && big.h >= 600) && await vis(".pv-sheet .pv-rl"), JSON.stringify({ sh, big }));
     if (wide) {
