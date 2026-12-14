@@ -41,12 +41,15 @@ const runs = [{ databaseId: 1, name: "CI", status: "completed", conclusion: "suc
 const mine = [{ number: 12, title: "Home dashboard", repository: { nameWithOwner: "o/alpha" }, url: "https://github.com/o/alpha/pull/12", updatedAt: ago(3600), isDraft: false },
   { number: 9, title: "Draft idea", repository: { nameWithOwner: "o/other" }, url: "https://github.com/o/other/pull/9", updatedAt: ago(86400), isDraft: true }];
 const review = [{ number: 33, title: "Fix the parser", repository: { nameWithOwner: "o/beta" }, url: "https://github.com/o/beta/pull/33", updatedAt: ago(7200), isDraft: false }];
-const issues = [{ number: 7, title: "Bug in sidebar", repository: { nameWithOwner: "o/alpha" }, url: "https://github.com/o/alpha/issues/7", updatedAt: ago(172800) }];
+const issues = [{ number: 7, title: "Bug in sidebar", repository: { nameWithOwner: "o/alpha" }, url: "https://github.com/o/alpha/issues/7", updatedAt: ago(172800), assignees: [{ login: "octo-dev" }] }];
+// every open issue of a project's repository shows too, not only those assigned to me (#394)
+const alphaIssues = [{ number: 7, title: "Bug in sidebar", url: "https://github.com/o/alpha/issues/7", updatedAt: ago(172800), assignees: [{ login: "octo-dev" }] },
+  { number: 15, title: "Nobody took this", url: "https://github.com/o/alpha/issues/15", updatedAt: ago(3600), assignees: [] }];
 fs.writeFileSync(`${tmp}/bin/gh`, `#!/bin/sh
 case "$*" in
 *review-requested*) echo '${j(review)}';; "search issues"*) echo '${j(issues)}';; "search prs"*) echo '${j(mine)}';;
 "pr view"*) if echo "$*" | grep -q alpha; then echo '${j(pr)}'; else echo "no pull requests found" >&2; exit 1; fi;;
-"run list"*) echo '${j(runs)}';; "pr list"*|"issue list"*) echo '[]';;
+"run list"*) echo '${j(runs)}';; "issue list -R o/alpha --state open --limit 50"*) echo '${j(alphaIssues)}';; "pr list"*|"issue list"*) echo '[]';;
 esac
 `, { mode: 0o755 });
 const rows = (cwd, user) => [{ type: "ai-title", aiTitle: user }, { type: "user", timestamp: "2026-01-01T10:00:00Z", cwd, entrypoint: "cli", message: { role: "user", content: user } },
@@ -116,8 +119,18 @@ try {
   // My work as on the boards (#238): three sections on a wide screen, one list behind a segmented control on a phone, nothing scrolls sideways
   check("My work (PC): three sections, state icon per pull request, page strip hidden", await ev(`document.querySelectorAll('.wk-sec').length`) === 3 && await ev(`document.querySelectorAll('.wk-sec[data-seg=prs] .wk-ic .k-si').length`) === 2 && await ev(`getComputedStyle(document.querySelector('.pg-mywork .k-nav')).display`) === "none");
   check("My work (PC): each row has open-chat and GitHub actions and nothing scrolls sideways", await ev(`[...document.querySelectorAll('.wk-row')].every(r=>r.querySelector('.mw-btn')&&r.querySelector('a[href*="github.com"]'))`) && await ev(`document.documentElement.scrollWidth<=innerWidth`));
+  await waitFor(`document.querySelectorAll('.wk-sec[data-seg=issues] .wk-row').length===2`, 8000);
+  const ifc = () => ev(`[...document.querySelectorAll('.wk-ifc')].map(b=>b.textContent+(b.classList.contains('on')?"*":"")).join("|")`);
+  check("My work: issues of my repositories, not only assigned ones, with a filter", await ifc() === "All · 2*|Assigned to me · 1|Unassigned · 1", await ifc());
+  await ev(`document.querySelectorAll('.wk-ifc')[2].click()`); await sleep(200);
+  check("My work: Unassigned leaves only the issue nobody has", await ev(`[...document.querySelectorAll('.wk-sec[data-seg=issues] .wk-row .hm-rt')].map(e=>e.textContent).join()`) === "Nobody took this");
+  await ev(`document.querySelectorAll('.wk-ifc')[1].click()`); await sleep(200);
+  check("My work: Assigned to me shows the assignee", /@octo-dev/.test(await ev(`document.querySelector('.wk-sec[data-seg=issues] .wk-list').textContent`)) && await ev(`document.querySelectorAll('.wk-sec[data-seg=issues] .wk-row').length`) === 1);
+  await ev(`document.querySelector('.wk-sec[data-seg=issues]').scrollIntoView({block:"center"})`); await sleep(150); await shot("work-issues.png");
+  await ev(`document.querySelectorAll('.wk-ifc')[0].click()`); await sleep(200);
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }); await sleep(500);
   check("My work (phone): only the selected list shows; the segmented control switches it", await ev(`[...document.querySelectorAll('.wk-sec')].filter(e=>e.offsetParent).map(e=>e.dataset.seg).join()`) === "prs");
+  await ev(`document.querySelectorAll('.pg-seg button')[2].click()`); await sleep(300);
   await ev(`document.querySelectorAll('.pg-seg button')[1].click()`); await sleep(300);
   check("My work (phone): Review shows its list", await ev(`[...document.querySelectorAll('.wk-sec')].filter(e=>e.offsetParent).map(e=>e.dataset.seg).join()`) === "review");
   await ev(`document.querySelectorAll('.pg-seg button')[0].click()`); await sleep(300);

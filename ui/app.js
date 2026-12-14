@@ -2360,7 +2360,7 @@ function navStep(d){const i=NAV.i+d;if(i<0||i>=NAV.h.length)return;NAV.i=i;navBt
   if(l.k==="home")hmGo();else if(l.k==="term")openTerm({name:l.name,agent:l.agent});else if(l.k==="sess")openSess(l.id);else if(l.k==="page")pgOpen(l.page,l.repo)}
 
 /* ---------- Páginas del área principal (PC): Mi trabajo, Repositorios y la página de un repositorio ---------- */
-const PG={work:null,wt:0,wseg:"prs",wrepo:"",wsel:""};
+const PG={work:null,wt:0,wseg:"prs",wrepo:"",wsel:"",wif:store.get("wkIssues","all")};
 const pgTitle=(page,repo)=>page==="settings"?tr("set.title"):page==="mywork"?tr("nav.mywork"):page==="automations"?tr("nav.auto"):page==="repos"?tr("nav.repos"):(((SB.proj&&SB.proj.projects)||[]).find(p=>p.cwd===repo)||{}).name||base(repo||"");
 function pgOpen(page,repo){repo=repo||null;const c=topOf(tab);
   if(c&&c.kind==="page"&&c.page===page&&(c.repo||null)===repo)return;
@@ -2377,7 +2377,7 @@ function PageView(ent,page,repo){
 const pgSkel=()=>el("div",{class:"k-skel",style:"height:56px;border-radius:12px;margin:8px 0"});
 const pgHead=(title,sub,right)=>el("div",{class:"pg-h"},el("div",{},el("h1",{},title),sub?el("p",{},sub):null),right||null);
 const pgPrs=slug=>Object.values((SB.pr&&SB.pr.repos&&SB.pr.repos[slug])||{}).filter(x=>x.state==="OPEN").length;
-/* Mi trabajo: PR propios, revisiones pedidas e incidencias asignadas, con filtro por repositorio */
+/* Mi trabajo: PR propios, revisiones pedidas e incidencias (todas las de tus repositorios y las asignadas), con filtro por repositorio y, en las incidencias, por asignación */
 function PgWork(body,ent){
   let key="";
   if(ent&&ent.el)ent.el.classList.add("pg-mywork");
@@ -2387,8 +2387,14 @@ function PgWork(body,ent){
     const ok=!!w&&!w.loading&&w.available;
     const repos=ok?[...new Set(segs.flatMap(([k])=>w[k]||[]).map(i=>i.repo).filter(Boolean))].sort():[];
     if(PG.wrepo&&!repos.includes(PG.wrepo))PG.wrepo="";
-    const k=JSON.stringify([PG.wseg,PG.wrepo,PG.wsel,w,[...(SB.proj?SB.proj.projects.map(p=>[p.cwd,p.repo]):[])]]);if(k===key)return;key=k;
-    const rows=id=>ok?(w[id]||[]).filter(i=>!PG.wrepo||i.repo===PG.wrepo):[];
+    const k=JSON.stringify([PG.wseg,PG.wrepo,PG.wsel,PG.wif,w,[...(SB.proj?SB.proj.projects.map(p=>[p.cwd,p.repo]):[])]]);if(k===key)return;key=k;
+    const inRepo=id=>ok?(w[id]||[]).filter(i=>!PG.wrepo||i.repo===PG.wrepo):[];
+    const IF={all:()=>true,mine:i=>!!i.mine,none:i=>!(i.assignees||[]).length};
+    if(!IF[PG.wif])PG.wif="all";
+    const rows=id=>inRepo(id).filter(id==="issues"?IF[PG.wif]:IF.all);
+    const ifBar=()=>{const all=inRepo("issues");
+      return el("div",{class:"wk-if",role:"tablist","aria-label":tr("pg.if.label")},...Object.keys(IF).map(f=>el("button",{type:"button",role:"tab",class:"wk-ifc"+(f===PG.wif?" on":""),
+        "aria-selected":String(f===PG.wif),onclick:()=>{PG.wif=f;store.set("wkIssues",f);PG.wsel="";key="";paint()}},tr("pg.if."+f)+" · "+all.filter(IF[f]).length)))};
     const seg=el("div",{class:"hm-seg pg-seg wk-seg",role:"tablist","aria-label":tr("nav.mywork")},...segs.map(([id,l,sh])=>{const n=ok?" · "+rows(id).length:"";
       return el("button",{type:"button",role:"tab",class:"wk-sb"+(id===PG.wseg?" on":""),"aria-selected":String(id===PG.wseg),
         onclick:()=>{PG.wseg=id;PG.wsel="";key="";paint();if(wide())body.querySelector('.wk-sec[data-seg="'+id+'"]')?.scrollIntoView({block:"start",behavior:"smooth"})}},
@@ -2401,7 +2407,8 @@ function PgWork(body,ent){
     const ext=i=>{const a=ghLink(i.url,[el("span",{html:K.icons.external})],"btn-icon btn-sm gh-ext");a.title=tr("wb.opengh");a.setAttribute("aria-label",tr("wb.opengh"));return a};
     const wkRow=(i,id)=>{const sel=PG.wsel===id+":"+selKey(i);
       const r=hmRow({cls:"hm-it wk-row"+(sel?" sel":""),lead:"",title:i.title,onclick:()=>{PG.wsel=sel?"":id+":"+selKey(i);key="";paint()},
-        meta:[el("span",{class:"wk-rn",title:i.repo},i.repo.split("/").pop()+" #"+i.number),i.updated?el("span",{},tsAgo(i.updated)):null].filter(Boolean),
+        meta:[el("span",{class:"wk-rn",title:i.repo},i.repo.split("/").pop()+" #"+i.number),i.updated?el("span",{},tsAgo(i.updated)):null,
+          id==="issues"&&(i.assignees||[]).length?el("span",{class:"wk-as"},i.assignees.map(a=>"@"+a).join(", ")):null].filter(Boolean),
         line:null,actions:[i.draft?el("span",{class:"wk-tag"},tr("hm.draft")):null,
           el("button",{class:"mw-btn",type:"button",onclick:()=>work(i)},tr("hm.workon")),ext(i)].filter(Boolean)});
       const lead=r.querySelector(".hm-lead");lead.classList.add("wk-ic");
@@ -2413,7 +2420,7 @@ function PgWork(body,ent){
       r.append(el("span",{class:"wk-chev",html:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>',"aria-hidden":"true"}));return r};
     const secs=!w||w.loading?[pgSkel()]:!w.available?[el("p",{class:"hm-mut"},w.reason==="disabled"?tr("gh.off"):tr("hm.unavail"))]:
       segs.map(([id,l])=>{const it=rows(id);
-        return el("section",{class:"wk-sec"+(id===PG.wseg?" cur":""),"data-seg":id},el("h2",{class:"wk-sh"},tr(l)),
+        return el("section",{class:"wk-sec"+(id===PG.wseg?" cur":""),"data-seg":id},el("h2",{class:"wk-sh"},tr(l)),id==="issues"?ifBar():null,
           it.length?el("div",{class:"wk-list"},...it.map(i=>wkRow(i,id))):el("p",{class:"hm-mut"},tr("hm.none")))});
     const cur=ok?rows(PG.wseg).find(i=>PG.wsel===PG.wseg+":"+selKey(i)):null;
     const acts=cur?el("section",{class:"mw-acts"},el("h2",{class:"wk-sh"},tr(PG.wseg==="issues"?"pg.tapi":"pg.tapacts")),
