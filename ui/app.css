@@ -328,6 +328,8 @@ html.kb .composer{padding-bottom:8px}
 .tpane{position:absolute;left:0;right:0;top:calc(var(--k-sat) + var(--k-nav-h));bottom:var(--fh,120px);margin:0;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;
   padding:6px calc(12px + var(--k-sar)) 12px calc(12px + var(--k-sal));white-space:pre;color:var(--term-tx);font:var(--fs,12px)/1.32 var(--k-mono);letter-spacing:0;tab-size:4;background:var(--k-bg)}
 .sessv.tmode>.k-vsc,.sessv.tmode>.jump{display:none}
+/* phone and tablet: long lines wrap to the screen width instead of running off the right edge (#381); the desktop uses xterm.js */
+html:not(.dsk) .tpane{white-space:pre-wrap;overflow-wrap:anywhere;overflow-x:hidden}
 
 /* ---------- hojas (AdrarUI.sheet) ---------- */
 .k-sbody .k-list{margin-top:4px}

@@ -577,6 +577,16 @@ function ansi(str){
       else if(c===38||c===48){const k=c===38?"fg":"bg";if(p[i+1]===5){st[k]=c256(p[i+2]);i+=2}else if(p[i+1]===2){st[k]=`rgb(${p[i+2]},${p[i+3]},${p[i+4]})`;i+=4}}}}
   push(str.slice(last));return frag}
 
+/* Phone terminal (#381): lines wrap to the screen, so the boxes a wider terminal drew would break over several rows.
+   A border row (only box-drawing characters) is cut to `cols` columns; a row framed by │ … │ loses its right edge and the
+   padding before it, so its text wraps like any other line. Colour codes are kept. */
+const BOX_ROW=/^[\s─━═╌╍┄┅╭╮╰╯┌┐└┘┏┓┗┛├┤┬┴┼╴╶╵╷│┃]*$/,BOX_H=/[─━═╌╍┄┅]/,SGR=/\x1b\[[0-9;:]*m/g;
+function wrapBoxes(screen,cols){
+  return screen.split("\n").map(l=>{const plain=l.replace(/\x1b\[[0-9;?:]*[A-Za-z]/g,"");
+    if(BOX_H.test(plain)&&BOX_ROW.test(plain))return plain.length>cols?(l.match(SGR)||[]).join("")+plain.trimEnd().slice(0,cols):l;
+    if(/^\s*[│┃]/.test(plain)&&/[│┃]\s*$/.test(plain))return l.replace(/[ \t]*((?:\x1b\[[0-9;:]*m)*)[│┃]((?:\x1b\[[0-9;:]*m|\s)*)$/,"$1$2");
+    return l}).join("\n")}
+
 /* ---------- markdown ---------- */
 function esc(s){return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 const emph=s=>esc(s).replace(/\*\*([^*]+)\*\*/g,"<strong>$1</strong>").replace(/(^|[\s(])\*([^*\s][^*]*?)\*(?=[\s).,:;!?]|$)/g,"$1<em>$2</em>");
@@ -1099,7 +1109,7 @@ const srcL=x=>SRCL[x]?tr(SRCL[x]):x;
     if(o.key)return key(o.key);
     try{const k=o.move<0?"Up":"Down";for(let i=0;i<Math.abs(o.move);i++)await api("/api/key",{name,key:k});await key("Enter")}catch(e){toast(e.message,true)}}
   function zoom(d){fs=Math.max(8,Math.min(20,fs+d));store.set("fs",fs);pre?.style.setProperty("--fs",fs+"px")}
-  function charSize(){const s=el("span",{style:"visibility:hidden;position:absolute"},"M".repeat(50));pre.append(s);const b=s.getBoundingClientRect();s.remove();return{w:b.width/50,h:b.height}}
+  function charSize(){const s=el("span",{style:"visibility:hidden;position:absolute;white-space:pre"},"M".repeat(50));pre.append(s);const b=s.getBoundingClientRect();s.remove();return{w:b.width/50,h:b.height}}
   async function fit(on){if(!pre)return;
     try{if(on){const c=charSize();const cols=Math.floor((pre.clientWidth-26)/c.w),rows=Math.floor((pre.clientHeight-20)/c.h);
         await api("/api/resize",{name,cols,rows});toast(tr("fit.to",{c:cols,r:rows}))}
@@ -1215,7 +1225,8 @@ const srcL=x=>SRCL[x]?tr(SRCL[x]):x;
     navTitle(ent,r.title||tr("newchat"),mode==="term"?`${r.cols}×${r.rows}`+(r.attached?" · "+tr("st.openpc"):"")+" · "+base(r.cwd):[modelLbl(r)||agentLabel(agent),ml&&ml!==MODES[""]?ml:"",short(r.cwd)].filter(Boolean).join(" · "));
     renderLive();updSend();if(modelChip)modelChip.textContent=modelLbl(r)||agentLabel(agent);
     typing.set(!!r.working&&!r.attention&&mode!=="chat"&&!r.live?.working,statusText(r.status)||tr("working"));
-    if(mode==="term"){if(pre&&r.screen!==lastScreen){const atEnd=!lastScreen||pre.scrollTop+pre.clientHeight>=pre.scrollHeight-40;lastScreen=r.screen;pre.replaceChildren(ansi(r.screen||""));if(atEnd)pre.scrollTop=pre.scrollHeight}}
+    if(mode==="term"){if(pre){const cols=!dsk&&!fitted?Math.max(20,Math.floor((pre.clientWidth-26)/charSize().w)):0,key=cols+"|"+(r.screen||"");
+      if(key!==lastScreen){const atEnd=!lastScreen||pre.scrollTop+pre.clientHeight>=pre.scrollHeight-40;lastScreen=key;pre.replaceChildren(ansi(cols?wrapBoxes(r.screen||"",cols):r.screen||""));if(atEnd)pre.scrollTop=pre.scrollHeight}}}
     else if(chat){if(r.session!==sid){sid=r.session;since=0;chat.reset();showPending()}chat.sid=sid;await loadChat()}
   });
   ctl.tick=tick;

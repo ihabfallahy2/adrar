@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Phone: terminal lines wrap to the screen width (#381)
+- On phones and tablets the terminal view wraps long lines to the width of the screen instead of cutting them at the right edge; nothing scrolls sideways. Why: anything wider than about 45 columns could only be read by scrolling sideways. Box borders drawn for a wider terminal are cut to the screen, and rows framed by `│ … │` drop their right edge so their text wraps like any other line. Only the view changes: the terminal keeps its size, so the desktop and the agent are not affected. "Fit width to the screen" still makes the CLI redraw at the phone's width, and measures the characters correctly again with wrapping on.
+
 ### Welcome screen: Tifinagh backdrop and entrance (#376)
 - The first-access welcome now shows large Tifinagh letters of ⴰⴷⵔⴰⵔ and ⴰⵏⵙⵓⴼ drifting slowly behind a translucent card, over a soft ochre glow; the card and its contents rise in one after another and the symbol breathes in a halo. Decorative only, in light and dark, and still with reduced motion.
 - Why: the first screen a new browser sees was a plain card on a flat background, with nothing of adrar's identity around it.
