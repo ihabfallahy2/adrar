@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.24.1 - 2026-12-14
+
+On phones and tablets, long terminal lines wrap to the screen width and boxes are cut to it: nothing scrolls sideways.
+
+### Phone: terminal lines wrap to the screen width (#381)
+- On phones and tablets the terminal view wraps long lines to the width of the screen instead of cutting them at the right edge; nothing scrolls sideways. Why: anything wider than about 45 columns could only be read by scrolling sideways. Box borders drawn for a wider terminal are cut to the screen, and rows framed by `│ … │` drop their right edge so their text wraps like any other line. Only the view changes: the terminal keeps its size, so the desktop and the agent are not affected. "Fit width to the screen" still makes the CLI redraw at the phone's width, and measures the characters correctly again with wrapping on.
+
 ## 0.24.0 - 2026-12-14
 
 The first-access welcome screen gets adrar's own backdrop: large Tifinagh letters drifting behind the card, and an animated entrance.
