@@ -1,14 +1,22 @@
 # Changelog
 
-## 0.23.0 - 2026-12-14
+## 0.23.1 - 2026-12-14
 
-Every state icon now says why: loading, working, free, paused, offline and done each split by cause. HTML previews are kept off the network, and a preview's address is of no use without your login.
+An HTML preview's address is of no use without your login, and HTML blocks in the chat stay off the network.
 
 ### HTML file previews: a leaked address is of no use without the login (#356)
 - A preview key now does nothing until a request with adrar's cookie or token opens it. The preview frame's own load carries the cookie. After that the key serves the page's files (which load without the cookie) until 30 minutes pass without a request.
 - Every Preview press mints a new key.
 - `/preview/` answers `Access-Control-Allow-Origin: null` (the page's own opaque origin) instead of `*`.
 - Why: the key in the address was the only credential for 12 hours, and any site that learned it could read the folder.
+
+### Chat HTML previews: no way out to other hosts (#357)
+- An HTML or SVG block previewed in the chat now carries a Content-Security-Policy that keeps it off the network. Inline scripts and styles, `data:` and `blob:` still work, and libraries can still load from jsDelivr, unpkg, cdnjs and esm.sh (plus Google Fonts for fonts). Other hosts are refused: no external images, `fetch()` or forms.
+- Why: the sandbox already kept a block away from adrar, but a block could still contact any host, either to track or to send out what it shows.
+
+## 0.23.0 - 2026-12-14
+
+Every state icon that can mean more than one thing now shows its cause, and file previews stay off the network.
 
 ### State icons by cause for the other states (#364)
 - Loading, working, free, paused, offline and done split into the causes the app tells apart, each with three animated variants of its own: loading data, signing in and running a tool; a background task, checks and an automation running; nothing running; a task stopped and a run skipped; a terminal disconnected; and a background task, checks, a sign-in and an automation done. States with a single cause keep their variants as alternatives of that cause. Why: a variant should never stand for a different cause, so the symbol says what is happening.
@@ -18,10 +26,6 @@ Every state icon now says why: loading, working, free, paused, offline and done 
 - A file preview now serves only web assets from the page's folder (HTML, scripts, style sheets, JSON, CSV, images, fonts, audio, video, WebAssembly, 3D models). Keys, configuration files, databases and other files next to the page get 404.
 - Its Content-Security-Policy keeps the page off the network. Images, frames, media and `fetch()` reach only its own folder. Scripts, style sheets and fonts may also load from jsDelivr, unpkg, cdnjs, esm.sh and Google Fonts.
 - Why: a key gives a script-capable page the whole folder, and nothing stopped it from sending those files to any host.
-
-### Chat HTML previews: no way out to other hosts (#357)
-- An HTML or SVG block previewed in the chat now carries a Content-Security-Policy that keeps it off the network. Inline scripts and styles, `data:` and `blob:` still work, and libraries can still load from jsDelivr, unpkg, cdnjs and esm.sh (plus Google Fonts for fonts). Other hosts are refused: no external images, `fetch()` or forms.
-- Why: the sandbox already kept a block away from adrar, but a block could still contact any host, either to track or to send out what it shows.
 
 ## 0.22.2 - 2026-12-14
 
