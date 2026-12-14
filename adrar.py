@@ -4471,9 +4471,11 @@ AUTO_COMMAND_MAX = 4096
 # Built-in tools: tools/<script>. A readonly tool only reads (it runs in propose mode); the others run project code (act mode).
 # An untrusted tool prints text written by other people (gh-review: titles of issues and pull requests), so its output never
 # reaches an act-mode follow-up (#165).
+# deps-outdated is not readonly: it runs the project's own virtualenv interpreter, and npm, go and cargo read the project's
+# configuration, so whoever can write to the checkout chooses what runs (#166).
 AUTO_TOOLS = {"git-hygiene": {"readonly": True, "script": "git_hygiene.py"},
               "gh-review": {"readonly": True, "untrusted": True, "script": "gh_review.py"},
-              "deps-outdated": {"readonly": True, "script": "deps_outdated.py"},
+              "deps-outdated": {"readonly": False, "script": "deps_outdated.py"},
               "run-tests": {"readonly": False, "script": "run_tests.py"}}
 AUTO_TEMPLATES = [
     {"id": "pr-digest", "name": "PR triage digest", "mode": "propose", "trigger": {"type": "github", "event": "pr_opened"},
@@ -4503,7 +4505,7 @@ AUTO_TEMPLATES = [
      "trigger": {"type": "schedule", "cron": "0 9 * * 1-5"}},
     {"id": "gh-review-digest", "name": "GitHub review digest", "kind": "tool", "tool": "gh-review", "mode": "propose",
      "trigger": {"type": "schedule", "cron": "0 9 * * 1-5"}},
-    {"id": "outdated-deps", "name": "Weekly outdated dependencies", "kind": "tool", "tool": "deps-outdated", "mode": "propose",
+    {"id": "outdated-deps", "name": "Weekly outdated dependencies", "kind": "tool", "tool": "deps-outdated", "mode": "act",
      "trigger": {"type": "schedule", "cron": "0 9 * * 1"}},
     {"id": "custom-script", "name": "Custom script", "kind": "command", "mode": "act",
      "trigger": {"type": "schedule", "cron": "0 * * * *"}, "command": 'echo "Hello from $ADRAR_AUTOMATION_ID"'},
@@ -4635,7 +4637,11 @@ def auto_load():
     except (OSError, ValueError):
         return []
     items = d.get("automations") if isinstance(d, dict) else None
-    return [a for a in items if isinstance(a, dict) and isinstance(a.get("id"), str)] if isinstance(items, list) else []
+    items = [a for a in items if isinstance(a, dict) and isinstance(a.get("id"), str)] if isinstance(items, list) else []
+    for a in items:   # a tool's mode follows what the tool does now, also for automations saved before it changed (#166)
+        if a.get("kind") == "tool" and a.get("tool") in AUTO_TOOLS:
+            a["mode"] = "propose" if AUTO_TOOLS[a["tool"]]["readonly"] else "act"
+    return items
 
 
 def auto_save(items):

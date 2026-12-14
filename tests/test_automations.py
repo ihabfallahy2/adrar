@@ -392,7 +392,7 @@ class Store(Env):
         for bad in (None, "", "nope", "../x", 5, ["git-hygiene"]):
             with self.assertRaisesRegex(ValueError, "tool"):
                 v({**base, "tool": bad})
-        for tool, mode in (("git-hygiene", "propose"), ("gh-review", "propose"), ("deps-outdated", "propose"), ("run-tests", "act")):
+        for tool, mode in (("git-hygiene", "propose"), ("gh-review", "propose"), ("deps-outdated", "act"), ("run-tests", "act")):
             a = v({**base, "tool": tool, "mode": "act" if mode == "propose" else "propose"})
             self.assertEqual((a["kind"], a["tool"], a["mode"]), ("tool", tool, mode))
             self.assertNotIn("args", v({**base, "tool": tool, "args": "--x"}))
@@ -401,14 +401,20 @@ class Store(Env):
         subprocess.run(["git", "init", "-q"], cwd=self.work)
         subprocess.run(["git", "remote", "add", "origin", "git@github.com:o/r.git"], cwd=self.work)
         gh = {"type": "github", "repo": "o/r", "event": "pr_opened"}
-        for kw in ({"kind": "command", "command": "ls"}, {"kind": "tool", "tool": "run-tests"}):
+        for kw in ({"kind": "command", "command": "ls"}, {"kind": "tool", "tool": "run-tests"}, {"kind": "tool", "tool": "deps-outdated"}):
             b = {"name": "x", "cwd": str(self.work), "trigger": gh, **kw}
             with self.assertRaisesRegex(ValueError, "confirm to save"):
                 self.m.auto_validate(b)
             self.assertEqual(self.m.auto_validate({**b, "confirm_act": True})["mode"], "act")
-        for tool in ("git-hygiene", "gh-review", "deps-outdated"):
+        for tool in ("git-hygiene", "gh-review"):
             a = self.m.auto_validate({"name": "x", "cwd": str(self.work), "trigger": gh, "kind": "tool", "tool": tool})
             self.assertEqual(a["mode"], "propose")
+
+    def test_saved_tool_mode_follows_the_tool(self):
+        a = self.m.auto_validate({"name": "d", "cwd": str(self.work), "kind": "tool", "tool": "deps-outdated",
+                                  "trigger": {"type": "schedule", "cron": "0 9 * * 1"}})
+        self.m.auto_save([{**a, "mode": "propose"}])   # saved when deps-outdated still counted as read-only (#166)
+        self.assertEqual(self.m.auto_load()[0]["mode"], "act")
 
     def test_old_agent_record_without_kind_loads(self):
         a = self.m.auto_validate(self.body())
@@ -420,7 +426,7 @@ class Store(Env):
         d = self.m.runner_info_local()
         self.assertEqual(d["kinds"], ["agent", "command", "tool"])
         self.assertEqual({t["id"]: t["readonly"] for t in d["tools"]},
-                         {"git-hygiene": True, "gh-review": True, "deps-outdated": True, "run-tests": False})
+                         {"git-hygiene": True, "gh-review": True, "deps-outdated": False, "run-tests": False})
         self.assertEqual(self.m.AUTO.listing()["kinds"], d["kinds"])
         self.assertEqual(self.m.AUTO.listing()["tools"], d["tools"])
 

@@ -30,8 +30,13 @@ def npm():
 
 
 def python(py):
-    r = run([py, "-m", "pip", "list", "--outdated", "--format", "json"])
+    # -I keeps the project folder (the current directory) off the import path, so a pip.py or pip/ there is not run
+    # instead of pip (#166). The interpreter itself is the project's: adrar runs this tool in Act mode for that reason.
+    r = run([py, "-I", "-m", "pip", "list", "--outdated", "--format", "json"])
     if r is None:
+        return None
+    if r.returncode and not r.stdout.strip():
+        print(f"pip failed: {(r.stderr.strip().splitlines() or ['no output'])[-1]}")   # not "up to date": nothing was checked
         return None
     try:
         d = json.loads(r.stdout or "[]")
