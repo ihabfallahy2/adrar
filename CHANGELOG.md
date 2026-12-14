@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.24.2 - 2026-12-14
+
+Automations no longer run project code under a read-only tool, and an Act follow-up never starts unconfirmed or with other people's text from gh-review.
 
 ### Automations: deps-outdated runs in Act mode and no longer runs a pip from the project (#166)
 - `deps-outdated` ran pip as `python -m pip` from the project folder. A `pip.py` or `pip/` placed there ran instead of pip, as the server user, under a tool marked read-only. pip now runs with `-I`, which keeps the project folder off the import path.
