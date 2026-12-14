@@ -359,7 +359,7 @@ function emitAgents(terms){
 const bgRun=list=>Array.isArray(list)?list.filter(b=>b.state==="running").length:+list||0;
 const bgN=(n,key)=>tr(key,{n});
 function bgDur(sec){const d=Math.max(0,Date.now()/1000-sec);return d<60?tr("dur.lt1"):d<3600?tr("dur.min",{n:Math.round(d/60)}):tr("dur.h",{n:Math.round(d/3600)})}
-function bgBadge(n){return n?el("span",{class:"bgc","aria-label":bgN(n,"bg.aria")},K.stateIcon("working",{size:12}),String(n)):null}
+function bgBadge(n){return n?el("span",{class:"bgc","aria-label":bgN(n,"bg.aria")},K.stateIcon("working.background",{size:12}),String(n)):null}
 function BgPanel(){
   let open=store.get("bgopen",false),key="",last=[];
   const head=el("button",{class:"bgh","aria-expanded":"false",onclick:()=>{open=!open;store.set("bgopen",open);draw(last)}});
@@ -372,7 +372,7 @@ function BgPanel(){
     const show=last.length===1||open;
     node.hidden=!last.length;node.classList.toggle("open",show);list.hidden=!show;head.setAttribute("aria-expanded",String(show));
     const run=bgRun(last),act=last.filter(b=>b.state==="running");
-    head.replaceChildren(el("span",{class:"bic"},K.stateIcon(run?"working":"done",{size:20})),
+    head.replaceChildren(el("span",{class:"bic"},K.stateIcon(run?"working.background":"done.background",{size:20})),
       el("span",{class:"tx"},el("b",{},run?bgN(run,"bg.aria"):bgN(last.length,"bg.finished")),
         el("small",{},(run?act:last).map(b=>b.title).join(" · "))),
       el("span",{class:"chev",html:ICON.chev}));
@@ -381,7 +381,7 @@ function BgPanel(){
       const age=st==="run"?0:Math.max(0,Date.now()/1000-(b.end||b.since)),tk=b.tokens?" · "+tr("sb.tokens",{n:b.tokens}):"";
       return el("div",{class:"bgi",style:age?`opacity:${Math.max(.45,1-age/600*.55).toFixed(2)}`:null},el("span",{class:"ic",html:b.kind==="agent"?ICON.spark:ICON.term}),
         el("div",{class:"tx"},el("div",{class:"t1"},srv(b.title)),el("div",{class:"t2"},(b.kind==="agent"?tr("bg.sub"):tr("bg.cmd"))+" · "+when+tk)),
-        el("span",{class:"stt "+st,"aria-label":LBL[st]},K.stateIcon(st==="run"?"working":st==="error"?"error.processing":st==="stopped"?"paused":"done",{size:16})))}));
+        el("span",{class:"stt "+st,"aria-label":LBL[st]},K.stateIcon(st==="run"?"working.background":st==="error"?"error.processing":st==="stopped"?"paused.stopped":"done.background",{size:16})))}));
   }
   return{node,set:draw};
 }
@@ -672,7 +672,7 @@ function Chat(agent,cwdOf){
   const rel=t=>{const c=cwdOf&&cwdOf();return c&&t.startsWith(c.replace(/\/$/,"")+"/")?t.slice(c.replace(/\/$/,"").length+1):t};   // paths inside the project folder are shown relative to it
   function toolGroup(){
     if(group&&lastKind==="tool")return group;
-    const list=el("div",{class:"list"}),label=el("span",{class:"lbl"},""),spin=K.stateIcon("loading",{size:14}),icon=K.stateIcon("free",{size:18});spin.classList.add("tsp");
+    const list=el("div",{class:"list"}),label=el("span",{class:"lbl"},""),spin=K.stateIcon("loading.tool",{size:14}),icon=K.stateIcon("free",{size:18});spin.classList.add("tsp");
     const d=el("details",{class:"tools"},el("summary",{},el("span",{class:"ic"},icon),label,spin,el("span",{class:"chev",html:ICON.chev})),list);
     group={d,list,label,spin,icon,n:0,errs:0,names:[],first:null,files:new Set(),test:"",pv:null,pvs:new Set()};if(dsk)d.open=true;node.append(d);return group}
   /* «3 actions · 2 files · tests pass»: files are the paths of the edit and write calls, tests the last command that looks like a test run */
@@ -853,7 +853,7 @@ function TermView(ent,name,agent0,mode0){
     const chip=(cls,kids,fn,label)=>el("button",{type:"button",class:"ch-chip k-press "+cls,onclick:fn,"aria-label":label||null},...kids);
     row.replaceChildren(...[
       b?chip("br",[el("span",{html:ICON.git,class:"ci"}),el("span",{class:"cn"},b)],()=>openDetails(tgt,{tab:"branch",onTerm}),tr("cx.branch")+" "+b):null,
-      pr?chip("pr",[K.stateIcon(ps==="bad"?"error.checks":ps==="run"?"working":ps==="ok"?"done":"rest",{size:14}),el("span",{class:"cn"},"#"+pr.number+(ps?" · "+tr("ch.prc."+ps):""))],()=>openDetails(tgt,{tab:"checks",onTerm}),tr("ch.pr")+" #"+pr.number):null,
+      pr?chip("pr",[K.stateIcon(ps==="bad"?"error.checks":ps==="run"?"working.checks":ps==="ok"?"done.checks":"rest",{size:14}),el("span",{class:"cn"},"#"+pr.number+(ps?" · "+tr("ch.prc."+ps):""))],()=>openDetails(tgt,{tab:"checks",onTerm}),tr("ch.pr")+" #"+pr.number):null,
       mode==="term"?chip("md",[el("span",{html:ICON.chat,class:"ci"}),el("span",{class:"cn"},tr("ch.chat"))],()=>setMode("chat")):chip("md",[el("span",{html:ICON.term,class:"ci"}),el("span",{class:"cn"},tr("terminal"))],onTerm)
     ].filter(Boolean))}
   /* the header follows the state of the agent, its branch and the phone subtitle */
@@ -907,7 +907,7 @@ const srcL=x=>SRCL[x]?tr(SRCL[x]):x;
     sugs.replaceChildren(...hits.map(sk=>skillRow(sk)),el("button",{class:"k-row skall",onclick:openSkills},el("span",{class:"k-t"},el("b",{},tr("sk.all")))));
     sugs.hidden=!hits.length;footer.classList.toggle("sugon",!!hits.length)}
   function openSkills(){sugs.hidden=true;footer.classList.remove("sugon");
-    const box=el("div",{class:"skl"},el("div",{class:"k-row"},el("span",{class:"k-t"},el("small",{class:"ld"},K.stateIcon("loading",{size:14}),tr("loading")))));
+    const box=el("div",{class:"skl"},el("div",{class:"k-row"},el("span",{class:"k-t"},el("small",{class:"ld"},K.stateIcon("loading.data",{size:14}),tr("loading")))));
     const inp=el("input",{placeholder:tr("search"),autocapitalize:"off",autocorrect:"off",spellcheck:"false",enterkeyhint:"search","aria-label":tr("sk.search"),
       oninput:()=>draw()});
     let all=[];
@@ -1028,7 +1028,7 @@ const srcL=x=>SRCL[x]?tr(SRCL[x]):x;
   function openXterm(){
     footer.style.display="none";
     const host=xtHost=el("div",{class:"tpane xt"});
-    const ban=el("div",{class:"xt-ban",hidden:true},K.stateIcon("offline",{size:16}),el("span",{},tr("xt.off")),el("button",{class:"k-btn k-gray k-sm",type:"button",onclick:()=>xt?.reconnect()},tr("xt.reconnect")));
+    const ban=el("div",{class:"xt-ban",hidden:true},K.stateIcon("offline.terminal",{size:16}),el("span",{},tr("xt.off")),el("button",{class:"k-btn k-gray k-sm",type:"button",onclick:()=>xt?.reconnect()},tr("xt.reconnect")));
     v.insertBefore(host,footer);host.append(ban);
     const body=el("div",{class:"xt-body"});host.prepend(body);
     loadXterm().then(()=>{if(xtHost!==host)return;xt=XTerm(name,body,on=>{ban.hidden=!on})}).catch(()=>{ban.hidden=false})}
@@ -1123,7 +1123,7 @@ const srcL=x=>SRCL[x]?tr(SRCL[x]):x;
     const parts=[];
     if(ml&&ml!==MODES[""])parts.push(el("span",{class:"sbc mode"},ml));
     if(f.branch)parts.push(el("span",{class:"sbc br",title:tr("sb.branch")},f.branch));
-    if(bgl.length)parts.push(el("button",{type:"button",class:"sbc bgb","aria-expanded":String(!sbPop.hidden),onclick:e=>{e.stopPropagation();sbPop.hidden=!sbPop.hidden;drawExtras(state.live||{})}},K.stateIcon("working",{size:12}),tr("sb.bg",{n:bgl.length})));
+    if(bgl.length)parts.push(el("button",{type:"button",class:"sbc bgb","aria-expanded":String(!sbPop.hidden),onclick:e=>{e.stopPropagation();sbPop.hidden=!sbPop.hidden;drawExtras(state.live||{})}},K.stateIcon("working.background",{size:12}),tr("sb.bg",{n:bgl.length})));
     if(note)parts.push(el("span",{class:"sbc note"},el("span",{class:"nt"},note),el("button",{type:"button","aria-label":tr("sb.dismiss"),onclick:()=>{store.set("sbdis",note);liveKey="";renderLive()}},"×")));
     sbar.replaceChildren(...parts);sbar.hidden=!parts.length;
     if(!bgl.length)sbPop.hidden=true;
@@ -1621,7 +1621,7 @@ function Workbench(box,target,opt){
     }
     out.push(ctxSec(tr("d.activity"),...ak));
     if(d.background&&d.background.length)out.push(ctxSec(tr("cx.bg"),el("ul",{class:"cx-bgl"},...d.background.map(b=>
-      el("li",{class:"bg-"+b.state},K.stateIcon(b.state==="running"?"working":b.state==="error"?"error.processing":"done",{size:14,label:tr(b.state==="running"?"cx.run":b.state==="error"?"cx.error":"cx.done")}),el("span",{class:"cx-ts"},b.title),el("span",{class:"cx-tt"},tr(b.state==="running"?"cx.run":b.state==="error"?"cx.error":"cx.done")))))));
+      el("li",{class:"bg-"+b.state},K.stateIcon(b.state==="running"?"working.background":b.state==="error"?"error.processing":"done.background",{size:14,label:tr(b.state==="running"?"cx.run":b.state==="error"?"cx.error":"cx.done")}),el("span",{class:"cx-ts"},b.title),el("span",{class:"cx-tt"},tr(b.state==="running"?"cx.run":b.state==="error"?"cx.error":"cx.done")))))));
     return out}
   /* --- Cambios --- */
   async function loadDiff(path,sig){
@@ -1725,7 +1725,7 @@ function openDetailsFull(target){
 /* ---------- Details as on the design boards: Branch, Pull request with its checks, Changes, Background ----------
    One set of sections for the top of the PC panel and the phone sheet. Data: /api/context (git, github, background) and /api/changes. */
 const IC_EXT=SVG('<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',1.8);
-const CK_ST={failed:["error.checks","ch.k.bad",0],pending:["working","ch.k.run",1],passed:["done","ch.k.ok",2]};
+const CK_ST={failed:["error.checks","ch.k.bad",0],pending:["working.checks","ch.k.run",1],passed:["done.checks","ch.k.ok",2]};
 const cbSec=(title,...kids)=>el("section",{class:"cb-sec"},el("h3",{},title),...kids);
 const cbBranchName=(ctx,chg)=>(chg&&chg.available&&chg.branch)||(ctx&&ctx.git&&ctx.git.branch)||"";
 function cbBranchBody(ctx,chg){
@@ -1752,7 +1752,7 @@ function cbChangesBody(chg,onFile,max){
   if(max&&chg.files.length>max)rows.push(el("button",{type:"button",class:"cb-more",onclick:()=>onFile&&onFile(null)},tr("wb.showall",{n:chg.files.length})));
   return rows}
 function cbBgBody(ctx){const bg=ctx&&ctx.background||[];if(!bg.length)return null;
-  return bg.map(b=>el("div",{class:"cb-bg bg-"+b.state},K.stateIcon(b.state==="running"?"working":b.state==="error"?"error.processing":"done",{size:16,label:tr(b.state==="running"?"cx.run":b.state==="error"?"cx.error":"cx.done")}),
+  return bg.map(b=>el("div",{class:"cb-bg bg-"+b.state},K.stateIcon(b.state==="running"?"working.background":b.state==="error"?"error.processing":"done.background",{size:16,label:tr(b.state==="running"?"cx.run":b.state==="error"?"cx.error":"cx.done")}),
     el("span",{class:"cb-bgt"},b.title),el("span",{class:"cb-cs"},tr(b.state==="running"?"cx.run":b.state==="error"?"cx.error":"cx.done"))))}
 function cbTop(ctx,chg,onFile){
   const bg=cbBgBody(ctx);
@@ -2100,7 +2100,7 @@ function hmChecks(g){if(!g||!g.available)return null;
   else if(g.ci){st=g.ci==="success"?"ok":/fail|cancel|timed|error/.test(g.ci)?"bad":"pend";txt=tr("hm.ci")}
   else return null;
   const u=pr&&ghUrl(pr.url);
-  return el(u?"a":"span",Object.assign({class:"hm-bdg "+st},u?{href:u,target:"_blank",rel:"noopener noreferrer",onclick:e=>e.stopPropagation()}:{}),K.stateIcon(st==="ok"?"done":st==="bad"?"error.checks":st==="pend"?"working":"rest",{size:14}),txt)}
+  return el(u?"a":"span",Object.assign({class:"hm-bdg "+st},u?{href:u,target:"_blank",rel:"noopener noreferrer",onclick:e=>e.stopPropagation()}:{}),K.stateIcon(st==="ok"?"done.checks":st==="bad"?"error.checks":st==="pend"?"working.checks":"rest",{size:14}),txt)}
 function hmOpenSession(s){const x=(cache?.sessions||[]).find(q=>q.id===s.id);openAny(x||{id:s.id,agent:s.agent})}
 function hmProject(p){
   const wts=p.worktrees||[];
@@ -2126,7 +2126,7 @@ function hmItem(it,kind){
       onclick:()=>hmFill({cwd:proj?proj.cwd:null,text:tr("hm.workon.text",{repo:it.repo,n:it.number,title:it.title})})})]})}
 /* nothing running: the symbol at rest as ⴰ and what it means */
 function hmEmpty(){return el("aside",{class:"hm-sec hm-empty"},el("div",{class:"hm-sh"},el("h2",{},tr("hm.emptyh"))),
-  el("div",{class:"hm-ec"},K.stateIcon("free",{size:72}),el("span",{class:"hm-tf","aria-hidden":"true"},"ⴰ"),el("span",{class:"hm-et"},tr("hm.idle")),el("span",{class:"hm-ed"},tr("hm.empty.t"))))}
+  el("div",{class:"hm-ec"},K.stateIcon("free.empty",{size:72}),el("span",{class:"hm-tf","aria-hidden":"true"},"ⴰ"),el("span",{class:"hm-et"},tr("hm.idle")),el("span",{class:"hm-ed"},tr("hm.empty.t"))))}
 function hmPaint(){const E=HM.els;if(!E||!cache||!hmShown())return;
   const d=cache,att=d.terminals.filter(wants),pend=pendItems(d),pnow=pend.filter(x=>x.state==="open"),plater=pend.filter(x=>x.state==="later"),run=d.terminals.filter(t=>!wants(t)&&(t.working||bgRun(t.bg)>0));
   const recent=d.sessions.filter(s=>s.kind==="interactive").slice(0,8);
@@ -2139,7 +2139,7 @@ function hmPaint(){const E=HM.els;if(!E||!cache||!hmShown())return;
   if(plater.length)out.push(hmSec(tr("pd.later"),el("div",{class:"hm-rows hm-cards"},...plater.map(pendCard)),"hm-later",{n:plater.length}));
   if(run.length)out.push(hmSec(tr("hm.run"),el("div",{class:"hm-rows hm-cards hm-runs"},...run.map(t=>hmCard(t,"run"))),"hm-runsec"));
   const pj=HM.proj?.projects||[];
-  const proj=hmSec(tr("hm.proj"),pj.length?el("div",{class:"hm-grid hm-pg"},...pj.map(hmProject)):el("p",{class:"hm-mut"},...(HM.proj?[tr("hm.noproj")]:[el("span",{class:"ld"},K.stateIcon("loading",{size:14}),tr("loading"))])),"hm-projsec");
+  const proj=hmSec(tr("hm.proj"),pj.length?el("div",{class:"hm-grid hm-pg"},...pj.map(hmProject)):el("p",{class:"hm-mut"},...(HM.proj?[tr("hm.noproj")]:[el("span",{class:"ld"},K.stateIcon("loading.data",{size:14}),tr("loading"))])),"hm-projsec");
   out.push(el("div",{class:"hm-lower"},proj,!att.length&&!run.length?hmEmpty():null));
   out.push(hmSec(tr("hm.recent"),recent.length?el("div",{class:"hm-rows hm-rec"},...recent.map(s=>hmRow({tag:"button",cls:"hm-r",lead:hmMark(s.agent),leadCls:"hm-mk "+s.agent,title:(sbPrefs().names[s.id]||srv(s.title)),onclick:()=>openAny(s),
     meta:[K.chip(s.project||base(s.cwd),{icon:K.icons.folder}),el("span",{},ago(s.mtime))]}))):el("p",{class:"hm-mut"},tr("hm.nosess")),"hm-recsec"));
@@ -2388,7 +2388,7 @@ function PgWork(body,ent){
       const lead=r.querySelector(".hm-lead");lead.classList.add("wk-ic");
       const ck=id==="prs"?(w.checks||{})[i.repo+"#"+i.number]:null,cs=!ck||!(ck.passed+ck.failed+ck.pending)?"":ck.failed?"bad":ck.pending?"run":"ok";
       if(id==="issues")lead.append(el("span",{class:"wk-dot","aria-hidden":"true"}));
-      else lead.append(K.stateIcon(cs==="ok"?"done":cs==="bad"?"error.checks":cs==="run"?"working":"rest",{size:24}));
+      else lead.append(K.stateIcon(cs==="ok"?"done.checks":cs==="bad"?"error.checks":cs==="run"?"working.checks":"rest",{size:24}));
       if(cs)r.querySelector(".hm-rm").append(el("span",{class:"wk-ck "+cs},tr("ch.prc."+cs)));
       if(i.draft)r.querySelector(".hm-rt").after(el("span",{class:"wk-tag wk-tm"},tr("hm.draft")));
       r.append(el("span",{class:"wk-chev",html:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>',"aria-hidden":"true"}));return r};
@@ -2486,7 +2486,7 @@ function PgRepo(body,ent,root){
     const prs=mine?(w.prs||[]).filter(i=>(i.repo||"").toLowerCase()===lc):[],iss=mine?(w.issues||[]).filter(i=>(i.repo||"").toLowerCase()===lc):[],ses=sessOf(p);
     const item=(kind,i)=>{const ck=kind==="pr"?(w.checks||{})[i.repo+"#"+i.number]:null,cs=!ck||!(ck.passed+ck.failed+ck.pending)?"":ck.failed?"bad":ck.pending?"run":"ok";
       const r=el("button",{type:"button",class:"rd-row",onclick:()=>{if(dsk)pgOpenItem(slug,root,kind,i.number);else{const u=ghUrl(i.url);if(u)window.open(u,"_blank","noopener,noreferrer")}}},
-        el("span",{class:"rd-ic"},kind==="pr"?K.stateIcon(cs==="ok"?"done":cs==="bad"?"error.checks":cs==="run"?"working":"rest",{size:24}):el("span",{class:"wk-dot","aria-hidden":"true"})),
+        el("span",{class:"rd-ic"},kind==="pr"?K.stateIcon(cs==="ok"?"done.checks":cs==="bad"?"error.checks":cs==="run"?"working.checks":"rest",{size:24}):el("span",{class:"wk-dot","aria-hidden":"true"})),
         el("span",{class:"rd-m"},el("b",{},i.title),el("small",{},"#"+i.number+(cs?" · "+tr("ch.prc."+cs):"")+(i.updated?" · "+tsAgo(i.updated):""))),
         el("span",{class:"wk-chev",html:pgChev,"aria-hidden":"true"}));return r};
     const sec=(id,h,n,rows,empty)=>el("section",{class:"rd-sec"+(rtab===id?" cur":""),"data-t":id},el("h2",{class:"wk-sh"},h),

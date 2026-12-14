@@ -31,7 +31,9 @@ fs.writeFileSync(`${repo}/signup/validate.test.ts`, "t1\nt2\nt3\n");
 fs.mkdirSync(`${tmp}/proj/site`, { recursive: true });
 fs.writeFileSync(`${tmp}/proj/site/index.html`, '<!doctype html><link rel="stylesheet" href="style.css"><h1>Landing</h1><script type="module" src="app.mjs"></script>');
 fs.writeFileSync(`${tmp}/proj/site/style.css`, "body{margin:0;font-family:sans-serif;background:#F3EDE6}h1{padding:40px;color:#7A4A12}");
-fs.writeFileSync(`${tmp}/proj/site/app.mjs`, 'const d = await (await fetch("data.json")).json(); document.querySelector("h1").textContent += " " + d.msg; parent.postMessage({ pvTest: d.msg + ":" + getComputedStyle(document.body).backgroundColor }, "*");');
+fs.writeFileSync(`${tmp}/proj/site/app.mjs`, 'const d = await (await fetch("data.json")).json(); document.querySelector("h1").textContent += " " + d.msg; parent.postMessage({ pvTest: d.msg + ":" + getComputedStyle(document.body).backgroundColor }, "*");'
+  // another host (a closed local port, so nothing leaves the machine even if the policy failed) must be refused by the CSP (#355)
+  + 'addEventListener("securitypolicyviolation", e => parent.postMessage({ pvTest: "blocked:" + e.effectiveDirective }, "*")); fetch("http://127.0.0.1:9/x").catch(() => {});');
 fs.writeFileSync(`${tmp}/proj/site/data.json`, '{"msg":"loaded"}');
 // fake gh with the shared fixtures
 const fx = `${tmp}/fx`;
@@ -110,7 +112,8 @@ try {
     check(`${tag}: the chip opens the large preview from /preview/, sandboxed`, await waitFor(`/^\\/preview\\/[\\w-]+\\/index\\.html$/.test(document.querySelector('.pv-sheet .pv-big')?.getAttribute('src')||'')`, 6000)
       && await ev(`(()=>{const f=document.querySelector('.pv-sheet .pv-big');return f.getAttribute('sandbox')==='allow-scripts'&&f.contentDocument===null})()`) && await ev(`document.querySelector('.pv-sheet .k-sttl').textContent`) === "index.html");
     check(`${tag}: the page's module script, style sheet and fetch of its own files work`, await waitFor(`__pv.includes("loaded:rgb(243, 237, 230)")`, 8000), await ev(`JSON.stringify(__pv)`));
-    check(`${tag}: the page is served with a CSP sandbox`, await ev(`fetch(document.querySelector('.pv-sheet .pv-big').getAttribute('src')).then(r=>r.headers.get('content-security-policy'))`) === "sandbox allow-scripts");
+    check(`${tag}: the page is served with a CSP sandbox`, /^sandbox allow-scripts;/.test(await ev(`fetch(document.querySelector('.pv-sheet .pv-big').getAttribute('src')).then(r=>r.headers.get('content-security-policy'))`)));
+    check(`${tag}: the page cannot fetch from another host`, await waitFor(`__pv.includes("blocked:connect-src")`, 6000), await ev(`JSON.stringify(__pv)`));
     check(`${tag}: Open in a new tab links to the same page without a referrer`, await ev(`(()=>{const a=document.querySelector('.pv-sheet a.pv-nt');return!!a&&a.getAttribute('href')===document.querySelector('.pv-sheet .pv-big').getAttribute('src')&&a.target==='_blank'&&/noreferrer/.test(a.rel)})()`));
     check(`${tag}: no sideways scroll with the file preview open`, await noScroll());
     await sleep(400); await shot(`${wide ? "pc" : "mob"}-${tag.split(" ")[1]}-file-preview`);
