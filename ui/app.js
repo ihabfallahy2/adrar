@@ -599,8 +599,14 @@ function inline(s){return s.split(/(`[^`\n]+`)/).map((p,i)=>{if(!(i%2))return li
    A script appended to the page reports its height with postMessage; the frame follows it between PV_MIN and pvMax(). */
 const PV_LANG=/^(html?|svg)$/i,PV_MIN=80,pvMax=()=>Math.round(Math.min(640,Math.max(240,innerHeight*.7)));
 const PV_SIZE='<script>(()=>{let l=0;const s=()=>{const d=document.documentElement,h=Math.ceil(Math.max(d.getBoundingClientRect().height,document.body?document.body.scrollHeight:0));if(h!==l){l=h;parent.postMessage({adrarPv:h},"*")}};addEventListener("load",s);if(window.ResizeObserver){const r=new ResizeObserver(s);r.observe(document.documentElement);if(document.body)r.observe(document.body)}s()})()<\/script>';
+/* Keeps a chat block off the network (#357): inline code, data: and blob:, and libraries from a few public CDNs, which only
+   serve code (the same list as the server's PREVIEW_CDNS); nothing it could send what it shows to. Goes after a doctype so
+   the page keeps standards mode; a page's own policy can only narrow it. */
+const PV_CDN="https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com https://esm.sh";
+const PV_CSP=`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data: blob: ${PV_CDN}; style-src 'unsafe-inline' ${PV_CDN} https://fonts.googleapis.com; font-src data: ${PV_CDN} https://fonts.gstatic.com; img-src data: blob:; media-src data: blob:; connect-src data: blob: ${PV_CDN}; worker-src blob:; frame-src data: blob:; form-action 'none'">`;
+function pvCsp(doc){const m=/^\s*<!doctype[^>]*>/i.exec(doc);return m?m[0]+PV_CSP+doc.slice(m[0].length):PV_CSP+doc}
 function pvDoc(lang,code){
-  return(/^svg$/i.test(lang)?'<!DOCTYPE html><html><head><meta charset="utf-8"><style>html,body{margin:0}body{display:flex;justify-content:center;padding:12px;box-sizing:border-box}svg{max-width:100%;height:auto}</style></head><body>'+code+"</body></html>":code)+PV_SIZE}
+  return pvCsp(/^svg$/i.test(lang)?'<!DOCTYPE html><html><head><meta charset="utf-8"><style>html,body{margin:0}body{display:flex;justify-content:center;padding:12px;box-sizing:border-box}svg{max-width:100%;height:auto}</style></head><body>'+code+"</body></html>":code)+PV_SIZE}
 const pvFrame=(doc,cls)=>`<iframe class="${cls}" sandbox="allow-scripts" referrerpolicy="no-referrer" title="${esc(tr("pv.frame"))}" srcdoc="${esc(doc)}"></iframe>`;
 function pvBlock(lang,code){
   return'<div class="cb cb-pv"><div class="pv-hd"><span class="lang">'+esc(lang)+'</span><span class="pv-sw" role="tablist">'

@@ -11,6 +11,10 @@
 - Its Content-Security-Policy keeps the page off the network. Images, frames, media and `fetch()` reach only its own folder. Scripts, style sheets and fonts may also load from jsDelivr, unpkg, cdnjs, esm.sh and Google Fonts.
 - Why: a key gives a script-capable page the whole folder, and nothing stopped it from sending those files to any host.
 
+### Chat HTML previews: no way out to other hosts (#357)
+- An HTML or SVG block previewed in the chat now carries a Content-Security-Policy that keeps it off the network. Inline scripts and styles, `data:` and `blob:` still work, and libraries can still load from jsDelivr, unpkg, cdnjs and esm.sh (plus Google Fonts for fonts). Other hosts are refused: no external images, `fetch()` or forms.
+- Why: the sandbox already kept a block away from adrar, but a block could still contact any host, either to track or to send out what it shows.
+
 ## 0.22.2 - 2026-12-14
 
 On phones and tablets the terminal mode of a chat is readable again: dark and opaque, with nothing showing through.
