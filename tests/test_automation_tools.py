@@ -120,6 +120,21 @@ class DepsOutdated(Base):
         npm.write_text("#!/bin/sh\necho '{}'\n")
         self.assertEqual(run_tool("deps_outdated.py", proj, {"PATH": f"{bin_}:{os.environ['PATH']}"}).returncode, 0)
 
+    def test_a_pip_in_the_project_is_not_run(self):
+        proj = self.tmp / "proj"
+        proj.mkdir()
+        r = subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(proj / ".venv")], capture_output=True)
+        if r.returncode:
+            self.skipTest("venv unavailable")
+        marker = self.tmp / "ran"
+        (proj / "pip.py").write_text(f"open({str(marker)!r}, 'w').write('x'); print('[]')\n")   # shadows pip (#166)
+        (proj / "pip").mkdir()
+        (proj / "pip" / "__main__.py").write_text(f"open({str(marker)!r}, 'w').write('x'); print('[]')\n")
+        (proj / "pip" / "__init__.py").write_text("")
+        r = run_tool("deps_outdated.py", proj)
+        self.assertFalse(marker.exists(), r.stdout)
+        self.assertNotIn("up to date", r.stdout)   # pip is missing from that venv, so it could not check
+
     def test_go_stream_parsing(self):
         spec = importlib.util.spec_from_file_location("deps_outdated", TOOLS / "deps_outdated.py")
         m = importlib.util.module_from_spec(spec)
