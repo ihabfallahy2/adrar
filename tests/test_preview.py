@@ -1,5 +1,6 @@
 """Previews of HTML files (#339): POST /api/preview hands out a key for the file's folder, GET /preview/<key>/... serves it
-sandboxed. The key is the only credential there; dot-files, "..", symlinks out of the folder and unknown keys get 404."""
+sandboxed. A key does nothing until a request with the login opens it (#356); then it alone serves the folder until it idles
+out. Dot-files, "..", symlinks out of the folder, other than web files (#355) and unknown keys get 404."""
 import http.client
 import importlib.util
 import json
@@ -72,13 +73,42 @@ class Preview(unittest.TestCase):
     def mint(self, body):
         return self.req("POST", "/api/preview", {"X-Adrar-Token": self.token, "Content-Type": "application/json"}, json.dumps(body))
 
-    def url(self):
+    def fresh(self):
         r, data = self.mint({"path": str(self.demo / "index.html")})
         self.assertEqual(r.status, 200, data)
         d = json.loads(data)
         self.assertEqual(d["name"], "index.html")
         self.assertRegex(d["url"], r"^/preview/[A-Za-z0-9_-]{20,}/index\.html$")
         return d["url"]
+
+    def url(self):
+        """A key opened the way the preview frame does: its first load carries adrar's cookie."""
+        url = self.fresh()
+        r, _ = self.req("GET", url, {"Cookie": f"{self.m.COOKIE}={self.token}"})
+        self.assertEqual(r.status, 200)
+        return url
+
+    def test_a_key_needs_the_login_first(self):
+        url = self.fresh()
+        base = url.rsplit("/", 1)[0]
+        for p in (url, base + "/data.json", base + "/js/main.mjs"):
+            r, body = self.req("GET", p, {"Origin": "null"})   # someone who only has the address
+            self.assertEqual(r.status, 401, p)
+            self.assertNotIn(b"ok", body)
+        self.assertEqual(self.req("GET", url, {"Cookie": f"{self.m.COOKIE}=wrong"})[0].status, 401)
+        self.assertEqual(self.req("GET", url, {"Cookie": f"{self.m.COOKIE}={self.token}"})[0].status, 200)
+        r, body = self.req("GET", base + "/data.json", {"Origin": "null"})   # the page's own loads, without the cookie
+        self.assertEqual((r.status, body), (200, b'{"ok":1}'))
+
+    def test_an_opened_key_idles_out(self):
+        url = self.url()
+        key = url.split("/")[2]
+        with self.m._previews_lock:
+            self.m._previews[key][2] = 1   # last request longer than PREVIEW_IDLE ago
+        self.assertEqual(self.req("GET", url, {"Cookie": f"{self.m.COOKIE}={self.token}"})[0].status, 404)
+
+    def test_each_request_mints_a_new_key(self):
+        self.assertNotEqual(self.fresh(), self.fresh())
 
     def test_requires_authentication(self):
         body = json.dumps({"path": str(self.demo / "index.html")})
@@ -101,9 +131,9 @@ class Preview(unittest.TestCase):
     def test_relative_path_with_cwd(self):
         r, data = self.mint({"path": "demo/index.html", "cwd": str(self.proj)})
         self.assertEqual(r.status, 200)
-        self.assertEqual(json.loads(data)["url"], self.url())   # same folder, same key
+        self.assertEqual(json.loads(data)["url"].rsplit("/", 1)[1], "index.html")
 
-    def test_serves_the_page_sandboxed_without_cookie_or_token(self):
+    def test_serves_the_page_sandboxed(self):
         r, body = self.req("GET", self.url())
         self.assertEqual(r.status, 200)
         self.assertIn(b"main.mjs", body)
@@ -117,7 +147,7 @@ class Preview(unittest.TestCase):
         self.assertEqual(r.getheader("X-Content-Type-Options"), "nosniff")
         self.assertEqual(r.getheader("Referrer-Policy"), "no-referrer")
         self.assertEqual(r.getheader("Cache-Control"), "no-store")
-        self.assertEqual(r.getheader("Access-Control-Allow-Origin"), "*")
+        self.assertEqual(r.getheader("Access-Control-Allow-Origin"), "null")   # the page's opaque origin only
         self.assertTrue(r.getheader("Content-Type").startswith("text/html"))
         self.assertIsNone(r.getheader("Set-Cookie"))
 
@@ -155,10 +185,8 @@ class Preview(unittest.TestCase):
         url = self.url()
         key = url.split("/")[2]
         with self.m._previews_lock:
-            folder, _ = self.m._previews[key]
-            self.m._previews[key] = (folder, 0)
+            self.m._previews[key][1] = 0
         self.assertEqual(self.req("GET", url)[0].status, 404)
-        self.assertNotEqual(self.url(), url)   # a new key once the old one expired
 
     def test_origin_null_only_on_preview(self):
         url = self.url()
