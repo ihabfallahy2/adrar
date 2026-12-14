@@ -1969,10 +1969,18 @@ function tfngGreeting(word,px){const s=el("span",{class:"tfng-g","aria-hidden":"
 function hmAzul(){return tfngGreeting("ⴰⵣⵓⵍ")}
 /* First access: the token link redirects to /?welcome=1 once the cookie is set. The page drops the hint at once and shows the welcome
    unless this browser already saw it (localStorage adrar.welcomed). The hint grants nothing: the page is only served to authenticated clients. */
+/* The backdrop: large Tifinagh letters of ⴰⴷⵔⴰⵔ and ⴰⵏⵙⵓⴼ drifting slowly behind the card (decorative, aria-hidden).
+   Each entry: letter, left %, top %, size (vmin), tilt (deg), drift period (s), outlined. */
+const WL_GLYPHS=[["ⵔ",-6,-4,62,-8,26,0],["ⴷ",70,4,34,10,21,1],["ⴰ",80,58,46,-6,24,0],["ⵏ",2,62,30,12,19,1],["ⵙ",40,78,24,-14,22,1],
+  ["ⵓ",56,-2,18,6,17,0],["ⴼ",24,30,14,-4,20,1],["ⵣ",88,30,16,14,18,1]];
+function welcomeBackdrop(){
+  const glyphs=WL_GLYPHS.map(([g,x,y,s,r,d,o],i)=>{const n=el("span",{class:"wl-g"+(o?" wl-g-o":"")},g);
+    n.style.cssText=`left:${x}%;top:${y}%;--s:${s}vmin;--r:${r}deg;--d:${d}s;--i:${i}`;return n});
+  return el("div",{class:"wl-bg","aria-hidden":"true"},el("div",{class:"wl-glow"}),...glyphs)}
 function welcomeShow(){
-  const done=()=>{try{localStorage.setItem("adrar.welcomed","1")}catch{}w.remove()};
-  const logo=K.stateIcon("rest",{size:52});logo.removeAttribute("role");logo.setAttribute("aria-hidden","true");
-  const w=el("div",{class:"wl",id:"welcome"},el("div",{class:"wl-card",role:"dialog","aria-labelledby":"wl-h"},logo,
+  const done=()=>{try{localStorage.setItem("adrar.welcomed","1")}catch{}w.classList.add("out");setTimeout(()=>w.remove(),140)};
+  const logo=K.stateIcon("rest",{size:56});logo.removeAttribute("role");logo.setAttribute("aria-hidden","true");
+  const w=el("div",{class:"wl",id:"welcome"},welcomeBackdrop(),el("div",{class:"wl-card",role:"dialog","aria-labelledby":"wl-h"},el("span",{class:"wl-logo"},logo),
     el("div",{class:"wl-t"},tfngGreeting("ⴰⵏⵙⵓⴼ",12),el("h1",{id:"wl-h"},tr("wl.title",{app:APP}))),
     el("p",{},tr("wl.body")),el("button",{class:"wl-go",type:"button",onclick:done},tr("wl.go"))));
   document.body.append(w);w.querySelector("button").focus()}
