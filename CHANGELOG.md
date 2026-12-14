@@ -1,11 +1,15 @@
 # Changelog
 
-## 0.22.0 - 2026-12-14
+## 0.22.1 - 2026-12-14
 
-The error symbol says what failed: processing, checks, connection or authentication, each with its own animated variants.
+On a phone inside a host shell, History's new-chat button no longer hides under the host's bottom bar.
 
 ### History: the new-chat button stays above an embedding host's bar (#360)
 - On a phone inside a host shell that takes over the bottom bar, History's floating + button sat under that bar. Why: it was placed a fixed 24px from the bottom and ignored the space the host reserves with `setSpace(px)`. That space is now also exposed as the `--k-host-space` CSS variable (0 when there is no host) and the button stays above it.
+
+## 0.22.0 - 2026-12-14
+
+The error symbol says what failed: processing, checks, connection or authentication, each with its own animated variants.
 
 ### Error icons by cause (#351)
 - The error symbol now says what failed: **processing error** (a tool, background task or automation failed), **checks failed** (tests, CI or pull request checks), **connection error** (a request to an outside service) and **authentication error** (expired session, access denied). Each cause has three animated variants of its own, chosen in Settings → Icons and listed on the website's Icons page. Why: the three error variants read as different kinds of failure while they were only visual alternatives of one state.
