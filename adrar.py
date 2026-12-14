@@ -6203,8 +6203,11 @@ def served_file(path):
 
 # ---------------------------------------------------------------- previews of HTML files (#339)
 # POST /api/preview hands out a random key for the folder of an .html file; GET /preview/<key>/<path> serves that folder
-# read-only, with a CSP sandbox so the page has an opaque origin wherever it is opened. The key is the only credential
-# there (no cookie or token is read), it lives in memory and expires; dot-files, ".." and paths out of the folder are refused.
+# read-only, with a CSP sandbox so the page has an opaque origin wherever it is opened. Each POST mints a new key; it lives in
+# memory and does nothing until a request with adrar's cookie or token opens it: the frame's own load carries the cookie,
+# while what the page then loads (opaque origin, SameSite=Strict) does not. From then on the key alone serves the folder,
+# until PREVIEW_IDLE passes without a request or PREVIEW_TTL in all, so a leaked address is of no use to someone without the
+# login, nor for long (#356). Dot-files, ".." and paths out of the folder are refused.
 # Only web assets (PREVIEW_TYPES) are served, and PREVIEW_CSP keeps the page off the network: it reaches its own
 # folder and a few public script CDNs (which only serve code), never other hosts, so it cannot send what it reads (#355).
 
@@ -6222,14 +6225,15 @@ PREVIEW_CSP = ("sandbox allow-scripts; default-src 'self' data: blob:; "
                f"font-src 'self' data: {PREVIEW_CDNS} https://fonts.gstatic.com; connect-src 'self' data: blob: {PREVIEW_CDNS}; "
                "form-action 'none'")
 PREVIEW_TTL = 12 * 3600
+PREVIEW_IDLE = 30 * 60
 PREVIEW_MAX = 64
 PREVIEW_EXT = (".html", ".htm")
-_previews = {}          # key -> (folder realpath, expiry)
+_previews = {}          # key -> [folder realpath, expiry, idle deadline (0 until opened with the login)]
 _previews_lock = threading.Lock()
 
 
 def preview_url(path, cwd=None):
-    """The /preview/ address of an .html file: an existing key of its folder, or a new one."""
+    """The /preview/ address of an .html file, under a new key for its folder."""
     if not isinstance(path, str) or not path or "\0" in path:
         raise ValueError("invalid path")
     p = Path(os.path.expanduser(path))
@@ -6244,25 +6248,32 @@ def preview_url(path, cwd=None):
     if folder in ("/", os.path.realpath(os.path.expanduser("~"))):
         raise ValueError("move the page into its own folder to preview it")   # a key would read the whole home folder
     with _previews_lock:
-        for k in [k for k, (_, exp) in _previews.items() if exp <= now]:
+        for k in [k for k, v in _previews.items() if _preview_dead(v, now)]:
             del _previews[k]
-        key = next((k for k, (d, _) in _previews.items() if d == folder), None)
-        if key is None:
-            while len(_previews) >= PREVIEW_MAX:
-                del _previews[min(_previews, key=lambda k: _previews[k][1])]
-            key = secrets.token_urlsafe(24)
-        _previews[key] = (folder, now + PREVIEW_TTL)
+        while len(_previews) >= PREVIEW_MAX:
+            del _previews[min(_previews, key=lambda k: _previews[k][1])]
+        key = secrets.token_urlsafe(24)
+        _previews[key] = [folder, now + PREVIEW_TTL, 0]
     return {"url": f"/preview/{key}/{quote(real.name)}", "name": real.name}
 
 
-def preview_file(rest):
-    """The file behind /preview/<key>/<path>, or None. A folder serves its index.html."""
+def _preview_dead(v, now):
+    return v[1] <= now or (v[2] and v[2] <= now)
+
+
+def preview_file(rest, authed=False):
+    """The file behind /preview/<key>/<path>: a Path, None (unknown) or False (not opened with the login yet). A folder
+    serves its index.html."""
     key, _, sub = rest.partition("/")
+    now = time.time()
     with _previews_lock:
         hit = _previews.get(key)
-    if not hit or hit[1] <= time.time():
-        return None
-    folder = hit[0]
+        if not hit or _preview_dead(hit, now):
+            return None
+        if not authed and not hit[2]:
+            return False
+        hit[2] = now + PREVIEW_IDLE
+        folder = hit[0]
     parts = [x for x in unquote(sub).split("/") if x]
     if any(x.startswith(".") or "\0" in x or "\\" in x for x in parts):
         return None
@@ -6590,7 +6601,7 @@ class Handler(BaseHTTPRequestHandler):
         if os.environ.get("ADRAR_TLS_RELAY") == "1" and is_loopback(self.client_address[0]):
             want.add(f"https://{host.strip().lower()}")   # a local TLS relay hands the bytes over without saying so
         if not post and origin.strip() == "null" and urlparse(self.path).path.startswith("/preview/"):
-            return True   # a previewed page (opaque origin) loading its own files; the key in the path is the credential
+            return True   # a previewed page (opaque origin) loading its own files; preview_file checks the key
         if origin.strip().lower() not in want:
             self._json({"error": "origin not allowed"}, 403)
             return False
@@ -6640,7 +6651,9 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
             return
         if u.path.startswith("/preview/"):
-            f = preview_file(u.path[len("/preview/"):])
+            f = preview_file(u.path[len("/preview/"):], self._authed())
+            if f is False:
+                return self._json({"error": "unauthorized"}, 401)
             if f is None:
                 return self._json({"error": "not found"}, 404)
             return self._file(f, preview=True)
@@ -7052,7 +7065,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Security-Policy", PREVIEW_CSP)
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "no-referrer")
-            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Access-Control-Allow-Origin", "null")   # the page's own opaque origin, not any site
             self.send_header("Cache-Control", "no-store")
         else:
             self.send_header("Cache-Control", "private, max-age=86400")
