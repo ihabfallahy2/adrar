@@ -42,7 +42,7 @@
 </ul>
 <h3 id="paginas">Páginas</h3>
 <ul>
-<li><strong>Mi trabajo</strong>: tus PR abiertos, las revisiones que te piden y las incidencias asignadas, con un filtro por repositorio (necesita <code>ADRAR_GITHUB=1</code>; <code>GET /api/mywork</code>, guardado 120 segundos y refrescado en segundo plano, los errores se indican como no disponible). «Trabajar en esto» rellena el compositor de Inicio, con la carpeta del repositorio local que corresponda si existe.</li>
+<li><strong>Mi trabajo</strong>: tus PR abiertos, las revisiones que te piden y las incidencias abiertas de los repositorios de tus proyectos recientes más las que tienes asignadas, con un filtro por repositorio y otro de incidencias (todas, asignadas a mí, sin asignar) (necesita <code>ADRAR_GITHUB=1</code>; <code>GET /api/mywork</code>, guardado 120 segundos y refrescado en segundo plano, los errores se indican como no disponible). «Trabajar en esto» rellena el compositor de Inicio, con la carpeta del repositorio local que corresponda si existe.</li>
 <li><strong>Automatizaciones</strong> (Alt+A): ver <a href="automations.html">Automatizaciones</a>.</li>
 <li><strong>Repositorios</strong>: todos los repositorios locales vistos en tus sesiones, worktrees incluidos, con rama, cambios, dirección de GitHub y PR abiertos (<code>GET /api/projects?all=1</code>). La página de un repositorio muestra la rama local, los worktrees y «Nuevo chat aquí»; con GitHub añade ramas, releases, hitos, actividad reciente y una búsqueda de PR e incidencias.</li>
 <li><strong>Búsqueda</strong> (<code>Ctrl/Cmd+K</code>) es una paleta sobre páginas, sesiones, proyectos y, con GitHub, tus elementos de trabajo.</li>

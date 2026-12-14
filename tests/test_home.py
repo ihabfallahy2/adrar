@@ -15,7 +15,14 @@ ROOT = Path(__file__).resolve().parent.parent
 MYWORK = {"prs": [{"number": 5, "title": "Mine", "repository": {"nameWithOwner": "o/alpha"}, "url": "https://github.com/o/alpha/pull/5",
                    "updatedAt": "2026-01-01T00:00:00Z", "isDraft": True}],
           "review": [{"number": 6, "title": "Review me", "repository": {"nameWithOwner": "o/beta"}, "url": "https://github.com/o/beta/pull/6"}],
-          "issues": [{"number": 7, "title": "Bug", "repository": {"nameWithOwner": "o/alpha"}, "url": "https://github.com/o/alpha/issues/7"}]}
+          "issues": [{"number": 7, "title": "Bug", "repository": {"nameWithOwner": "o/alpha"}, "url": "https://github.com/o/alpha/issues/7",
+                      "updatedAt": "2026-01-02T00:00:00Z", "assignees": [{"login": "octo-dev"}]}]}
+REPO_ISSUES = [{"number": 7, "title": "Bug", "url": "https://github.com/o/alpha/issues/7", "updatedAt": "2026-01-02T00:00:00Z",
+                "assignees": [{"login": "octo-dev"}]},
+               {"number": 8, "title": "Nobody", "url": "https://github.com/o/alpha/issues/8", "updatedAt": "2026-01-03T00:00:00Z",
+                "assignees": []},
+               {"number": 9, "title": "Someone else", "url": "https://github.com/o/alpha/issues/9", "updatedAt": "2026-01-01T00:00:00Z",
+                "assignees": [{"login": "someone"}]}]
 
 
 def jl(path, rows):
@@ -138,6 +145,7 @@ class Home(unittest.TestCase):
         body = "echo boom >&2; exit 1" if fail else f'''echo "$*" >> {self.tmp}/q.log
 case "$*" in
 *review-requested*) echo '{json.dumps(MYWORK["review"])}';;
+*"issue list -R o/alpha"*) echo '{json.dumps(REPO_ISSUES)}';;
 *--assignee*) echo '{json.dumps(MYWORK["issues"])}';;
 *) echo '{json.dumps(MYWORK["prs"])}';;
 esac
@@ -177,6 +185,19 @@ esac
         n = len(log.splitlines())
         self.m.mywork_info()
         self.assertEqual(len((self.tmp / "q.log").read_text().splitlines()), n)   # cached
+
+    def test_mywork_issues_of_my_repositories(self):
+        os.environ["ADRAR_GITHUB"] = "1"
+        a = self.repo("alpha", remote="git@github.com:o/alpha.git")
+        self.sess(a, "a1")
+        self.gh()
+        self.m.mywork_info()
+        d = self.settled()
+        self.assertEqual([(i["number"], i["mine"]) for i in d["issues"]], [(8, False), (7, True), (9, False)])
+        self.assertEqual(d["issues"][0]["repo"], "o/alpha")
+        self.assertEqual(d["issues"][1]["assignees"], ["octo-dev"])
+        self.assertEqual(d["issues"][2]["assignees"], ["someone"])
+        self.assertIn("issue list -R o/alpha --state open --limit 50", (self.tmp / "q.log").read_text())
 
     def test_mywork_saved_across_restart(self):
         os.environ["ADRAR_GITHUB"] = "1"

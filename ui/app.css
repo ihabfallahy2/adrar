@@ -1586,6 +1586,12 @@ html .pg-mywork{--k-nav-h:0px}
 .mw-btn.pri{background:var(--k-label);border-color:var(--k-label);color:var(--k-bg)}
 .wk-row .hm-ra .btn-icon{min-width:44px;min-height:44px;border:1px solid var(--k-sep);border-radius:12px;background:var(--k-bg2)}
 .wk-chev,.mw-acts{display:none}
+.wk-if{display:flex;flex-wrap:wrap;gap:8px;margin:0 2px 10px}
+.wk-ifc{font:500 13px/1 inherit;font-family:inherit;height:32px;padding:0 12px;border-radius:999px;border:1px solid var(--k-sep);background:var(--k-bg2);color:var(--k-label1,var(--k-label));cursor:pointer;white-space:nowrap}
+.wk-ifc:hover{background:var(--k-fill3)}
+.wk-ifc.on{background:var(--k-wait-bg,var(--k-fill3));color:var(--k-label);font-weight:600}
+.wk-ifc:focus-visible{outline:2px solid var(--k-tint,currentColor);outline-offset:2px}
+.wk-as{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:240px}
 @media (max-width:699px){
   .pg-wrap:has(.pg-work){padding:8px var(--k-margin,16px) 64px}
   .wk-head h1{font-size:38px;line-height:1.1}
@@ -1599,6 +1605,8 @@ html .pg-mywork{--k-nav-h:0px}
   .wk-bar .pg-repo{margin-left:0;align-self:flex-start}
   .wk-sec{display:none}.wk-sec.cur{display:block}
   .wk-sec>.wk-sh{display:none}
+  .wk-if{margin:12px 0 0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  .wk-ifc{height:34px;flex:none}
   .wk-sec>.wk-list{margin:10px calc(-1 * var(--k-margin,16px)) 0;border-width:1px 0;border-radius:0}
   .wk-row{min-height:60px;padding:0 var(--k-margin,16px);gap:12px;cursor:pointer}
   .wk-list>.wk-row+.wk-row{border-top:0}

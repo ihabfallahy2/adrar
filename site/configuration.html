@@ -42,7 +42,7 @@
 </ul>
 <h3 id="pages">Pages</h3>
 <ul>
-<li><strong>My work</strong>: your open PRs, review requests and assigned issues with a repository filter (needs <code>ADRAR_GITHUB=1</code>; <code>GET /api/mywork</code>, cached 120 seconds and refreshed in the background, errors reported as unavailable). "Work on this" fills the Home composer, with the folder set to the matching local repository when there is one.</li>
+<li><strong>My work</strong>: your open PRs, review requests and the open issues of your recent projects' repositories plus those assigned to you, with a repository filter and an issue filter (all, assigned to me, unassigned) (needs <code>ADRAR_GITHUB=1</code>; <code>GET /api/mywork</code>, cached 120 seconds and refreshed in the background, errors reported as unavailable). "Work on this" fills the Home composer, with the folder set to the matching local repository when there is one.</li>
 <li><strong>Automations</strong> (Alt+A): see <a href="automations.html">Automations</a>.</li>
 <li><strong>Repositories</strong>: every local repository seen in your sessions, worktrees included, with branch, changes, GitHub address and open PRs (<code>GET /api/projects?all=1</code>). A repository page shows the local branch and worktrees and "New chat here"; with GitHub it adds branches, releases, milestones, recent activity and a PR and issue search.</li>
 <li><strong>Search</strong> (<code>Ctrl/Cmd+K</code>) is a palette over pages, sessions, projects and, with GitHub, your work items.</li>

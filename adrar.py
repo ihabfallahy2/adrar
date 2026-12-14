@@ -2732,6 +2732,52 @@ def mywork_item(x):
             "url": gh_url(x.get("url")), "updated": x.get("updatedAt"), "draft": bool(x.get("isDraft"))}
 
 
+MYWORK_ISSUES_MAX = 100   # issues shown in all (assigned to me anywhere + every open issue of my projects' repositories)
+MYWORK_REPO_ISSUES = 50   # open issues read from each project repository
+
+
+def mywork_issue(x, repo=None, mine=False):
+    """An issue for the Work page: the common fields plus who it is assigned to and whether that includes me."""
+    i = mywork_item(x)
+    if not i:
+        return None
+    if repo and not i["repo"]:
+        i["repo"] = repo
+    i.pop("draft", None)
+    i["assignees"] = [n for n in (gh_name(a) for a in x.get("assignees") or []) if n][:5]
+    i["mine"] = bool(mine)
+    return i
+
+
+def mywork_issues(ex, assigned):
+    """The open issues assigned to me anywhere, merged with every open issue of my recent projects' repositories.
+    The repository lists are read in parallel; one that fails is left out. Newest first, de-duplicated."""
+    repos = []
+    for p in (projects_cached().get("projects") or []):
+        r = p.get("repo")
+        if r and r not in repos:
+            repos.append(r)
+
+    def listed(repo):
+        try:
+            return repo, gh_json(["issue", "list", "-R", repo, "--state", "open", "--limit", str(MYWORK_REPO_ISSUES),
+                                  "--json", "number,title,url,updatedAt,assignees"]) or []
+        except GhError:
+            return repo, []
+
+    out = {}
+    for x in assigned or []:
+        i = mywork_issue(x, mine=True)
+        if i and i["repo"]:
+            out[(i["repo"].lower(), i["number"])] = i
+    for repo, rows in ex.map(listed, repos):
+        for x in rows if isinstance(rows, list) else []:
+            i = mywork_issue(x, repo=repo)
+            if i and (i["repo"].lower(), i["number"]) not in out:
+                out[(i["repo"].lower(), i["number"])] = i
+    return sorted(out.values(), key=lambda i: str(i.get("updated") or ""), reverse=True)[:MYWORK_ISSUES_MAX]
+
+
 def mywork_fetch():
     if not shutil.which("gh"):
         return {"available": False, "reason": "gh-missing"}
@@ -2740,8 +2786,9 @@ def mywork_fetch():
 
     def search(q):
         key, args = q
-        f = fields if key != "issues" else "number,title,repository,url,updatedAt"
-        rows = gh_json([*args, "--json", f, "--limit", "10"]) or []
+        if key == "issues":   # the raw rows: merged below with the open issues of my repositories
+            return key, gh_json([*args, "--json", "number,title,repository,url,updatedAt,assignees", "--limit", "100"]) or []
+        rows = gh_json([*args, "--json", fields, "--limit", "10"]) or []
         return key, [i for i in map(mywork_item, rows) if i][:10]
 
     def checks(i):
@@ -2757,6 +2804,7 @@ def mywork_fetch():
         # the searches and then the checks of my own pull requests run in parallel (a separate map keyed "owner/repo#n", so the items keep their shape)
         with ThreadPoolExecutor(max_workers=6) as ex:
             out.update(ex.map(search, MYWORK_QUERIES))
+            out["issues"] = mywork_issues(ex, out.get("issues"))
             out["checks"] = dict(r for r in ex.map(checks, [i for i in out.get("prs", []) if i["repo"]]) if r)
     except GhError as e:
         return {"available": False, "reason": "error", "message": str(e)[:160]}
