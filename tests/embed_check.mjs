@@ -61,6 +61,11 @@ try {
   check("host.modal true then false around a sheet", JSON.stringify(await ev(`window.__modal`)) === "[true,false]");
   await ev(`window.__h.setSpace(80)`);
   check("setSpace sets --k-bar-space", await ev(`getComputedStyle(document.documentElement).getPropertyValue('--k-bar-space').trim()`) === "80px");
+  check("setSpace sets --k-host-space", await ev(`getComputedStyle(document.documentElement).getPropertyValue('--k-host-space').trim()`) === "80px");
+  await sleep(100);
+  const fab = await ev(`(() => { const r = document.getElementById('hist-fab').getBoundingClientRect(); return { bottom: r.bottom, h: r.height, vh: innerHeight }; })()`);
+  check("History + button stays above the host's bar", fab.h > 0 && fab.bottom <= fab.vh - 80, JSON.stringify(fab));
+  await shot("mobile-hosted-history.png");
   await ev(`window.__h.tap('tab','home')`); await sleep(300);
 
   // visibility: polling stops with setVisibility(false) and resumes with true/null
@@ -89,6 +94,7 @@ try {
   check("unregister restores local bar", await ev(`document.querySelectorAll('.k-tabbar').length`) === 1);
   check("detach called", await ev(`window.__detached`) === 1);
   check("space back to the bar's own", await ev(`getComputedStyle(document.documentElement).getPropertyValue('--k-bar-space').trim()`) !== "80px");
+  check("--k-host-space back to 0", await ev(`getComputedStyle(document.documentElement).getPropertyValue('--k-host-space').trim()`) === "0px");
   await shot("mobile-local-restored.png");
   // late registration, then replacement by a second host
   await ev(`window.__h = window.__mk()`); await sleep(300);

@@ -5,6 +5,9 @@
 ### Phone: the terminal mode is readable again (#361)
 - On phones and tablets the terminal view of a chat was transparent: its header, chips and terminal let the Home page show through, and in light mode the terminal text was light on light. Forcing the view dark left two colour variables referring to each other (`--k-bg` and `--chat-bg`), which made both invalid; the view now keeps its own dark background. The desktop was not affected.
 
+### History: the new-chat button stays above an embedding host's bar (#360)
+- On a phone inside a host shell that takes over the bottom bar, History's floating + button sat under that bar. Why: it was placed a fixed 24px from the bottom and ignored the space the host reserves with `setSpace(px)`. That space is now also exposed as the `--k-host-space` CSS variable (0 when there is no host) and the button stays above it.
+
 ### Error icons by cause (#351)
 - The error symbol now says what failed: **processing error** (a tool, background task or automation failed), **checks failed** (tests, CI or pull request checks), **connection error** (a request to an outside service) and **authentication error** (expired session, access denied). Each cause has three animated variants of its own, chosen in Settings → Icons and listed on the website's Icons page. Why: the three error variants read as different kinds of failure while they were only visual alternatives of one state.
 - `AdrarUI.stateIcon` accepts `"<state>.<cause>"` (`error.processing`, `error.checks`, `error.connection`, `error.auth`); an unknown cause falls back to its base state, and plain `error` keeps its meaning and variants.

@@ -338,6 +338,7 @@
        page would get shorter, iOS would move the scroll, and that move would expand the bar again. */
     let hostPx = null;   // bottom space an embedding host reserves instead of this bar (null = the bar is local)
     function space() {
+      root.style.setProperty('--k-host-space', (hostPx || 0) + 'px');   // space a host's bar covers (0 = none), for floating buttons
       if (hostPx !== null) { root.style.setProperty('--k-bar-space', hostPx + 'px'); return; }
       const acc = st.accessory ? ' + var(--k-acc-h) + 10px' : '';
       root.style.setProperty('--k-bar-space', `calc(var(--k-tab-h) + var(--k-bottom) + 16px${acc})`);
