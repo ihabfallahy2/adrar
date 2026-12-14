@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.25.0 - 2026-12-14
+
+The Work page lists every open issue of your repositories, not only those assigned to you, and filters them.
+
+### Work page: every open issue of my repositories, with a filter (#394)
+- The Issues section, and the "Open issues" tab of a repository page, now show the open issues of the repositories of your recent projects together with the issues assigned to you anywhere, newest first.
+- A filter in the Issues section picks All, Assigned to me or Unassigned, and is remembered. Each issue shows who it is assigned to.
+- Why: the list only ran `gh search issues --assignee=@me`, so in a repository where issues are rarely assigned it looked empty although many were open.
+
 ## 0.24.2 - 2026-12-14
 
 Automations no longer run project code under a read-only tool, and an Act follow-up never starts unconfirmed or with other people's text from gh-review.
