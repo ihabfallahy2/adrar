@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.24.2 - 2026-12-14
+
+Automations no longer run project code under a read-only tool, and an Act follow-up never starts unconfirmed or with other people's text from gh-review.
+
+### Automations: deps-outdated runs in Act mode and no longer runs a pip from the project (#166)
+- `deps-outdated` ran pip as `python -m pip` from the project folder. A `pip.py` or `pip/` placed there ran instead of pip, as the server user, under a tool marked read-only. pip now runs with `-I`, which keeps the project folder off the import path.
+- The tool is no longer marked read-only. It still runs the project's own virtualenv interpreter, and npm, Go and Cargo read the project's configuration, so it now runs in Act mode. With a GitHub trigger that means confirming on save, and only authors with write access start it. Automations saved earlier switch to Act when loaded.
+- When pip cannot run, the tool now says it could not check, instead of reporting "up to date".
+
+### Automations: an Act follow-up asks on every trigger, and gh-review's output never reaches one (#165)
+- Saving a command or tool automation with an Act follow-up now asks for confirmation on every trigger, not only GitHub ones. The confirmation is stored with the follow-up.
+- `gh-review` prints titles that anyone can write, so its follow-up can only propose. The editor disables Act there and says why.
+- Act follow-ups saved before this change, or fed `gh-review` output, run in Propose mode. They are skipped when the agent has no read-only mode.
+- Why: on a schedule trigger, an unconfirmed Act follow-up started unattended with an outsider's issue title in its prompt.
+
 ## 0.24.1 - 2026-12-14
 
 On phones and tablets, long terminal lines wrap to the screen width and boxes are cut to it: nothing scrolls sideways.
