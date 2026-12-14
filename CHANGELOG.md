@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.23.0 - 2026-12-14
+
+Every state icon that can mean more than one thing now shows its cause, and file previews stay off the network.
 
 ### State icons by cause for the other states (#364)
 - Loading, working, free, paused, offline and done split into the causes the app tells apart, each with three animated variants of its own: loading data, signing in and running a tool; a background task, checks and an automation running; nothing running; a task stopped and a run skipped; a terminal disconnected; and a background task, checks, a sign-in and an automation done. States with a single cause keep their variants as alternatives of that cause. Why: a variant should never stand for a different cause, so the symbol says what is happening.
