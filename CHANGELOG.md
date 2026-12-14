@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Chat HTML previews: no way out to other hosts (#357)
+- An HTML or SVG block previewed in the chat now carries a Content-Security-Policy that keeps it off the network. Inline scripts and styles, `data:` and `blob:` still work, and libraries can still load from jsDelivr, unpkg, cdnjs and esm.sh (plus Google Fonts for fonts). Other hosts are refused: no external images, `fetch()` or forms.
+- Why: the sandbox already kept a block away from adrar, but a block could still contact any host, either to track or to send out what it shows.
+
 ## 0.22.2 - 2026-12-14
 
 On phones and tablets the terminal mode of a chat is readable again: dark and opaque, with nothing showing through.
