@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### State icons by cause for the other states (#364)
+- Loading, working, free, paused, offline and done split into the causes the app tells apart, each with three animated variants of its own: loading data, signing in and running a tool; a background task, checks and an automation running; nothing running; a task stopped and a run skipped; a terminal disconnected; and a background task, checks, a sign-in and an automation done. States with a single cause keep their variants as alternatives of that cause. Why: a variant should never stand for a different cause, so the symbol says what is happening.
+- Broken stroke moves from the generic Error to Connection error, as its default and now animated: the halves try to rejoin, a spark jumps and they fall apart again. It replaces Gap; the generic Error gets Tilt instead. A saved pick of a variant that moved falls back to the default.
+
 ## 0.22.2 - 2026-12-14
 
 On phones and tablets the terminal mode of a chat is readable again: dark and opaque, with nothing showing through.
