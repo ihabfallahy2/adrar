@@ -4469,10 +4469,12 @@ AUTO_ACTIVE = ("running", "waiting")
 AUTO_KINDS = ("agent", "command", "tool")
 AUTO_COMMAND_MAX = 4096
 # Built-in tools: tools/<script>. A readonly tool only reads (it runs in propose mode); the others run project code (act mode).
+# An untrusted tool prints text written by other people (gh-review: titles of issues and pull requests), so its output never
+# reaches an act-mode follow-up (#165).
 # deps-outdated is not readonly: it runs the project's own virtualenv interpreter, and npm, go and cargo read the project's
 # configuration, so whoever can write to the checkout chooses what runs (#166).
 AUTO_TOOLS = {"git-hygiene": {"readonly": True, "script": "git_hygiene.py"},
-              "gh-review": {"readonly": True, "script": "gh_review.py"},
+              "gh-review": {"readonly": True, "untrusted": True, "script": "gh_review.py"},
               "deps-outdated": {"readonly": False, "script": "deps_outdated.py"},
               "run-tests": {"readonly": False, "script": "run_tests.py"}}
 AUTO_TEMPLATES = [
@@ -4723,8 +4725,12 @@ def auto_validate(b, old=None):
             raise ValueError("invalid on_failure")
         fx, fmode = auto_validate_agent(of)
         extra["on_failure"] = {**fx, "mode": fmode}
-        if fmode == "act" and github and b.get("confirm_act") is not True:
-            raise ValueError("an act follow-up with a GitHub trigger runs it with full permissions on events from others; confirm to save")
+        if fmode == "act":
+            if kind == "tool" and AUTO_TOOLS[b["tool"]].get("untrusted"):
+                raise ValueError("this tool's output holds text written by other people, so its follow-up can only propose")
+            if b.get("confirm_act") is not True:   # on every trigger: the follow-up starts unattended (#165)
+                raise ValueError("an act follow-up starts unattended with full permissions and reads the failed run's output; confirm to save")
+            extra["on_failure"]["confirmed"] = True
     if mode == "act" and isinstance(b.get("trigger"), dict) and b["trigger"].get("type") == "github" and b.get("confirm_act") is not True:
         raise ValueError("act mode with a GitHub trigger runs it with full permissions on events from others; confirm to save")
     t = b.get("trigger")
@@ -5062,7 +5068,7 @@ def auto_probe_command(name):
 
 def auto_kinds_info():
     return {"kinds": list(AUTO_KINDS), "followup": True,
-            "tools": [{"id": k, "readonly": v["readonly"]} for k, v in AUTO_TOOLS.items()]}
+            "tools": [{"id": k, "readonly": v["readonly"], "untrusted": bool(v.get("untrusted"))} for k, v in AUTO_TOOLS.items()]}
 
 
 def auto_int_env(name, default, lo, hi):
@@ -5286,13 +5292,19 @@ class AutoEngine:
             return
         trig = run.get("trigger") or {}
         gh = trig.get("type") == "github"
-        deny = ""
-        if gh and of["mode"] == "act" and a["mode"] != "act":
+        deny, fmode = "", of["mode"]
+        if fmode == "act" and (not of.get("confirmed") or AUTO_TOOLS.get(a.get("tool"), {}).get("untrusted")):
+            # saved before act follow-ups needed confirmation on every trigger, or fed text from other people (#165)
+            if of["agent"] in AUTO_READONLY:
+                fmode = "propose"
+            else:
+                deny = "an act follow-up that was not confirmed; edit and save the automation to confirm it"
+        if gh and fmode == "act" and a["mode"] != "act" and not deny:
             t = a["trigger"]
             if not self.trusted(t["repo"], {"event": t["event"], "id": trig.get("event_id"), "author": trig.get("author", "")}):
                 deny = "author is not a collaborator with write access"
         syn = {**a, "kind": "agent", "agent": of["agent"], "model": of.get("model", ""), "effort": of.get("effort", ""),
-               "mode": of["mode"], "prompt": of["prompt"]}
+               "mode": fmode, "prompt": of["prompt"]}
         ft = {"type": "followup", "run": run["id"]}
         if gh:
             ft.update({k: trig[k] for k in ("event", "number", "title", "url") if k in trig})
@@ -5691,7 +5703,7 @@ def runner_kinds(d):
     out = {}
     if isinstance(d.get("kinds"), list):
         out["kinds"] = [k for k in d["kinds"] if k in AUTO_KINDS]
-        out["tools"] = [{"id": t["id"], "readonly": bool(t.get("readonly"))} for t in d.get("tools", [])
+        out["tools"] = [{"id": t["id"], "readonly": bool(t.get("readonly")), "untrusted": bool(t.get("untrusted"))} for t in d.get("tools", [])
                         if isinstance(t, dict) and isinstance(t.get("id"), str)][:20] if isinstance(d.get("tools"), list) else []
     return out
 
