@@ -48,6 +48,10 @@ class Preview(unittest.TestCase):
         (cls.proj / "secret.txt").write_text("outside")
         (cls.demo / "link.txt").symlink_to(cls.proj / "secret.txt")
         (cls.proj / "notes.txt").write_text("not html")
+        (cls.demo / "secret.txt").write_text("SECRET=2")
+        (cls.demo / "id_ed25519").write_text("SECRET=3")
+        (cls.demo / "app.db").write_text("SECRET=4")
+        (cls.demo / "logo.png").write_bytes(b"\x89PNG")
 
     @classmethod
     def tearDownClass(cls):
@@ -103,7 +107,13 @@ class Preview(unittest.TestCase):
         r, body = self.req("GET", self.url())
         self.assertEqual(r.status, 200)
         self.assertIn(b"main.mjs", body)
-        self.assertEqual(r.getheader("Content-Security-Policy"), "sandbox allow-scripts")
+        csp = r.getheader("Content-Security-Policy")
+        self.assertTrue(csp.startswith("sandbox allow-scripts;"), csp)
+        self.assertIn("default-src 'self' data: blob:;", csp)   # images, frames, media: the folder only
+        connect = next(d for d in csp.split(";") if d.strip().startswith("connect-src")).split()[1:]
+        self.assertIn("'self'", connect)
+        self.assertNotIn("*", " ".join(connect))
+        self.assertTrue(all(x in ("'self'", "data:", "blob:") or x in self.m.PREVIEW_CDNS.split() for x in connect), connect)
         self.assertEqual(r.getheader("X-Content-Type-Options"), "nosniff")
         self.assertEqual(r.getheader("Referrer-Policy"), "no-referrer")
         self.assertEqual(r.getheader("Cache-Control"), "no-store")
@@ -120,6 +130,15 @@ class Preview(unittest.TestCase):
         self.assertEqual((r.status, body), (200, b'{"ok":1}'))
         r, body = self.req("GET", base + "/sub/")
         self.assertEqual((r.status, body), (200, b"<p>sub</p>"))
+        r, _ = self.req("GET", base + "/logo.png")
+        self.assertEqual((r.status, r.getheader("Content-Type")), (200, "image/png"))
+
+    def test_only_web_assets(self):
+        base = self.url().rsplit("/", 1)[0]
+        for p in ("/secret.txt", "/id_ed25519", "/app.db"):   # files next to the page that are not part of a web page (#355)
+            r, body = self.req("GET", base + p)
+            self.assertEqual(r.status, 404, p)
+            self.assertNotIn(b"SECRET", body)
 
     def test_refuses_dot_files_traversal_and_links_out(self):
         base = self.url().rsplit("/", 1)[0]

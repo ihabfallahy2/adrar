@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### HTML file previews: web assets only, and no way out to other hosts (#355)
+- A file preview now serves only web assets from the page's folder (HTML, scripts, style sheets, JSON, CSV, images, fonts, audio, video, WebAssembly, 3D models). Keys, configuration files, databases and other files next to the page get 404.
+- Its Content-Security-Policy keeps the page off the network. Images, frames, media and `fetch()` reach only its own folder. Scripts, style sheets and fonts may also load from jsDelivr, unpkg, cdnjs, esm.sh and Google Fonts.
+- Why: a key gives a script-capable page the whole folder, and nothing stopped it from sending those files to any host.
+
 ## 0.22.2 - 2026-12-14
 
 On phones and tablets the terminal mode of a chat is readable again: dark and opaque, with nothing showing through.
