@@ -6205,10 +6205,22 @@ def served_file(path):
 # POST /api/preview hands out a random key for the folder of an .html file; GET /preview/<key>/<path> serves that folder
 # read-only, with a CSP sandbox so the page has an opaque origin wherever it is opened. The key is the only credential
 # there (no cookie or token is read), it lives in memory and expires; dot-files, ".." and paths out of the folder are refused.
+# Only web assets (PREVIEW_TYPES) are served, and PREVIEW_CSP keeps the page off the network: it reaches its own
+# folder and a few public script CDNs (which only serve code), never other hosts, so it cannot send what it reads (#355).
 
 PREVIEW_TYPES = {".html": "text/html; charset=utf-8", ".htm": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
                  ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json",
-                 ".svg": "image/svg+xml", ".wasm": "application/wasm"}
+                 ".svg": "image/svg+xml", ".wasm": "application/wasm", ".png": "image/png", ".jpg": "image/jpeg",
+                 ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".avif": "image/avif", ".ico": "image/x-icon",
+                 ".woff": "font/woff", ".woff2": "font/woff2", ".ttf": "font/ttf", ".otf": "font/otf", ".mp3": "audio/mpeg",
+                 ".wav": "audio/wav", ".ogg": "audio/ogg", ".mp4": "video/mp4", ".webm": "video/webm",
+                 ".glb": "model/gltf-binary", ".gltf": "model/gltf+json", ".csv": "text/csv; charset=utf-8"}
+PREVIEW_CDNS = "https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com https://esm.sh"
+PREVIEW_CSP = ("sandbox allow-scripts; default-src 'self' data: blob:; "
+               f"script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: {PREVIEW_CDNS}; "
+               f"style-src 'self' 'unsafe-inline' {PREVIEW_CDNS} https://fonts.googleapis.com; "
+               f"font-src 'self' data: {PREVIEW_CDNS} https://fonts.gstatic.com; connect-src 'self' data: blob: {PREVIEW_CDNS}; "
+               "form-action 'none'")
 PREVIEW_TTL = 12 * 3600
 PREVIEW_MAX = 64
 PREVIEW_EXT = (".html", ".htm")
@@ -6259,6 +6271,8 @@ def preview_file(rest):
         return None
     if os.path.isdir(real):
         real = os.path.join(real, "index.html")
+    if Path(real).suffix.lower() not in PREVIEW_TYPES:
+        return None   # web assets only: not keys, configs, databases or other files that happen to sit next to the page
     return Path(real) if os.path.isfile(real) else None
 
 
@@ -7017,7 +7031,7 @@ class Handler(BaseHTTPRequestHandler):
         size = path.stat().st_size
         ctype = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
         if preview:
-            ctype = PREVIEW_TYPES.get(path.suffix.lower(), ctype)
+            ctype = PREVIEW_TYPES[path.suffix.lower()]
         start, end = 0, size - 1
         m = re.fullmatch(r"bytes=(\d*)-(\d*)", self.headers.get("Range", ""))
         if m and size:
@@ -7035,7 +7049,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Accept-Ranges", "bytes")
         if preview:
-            self.send_header("Content-Security-Policy", "sandbox allow-scripts")
+            self.send_header("Content-Security-Policy", PREVIEW_CSP)
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "no-referrer")
             self.send_header("Access-Control-Allow-Origin", "*")
