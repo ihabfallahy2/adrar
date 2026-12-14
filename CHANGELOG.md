@@ -1,12 +1,16 @@
 # Changelog
 
-## 0.23.1 - 2026-12-14
+## 0.24.0 - 2026-12-14
 
-An HTML preview's address is of no use without your login, and HTML blocks in the chat stay off the network.
+The first-access welcome screen gets adrar's own backdrop: large Tifinagh letters drifting behind the card, and an animated entrance.
 
 ### Welcome screen: Tifinagh backdrop and entrance (#376)
 - The first-access welcome now shows large Tifinagh letters of ⴰⴷⵔⴰⵔ and ⴰⵏⵙⵓⴼ drifting slowly behind a translucent card, over a soft ochre glow; the card and its contents rise in one after another and the symbol breathes in a halo. Decorative only, in light and dark, and still with reduced motion.
 - Why: the first screen a new browser sees was a plain card on a flat background, with nothing of adrar's identity around it.
+
+## 0.23.1 - 2026-12-14
+
+An HTML preview's address is of no use without your login, and HTML blocks in the chat stay off the network.
 
 ### HTML file previews: a leaked address is of no use without the login (#356)
 - A preview key now does nothing until a request with adrar's cookie or token opens it. The preview frame's own load carries the cookie. After that the key serves the page's files (which load without the cookie) until 30 minutes pass without a request.
