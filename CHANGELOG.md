@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Phone: terminal lines wrap to the screen width (#381)
+- On phones and tablets the terminal view wraps long lines to the width of the screen instead of cutting them at the right edge; nothing scrolls sideways. Why: anything wider than about 45 columns could only be read by scrolling sideways. Box borders drawn for a wider terminal are cut to the screen, and rows framed by `│ … │` drop their right edge so their text wraps like any other line. Only the view changes: the terminal keeps its size, so the desktop and the agent are not affected. "Fit width to the screen" still makes the CLI redraw at the phone's width, and measures the characters correctly again with wrapping on.
+
 ### HTML file previews: a leaked address is of no use without the login (#356)
 - A preview key now does nothing until a request with adrar's cookie or token opens it. The preview frame's own load carries the cookie. After that the key serves the page's files (which load without the cookie) until 30 minutes pass without a request.
 - Every Preview press mints a new key.

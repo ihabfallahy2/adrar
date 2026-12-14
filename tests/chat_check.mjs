@@ -242,6 +242,11 @@ try {
   // #361: forcing the view dark must not leave --k-bg in a cycle (transparent view, Home showing through the terminal)
   check("Phone: the terminal view, its header and its pane are opaque and dark", await ev(`['.sessv','.sessv .k-nav','.sessv .tpane'].every(s=>{const e=document.querySelector(s);return !!e&&getComputedStyle(e).backgroundColor==='rgb(28, 23, 18)'})`),
     await ev(`['.sessv','.sessv .k-nav','.sessv .tpane'].map(s=>{const e=document.querySelector(s);return s+'='+(e&&getComputedStyle(e).backgroundColor)}).join(' ')`));
+  // #381: long lines wrap to the screen, a box's border row is cut to the width and nothing scrolls sideways
+  await waitFor(`/╭/.test(document.querySelector('.sessv .tpane').textContent)`, 8000);
+  check("Phone: terminal lines wrap to the width, box borders are cut to it", await ev(`(()=>{const p=document.querySelector('.sessv .tpane'),s=document.createElement('span');s.style.cssText='position:absolute;visibility:hidden;white-space:pre';s.textContent='M'.repeat(50);p.append(s);const w=s.getBoundingClientRect().width/50;s.remove();
+    const rows=p.textContent.split('\\n').filter(l=>/[╭╰]/.test(l));return p.scrollWidth<=p.clientWidth&&rows.length>=2&&rows.every(l=>l.length*w<=p.clientWidth)})()`),
+    await ev(`(()=>{const p=document.querySelector('.sessv .tpane');return p.scrollWidth+'/'+p.clientWidth})()`));
   await shot("mob-light-term");
   await ev(`document.querySelector('.ch-chip.md').click()`); await sleep(1200);
   check("Phone: Chat brings the conversation back", await ev(`!document.querySelector('.sessv').classList.contains('tmode')&&!!document.querySelector('.sessv .k-vsc .msg')`));
