@@ -29,8 +29,8 @@
       i.onload = () => acc.replaceChildren(i);
     }
     return el("div", { class: "st-gh-hero", "aria-hidden": "true", "data-state": st },
-      el("span", { class: "st-gh-end st-gh-app" }, K.stateIcon("rest", { size: 34 })), el("span", { class: "st-gh-line" + (st === "loading" ? " go" : "") }),
-      el("span", { class: "st-gh-node" }, K.stateIcon(st, { size: 30 })), el("span", { class: "st-gh-line" + (st === "loading" ? " go" : "") }), acc);
+      el("span", { class: "st-gh-end st-gh-app" }, K.stateIcon("rest", { size: 34 })), el("span", { class: "st-gh-line" + (st.startsWith("loading") ? " go" : "") }),
+      el("span", { class: "st-gh-node" }, K.stateIcon(st, { size: 30 })), el("span", { class: "st-gh-line" + (st.startsWith("loading") ? " go" : "") }), acc);
   };
   /* The repositories the GitHub App can see, drawn as branches of the account (alphabetical, 6 shown, the last node manages them) */
   const GS_REPO = ICON('<path d="M5 5.5A2.5 2.5 0 0 1 7.5 3H19v15H7.5A2.5 2.5 0 0 0 5 20.5z"/><path d="M5 20.5A2.5 2.5 0 0 0 7.5 23H19v-5"/>');
@@ -64,12 +64,12 @@
       const kids = [];
       if (!s.enabled) kids.push(note("off", tr("set.gs.off")));
       else if (!s.configured) kids.push(note("cfg", tr("set.gs.cfg")));
-      else if (flow) kids.push(ghHero("loading"), el("p", { class: "st-p" }, tr("set.gs.step")),
+      else if (flow) kids.push(ghHero("loading.signin"), el("p", { class: "st-p" }, tr("set.gs.step")),
         el("div", { class: "st-gs-code", "data-gs": "code" }, flow.user_code),
         el("div", { class: "st-gs-act" }, el("a", { class: "k-btn k-press", href: flow.verification_uri, target: "_blank", rel: "noopener noreferrer" }, tr("set.gs.open")),
           el("button", { class: "k-btn k-gray k-press", type: "button", onclick: () => { stop(); api("/api/gh/auth/disconnect", {}).catch(() => {}).then(load); } }, tr("set.gs.cancel"))),
         note("wait", tr("set.gs.wait")));
-      else if (s.connected) kids.push(el("div", { class: "st-gh-wrap" }, ghHero("done", s.login), ghTree(s)), row(tr("set.gs.as"), s.login || "—", "st-gs-login"),
+      else if (s.connected) kids.push(el("div", { class: "st-gh-wrap" }, ghHero("done.signin", s.login), ghTree(s)), row(tr("set.gs.as"), s.login || "—", "st-gs-login"),
         s.installed === 0 && s.install_url ? note("noinst", tr("set.gs.noinst")) : null,
         el("div", { class: "st-gs-act" }, el("button", { class: "k-btn k-gray k-press", type: "button", "data-gs": "disconnect", onclick: () => api("/api/gh/auth/disconnect", {}).then(load).catch(e => paint(s, null, e.message)) }, tr("set.gs.disc"))),
         note("rev", tr("set.gs.revoke")));
@@ -89,7 +89,7 @@
   const withInfo = fn => { const box = el("div", { class: "st-fill" }, el("p", { class: "wk-mut" }, tr("set.loading")));
     info().then(d => box.replaceChildren(fn(d))).catch(() => box.replaceChildren(el("p", { class: "wk-mut" }, tr("set.failed")))); return box; };
   /* Icons: one row per state, each variant a tile with its live preview; the pick is kept by AdrarUI.stateIcon */
-  const IC_STATES = ["loading", "working", "waiting", "permission", "unread", "free", "paused", "scheduled", "uploading", "openOnPC", "reconnecting", "offline", "done", "error", "error.processing", "error.checks", "error.connection", "error.auth", "closed"];
+  const IC_STATES = ["loading",  "loading.data",  "loading.signin",  "loading.tool",  "working",  "working.background",  "working.checks",  "working.automation",  "waiting",  "permission",  "unread",  "free",  "free.empty",  "paused",  "paused.stopped",  "paused.skipped",  "scheduled",  "uploading",  "openOnPC",  "reconnecting",  "offline",  "offline.terminal",  "done",  "done.background",  "done.checks",  "done.signin",  "done.automation",  "error",  "error.processing",  "error.checks",  "error.connection",  "error.auth",  "closed"];
   function iconsBlock() {
     const U = K.stateIcon, box = el("div", { class: "st-ics" });
     const mark = () => box.querySelectorAll(".st-ico").forEach(b => { const on = U.choice(b.closest(".st-ic").dataset.state) === b.dataset.variant; b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); });
