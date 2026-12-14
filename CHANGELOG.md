@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.25.1 - 2026-12-14
+
+On a phone, the History tab's new-chat button no longer floats over a chat opened from History.
+
+### History: hide the new-chat button over an open chat (#400)
+- The floating "+" button of the History tab hides while a chat or session is open on top of the list, and returns when you go back to it.
+- Why: the button is fixed-positioned beside the tab's view stack, so it stayed over the open chat and overlapped its working bar.
+
 ## 0.25.0 - 2026-12-14
 
 The Work page lists every open issue of your repositories, not only those assigned to you, and filters them.

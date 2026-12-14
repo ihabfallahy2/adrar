@@ -123,6 +123,11 @@ try {
   check("phone History: grouped list, floating new-session button, one navigation", await ev(vis("#hist-body .hrow")) && await ev(vis("#hist-fab")) && await ev(`document.querySelectorAll('#hist-body .k-sec').length`) >= 2 && await ev(vis("#top .tb-tabs")) && !await ev(`(()=>{const b=document.querySelector('.k-tabbar');return !!b&&getComputedStyle(b).display!=="none"})()`));
   check("phone History: no sideways scroll", await ev(`document.documentElement.scrollWidth<=innerWidth`));
   await shot("phone-history.png");
+  await ev(`document.querySelector('#hist-body .hrow').click()`); await waitFor(`document.querySelector('#tv-hist .sessv')`);
+  check("phone History: the new-session button hides over an opened session", !await ev(vis("#hist-fab")));
+  await shot("phone-history-open.png");
+  await ev(`document.querySelector('#tv-hist .sessv .k-back').click()`); await waitFor(`!document.querySelector('#tv-hist .sessv')`);
+  check("phone History: the new-session button returns on the list", await ev(vis("#hist-fab")));
   // ---- tablet (touch)
   await load(834, 1100, true);
   check("tablet: top bar tabs on one row and no bottom bar", await ev(`document.querySelector('.tb-tabs').getBoundingClientRect().top<document.querySelector('.tb-brand').getBoundingClientRect().bottom`) && !await ev(`(()=>{const b=document.querySelector('.k-tabbar');return !!b&&getComputedStyle(b).display!=="none"})()`));
