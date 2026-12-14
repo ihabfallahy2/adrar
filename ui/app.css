@@ -71,7 +71,8 @@ h1,h2,h3,p{margin:0}
 .skrow .k-t{display:flex;flex-direction:column;gap:2px}
 
 /* ---------- conversación (vista apilada) ---------- */
-.sessv{--k-bg:var(--chat-bg)}
+/* terminal mode forces the view dark (.k-scheme-dark): there --chat-bg follows --k-bg, so mapping --k-bg back to it would be a cycle (#361) */
+.sessv:not(.k-scheme-dark){--k-bg:var(--chat-bg)}
 .sessv.k-scheme-dark{--chat-bg:var(--k-bg);--bub-in:var(--k-fill2);--card:var(--k-bg3);--blue:var(--k-blue)}
 .sessv .k-vsc{padding-bottom:calc(var(--fh,96px) + 10px)}
 .sessv.ro .k-vsc{padding-bottom:calc(var(--k-sab) + 28px)}

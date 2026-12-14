@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.22.2 - 2026-12-14
+
+On phones and tablets the terminal mode of a chat is readable again: dark and opaque, with nothing showing through.
+
+### Phone: the terminal mode is readable again (#361)
+- On phones and tablets the terminal view of a chat was transparent: its header, chips and terminal let the Home page show through, and in light mode the terminal text was light on light. Forcing the view dark left two colour variables referring to each other (`--k-bg` and `--chat-bg`), which made both invalid; the view now keeps its own dark background. The desktop was not affected.
+
 ## 0.22.1 - 2026-12-14
 
 On a phone inside a host shell, History's new-chat button no longer hides under the host's bottom bar.
