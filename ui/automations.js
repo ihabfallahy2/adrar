@@ -164,7 +164,7 @@ function auRunTrigText(r) {
 }
 const auSwitch = (on, label, fn) => el("button", { class: "au-sw" + (on ? " on" : ""), type: "button", role: "switch", "aria-checked": String(!!on), "aria-label": label, title: label, onclick: e => { e.stopPropagation(); fn(!on); } }, el("i"));
 /* run status -> state symbol; "timeout" has no board state and keeps its clock glyph */
-const AU_STATE = { running: "working", waiting: "waiting", done: "done", failed: "error.processing", skipped: "paused" };
+const AU_STATE = { running: "working.automation", waiting: "waiting", done: "done.automation", failed: "error.processing", skipped: "paused.skipped" };
 const auChip = (t, o, c) => { const e = K.chip(t, o); e.classList.add(c); return e; };
 const auSti = (s, n) => AU_STATE[s] ? K.stateIcon(AU_STATE[s], { size: n || 14, label: tr("au.s." + s) }) : el("span", { html: (AU_STATUS_ICON[s] || (() => ""))() });
 const auStatus = s => el("span", { class: "au-st au-st-" + s }, AU_STATE[s] ? el("span", { class: "au-sti" }, K.stateIcon(AU_STATE[s], { size: 14, label: tr("au.s." + s) })) : el("span", { class: "au-sti", html: (AU_STATUS_ICON[s] || (() => ""))() }), tr("au.s." + s));
