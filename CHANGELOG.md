@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### HTML file previews: a leaked address is of no use without the login (#356)
+- A preview key now does nothing until a request with adrar's cookie or token opens it. The preview frame's own load carries the cookie. After that the key serves the page's files (which load without the cookie) until 30 minutes pass without a request.
+- Every Preview press mints a new key.
+- `/preview/` answers `Access-Control-Allow-Origin: null` (the page's own opaque origin) instead of `*`.
+- Why: the key in the address was the only credential for 12 hours, and any site that learned it could read the folder.
+
 ### State icons by cause for the other states (#364)
 - Loading, working, free, paused, offline and done split into the causes the app tells apart, each with three animated variants of its own: loading data, signing in and running a tool; a background task, checks and an automation running; nothing running; a task stopped and a run skipped; a terminal disconnected; and a background task, checks, a sign-in and an automation done. States with a single cause keep their variants as alternatives of that cause. Why: a variant should never stand for a different cause, so the symbol says what is happening.
 - Broken stroke moves from the generic Error to Connection error, as its default and now animated: the halves try to rejoin, a spark jumps and they fall apart again. It replaces Gap; the generic Error gets Tilt instead. A saved pick of a variant that moved falls back to the default.
