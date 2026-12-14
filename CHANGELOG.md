@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Phone: the terminal mode is readable again (#361)
+- On phones and tablets the terminal view of a chat was transparent: its header, chips and terminal let the Home page show through, and in light mode the terminal text was light on light. Forcing the view dark left two colour variables referring to each other (`--k-bg` and `--chat-bg`), which made both invalid; the view now keeps its own dark background. The desktop was not affected.
+
 ### Error icons by cause (#351)
 - The error symbol now says what failed: **processing error** (a tool, background task or automation failed), **checks failed** (tests, CI or pull request checks), **connection error** (a request to an outside service) and **authentication error** (expired session, access denied). Each cause has three animated variants of its own, chosen in Settings → Icons and listed on the website's Icons page. Why: the three error variants read as different kinds of failure while they were only visual alternatives of one state.
 - `AdrarUI.stateIcon` accepts `"<state>.<cause>"` (`error.processing`, `error.checks`, `error.connection`, `error.auth`); an unknown cause falls back to its base state, and plain `error` keeps its meaning and variants.
