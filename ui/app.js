@@ -258,7 +258,7 @@ function popToRoot(id){const t=T[id];if(!t.views.length)return false;
   const gone=t.views.slice(0,-1);t.views=t.views.slice(-1);gone.forEach(c=>c.destroy&&c.destroy());NAV.quiet=true;try{t.st.popToRoot()}finally{NAV.quiet=false}return true}
 function showTab(id){tab=id;for(const k in T)T[k].box.hidden=k!==id;appBar.select(id);const top=topOf(id);appBar.attach((top&&top.sc)||T[id].sc);
   if(id==="hist")histTuck();after()}
-function after(){barSync();schedule();saveHash();emitAgents(lastTerms);markSel();hmShow();topMark()}
+function after(){document.documentElement.classList.toggle("hist-deep",tab==="hist"&&T.hist.views.length>0);barSync();schedule();saveHash();emitAgents(lastTerms);markSel();hmShow();topMark()}
 /* PC: marca en la lista el agente o la sesión abiertos a la derecha */
 function markSel(){const c=topOf(tab);
   for(const id in T)T[id].box.firstElementChild.querySelectorAll(".k-row[data-term],.k-row[data-sess]").forEach(r=>{
