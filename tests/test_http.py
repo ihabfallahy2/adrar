@@ -17,7 +17,7 @@ class Http(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = Path(tempfile.mkdtemp())
         cls.keys = ("HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "ADRAR_ALLOWED_HOSTS", "ADRAR_TRUST_PROXY",
-                    "ADRAR_TMUX_SOCKET")
+                    "ADRAR_TMUX_SOCKET", "ADRAR_PUBLIC_STATUS")
         cls.old = {k: os.environ.get(k) for k in cls.keys}
         os.environ.update({"HOME": str(cls.tmp), "XDG_CONFIG_HOME": str(cls.tmp / "c"),
                            "XDG_STATE_HOME": str(cls.tmp / "s"), "ADRAR_TMUX_SOCKET": f"t{os.getpid()}"})
@@ -336,6 +336,50 @@ class Http(unittest.TestCase):
         r, _ = self.req("GET", "/ui/vendor/fonts/missing.woff2")
         self.assertEqual(r.status, 401)
 
+
+    def test_public_status(self):
+        os.environ.pop("ADRAR_PUBLIC_STATUS", None)
+        r, _ = self.req("GET", "/api/status")
+        self.assertEqual(r.status, 404)   # off by default
+        os.environ["ADRAR_PUBLIC_STATUS"] = "1"
+        try:
+            r, body = self.req("GET", "/api/status")
+            self.assertEqual(r.status, 200)   # loopback peer, no token
+            self.assertEqual(r.getheader("Cache-Control"), "no-store")
+            d = json.loads(body)
+            self.assertEqual(set(d), {"name", "time", "counts", "agents"})
+            self.assertEqual(set(d["counts"]), {"waiting", "working", "idle"})
+            self.assertNotIn(self.token, body.decode())
+            r, _ = self.req("GET", "/api/status", {"Host": "evil.example"})
+            self.assertEqual(r.status, 403)   # the Host check still applies
+            r, _ = self.req("POST", "/api/status", {"Content-Type": "application/json"}, b"{}")
+            self.assertNotEqual(r.status, 200)
+        finally:
+            os.environ.pop("ADRAR_PUBLIC_STATUS", None)
+
+    def test_public_status_peers(self):
+        ok = self.m.status_peer_ok
+        for a in ("127.0.0.1", "::1", "100.64.0.1", "100.127.255.254", "fd7a:115c:a1e0::5", "::ffff:100.70.1.2"):
+            self.assertTrue(ok(a), a)
+        for a in ("192.168.1.10", "10.0.0.2", "100.128.0.1", "8.8.8.8", "fe80::1%eth0", "", "nope"):
+            self.assertFalse(ok(a), a)
+
+    def test_public_status_summary(self):
+        terms = [{"title": "Fix login", "agent": "claude", "cwd": "/w/octo-dev/", "working": False, "attention": True},
+                 {"title": "", "agent": "codex", "cwd": "/w/app", "working": False, "attention": False,
+                  "blocked": {"id": "x", "tool": "Bash", "text": "rm -rf secret"}},
+                 {"title": "Docs", "agent": "claude", "cwd": "/w/site", "working": False, "attention": False,
+                  "bg": [{"state": "running"}]},
+                 {"title": "Idle", "agent": "claude", "cwd": "/w/x", "working": False, "attention": False,
+                  "prompt": {"question": ["private question"]}},
+                 {"title": "shell", "agent": "shell", "cwd": "/w", "run": "make"}]
+        d = self.m.public_status(terms)
+        self.assertEqual(d["counts"], {"waiting": 2, "working": 1, "idle": 1})
+        self.assertEqual([a["state"] for a in d["agents"]], ["waiting", "waiting", "working", "idle"])
+        self.assertEqual(d["agents"][0], {"title": "Fix login", "agent": "claude", "project": "octo-dev", "state": "waiting"})
+        text = json.dumps(d)
+        for secret in ("rm -rf", "private question", "/w/"):
+            self.assertNotIn(secret, text)
 
 if __name__ == "__main__":
     unittest.main()
