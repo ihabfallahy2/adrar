@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.26.0 - 2026-12-15
+
+A phone widget can show which agents need you, without the token: an opt-in, read-only status route.
+
+### Opt-in read-only status route for Home Screen widgets (#412)
+- `ADRAR_PUBLIC_STATUS=1` turns on `GET /api/status`: the counts and, per agent terminal, its title, agent, project folder and state (`waiting`, `working`, `idle`). It needs no token, answers only to loopback and tailnet peers, keeps the Host check, returns no questions, paths, output or tool details, and changes nothing. Off by default.
+- Why: a Home Screen widget runs its requests on the phone and cannot hold a secret, so it could not read any part of the API. The Security page states what the route exposes and how to publish it over https in a tailnet.
+
 ## 0.25.2 - 2026-12-15
 
 On a phone, chat tables stay readable and the large HTML preview can zoom out to show a wide page whole.
