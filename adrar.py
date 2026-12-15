@@ -3782,6 +3782,46 @@ def brief(terms):
             for t in terms if not t.get("run")]
 
 
+
+TAILNET_NETS = (ipaddress.ip_network("100.64.0.0/10"), ipaddress.ip_network("fd7a:115c:a1e0::/48"))
+
+
+def public_status_enabled():
+    return os.environ.get("ADRAR_PUBLIC_STATUS") == "1"
+
+
+def status_peer_ok(addr):
+    """GET /api/status answers only to loopback (a local TLS proxy) and tailnet peers."""
+    try:
+        ip = ipaddress.ip_address((addr or "").split("%", 1)[0])
+    except ValueError:
+        return False
+    if ip.version == 6 and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    return ip.is_loopback or any(ip in n for n in TAILNET_NETS)
+
+
+def public_status(terms):
+    """Read-only summary for clients that hold no token (ADRAR_PUBLIC_STATUS=1): per agent terminal its title, agent,
+    project folder name and state; no question text, paths, output or tool details. Same rule as the app's agent summary:
+    waiting = asks for an answer or has a blocked action, working = works or has background tasks, else idle."""
+    agents, counts = [], {"waiting": 0, "working": 0, "idle": 0}
+    for t in terms:
+        if t.get("run"):
+            continue
+        if t.get("attention") or t.get("blocked"):
+            state = "waiting"
+        elif t.get("working") or any(b.get("state") == "running" for b in t.get("bg") or []):
+            state = "working"
+        else:
+            state = "idle"
+        counts[state] += 1
+        agents.append({"title": str(t.get("title") or "")[:120], "agent": t.get("agent"),
+                       "project": os.path.basename(str(t.get("cwd") or "").rstrip("/"))[:80], "state": state})
+    order = {"waiting": 0, "working": 1, "idle": 2}
+    agents.sort(key=lambda a: order[a["state"]])
+    return {"name": APP_NAME, "time": int(time.time()), "counts": counts, "agents": agents}
+
 # ---------------------------------------------------------------- rules for agents
 
 RULES_FILE = CONF_DIR / "rules.json"
@@ -6723,6 +6763,15 @@ class Handler(BaseHTTPRequestHandler):
             if f is None:
                 return self._json({"error": "not found"}, 404)
             return self._file(f, preview=True)
+        if u.path == "/api/status":   # opt-in, read-only, no token needed from loopback or tailnet peers: see public_status()
+            if not public_status_enabled():
+                return self._json({"error": "not found"}, 404)
+            if not self._authed() and not status_peer_ok(self.client_address[0]):
+                return self._json({"error": "forbidden"}, 403)
+            try:
+                return self._json(public_status(list_terminals()))
+            except Exception:
+                return self._json({"error": "unavailable"}, 500)
         if not self._authed():
             body = ("<!doctype html><meta name=viewport content='width=device-width'>"
                     "<body style='font-family:sans-serif;background:#111;color:#eee;padding:24px'>"
