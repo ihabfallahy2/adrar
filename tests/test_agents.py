@@ -42,6 +42,23 @@ class AgentRegistry(unittest.TestCase):
                 os.environ[key] = value
         shutil.rmtree(self.tmp, ignore_errors=True)
 
+    def test_long_agent_reply_keeps_its_closing_fence(self):
+        """#432: an agent reply with an HTML demo longer than 4,000 characters reaches the chat whole, so its block closes
+        and the chat previews it; tool output keeps the short limit."""
+        html = "```html\n<!DOCTYPE html>\n" + "<p>demo</p>\n" * 500 + "```"
+        rows = [{"type": "assistant", "timestamp": "2026-01-01T10:00:00Z", "message": {"role": "assistant", "content": [
+                    {"type": "text", "text": "A demo:\n\n" + html},
+                    {"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "x" * 9000}}]}}]
+        path = self.tmp / "t.jsonl"
+        path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+        events = self.m.parse_claude(path)["events"]
+        agent = next(e for e in events if e["k"] == "agent")
+        self.assertGreater(len(html), self.m.MAX_TEXT)
+        self.assertTrue(agent["text"].endswith(html))
+        tool = next(e for e in events if e["k"] == "tool")
+        self.assertLess(len(json.dumps(tool, ensure_ascii=False)), 9000)
+        self.assertEqual(len(self.m.clip("y" * 70000, self.m.MAX_MESSAGE).split("\n")[0]), self.m.MAX_MESSAGE)
+
     def test_catalog_declares_agy_and_safe_absent_capabilities(self):
         catalog = {a["id"]: a for a in self.m.agent_catalog()}
         self.assertEqual(set(catalog), {"claude", "codex", "gemini"})
