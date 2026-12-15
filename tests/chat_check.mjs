@@ -44,7 +44,7 @@ const res = (id, text) => ({ type: "user", timestamp: "2026-01-01T10:00:0" + id 
 const rows = [
   { type: "ai-title", aiTitle: "Sign-up form validation" },
   { type: "user", timestamp: "2026-01-01T10:00:00Z", cwd: repo, entrypoint: "cli", message: { role: "user", content: "Validate the email and the phone in the sign-up form and add tests." } },
-  { type: "assistant", timestamp: "2026-01-01T10:00:01Z", cwd: repo, entrypoint: "cli", message: { id: "m0", role: "assistant", model: "claude-test", content: [{ type: "text", text: "I added the validation in `signup/validate.ts` and twelve new tests. Spec: `https://example.com/spec` (see https://example.com/guide)." }] } },
+  { type: "assistant", timestamp: "2026-01-01T10:00:01Z", cwd: repo, entrypoint: "cli", message: { id: "m0", role: "assistant", model: "claude-test", content: [{ type: "text", text: "I added the validation in `signup/validate.ts` and twelve new tests. Spec: `https://example.com/spec` (see https://example.com/guide).\n\n| Name | Meaning | Letter | Idea of the symbol |\n|---|---|---|---|\n| tigmmi (recommended) | «house» | ⵎ | An open portal toward one side: the atrium that gives way to every app, unlike the other marks of the family. |" }] } },
   // an HTML demo (#328): a 300 px block, so the frame's height shows that its script ran and reported the height
   { type: "assistant", timestamp: "2026-01-01T10:00:01Z", cwd: repo, entrypoint: "cli", message: { id: "m1", role: "assistant", model: "claude-test", content: [{ type: "text", text: "A demo of the form:\n\n```html\n<!DOCTYPE html>\n<html><body style=\"margin:0;font-family:sans-serif\">\n<div id=\"box\" style=\"height:300px;background:#E0A84E;display:grid;place-items:center\">Sign up</div>\n<script>document.getElementById('box').textContent += ' ✓'; addEventListener('securitypolicyviolation', e => parent.postMessage({ pvTest: 'chat-blocked:' + e.effectiveDirective + ':' + document.compatMode }, '*')); fetch('http://127.0.0.1:9/x').catch(() => {});</script>\n</body></html>\n```" }] } },
   use(2, "Edit", { file_path: `${repo}/signup/validate.ts`, old_string: "b", new_string: "B" }), res(2, "ok"),
@@ -141,6 +141,16 @@ try {
       const nb = await rect(".pv-sheet .pv-big");
       check(`${tag}: the Phone width shows the page 390 px wide`, Math.abs(nb.w - 390) <= 1, JSON.stringify(nb) + await ev(`document.querySelector('.pv-stage').className+' '+document.querySelectorAll('.pv-sheet').length`));
     } else check(`${tag}: no width switch on the phone`, !(await ev(`!!document.querySelector('.pv-sheet .k-seg')`)));
+    // zoom (#409): zooming out lays the page out wider and scales it back into the stage
+    for (let i = 0; i < 4; i++) await ev(`document.querySelector('.pv-sheet .pv-zb[aria-label="Zoom out"]').click()`);
+    await waitFor(`(()=>{const f=document.querySelector('.pv-sheet .pv-big');return Math.abs(f.offsetWidth-2*f.getBoundingClientRect().width)<=2})()`, 4000);
+    const zs = await rect(".pv-sheet .pv-stage"), zb = await rect(".pv-sheet .pv-big"), zw = await ev(`document.querySelector('.pv-sheet .pv-big').offsetWidth`);
+    check(`${tag}: zooming out to 50% lays the page out twice as wide and fits it in the stage`, await ev(`document.querySelector('.pv-sheet .pv-zl').textContent`) === "50%"
+      && Math.abs(zw - 2 * zb.w) <= 2 && zb.x >= zs.x - 1 && zb.r <= zs.r + 1, JSON.stringify({ zs, zb, zw }));
+    await shot(`${wide ? "pc" : "mob"}-${tag.split(" ")[1]}-preview-zoom`);
+    await ev(`document.querySelector('.pv-sheet .pv-zl').click()`);
+    await waitFor(`(()=>{const f=document.querySelector('.pv-sheet .pv-big');return Math.abs(f.offsetWidth-f.getBoundingClientRect().width)<=1})()`, 4000);
+    check(`${tag}: tapping the percentage goes back to 100%`, await ev(`document.querySelector('.pv-sheet .pv-zl').textContent`) === "100%" && Math.abs((await rect(".pv-sheet .pv-big")).w - await ev(`document.querySelector('.pv-sheet .pv-big').offsetWidth`)) <= 1);
     check(`${tag}: no sideways scroll with the preview open`, await noScroll());
     await shot(`${wide ? "pc" : "mob"}-${tag.split(" ")[1]}-preview-large`);
     await ev(`document.querySelector('.pv-sheet .k-sclose').click()`); await sleep(700);
@@ -220,6 +230,11 @@ try {
     check(`${tag}: the question is above the composer with large full-width options`, !!live && live.b <= crow.y + 1 && opt.w >= 340 && opt.h >= 44 && await ev(`document.querySelectorAll('.composer .ask .opt').length`) === 2 && !(await ev(`!!document.querySelector('.sessv .k-vsc .ask')`)), JSON.stringify({ live, opt, crow }));
     check(`${tag}: the composer reads "Or type another answer"`, await ev(`document.querySelector('.composer textarea').placeholder`) === "Or type another answer");
     check(`${tag}: no sideways scroll`, await noScroll());
+    // tables (#409): whole words in columns of a readable width, the table scrolls sideways inside the message
+    await ev(`document.querySelector('.sessv .md table')?.scrollIntoView({block:'center'})`); await sleep(300);
+    const tbl = await ev(`(()=>{const t=document.querySelector('.sessv .md table');if(!t)return null;const c=[...t.querySelectorAll('th,td')];return{min:Math.min(...c.map(e=>e.getBoundingClientRect().width)),name:t.querySelector('th').getBoundingClientRect().height,ox:getComputedStyle(t).overflowX}})()`);
+    check(`${tag}: a table keeps whole words and scrolls sideways instead of squeezing its columns`, !!tbl && tbl.min >= 80 && tbl.ox === "auto" && await noScroll(), JSON.stringify(tbl));
+    await shot(`mob-${scheme}-table`);
     await shot(`mob-${scheme}-chat`);
     await pvChecks(tag, false);
     await pvFileChecks(tag, false);

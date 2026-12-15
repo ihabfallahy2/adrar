@@ -30,6 +30,7 @@ function setAgentCatalog(list){AGENT_CATALOG=Array.isArray(list)?list:[];for(con
 const SVG=(d,w=2)=>`<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const ICON={
   plus:K.icons['plus'],
+  minus:K.icons['minus'],
   send:K.icons['arrow-up'],
   stop:K.icons['stop.fill'],
   down:K.icons['down'],
@@ -633,7 +634,14 @@ function pvSheet(o){
   const reload=el("button",{type:"button",class:"pv-rl","aria-label":tr("pv.reload"),title:tr("pv.reload"),html:ICON.refresh,onclick:()=>{stage.innerHTML=frame()}});
   const bar=el("div",{class:"pv-bar"});
   if(K.device.kind!=="phone"){const w=K.seg({items:[{id:"wide",label:tr("pv.wide")},{id:"phone",label:tr("pv.phone")}],selected:"wide",onChange:v=>stage.classList.toggle("narrow",v==="phone")});bar.append(w.el)}
-  bar.append(reload);
+  /* zoom (#409): the page is laid out at stage/zoom and scaled, so a page wider than a phone fits when zoomed out */
+  const ZS=[.25,.33,.5,.67,.75,.9,1,1.25,1.5,2];let zi=ZS.indexOf(1);
+  const zl=el("span",{class:"pv-zl","aria-live":"polite"});
+  const zoom=d=>{zi=Math.max(0,Math.min(ZS.length-1,zi+d));stage.style.setProperty("--pv-z",ZS[zi]);zl.textContent=Math.round(ZS[zi]*100)+"%";zo.disabled=zi===0;zp.disabled=zi===ZS.length-1};
+  const zo=el("button",{type:"button",class:"pv-rl pv-zb","aria-label":tr("pv.zoomOut"),title:tr("pv.zoomOut"),html:ICON.minus,onclick:()=>zoom(-1)});
+  const zp=el("button",{type:"button",class:"pv-rl pv-zb","aria-label":tr("pv.zoomIn"),title:tr("pv.zoomIn"),html:ICON.plus,onclick:()=>zoom(1)});
+  zl.addEventListener("click",()=>{zi=ZS.indexOf(1);zoom(0)});
+  bar.append(el("span",{class:"pv-zm"},zo,zl,zp),reload);zoom(0);
   if(o.url)bar.append(el("a",{class:"pv-rl pv-nt",href:o.url,target:"_blank",rel:"noopener noreferrer","aria-label":tr("pv.newtab"),title:tr("pv.newtab"),html:ICON.ext}));
   const s=K.sheet({title:o.name||tr("pv.title"),content:el("div",{class:"pv-wrap"},bar,stage),detents:["large"]});s.el.classList.add("pv-sheet");return s}
 /* the Preview chip of an .html file the agent wrote: asks the server for its /preview/ address */

@@ -153,9 +153,12 @@ h1,h2,h3,p{margin:0}
 .pv-rl{width:36px;height:36px;display:grid;place-items:center;border-radius:50%;background:var(--k-fill3);color:var(--k-label2)}
 .pv-rl svg{width:18px;height:18px;display:block}
 .pv-stage{flex:1;min-height:0;display:flex;justify-content:center;border-radius:12px;background:var(--k-fill3);overflow:hidden}
-.pv-big{display:block;width:100%;height:100%;border:0;background:#fff;color-scheme:light;transition:width .25s var(--k-ease)}
+.pv-big{display:block;flex:none;width:calc(100% / var(--pv-z,1));height:calc(100% / var(--pv-z,1));transform:scale(var(--pv-z,1));transform-origin:top center;border:0;background:#fff;color-scheme:light;transition:width .25s var(--k-ease)}
 .pv-stage.narrow{padding:10px 0}
-.pv-stage.narrow .pv-big{width:390px;max-width:100%;border-radius:10px;box-shadow:0 0 0 1px var(--k-sep)}
+.pv-stage.narrow .pv-big{width:calc(390px / var(--pv-z,1));max-width:calc(100% / var(--pv-z,1));border-radius:10px;box-shadow:0 0 0 1px var(--k-sep)}
+.pv-zm{display:flex;align-items:center;gap:2px}
+.pv-zb:disabled{opacity:.4}
+.pv-zl{min-width:48px;text-align:center;font-size:13px;font-weight:500;font-variant-numeric:tabular-nums;color:var(--k-label2);cursor:pointer}
 .pv-files{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 10px}
 .pv-file{display:inline-flex;align-items:center;gap:8px;min-height:44px;max-width:100%;padding:6px 14px 6px 10px;border-radius:14px;background:var(--k-fill3);color:var(--k-label);font-size:15px}
 .pv-file:disabled{opacity:.6}
@@ -171,7 +174,10 @@ html.dsk .pv-fi svg{width:15px;height:15px}
 html.dsk .pv-fn{font-size:12.5px}
 html.dsk .pv-fl{font-size:12px}
 html[data-k-device=pc] .k-sheet.k-dlg.pv-sheet{width:min(1280px,calc(100% - 64px));height:calc(100% - 64px);max-height:none}
-.md table{border-collapse:collapse;font-size:14px;line-height:19px;margin:2px 0 8px;display:block;overflow-x:auto;letter-spacing:-.15px}
+.md table{border-collapse:collapse;font-size:14px;line-height:19px;margin:2px 0 8px;display:block;max-width:100%;overflow-x:auto;letter-spacing:-.15px}
+/* on a phone a table keeps whole words and scrolls sideways rather than squeezing columns to a letter (#409) */
+html:not(.dsk) .md table{overflow-wrap:normal;word-break:normal}
+html:not(.dsk) .md :is(th,td){min-width:6em}
 .md th,.md td{border-bottom:.5px solid var(--k-sep);padding:5px 10px 5px 0;text-align:left;vertical-align:top}
 .md th{font-weight:600}
 .acts{display:none;gap:2px;margin:0 0 12px 2px}
