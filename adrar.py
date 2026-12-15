@@ -73,6 +73,7 @@ APP_NAME = env_name("ADRAR_APP_NAME", "adrar", r"[^\x00-\x1f<>]{1,40}")
 CLI_NAME = env_name("ADRAR_CLI_NAME", "adrar", r"[A-Za-z0-9][A-Za-z0-9._-]{0,40}")
 LIVE_SECONDS = 120
 MAX_TEXT = 4000
+MAX_MESSAGE = 60000   # an agent reply: long enough for an HTML demo block to keep its closing fence
 COOKIE_MAX_AGE = 30 * 24 * 3600   # 30 days, renewed each time the main page is served to a cookie-authenticated client
 COOKIE = env_name("ADRAR_COOKIE", "adrar", r"[A-Za-z0-9!#$%&'*+.^_`|~-]+")
 AGY_SAFE_MODE = "accept-edits"
@@ -537,7 +538,7 @@ def parse_claude(path):
                 for b in content or []:
                     bt = b.get("type")
                     if bt == "text" and b.get("text", "").strip():
-                        events.append({"k": "agent", "ts": ts, "text": clip(b["text"])})
+                        events.append({"k": "agent", "ts": ts, "text": clip(b["text"], MAX_MESSAGE)})
                     elif bt == "tool_use":
                         events.append({"k": "tool", "ts": ts, "name": b.get("name", "?"), "id": b.get("id"),
                                        "text": short_input(b.get("name"), b.get("input"))})
@@ -577,7 +578,7 @@ def parse_codex(path):
                     text = "\n".join(c.get("text", "") for c in p.get("content", [])
                                      if c.get("type") == "output_text")
                     if text.strip():
-                        events.append({"k": "agent", "ts": ts, "text": clip(text)})
+                        events.append({"k": "agent", "ts": ts, "text": clip(text, MAX_MESSAGE)})
                 elif pt in ("custom_tool_call", "function_call"):
                     raw = p.get("input") if pt == "custom_tool_call" else p.get("arguments")
                     events.append({"k": "tool", "ts": ts, "name": p.get("name", "?"),
@@ -796,7 +797,7 @@ def parse_agy(path):
             if step_type == 14 and msg:
                 events.append({"k": "user", "ts": "", "text": clip(msg, 20000)})
             elif step_type == 15 and msg:
-                events.append({"k": "agent", "ts": "", "text": clip(msg)})
+                events.append({"k": "agent", "ts": "", "text": clip(msg, MAX_MESSAGE)})
             if step_type >= 100 and fields:
                 extra = agy_tool_event(step_type, fields)
                 if extra:
