@@ -88,7 +88,7 @@ try {
 
   // ---- 1. navigation and empty state ----
   const navItems = await ev(`[...document.querySelectorAll('#top .tb-tab')].map(b=>b.dataset.tb)`);
-  check("top bar order: Agents, My work, Repositories, History, Automations", JSON.stringify(navItems) === JSON.stringify(["agents", "mywork", "repos", "hist", "automations"]), JSON.stringify(navItems));
+  check("top bar order: Agents, Pending, My work, Repositories, History, Automations", JSON.stringify(navItems) === JSON.stringify(["agents", "pending", "mywork", "repos", "hist", "automations"]), JSON.stringify(navItems));
   check("the Automations tab shows the Alt+A shortcut", /Alt\+A/.test(await ev(`document.querySelector('.tb-tab[data-tb=automations]').title`)));
   await ev(`document.body.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyA',key:'a',altKey:true,bubbles:true}))`);
   check("Alt+A opens the page", await waitFor(`document.querySelector('.pg-h h1')?.textContent==='Automations'`, 6000));
