@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.25.2 - 2026-12-15
+
+On a phone, chat tables stay readable and the large HTML preview can zoom out to show a wide page whole.
+
+### Mobile: readable chat tables, zoom in the large preview (#409)
+- Chat tables on a phone keep whole words, give each column a minimum width and scroll sideways inside the message.
+- The large preview of an HTML block or file has − / + zoom buttons; tapping the percentage goes back to 100%. Zooming out lays the page out wider and scales it into the screen, so a page wider than the phone shows whole.
+- Why: the chat's break-anywhere wrapping squeezed table columns to one letter per line, and pages wider than the phone were cut off on the right with no way to see the rest.
+
 ## 0.25.1 - 2026-12-14
 
 On a phone, the History tab's new-chat button no longer floats over a chat opened from History.
