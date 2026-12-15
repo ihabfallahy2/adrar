@@ -328,7 +328,7 @@ K.onVisibility(v=>{schedule();adrarEmit("visibility",v);emitAgents(lastTerms)});
 
 let cache=null,lastErr="";
 async function refresh(){const d=await api("/api/sessions");cache=d;setAgentCatalog(d.agents);emitAgents(d.terminals);dskPaint();ctxCur&&ctxCur.repaint&&ctxCur.repaint();hmShow();topPaint();
-  const n=d.terminals.filter(wants).length;
+  const n=pnCount(d);pnExpire(d);
   appBar.badge("home",n?String(n):"");
   document.title=(n?`(${n}) `:"")+APP;return d}
 
@@ -2112,15 +2112,6 @@ function hmCard(t,kind){
     el("span",{class:"hm-main"},el("span",{class:"hm-ct"},el("span",{class:"hm-rt",title},title),wait?el("span",{class:"hm-tag"},tr("si.waiting")):null,auto),sub),
     wait?el("button",{class:"hm-reply",type:"button",onclick:e=>{e.stopPropagation();go()}},tr("hm.reply")):null);
   return r}
-/* a pending decision: what the agent suggests, with Now (open the session), Later and Dismiss */
-function pendCard(it){const t=it.t,later=it.state==="later",title=trName(t);
-  const btn=(cls,key,fn)=>el("button",{class:cls,type:"button","data-pend":key,onclick:e=>{e.stopPropagation();fn()}},tr("pd."+key));
-  return el("div",{class:"hm-cd hm-wait hm-pend","data-pend-of":t.name,role:"button",tabindex:"0",onclick:e=>{if(e.target.closest("a,button"))return;openTerm(t)},
-      onkeydown:e=>{if((e.key==="Enter"||e.key===" ")&&e.target===e.currentTarget){e.preventDefault();openTerm(t)}}},
-    el("span",{class:"hm-st"},K.stateIcon("waiting",{size:44})),
-    el("span",{class:"hm-main"},el("span",{class:"hm-ct"},el("span",{class:"hm-rt",title},title),el("span",{class:"hm-tag"},tr("pd.tag"))),
-      it.text?el("span",{class:"hm-line"},it.text):null),
-    el("span",{class:"hm-pa"},btn("hm-reply","now",()=>openTerm(t)),later?null:btn("hm-pb","later",()=>pendSet(it,"later")),btn("hm-pb","dismiss",()=>pendSet(it,it.manual?null:"off"))))}
 function hmChecks(g){if(!g||!g.available)return null;
   const pr=g.pr;let st="",txt="";
   if(pr){const c=pr.checks||{};st=c.failed?"bad":c.pending?"pend":(c.passed?"ok":"");txt="#"+pr.number+(pr.draft?" · "+tr("hm.draft"):"")}
@@ -2155,15 +2146,14 @@ function hmItem(it,kind){
 function hmEmpty(){return el("aside",{class:"hm-sec hm-empty"},el("div",{class:"hm-sh"},el("h2",{},tr("hm.emptyh"))),
   el("div",{class:"hm-ec"},K.stateIcon("free.empty",{size:72}),el("span",{class:"hm-tf","aria-hidden":"true"},"ⴰ"),el("span",{class:"hm-et"},tr("hm.idle")),el("span",{class:"hm-ed"},tr("hm.empty.t"))))}
 function hmPaint(){const E=HM.els;if(!E||!cache||!hmShown())return;
-  const d=cache,att=d.terminals.filter(wants),pend=pendItems(d),pnow=pend.filter(x=>x.state==="open"),plater=pend.filter(x=>x.state==="later"),run=d.terminals.filter(t=>!wants(t)&&(t.working||bgRun(t.bg)>0));
+  const d=cache,att=d.terminals.filter(wants),pend=pendItems(d),pnow=pend.filter(x=>x.state==="open"),run=d.terminals.filter(t=>!wants(t)&&(t.working||bgRun(t.bg)>0));
   const recent=d.sessions.filter(s=>s.kind==="interactive").slice(0,8);
   const key=JSON.stringify([hmGreet(),hmStatus(),att.map(t=>[t.name,trName(t),agentSummary(t).text,t.automation]),run.map(t=>[t.name,trName(t),agentSummary(t).text,bgDur(t.created),t.automation]),
     HM.proj,recent.map(s=>[s.id,s.title,ago(s.mtime),s.live]),pend.map(x=>[x.t.name,trName(x.t),x.text,x.state])]);
   if(key===HM.key)return;HM.key=key;
   E.head.querySelector("h1").textContent=hmGreet();E.head.querySelector("p").textContent=hmStatus();
   const out=[];
-  if(att.length||pnow.length)out.push(hmSec(tr("hm.attn"),el("div",{class:"hm-rows hm-cards"},...att.map(t=>hmCard(t,"wait")),...pnow.map(pendCard)),"hm-attn"));
-  if(plater.length)out.push(hmSec(tr("pd.later"),el("div",{class:"hm-rows hm-cards"},...plater.map(pendCard)),"hm-later",{n:plater.length}));
+  if(att.length||pnow.length)out.push(hmSec(tr("hm.attn"),el("div",{class:"hm-rows hm-cards"},...att.map(t=>hmCard(t,"wait")),pnow.length?pnNote(pnow.length):null),"hm-attn"));
   if(run.length)out.push(hmSec(tr("hm.run"),el("div",{class:"hm-rows hm-cards hm-runs"},...run.map(t=>hmCard(t,"run"))),"hm-runsec"));
   const pj=HM.proj?.projects||[];
   const proj=hmSec(tr("hm.proj"),pj.length?el("div",{class:"hm-grid hm-pg"},...pj.map(hmProject)):el("p",{class:"hm-mut"},...(HM.proj?[tr("hm.noproj")]:[el("span",{class:"ld"},K.stateIcon("loading.data",{size:14}),tr("loading"))])),"hm-projsec");
@@ -2181,8 +2171,8 @@ function dskGroup(sec){const n=Math.round((()=>{const a=new Date();a.setHours(0,
 /* Barra lateral: preferencias locales en localStorage (adrar.sb*) y las compartidas (nombres, fijadas, ocultas) en el servidor (/api/sidebar). */
 const SB_AGENTS=["claude","codex","gemini"];
 const sbPrefs=()=>(cache&&cache.sidebar)||{names:{},pinned:[],hidden:[]};
-function sbSave(patch){const cur=sbPrefs();if(cache)cache.sidebar=Object.assign(cur,patch);dskKey="";dskPaint();ROOT.hist.render(cache,true);HM.key="";hmPaint();
-  return api("/api/sidebar",patch).then(r=>{if(cache)cache.sidebar=r;dskKey="";dskPaint();ROOT.hist.render(cache,true);HM.key="";hmPaint()}).catch(e=>toast(e.message,true))}
+function sbSave(patch){const cur=sbPrefs();if(cache)cache.sidebar=Object.assign(cur,patch);dskKey="";dskPaint();ROOT.hist.render(cache,true);HM.key="";hmPaint();topPaint();PN.paint&&PN.paint();
+  return api("/api/sidebar",patch).then(r=>{if(cache)cache.sidebar=r;dskKey="";dskPaint();ROOT.hist.render(cache,true);HM.key="";hmPaint();topPaint();PN.paint&&PN.paint()}).catch(e=>toast(e.message,true))}
 /* Decisions the agent leaves for you (Home): an idle agent that ends its turn with a suggested next step (the ghost text of its
    input box), or a session you marked by hand. state: open (Needs your attention), later (Later) or off (dismissed: a different
    suggestion in the same terminal shows again). The automatic detection is a setting; marks made by hand always show. */
@@ -2200,6 +2190,23 @@ const pendSet=(it,state)=>{const m=Object.assign({},pendMap());
   return sbSave({pending:m})};
 const pendMark=t=>{const m=pendMap(),on=m[t.name]&&m[t.name].manual&&m[t.name].state!=="off";
   return pendSet({t,text:(t.live&&t.live.suggestion)||"",manual:true},on?null:"open")};
+/* Pending (#419): the count shown in the top bar, Home and the tab title is blocked agents plus open decisions (Later is not counted).
+   The first time this browser saw each suggestion gives its age; an automatic one left open for a day moves to Later by itself. */
+const PN_DAY=864e5,pnKey=it=>it.t.name+"\n"+(it.text||"");
+const pnCount=d=>d.terminals.filter(wants).length+pendItems(d).filter(x=>x.state==="open").length;
+function pnAges(items){const old=store.get("pendSeen",{})||{},m={},now=Date.now();
+  for(const it of items){const k=pnKey(it);m[k]=typeof old[k]==="number"?old[k]:now}
+  const a=Object.keys(m),b=Object.keys(old);if(a.length!==b.length||a.some(k=>!(k in old)))store.set("pendSeen",m);
+  return m}
+let pnExpBusy=false;
+function pnExpire(d){if(pnExpBusy||!d.sidebar)return;const its=pendItems(d),seen=pnAges(its),now=Date.now();
+  const old=its.filter(it=>!it.manual&&it.state==="open"&&now-seen[pnKey(it)]>PN_DAY);if(!old.length)return;
+  const m=Object.assign({},pendMap());for(const it of old)m[it.t.name]={state:"later",text:it.text||"",manual:false};
+  pnExpBusy=true;sbSave({pending:m}).finally(()=>{pnExpBusy=false})}
+/* Home: one line with the waiting symbol and how many decisions wait; it opens Pending */
+const pnNote=n=>el("button",{class:"hm-pnote",type:"button",onclick:()=>pgOpen("pending")},
+  el("span",{class:"hm-pni"},K.stateIcon("waiting",{size:28}),el("span",{class:"hm-pnn"},String(n))),el("span",{class:"hm-pnt"},tr("pn.home",{n})),
+  el("span",{class:"hm-pnc","aria-hidden":"true",html:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>'}));
 const sbToggle=(key,id)=>{const l=sbPrefs()[key];return l.includes(id)?l.filter(x=>x!==id):[id,...l]};
 const sbSeen=()=>store.get("seen",null);
 function sbRename(s){
@@ -2369,7 +2376,7 @@ function navStep(d){const i=NAV.i+d;if(i<0||i>=NAV.h.length)return;NAV.i=i;navBt
 
 /* ---------- Páginas del área principal (PC): Mi trabajo, Repositorios y la página de un repositorio ---------- */
 const PG={work:null,wt:0,wseg:"prs",wrepo:"",wsel:"",wif:store.get("wkIssues","all")};
-const pgTitle=(page,repo)=>page==="settings"?tr("set.title"):page==="mywork"?tr("nav.mywork"):page==="automations"?tr("nav.auto"):page==="repos"?tr("nav.repos"):(((SB.proj&&SB.proj.projects)||[]).find(p=>p.cwd===repo)||{}).name||base(repo||"");
+const pgTitle=(page,repo)=>page==="settings"?tr("set.title"):page==="mywork"?tr("nav.mywork"):page==="pending"?tr("nav.pending"):page==="automations"?tr("nav.auto"):page==="repos"?tr("nav.repos"):(((SB.proj&&SB.proj.projects)||[]).find(p=>p.cwd===repo)||{}).name||base(repo||"");
 function pgOpen(page,repo){repo=repo||null;const c=topOf(tab);
   if(c&&c.kind==="page"&&c.page===page&&(c.repo||null)===repo)return;
   if(tab!=="home")showTab("home");replacing();
@@ -2379,7 +2386,7 @@ function PageView(ent,page,repo){
   const body=el("div",{class:"pg-in cx-body"});
   ent.sc.append(el("div",{class:"pg-wrap"},body));
   navTitle(ent,pgTitle(page,repo),"");
-  const P=(page==="settings"?window.AdrarSettings.PgSettings:page==="mywork"?PgWork:page==="automations"?PgAuto:page==="repos"?PgRepos:PgRepo)(body,ent,repo);
+  const P=(page==="settings"?window.AdrarSettings.PgSettings:page==="mywork"?PgWork:page==="pending"?PgPend:page==="automations"?PgAuto:page==="repos"?PgRepos:PgRepo)(body,ent,repo);
   ctl.tick=guarded(()=>P.tick());ctl.destroy=()=>P.destroy&&P.destroy();
   return ctl}
 const pgSkel=()=>el("div",{class:"k-skel",style:"height:56px;border-radius:12px;margin:8px 0"});
@@ -2441,6 +2448,55 @@ function PgWork(body,ent){
   return{tick:async()=>{const n=Date.now();
     if(n-PG.wt>(PG.work&&PG.work.loading?2500:60000)){PG.wt=n;try{PG.work=await api("/api/mywork")}catch{}}
     paint()}}}
+/* Pendientes (#419): la bandeja de todo lo que espera al usuario, agrupada por causa: bloqueados (esperan respuesta o permiso),
+   decisiones (siguiente paso sugerido), marcados a mano y Más tarde. Filas compactas; teclado: j/k mover, Intro o n ahora, l más tarde, d descartar. */
+const PN={paint:null};
+function PgPend(body,ent){
+  let key="",sel=store.get("pnSel","");
+  if(ent&&ent.el)ent.el.classList.add("pg-pending");
+  body.classList.add("pg-pn");
+  const rows=()=>[...body.querySelectorAll(".pn-row")];
+  const act=(r,what)=>{if(!r)return;const it=r._it;
+    if(what==="now")openTerm(it.t||it);else if(it.t&&what==="later"&&it.state!=="later")pendSet(it,"later");else if(it.t&&what==="dismiss")pendSet(it,it.manual?null:"off")};
+  const focus=r=>{if(!r)return;sel=r.dataset.k;store.set("pnSel",sel);rows().forEach(x=>x.classList.toggle("sel",x===r));r.focus({preventScroll:true});r.scrollIntoView({block:"nearest"})};
+  const dismissAll=its=>{const m=Object.assign({},pendMap());for(const it of its){if(it.manual)delete m[it.t.name];else m[it.t.name]={state:"off",text:it.text||"",manual:false}}
+    sbSave({pending:m});toast(tr("pn.dismissed",{n:its.length}))};
+  const paint=()=>{const d=cache;if(!d)return;
+    const att=d.terminals.filter(wants),pend=pendItems(d),seen=pnAges(pend);
+    const dec=pend.filter(x=>x.state==="open"&&!x.manual),mk=pend.filter(x=>x.state==="open"&&x.manual),lat=pend.filter(x=>x.state==="later");
+    const k=JSON.stringify([att.map(t=>[t.name,trName(t),agentSummary(t).text,t.cwd]),pend.map(x=>[x.t.name,trName(x.t),x.text,x.state,x.t.cwd]),Math.floor(Date.now()/6e4)]);
+    if(k===key)return;key=k;
+    const age=it=>{const s=seen[pnKey(it)];return s?ago(Math.floor(s/1000)):""};
+    const btn=(cls,what,r,label)=>el("button",{class:cls,type:"button","data-pend":what,tabindex:"-1",onclick:e=>{e.stopPropagation();act(r(),what)}},label||tr("pd."+what));
+    const row=(o)=>{let r;const ref=()=>r;
+      r=hmRow({cls:"pn-row",lead:"",title:o.title,onclick:()=>act(r,"now"),
+        meta:[K.chip(base(o.t.cwd||"")||"–",{icon:K.icons.folder,title:short(o.t.cwd||"")}),o.age?el("span",{},o.age):null].filter(Boolean),
+        line:o.text?el("span",{class:"hm-line"},o.text):null,
+        actions:o.blocked?[btn("hm-reply","now",ref,tr("hm.reply"))]:[btn("hm-reply","now",ref),o.it.state==="later"?null:btn("hm-pb","later",ref),btn("hm-pb","dismiss",ref)].filter(Boolean)});
+      r._it=o.it;r.dataset.k=o.k;r.dataset.pendOf=o.t.name;r.querySelector(".hm-lead").append(K.stateIcon(o.blocked?"waiting":"rest",{size:24}));
+      if(o.blocked)r.classList.add("blk");
+      return r};
+    const grp=(id,title,list,o={})=>list.length?el("section",{class:"pn-sec pn-"+id},el("div",{class:"pn-sh"},el("h2",{},title),el("span",{class:"hm-n"},String(list.length)),
+      o.all?el("button",{class:"pn-all",type:"button",onclick:()=>dismissAll(o.all)},tr("pn.dismissall")):null),el("div",{class:"pn-list"},...list)):null;
+    const its=x=>({t:x.t,it:x,k:"p:"+x.t.name,title:trName(x.t),text:x.text,age:age(x)});
+    const secs=[grp("blocked",tr("pn.g.blocked"),att.map(t=>row({t,it:t,k:"b:"+t.name,title:trName(t),text:agentSummary(t).text,blocked:true}))),
+      grp("decide",tr("pn.g.decide"),dec.map(x=>row(its(x))),{all:dec}),grp("marked",tr("pn.g.marked"),mk.map(x=>row(its(x)))),
+      grp("later",tr("pn.g.later"),lat.map(x=>row(its(x))),{all:lat})].filter(Boolean);
+    const had=body.contains(document.activeElement)&&document.activeElement.classList.contains("pn-row");
+    body.replaceChildren(el("div",{class:"wk-head"},el("h1",{},tr("nav.pending")),el("p",{class:"wk-lead"},tr("pn.lead"))),
+      ...(secs.length?[...secs,dsk?el("p",{class:"pn-keys hm-mut"},tr("pn.keys")):null].filter(Boolean):[el("div",{class:"pn-empty"},K.stateIcon("free.empty",{size:56}),el("p",{class:"hm-mut"},tr("pn.none")))]));
+    const rs=rows(),cur=rs.find(x=>x.dataset.k===sel);rs.forEach(x=>x.classList.toggle("sel",x===cur));if(had)focus(cur||rs[0])};
+  const onKey=e=>{if(e.defaultPrevented||e.ctrlKey||e.metaKey||e.altKey||!body.isConnected||!body.offsetParent)return;
+    if(e.target.closest&&e.target.closest("input,textarea,select,[contenteditable],.xterm,.k-sheet,.sp"))return;
+    const rs=rows();if(!rs.length)return;const i=rs.findIndex(x=>x.dataset.k===sel),cur=rs[i];
+    if(e.key==="j"||e.key==="ArrowDown"){e.preventDefault();focus(rs[Math.min(rs.length-1,i+1)])}
+    else if(e.key==="k"||e.key==="ArrowUp"){e.preventDefault();focus(rs[Math.max(0,i<0?0:i-1)])}
+    else if(cur&&(e.key==="n"||(e.key==="Enter"&&e.target===document.body))){e.preventDefault();act(cur,"now")}
+    else if(cur&&e.key==="l"){e.preventDefault();focus(rs[i+1]||rs[i-1]);act(cur,"later")}
+    else if(cur&&e.key==="d"){e.preventDefault();focus(rs[i+1]||rs[i-1]);act(cur,"dismiss")}};
+  document.addEventListener("keydown",onKey);
+  const mine=()=>{key="";paint()};PN.paint=mine;paint();
+  return{tick:()=>paint(),destroy:()=>{document.removeEventListener("keydown",onKey);if(PN.paint===mine)PN.paint=null}}}
 /* Repositorios: los repositorios locales (con sus árboles de trabajo) y, con GitHub activo, su dirección y PR abiertos; tarjetas en PC y tableta, filas con inicial en el móvil */
 const pgSearchBox=(ph,onInput,onEnter)=>{const inp=el("input",{class:"pg-q",type:"search",placeholder:ph,"aria-label":ph,maxlength:"200",autocomplete:"off",spellcheck:"false",oninput:()=>onInput&&onInput(inp.value),
     onkeydown:e=>{if(onEnter&&e.key==="Enter"&&!e.isComposing){e.preventDefault();onEnter(inp.value.trim())}}});
@@ -2559,7 +2615,7 @@ function sbSearch(){
   const run=fn=>()=>{sh&&sh.close();setTimeout(fn,30)};
   function build(){const q=inp.value.trim().toLowerCase(),hit=(...a)=>!q||a.join(" ").toLowerCase().includes(q),p=sbPrefs();
     const groups=[],cap=a=>a.slice(0,q?8:5);
-    groups.push([tr("sp.pages"),[[tr("set.title"),"",K.icons.gear,()=>pgOpen("settings")],[tr("kb.title"),"",window.AdrarSettings.keysIcon,()=>window.AdrarSettings.shortcutsToggle(true)],[tr("d.home"),"",K.icons.home,()=>hmGo()],[tr("nav.mywork"),"",IC_WORK,()=>pgOpen("mywork")],[tr("nav.auto"),"",IC_BOLT,()=>pgOpen("automations")],[tr("nav.repos"),"",IC_REPOS,()=>pgOpen("repos")]].filter(x=>hit(x[0]))]);
+    groups.push([tr("sp.pages"),[[tr("set.title"),"",K.icons.gear,()=>pgOpen("settings")],[tr("kb.title"),"",window.AdrarSettings.keysIcon,()=>window.AdrarSettings.shortcutsToggle(true)],[tr("d.home"),"",K.icons.home,()=>hmGo()],[tr("nav.pending"),"",K.icons.inbox||IC_WORK,()=>pgOpen("pending")],[tr("nav.mywork"),"",IC_WORK,()=>pgOpen("mywork")],[tr("nav.auto"),"",IC_BOLT,()=>pgOpen("automations")],[tr("nav.repos"),"",IC_REPOS,()=>pgOpen("repos")]].filter(x=>hit(x[0]))]);
     groups.push([tr("sb.sessions"),cap([...(cache?cache.terminals:[]).filter(t=>hit(trName(t),t.cwd,agentLabel(t.agent))).map(t=>[trName(t),base(t.cwd),MARK[t.agent]||MARK.claude,()=>openTerm(t)]),
       ...(cache?cache.sessions:[]).filter(s=>!s.term&&(p.hidden.indexOf(s.id)<0)&&hit(p.names[s.id]||srv(s.title),s.cwd,s.project,s.preview)).map(s=>[p.names[s.id]||srv(s.title),s.project||base(s.cwd),MARK[s.agent]||MARK.claude,()=>openAny(s)])])]);
     groups.push([tr("hm.proj"),cap(((SB.proj&&SB.proj.projects)||[]).filter(x=>hit(x.name,x.cwd,x.repo||"")).map(x=>[x.name,x.repo||short(x.cwd),K.icons.folder,()=>pgOpen("repo",x.cwd)]))]);
@@ -2599,6 +2655,7 @@ document.addEventListener("keydown",e=>{if(!dsk||e.defaultPrevented||e.isComposi
   const mod=e.ctrlKey||e.metaKey,k=e.code;
   if(e.altKey&&!mod&&!e.shiftKey&&k==="KeyN"){e.preventDefault();document.activeElement?.blur?.();openLaunch()}
   else if(e.altKey&&!mod&&!e.shiftKey&&k==="KeyH"){e.preventDefault();document.activeElement?.blur?.();hmGo()}
+  else if(e.altKey&&!mod&&!e.shiftKey&&k==="KeyP"){e.preventDefault();document.activeElement?.blur?.();pgOpen("pending")}
   else if(e.altKey&&!mod&&!e.shiftKey&&k==="KeyM"){e.preventDefault();document.activeElement?.blur?.();pgOpen("mywork")}
   else if(e.altKey&&!mod&&!e.shiftKey&&k==="KeyA"){e.preventDefault();document.activeElement?.blur?.();pgOpen("automations")}
   else if(e.altKey&&!mod&&!e.shiftKey&&k==="KeyR"){e.preventDefault();document.activeElement?.blur?.();pgOpen("repos")}
@@ -2613,17 +2670,17 @@ DSK_MQ.addEventListener("change",dskSync);K.onDevice&&K.onDevice(dskSync);
 /* ---------- Top bar (design boards): the symbol breathes while anything works, wordmark, section tabs, settings, live counters ----------
    Same bar on every screen size. On phones it sits above the root screens (hidden inside a chat) and the tabs scroll sideways. */
 const TB={els:null};
-const TB_TABS=[["agents","tab.agents"],["mywork","nav.mywork"],["repos","nav.repos"],["hist","tab.history"],["automations","nav.auto"]];
+const TB_TABS=[["agents","tab.agents"],["pending","nav.pending"],["mywork","nav.mywork"],["repos","nav.repos"],["hist","tab.history"],["automations","nav.auto"]];
 function topGo(id){
   if(id==="agents"){if(dsk)hmGo();else{if(tab!=="home")showTab("home");popToRoot("home")}}
   else if(id==="hist"){if(tab!=="hist")showTab("hist");else popToRoot("hist")}
   else pgOpen(id==="automations"?"automations":id)}
 function topBuild(){
   const logo=K.stateIcon("rest",{size:26});logo.classList.add("tb-logo");logo.removeAttribute("role");logo.setAttribute("aria-hidden","true");
-  const keys={agents:"Alt+H",mywork:"Alt+M",repos:"Alt+R",automations:"Alt+A"};
-  const nav=el("nav",{class:"tb-tabs","aria-label":tr("tb.sections")},...TB_TABS.map(([id,k])=>el("button",{class:"tb-tab",type:"button","data-tb":id,title:keys[id]?tr(k)+" ("+keys[id]+")":null,onclick:()=>topGo(id)},tr(k))));
+  const keys={agents:"Alt+H",pending:"Alt+P",mywork:"Alt+M",repos:"Alt+R",automations:"Alt+A"};
+  const nav=el("nav",{class:"tb-tabs","aria-label":tr("tb.sections")},...TB_TABS.map(([id,k])=>el("button",{class:"tb-tab",type:"button","data-tb":id,title:keys[id]?tr(k)+" ("+keys[id]+")":null,onclick:()=>topGo(id)},tr(k),id==="pending"?el("span",{class:"tb-n",hidden:true}):null)));
   const gear=el("button",{class:"tb-gear",type:"button","aria-label":tr("set.title"),title:tr("set.title")+" ("+(isMac?"⌘,":"Ctrl+,")+")",html:K.icons.gear,onclick:()=>pgOpen("settings")});
-  const cw=el("span",{class:"tb-c",hidden:true},K.stateIcon("working",{size:14}),el("span",{})),ca=el("span",{class:"tb-c",hidden:true},K.stateIcon("waiting",{size:14}),el("span",{}));
+  const cw=el("span",{class:"tb-c",hidden:true},K.stateIcon("working",{size:14}),el("span",{})),ca=el("button",{class:"tb-c tb-ca",type:"button",hidden:true,onclick:()=>pgOpen("pending")},K.stateIcon("waiting",{size:14}),el("span",{}));
   const cs=el("span",{class:"tb-cs",role:"status"},cw,ca);
   const top=el("header",{id:"top",class:"tb"},el("div",{class:"tb-in"},el("div",{class:"tb-brand"},logo,el("span",{class:"tb-word"},APP)),nav,el("div",{class:"tb-r"},cs,gear)));
   document.body.prepend(top);TB.els={top,logo,nav,gear,cw,ca,cs};
@@ -2634,12 +2691,14 @@ function topPaint(){const E=TB.els;if(!E||!cache)return;const ts=cache.terminals
   E.logo.setState(w?"working":"rest");
   E.cw.hidden=!w;E.ca.hidden=!a;E.cs.hidden=!w&&!a;
   if(w)E.cw.lastChild.textContent=tr("c.working",{n:w});
-  if(a)E.ca.lastChild.textContent=tr("tb.waiting",{n:a})}
+  if(a)E.ca.lastChild.textContent=tr("tb.waiting",{n:a});
+  const n=pnCount(cache),b=E.nav.querySelector(".tb-n");
+  if(b){b.hidden=!n;b.textContent=n>99?"99+":String(n);b.classList.toggle("urg",!!a);b.parentNode.setAttribute("aria-label",tr("nav.pending")+(n?" · "+tr("pn.count",{n}):""))}}
 function topMark(){const E=TB.els;if(!E)return;const c=topOf(tab);
-  const id=c&&c.kind==="page"?(c.page==="mywork"||c.page==="automations"?c.page:c.page==="settings"?"":"repos"):tab==="hist"?"hist":"agents";
+  const id=c&&c.kind==="page"?(c.page==="mywork"||c.page==="pending"||c.page==="automations"?c.page:c.page==="settings"?"":"repos"):tab==="hist"?"hist":"agents";
   E.nav.querySelectorAll(".tb-tab").forEach(b=>{const on=b.dataset.tb===id;b.classList.toggle("on",on);if(on)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});
   const gs=!!c&&c.kind==="page"&&c.page==="settings";E.gear.classList.toggle("on",gs);if(gs)E.gear.setAttribute("aria-current","page");else E.gear.removeAttribute("aria-current");
-  const R=document.documentElement,show=dsk||((!T[tab].views.length||(!!c&&c.kind==="page"&&["mywork","repos","automations","settings"].includes(c.page)&&T[tab].views.length===1))&&!R.classList.contains("kb"));
+  const R=document.documentElement,show=dsk||((!T[tab].views.length||(!!c&&c.kind==="page"&&["mywork","pending","repos","automations","settings"].includes(c.page)&&T[tab].views.length===1))&&!R.classList.contains("kb"));
   R.classList.toggle("in-chat",dsk&&!!c&&(c.kind==="term"||c.kind==="sess"));
   E.top.hidden=!show;R.classList.toggle("tb-on",show&&!dsk);R.style.setProperty("--tb-h",(show?E.top.offsetHeight:0)+"px");
   const on=E.nav.querySelector(".on");if(on&&!dsk)on.scrollIntoView({inline:"nearest",block:"nearest"})}
@@ -2654,7 +2713,7 @@ topBuild();
 dskSync();
 if(!dsk)phoneHome();
 if(start.tab==="hist"&&!dsk)showTab("hist");
-for(const s of (start.v||[]).slice(0,4)){if(s.t==="term"&&s.name)openTerm({name:s.name,agent:s.agent});else if(s.t==="sess"&&s.id)openSess(s.id);else if(s.t==="page"&&dsk&&/^(mywork|automations|repos|repo|settings)$/.test(s.page||""))pgOpen(s.page,typeof s.repo==="string"?s.repo:null)}
+for(const s of (start.v||[]).slice(0,4)){if(s.t==="term"&&s.name)openTerm({name:s.name,agent:s.agent});else if(s.t==="sess"&&s.id)openSess(s.id);else if(s.t==="page"&&dsk&&/^(mywork|pending|automations|repos|repo|settings)$/.test(s.page||""))pgOpen(s.page,typeof s.repo==="string"?s.repo:null)}
 after();
 requestAnimationFrame(()=>requestAnimationFrame(()=>document.documentElement.classList.remove("boot")));
 welcomeInit();

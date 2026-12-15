@@ -103,7 +103,7 @@
   const refreshAgents = () => api("/api/agents").then(d => { if (typeof setAgentCatalog === "function") setAgentCatalog(d.agents); return d.agents; }).catch(() => AGENT_CATALOG);
 
   /* Shortcut rows: shared by the floating window. */
-  const shortcutRows = () => [[tr("d.home"), "Alt H"], [tr("nav.mywork"), "Alt M"], [tr("nav.auto"), "Alt A"], [tr("nav.repos"), "Alt R"], [tr("newchat"), "Alt N"], [tr("search"), "Ctrl/Cmd K"],
+  const shortcutRows = () => [[tr("d.home"), "Alt H"], [tr("nav.pending"), "Alt P"], [tr("nav.mywork"), "Alt M"], [tr("nav.auto"), "Alt A"], [tr("nav.repos"), "Alt R"], [tr("newchat"), "Alt N"], [tr("search"), "Ctrl/Cmd K"],
     [tr("d.sidebar"), "Ctrl/Cmd B"], [tr("d.ctxpanel2"), "Ctrl/Cmd ."], [tr("kb.settings"), "Ctrl/Cmd ,"], [tr("kb.help"), "? · Ctrl/Cmd /"], [tr("d.closedlg"), "Esc"]];
 
   function categories() {
