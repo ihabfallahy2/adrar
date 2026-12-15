@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.27.1 - 2026-12-15
+
+The large HTML preview zooms with a pinch.
+
+### Preview: pinch to zoom in the large HTML preview (#420)
+- Pinch with two fingers on the large preview of an HTML block or file to zoom out or in; one finger still scrolls and taps the page. The − / + buttons stay.
+- To report pinches, the previewed page gets a small script at its end (in the chat block's preview, and in HTML files served under /preview/). adrar accepts its messages only from the open preview and keeps the zoom between 25% and 200%.
+- Why: the preview runs sandboxed, so its touches never reach adrar and a pinch could not zoom it.
+
 ## 0.27.0 - 2026-12-15
 
 Decisions no longer fill Home: they have their own Pending tab, and Home shows how many are waiting.
