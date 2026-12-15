@@ -113,9 +113,9 @@ try {
   // the sidebar retries a failed PR map only after 30 s: wait past one retry, and say why if it never came
   const prReady = await waitFor(`!!SB.pr&&!SB.pr.loading&&document.querySelector('.d-pr.open')&&document.querySelector('.d-pr.merged')`, 40000); await sleep(400);
   check("PR map loaded in the sidebar", prReady, prReady ? "" : await ev(`JSON.stringify({pr:SB.pr,proj:!!SB.proj,github:SB.proj&&SB.proj.github,rt:SB.rt,now:Date.now()})`) + " " + errs.join(" | "));
-  check("top bar tabs: Agents, My work, Repositories, History, Automations", await ev(`[...document.querySelectorAll('#top .tb-tabs .tb-tab')].map(e=>e.textContent).join()`) === "Agents,My work,Repositories,History,Automations");
+  check("top bar tabs: Agents, Pending, My work, Repositories, History, Automations", await ev(`[...document.querySelectorAll('#top .tb-tabs .tb-tab')].map(e=>e.firstChild.textContent).join()`) === "Agents,Pending,My work,Repositories,History,Automations");
   check("the sidebar keeps only the session list (no nav items, no Settings entry)", await ev(`!document.querySelector('#dsk-side .d-nav,#dsk-side .d-ni,#dsk-side .d-set,#dsk-side .d-foot')&&!!document.querySelector('#top .tb-gear')`));
-  check("nav shortcuts", await ev(`[...document.querySelectorAll('#top .tb-tab')].map(e=>(/\\(([^)]+)\\)/.exec(e.title)||[])[1]||"").join()`) === "Alt+H,Alt+M,Alt+R,,Alt+A");
+  check("nav shortcuts", await ev(`[...document.querySelectorAll('#top .tb-tab')].map(e=>(/\\(([^)]+)\\)/.exec(e.title)||[])[1]||"").join()`) === "Alt+H,Alt+P,Alt+M,Alt+R,,Alt+A");
   check("Home has no right-hand panel", await ev(`document.documentElement.classList.contains('ctx-idle') && getComputedStyle(document.querySelector('#dsk-ctx')).display === 'none' && getComputedStyle(document.querySelector('.d-fab-ctx')).display === 'none'`));
   // the sidebar only shows beside an open chat (#233): force it on while the tree geometry is measured on Home
   await ev(`document.head.append(Object.assign(document.createElement("style"),{id:"force-side",textContent:"html.dsk #dsk-side{display:flex!important}"}))`);
@@ -261,7 +261,7 @@ try {
   // light, Spanish
   await load("es", false);
   await waitFor(`!!SB.pr&&!SB.pr.loading&&document.querySelector('.d-pr.open')&&document.querySelector('.d-pr.merged')`, 25000); await sleep(300);
-  check("Spanish labels", await ev(`[...document.querySelectorAll('#top .tb-tab')].map(e=>e.textContent).join()`) === "Agentes,Mi trabajo,Repositorios,Historial,Automatizaciones" && await ev(`document.querySelector('.d-sech').textContent`) === "Sesiones");
+  check("Spanish labels", await ev(`[...document.querySelectorAll('#top .tb-tab')].map(e=>e.firstChild.textContent).join()`) === "Agentes,Pendientes,Mi trabajo,Repositorios,Historial,Automatizaciones" && await ev(`document.querySelector('.d-sech').textContent`) === "Sesiones");
   await shot("sidebar-light.png");
   // narrow desktop windows keep the desktop shell
   for (const w of [900, 560]) {
