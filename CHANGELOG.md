@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.27.2 - 2026-12-15
+
+A long agent reply with an HTML demo shows the preview instead of the code.
+
+### Chat: agent replies keep up to 60,000 characters (#432)
+- Agent messages now reach the chat with up to 60,000 characters; tool output keeps its short limits.
+- Why: agent messages were cut at 4,000 characters like tool output, so a longer reply lost the closing fence of its HTML block and the chat showed the code instead of the preview.
+
 ## 0.27.1 - 2026-12-15
 
 The large HTML preview zooms with a pinch.
