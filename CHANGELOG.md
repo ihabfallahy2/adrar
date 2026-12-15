@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.27.0 - 2026-12-15
+
+Decisions no longer fill Home: they have their own Pending tab, and Home shows how many are waiting.
+
+### Pending: a dedicated inbox for decisions, with a counter in the top bar (#419)
+- A Pending tab (Alt+P) holds everything waiting for you, grouped by cause: Blocked (an agent waiting for an approval or an answer), Decisions (a suggested next step), Marked by you and Later. Compact rows show the session, its folder, how long it has waited and what it asks or suggests, with Now (Reply for blocked agents), Later and Dismiss; Decisions and Later have "Dismiss all", and on a computer j/k move the selection, Enter or n opens it, l postpones it and d dismisses it.
+- Home keeps a card only for blocked agents; open decisions collapse into one line, "3 decisions pending", which opens Pending. The Later section moved to Pending.
+- The Pending tab carries a count of blocked agents plus open decisions (blue when an agent is blocked); the browser title uses the same count, and the "N waiting" counter in the top bar opens Pending.
+- A suggestion left open for a day moves to Later by itself.
+- Why: with automatic detection on, every finished chat added a large card with three buttons to "Needs your attention", so the list grew long and pushed the rest of Home down.
+
 ## 0.26.0 - 2026-12-15
 
 A phone widget can show which agents need you, without the token: an opt-in, read-only status route.
