@@ -16,6 +16,12 @@ const out = process.argv[2] || "";
 if (out) fs.mkdirSync(out, { recursive: true });
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "adrar-chat-"));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+// pinch (#420): the preview pages of this check pinch themselves when asked ({pvPinchSim: [from, to]}), with real TouchEvents
+// in the page, so adrar's pinch script and its handling are tested without routing synthetic touches into a sandboxed frame
+const PINCH_SIM = "addEventListener('message', e => { const p = e.data && e.data.pvPinchSim; if (!p) return;"
+  + " const t = d => [0, 1].map(i => new Touch({ identifier: i, target: document.body, clientX: 100 + (i ? d : -d) / 2, clientY: 50, screenX: 100 + (i ? d : -d) / 2, screenY: 50 }));"
+  + " const fire = (type, d) => document.body.dispatchEvent(new TouchEvent(type, { touches: d ? t(d) : [], changedTouches: t(p[1]), bubbles: true, cancelable: true }));"
+  + " fire('touchstart', p[0]); for (let i = 1; i <= 6; i++) fire('touchmove', p[0] + (p[1] - p[0]) * i / 6); fire('touchend', 0) });";
 const port = +spawnSync("python3", ["-c", "import socket;s=socket.socket();s.bind(('127.0.0.1',0));print(s.getsockname()[1])"]).stdout;
 const sh = (cwd, ...a) => spawnSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...a], { cwd });
 const j = o => JSON.stringify(o);
@@ -29,7 +35,7 @@ fs.writeFileSync(`${repo}/signup/validate.ts`, "a\nB\nc\nd\ne\nf\n"); fs.writeFi
 fs.writeFileSync(`${repo}/signup/validate.test.ts`, "t1\nt2\nt3\n");
 // an HTML file the agent wrote outside the repository (#339): its module script fetches a JSON file next to it and reports back
 fs.mkdirSync(`${tmp}/proj/site`, { recursive: true });
-fs.writeFileSync(`${tmp}/proj/site/index.html`, '<!doctype html><link rel="stylesheet" href="style.css"><h1>Landing</h1><script type="module" src="app.mjs"></script>');
+fs.writeFileSync(`${tmp}/proj/site/index.html`, '<!doctype html><link rel="stylesheet" href="style.css"><h1>Landing</h1><script type="module" src="app.mjs"></script><script>' + PINCH_SIM + '</script>');
 fs.writeFileSync(`${tmp}/proj/site/style.css`, "body{margin:0;font-family:sans-serif;background:#F3EDE6}h1{padding:40px;color:#7A4A12}");
 fs.writeFileSync(`${tmp}/proj/site/app.mjs`, 'const d = await (await fetch("data.json")).json(); document.querySelector("h1").textContent += " " + d.msg; parent.postMessage({ pvTest: d.msg + ":" + getComputedStyle(document.body).backgroundColor }, "*");'
   // another host (a closed local port, so nothing leaves the machine even if the policy failed) must be refused by the CSP (#355)
@@ -46,7 +52,7 @@ const rows = [
   { type: "user", timestamp: "2026-01-01T10:00:00Z", cwd: repo, entrypoint: "cli", message: { role: "user", content: "Validate the email and the phone in the sign-up form and add tests." } },
   { type: "assistant", timestamp: "2026-01-01T10:00:01Z", cwd: repo, entrypoint: "cli", message: { id: "m0", role: "assistant", model: "claude-test", content: [{ type: "text", text: "I added the validation in `signup/validate.ts` and twelve new tests. Spec: `https://example.com/spec` (see https://example.com/guide).\n\n| Name | Meaning | Letter | Idea of the symbol |\n|---|---|---|---|\n| tigmmi (recommended) | «house» | ⵎ | An open portal toward one side: the atrium that gives way to every app, unlike the other marks of the family. |" }] } },
   // an HTML demo (#328): a 300 px block, so the frame's height shows that its script ran and reported the height
-  { type: "assistant", timestamp: "2026-01-01T10:00:01Z", cwd: repo, entrypoint: "cli", message: { id: "m1", role: "assistant", model: "claude-test", content: [{ type: "text", text: "A demo of the form:\n\n```html\n<!DOCTYPE html>\n<html><body style=\"margin:0;font-family:sans-serif\">\n<div id=\"box\" style=\"height:300px;background:#E0A84E;display:grid;place-items:center\">Sign up</div>\n<script>document.getElementById('box').textContent += ' ✓'; addEventListener('securitypolicyviolation', e => parent.postMessage({ pvTest: 'chat-blocked:' + e.effectiveDirective + ':' + document.compatMode }, '*')); fetch('http://127.0.0.1:9/x').catch(() => {});</script>\n</body></html>\n```" }] } },
+  { type: "assistant", timestamp: "2026-01-01T10:00:01Z", cwd: repo, entrypoint: "cli", message: { id: "m1", role: "assistant", model: "claude-test", content: [{ type: "text", text: "A demo of the form:\n\n```html\n<!DOCTYPE html>\n<html><body style=\"margin:0;font-family:sans-serif\">\n<div id=\"box\" style=\"height:300px;background:#E0A84E;display:grid;place-items:center\">Sign up</div>\n<script>document.getElementById('box').textContent += ' ✓'; addEventListener('securitypolicyviolation', e => parent.postMessage({ pvTest: 'chat-blocked:' + e.effectiveDirective + ':' + document.compatMode }, '*')); fetch('http://127.0.0.1:9/x').catch(() => {});</script>\n<script>" + PINCH_SIM + "</script>\n</body></html>\n```" }] } },
   use(2, "Edit", { file_path: `${repo}/signup/validate.ts`, old_string: "b", new_string: "B" }), res(2, "ok"),
   use(3, "Write", { file_path: `${repo}/signup/validate.test.ts`, content: "t1" }), res(3, "ok"),
   use(4, "Bash", { command: "npm test", description: "Run the tests" }), res(4, "12 passed"),
@@ -92,7 +98,6 @@ try {
   const open = async (w, h, touch, scheme) => {
     await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: touch });
     await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }] });
-    await send("Emulation.setTouchEmulationEnabled", { enabled: touch, maxTouchPoints: touch ? 5 : 1 });
     await ev(`localStorage.removeItem("adrar.ctx")`);
     await send("Page.navigate", { url: "about:blank" }); await sleep(200);
     await send("Page.navigate", { url: base + `#${encodeURIComponent(j({ tab: "home", v: [{ t: "term", name: "adrar-claude-chat", agent: "claude" }] }))}` });
@@ -104,22 +109,10 @@ try {
   const noScroll = async () => await ev(`document.documentElement.scrollWidth <= innerWidth`);
   // pinch (#420): two fingers on the large preview, from `a` to `b` px apart, in a few moves; returns the zoom label and widths
   const pinch = async (a, b) => {
-    await waitFor(`document.querySelector('.pv-sheet .pv-stage').getBoundingClientRect().bottom<=innerHeight`, 4000);
-    const st = await rect(".pv-sheet .pv-stage"), cx = st.x + st.w / 2, cy = st.y + st.h / 2;
-    await ev(`window.__pm=[];if(!window.__pml){window.__pml=1;addEventListener("message",e=>{if(e.data&&e.data.adrarPinch)__pm.push(e.data.adrarPinch+":"+Math.round(e.data.d))})}`);
-    const pts = d => [{ x: cx - d / 2, y: cy, id: 0 }, { x: cx + d / 2, y: cy, id: 1 }];
-    // touches sent right after the frame (re)lays out can miss it in headless Chromium: start again until the page answers
-    let tries = 0;
-    for (; tries < 5; tries++) {
-      await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: pts(a) });
-      if (await waitFor(`__pm.length>0`, 1500)) break;
-      await send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] }); await sleep(300);
-    }
-    for (let i = 1; i <= 6; i++) { await send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: pts(a + (b - a) * i / 6) }); await sleep(120); }
-    await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-    await waitFor(`__pm.includes("end:0")`, 2000);
-    await waitFor(`(()=>{const f=document.querySelector('.pv-sheet .pv-big'),v=+getComputedStyle(f.parentElement).getPropertyValue('--pv-z');return v&&Math.abs(f.offsetWidth*v-f.parentElement.clientWidth)<=2})()`, 4000);
-    return { label: await ev(`document.querySelector('.pv-sheet .pv-zl').textContent`), w: await ev(`document.querySelector('.pv-sheet .pv-big').offsetWidth`), vw: (await rect(".pv-sheet .pv-big")).w, sw: st.w };
+    const sw = (await rect(".pv-sheet .pv-stage")).w, want = (+(await ev(`getComputedStyle(document.querySelector('.pv-sheet .pv-stage')).getPropertyValue('--pv-z')`)) || 1) * b / a;
+    await ev(`document.querySelector('.pv-sheet .pv-big').contentWindow.postMessage({ pvPinchSim: [${a}, ${b}] }, '*')`);
+    await waitFor(`(()=>{const f=document.querySelector('.pv-sheet .pv-big'),v=+getComputedStyle(f.parentElement).getPropertyValue('--pv-z');return v&&Math.abs(v-${want})<.05&&Math.abs(f.offsetWidth*v-f.parentElement.clientWidth)<=2})()`, 4000);
+    return { label: await ev(`document.querySelector('.pv-sheet .pv-zl').textContent`), w: await ev(`document.querySelector('.pv-sheet .pv-big').offsetWidth`), vw: (await rect(".pv-sheet .pv-big")).w, sw };
   };
   // HTML file preview (#339): a chip under the actions, the large preview served sandboxed from /preview/ with its assets
   const pvFileChecks = async (tag, wide) => {
