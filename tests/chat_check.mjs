@@ -92,6 +92,7 @@ try {
   const open = async (w, h, touch, scheme) => {
     await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: touch });
     await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }] });
+    await send("Emulation.setTouchEmulationEnabled", { enabled: touch, maxTouchPoints: touch ? 5 : 1 });
     await ev(`localStorage.removeItem("adrar.ctx")`);
     await send("Page.navigate", { url: "about:blank" }); await sleep(200);
     await send("Page.navigate", { url: base + `#${encodeURIComponent(j({ tab: "home", v: [{ t: "term", name: "adrar-claude-chat", agent: "claude" }] }))}` });
@@ -101,6 +102,25 @@ try {
   const vis = s => ev(`(()=>{const e=document.querySelector(${j(s)});if(!e)return false;const r=e.getBoundingClientRect();const c=getComputedStyle(e);return r.width>0&&r.height>0&&c.visibility!=="hidden"&&c.display!=="none"})()`);
   const rect = s => ev(`(()=>{const e=document.querySelector(${j(s)});if(!e)return null;const r=e.getBoundingClientRect();return{x:r.x,y:r.y,w:r.width,h:r.height,b:r.bottom,r:r.right}})()`);
   const noScroll = async () => await ev(`document.documentElement.scrollWidth <= innerWidth`);
+  // pinch (#420): two fingers on the large preview, from `a` to `b` px apart, in a few moves; returns the zoom label and widths
+  const pinch = async (a, b) => {
+    await waitFor(`document.querySelector('.pv-sheet .pv-stage').getBoundingClientRect().bottom<=innerHeight`, 4000);
+    const st = await rect(".pv-sheet .pv-stage"), cx = st.x + st.w / 2, cy = st.y + st.h / 2;
+    await ev(`window.__pm=[];if(!window.__pml){window.__pml=1;addEventListener("message",e=>{if(e.data&&e.data.adrarPinch)__pm.push(e.data.adrarPinch+":"+Math.round(e.data.d))})}`);
+    const pts = d => [{ x: cx - d / 2, y: cy, id: 0 }, { x: cx + d / 2, y: cy, id: 1 }];
+    // touches sent right after the frame (re)lays out can miss it in headless Chromium: start again until the page answers
+    let tries = 0;
+    for (; tries < 5; tries++) {
+      await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: pts(a) });
+      if (await waitFor(`__pm.length>0`, 1500)) break;
+      await send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] }); await sleep(300);
+    }
+    for (let i = 1; i <= 6; i++) { await send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: pts(a + (b - a) * i / 6) }); await sleep(120); }
+    await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await waitFor(`__pm.includes("end:0")`, 2000);
+    await waitFor(`(()=>{const f=document.querySelector('.pv-sheet .pv-big'),v=+getComputedStyle(f.parentElement).getPropertyValue('--pv-z');return v&&Math.abs(f.offsetWidth*v-f.parentElement.clientWidth)<=2})()`, 4000);
+    return { label: await ev(`document.querySelector('.pv-sheet .pv-zl').textContent`), w: await ev(`document.querySelector('.pv-sheet .pv-big').offsetWidth`), vw: (await rect(".pv-sheet .pv-big")).w, sw: st.w };
+  };
   // HTML file preview (#339): a chip under the actions, the large preview served sandboxed from /preview/ with its assets
   const pvFileChecks = async (tag, wide) => {
     await ev(`document.querySelector('.sessv .pv-file')?.scrollIntoView({block:'center'})`);
@@ -115,6 +135,11 @@ try {
     check(`${tag}: the page is served with a CSP sandbox`, /^sandbox allow-scripts;/.test(await ev(`fetch(document.querySelector('.pv-sheet .pv-big').getAttribute('src')).then(r=>r.headers.get('content-security-policy'))`)));
     check(`${tag}: the page cannot fetch from another host`, await waitFor(`__pv.includes("blocked:connect-src")`, 6000), await ev(`JSON.stringify(__pv)`));
     check(`${tag}: Open in a new tab links to the same page without a referrer`, await ev(`(()=>{const a=document.querySelector('.pv-sheet a.pv-nt');return!!a&&a.getAttribute('href')===document.querySelector('.pv-sheet .pv-big').getAttribute('src')&&a.target==='_blank'&&/noreferrer/.test(a.rel)})()`));
+    if (!wide) {
+      const p = await pinch(200, 100);
+      check(`${tag}: the file preview zooms with a pinch too`, /^(4[7-9]|5[0-3])%$/.test(p.label), JSON.stringify(p));
+      await ev(`document.querySelector('.pv-sheet .pv-zl').click()`); await sleep(400);
+    }
     check(`${tag}: no sideways scroll with the file preview open`, await noScroll());
     await sleep(400); await shot(`${wide ? "pc" : "mob"}-${tag.split(" ")[1]}-file-preview`);
     await ev(`document.querySelector('.pv-sheet .k-sclose').click()`); await sleep(700);
@@ -151,6 +176,14 @@ try {
     await ev(`document.querySelector('.pv-sheet .pv-zl').click()`);
     await waitFor(`(()=>{const f=document.querySelector('.pv-sheet .pv-big');return Math.abs(f.offsetWidth-f.getBoundingClientRect().width)<=1})()`, 4000);
     check(`${tag}: tapping the percentage goes back to 100%`, await ev(`document.querySelector('.pv-sheet .pv-zl').textContent`) === "100%" && Math.abs((await rect(".pv-sheet .pv-big")).w - await ev(`document.querySelector('.pv-sheet .pv-big').offsetWidth`)) <= 1);
+    if (!wide) {
+      const p = await pinch(200, 100);
+      check(`${tag}: pinching in on the preview zooms out to about 50% and lays the page out wider`, /^(4[7-9]|5[0-3])%$/.test(p.label) && Math.abs(p.w * parseInt(p.label) / 100 - p.vw) <= 3 && p.w > 1.8 * p.sw, JSON.stringify(p));
+      await shot(`mob-${tag.split(" ")[1]}-preview-pinch`);
+      const q = await pinch(100, 200);
+      check(`${tag}: pinching out zooms back in`, /^(9[4-9]|10[0-6])%$/.test(q.label), JSON.stringify(q));
+      await ev(`document.querySelector('.pv-sheet .pv-zl').click()`); await sleep(400);
+    }
     check(`${tag}: no sideways scroll with the preview open`, await noScroll());
     await shot(`${wide ? "pc" : "mob"}-${tag.split(" ")[1]}-preview-large`);
     await ev(`document.querySelector('.pv-sheet .k-sclose').click()`); await sleep(700);

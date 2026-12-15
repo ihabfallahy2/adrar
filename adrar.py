@@ -6367,6 +6367,11 @@ def _preview_dead(v, now):
     return v[1] <= now or (v[2] and v[2] <= now)
 
 
+# Pinch to zoom (#420): appended to the HTML pages served under /preview/, it reports two-finger pinches to the large
+# preview; the same script goes into the chat blocks' large preview from the UI.
+PREVIEW_PINCH = b"<script>" + (Path(__file__).with_name("ui") / "pv-pinch.js").read_bytes() + b"</script>"
+
+
 def preview_file(rest, authed=False):
     """The file behind /preview/<key>/<path>: a Path, None (unknown) or False (not opened with the login yet). A folder
     serves its index.html."""
@@ -6542,7 +6547,7 @@ for _name, _ctype in (("ui.css", "text/css; charset=utf-8"), ("ui.js", "text/jav
                ("automations.css", "text/css; charset=utf-8"), ("automations.js", "text/javascript; charset=utf-8"),
                ("rules.css", "text/css; charset=utf-8"), ("rules.js", "text/javascript; charset=utf-8"),
                ("settings.css", "text/css; charset=utf-8"), ("settings.js", "text/javascript; charset=utf-8"),
-               ("i18n.js", "text/javascript; charset=utf-8")):
+               ("i18n.js", "text/javascript; charset=utf-8"), ("pv-pinch.js", "text/javascript; charset=utf-8")):
     PUBLIC["/ui/" + _name] = (_ctype, (Path(__file__).with_name("ui") / _name).read_bytes())
 # Vendored xterm.js (MIT), loaded by the desktop terminal view only; see ui/vendor/xterm/VERSIONS.
 for _name, _ctype in (("xterm.js", "text/javascript; charset=utf-8"), ("xterm.css", "text/css; charset=utf-8"),
@@ -7173,6 +7178,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Content-Range", f"bytes */{size}")
                 self.end_headers()
                 return
+        extra = PREVIEW_PINCH if preview and not m and path.suffix.lower() in (".html", ".htm") else b""
         self.send_response(206 if m and size else 200)
         self.send_header("Content-Type", ctype)
         self.send_header("Accept-Ranges", "bytes")
@@ -7187,7 +7193,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Disposition", "inline")
         if m and size:
             self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
-        self.send_header("Content-Length", str(end - start + 1 if size else 0))
+        self.send_header("Content-Length", str((end - start + 1 if size else 0) + len(extra)))
         self.end_headers()
         with open(path, "rb") as fh:
             fh.seek(start)
@@ -7198,6 +7204,8 @@ class Handler(BaseHTTPRequestHandler):
                     break
                 self.wfile.write(chunk)
                 left -= len(chunk)
+        if extra:
+            self.wfile.write(extra)
 
     def _upload(self, q):
         name = q.get("name", [""])[0]

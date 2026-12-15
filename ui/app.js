@@ -626,7 +626,10 @@ function pvBlock(lang,code){
     +'<button type="button" class="pv-x" aria-label="'+esc(tr("pv.expand"))+'" title="'+esc(tr("pv.expand"))+'">'+ICON.expand+'</button>'
     +'<button class="cpy" type="button">'+tr("copy")+'</button></div>'
     +'<pre class="code" hidden>'+esc(code)+'</pre><div class="pv-box">'+pvFrame(pvDoc(lang,code),"pv-f")+"</div></div>"}
-function pvOpen(cb){return pvSheet({doc:pvDoc(cb.querySelector(".lang").textContent,cb.querySelector("pre").textContent)})}
+/* pinch to zoom (#420): the script that reports pinches, added to the large preview of a chat block (the server adds it to files) */
+let pvPinchP=null;
+const pvPinch=()=>pvPinchP||(pvPinchP=fetch("/ui/pv-pinch.js").then(r=>r.ok?r.text():"").then(t=>t?"<script>"+t.replace(/<\/script/gi,"<\\/script")+"<\/script>":"").catch(()=>{pvPinchP=null;return""}));
+async function pvOpen(cb){const doc=pvDoc(cb.querySelector(".lang").textContent,cb.querySelector("pre").textContent);return pvSheet({doc:doc+await pvPinch()})}
 /* The large preview: {doc} (a chat block, srcdoc) or {url, name} (an HTML file served sandboxed under /preview/, #339) */
 function pvSheet(o){
   const frame=()=>o.url?`<iframe class="pv-big" sandbox="allow-scripts" referrerpolicy="no-referrer" title="${esc(tr("pv.frame"))}" src="${esc(o.url)}"></iframe>`:pvFrame(o.doc,"pv-big");
@@ -635,13 +638,18 @@ function pvSheet(o){
   const bar=el("div",{class:"pv-bar"});
   if(K.device.kind!=="phone"){const w=K.seg({items:[{id:"wide",label:tr("pv.wide")},{id:"phone",label:tr("pv.phone")}],selected:"wide",onChange:v=>stage.classList.toggle("narrow",v==="phone")});bar.append(w.el)}
   /* zoom (#409): the page is laid out at stage/zoom and scaled, so a page wider than a phone fits when zoomed out */
-  const ZS=[.25,.33,.5,.67,.75,.9,1,1.25,1.5,2];let zi=ZS.indexOf(1);
+  /* pinch (#420): while the fingers move only the scale changes (--pv-v); the layout width follows when they lift */
+  const ZS=[.25,.33,.5,.67,.75,.9,1,1.25,1.5,2],ZMIN=ZS[0],ZMAX=ZS[ZS.length-1];let z=1,z0=1,s0=0;
   const zl=el("span",{class:"pv-zl","aria-live":"polite"});
-  const zoom=d=>{zi=Math.max(0,Math.min(ZS.length-1,zi+d));stage.style.setProperty("--pv-z",ZS[zi]);zl.textContent=Math.round(ZS[zi]*100)+"%";zo.disabled=zi===0;zp.disabled=zi===ZS.length-1};
-  const zo=el("button",{type:"button",class:"pv-rl pv-zb","aria-label":tr("pv.zoomOut"),title:tr("pv.zoomOut"),html:ICON.minus,onclick:()=>zoom(-1)});
-  const zp=el("button",{type:"button",class:"pv-rl pv-zb","aria-label":tr("pv.zoomIn"),title:tr("pv.zoomIn"),html:ICON.plus,onclick:()=>zoom(1)});
-  zl.addEventListener("click",()=>{zi=ZS.indexOf(1);zoom(0)});
-  bar.append(el("span",{class:"pv-zm"},zo,zl,zp),reload);zoom(0);
+  const setZ=(v,live)=>{z=Math.max(ZMIN,Math.min(ZMAX,v));stage.style.setProperty("--pv-v",z);if(!live)stage.style.setProperty("--pv-z",z);
+    zl.textContent=Math.round(z*100)+"%";zo.disabled=z<=ZMIN+1e-3;zp.disabled=z>=ZMAX-1e-3};
+  const step=d=>{if(s0)return;setZ(d>0?(ZS.find(x=>x>z+1e-3)??ZMAX):([...ZS].reverse().find(x=>x<z-1e-3)??ZMIN))};
+  const zo=el("button",{type:"button",class:"pv-rl pv-zb","aria-label":tr("pv.zoomOut"),title:tr("pv.zoomOut"),html:ICON.minus,onclick:()=>step(-1)});
+  const zp=el("button",{type:"button",class:"pv-rl pv-zb","aria-label":tr("pv.zoomIn"),title:tr("pv.zoomIn"),html:ICON.plus,onclick:()=>step(1)});
+  zl.addEventListener("click",()=>{if(!s0)setZ(1)});
+  /* d: the distance between the fingers on screen; the zoom follows its change since they went down */
+  stage.pvPinch=(k,d)=>{if(k==="start"&&d>0){z0=z;s0=d}else if(k==="move"&&s0&&d>0)setZ(z0*d/s0,true);else if(k==="end"&&s0){s0=0;setZ(z)}};
+  bar.append(el("span",{class:"pv-zm"},zo,zl,zp),reload);setZ(1);
   if(o.url)bar.append(el("a",{class:"pv-rl pv-nt",href:o.url,target:"_blank",rel:"noopener noreferrer","aria-label":tr("pv.newtab"),title:tr("pv.newtab"),html:ICON.ext}));
   const s=K.sheet({title:o.name||tr("pv.title"),content:el("div",{class:"pv-wrap"},bar,stage),detents:["large"]});s.el.classList.add("pv-sheet");return s}
 /* the Preview chip of an .html file the agent wrote: asks the server for its /preview/ address */
@@ -658,6 +666,10 @@ document.addEventListener("click",e=>{
   if(t){const cb=t.closest(".cb-pv"),code=t.dataset.v==="code";cb.querySelectorAll(".pv-t").forEach(b=>b.setAttribute("aria-selected",String(b===t)));
     cb.querySelector("pre").hidden=!code;cb.querySelector(".pv-box").hidden=code;return}
   const x=e.target.closest(".cb-pv .pv-x");if(x)pvOpen(x.closest(".cb-pv"))});
+/* a pinch reported by the large preview's page: only from that frame, a distance in pixels, and the zoom is clamped */
+addEventListener("message",e=>{const k=e.data&&e.data.adrarPinch;if(e.origin!=="null"||!["start","move","end"].includes(k))return;
+  const d=+e.data.d;if(!isFinite(d)||d<0||d>1e5)return;
+  for(const f of document.querySelectorAll(".pv-sheet iframe.pv-big"))if(f.contentWindow===e.source){f.parentElement.pvPinch?.(k,d);break}});
 addEventListener("message",e=>{const h=e.data&&e.data.adrarPv;if(e.origin!=="null"||typeof h!=="number"||!isFinite(h))return;
   for(const f of document.querySelectorAll("iframe.pv-f"))if(f.contentWindow===e.source){f.style.height=Math.min(Math.max(Math.round(h),PV_MIN),pvMax())+"px";break}});
 /* md(text, {preview}): preview turns complete ```html / ```svg blocks into previews (only for agent messages, never for GitHub text) */

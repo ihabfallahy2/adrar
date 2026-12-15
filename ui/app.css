@@ -153,7 +153,7 @@ h1,h2,h3,p{margin:0}
 .pv-rl{width:36px;height:36px;display:grid;place-items:center;border-radius:50%;background:var(--k-fill3);color:var(--k-label2)}
 .pv-rl svg{width:18px;height:18px;display:block}
 .pv-stage{flex:1;min-height:0;display:flex;justify-content:center;border-radius:12px;background:var(--k-fill3);overflow:hidden}
-.pv-big{display:block;flex:none;width:calc(100% / var(--pv-z,1));height:calc(100% / var(--pv-z,1));transform:scale(var(--pv-z,1));transform-origin:top center;border:0;background:#fff;color-scheme:light;transition:width .25s var(--k-ease)}
+.pv-big{display:block;flex:none;width:calc(100% / var(--pv-z,1));height:calc(100% / var(--pv-z,1));transform:scale(var(--pv-v,var(--pv-z,1)));transform-origin:top center;border:0;background:#fff;color-scheme:light;transition:width .25s var(--k-ease)}
 .pv-stage.narrow{padding:10px 0}
 .pv-stage.narrow .pv-big{width:calc(390px / var(--pv-z,1));max-width:calc(100% / var(--pv-z,1));border-radius:10px;box-shadow:0 0 0 1px var(--k-sep)}
 .pv-zm{display:flex;align-items:center;gap:2px}

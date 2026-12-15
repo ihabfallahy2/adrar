@@ -159,9 +159,24 @@ class Preview(unittest.TestCase):
         r, body = self.req("GET", base + "/data.json", {"Origin": "null"})
         self.assertEqual((r.status, body), (200, b'{"ok":1}'))
         r, body = self.req("GET", base + "/sub/")
-        self.assertEqual((r.status, body), (200, b"<p>sub</p>"))
+        self.assertEqual((r.status, body), (200, b"<p>sub</p>" + self.m.PREVIEW_PINCH))
         r, _ = self.req("GET", base + "/logo.png")
         self.assertEqual((r.status, r.getheader("Content-Type")), (200, "image/png"))
+
+    def test_pages_get_the_pinch_script(self):
+        """#420: HTML pages end with the script that reports pinches to the large preview; other files and ranges do not."""
+        url = self.url()
+        r, body = self.req("GET", url)
+        self.assertTrue(body.endswith(self.m.PREVIEW_PINCH), body[-80:])
+        self.assertIn(b"adrarPinch", self.m.PREVIEW_PINCH)
+        self.assertEqual(int(r.getheader("Content-Length")), len(body))
+        base = url.rsplit("/", 1)[0]
+        r, body = self.req("GET", base + "/js/main.mjs", {"Origin": "null"})
+        self.assertEqual(body, b"export {}")
+        r, body = self.req("GET", url, {"Range": "bytes=0-9"})
+        self.assertEqual((r.status, body), (206, b"<!doctype "))
+        r, body = self.req("GET", "/ui/pv-pinch.js")   # the UI adds the same script to the chat blocks' large preview
+        self.assertEqual(b"<script>" + body + b"</script>", self.m.PREVIEW_PINCH)
 
     def test_only_web_assets(self):
         base = self.url().rsplit("/", 1)[0]
