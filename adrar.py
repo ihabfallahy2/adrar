@@ -6671,6 +6671,11 @@ def allowed_host_names(bound_host):
     return names
 
 
+def tailnet_users():
+    """Logins listed in ADRAR_TAILSCALE_USERS (comma separated, stripped, lower case, empties ignored)."""
+    return {x.strip().lower() for x in os.environ.get("ADRAR_TAILSCALE_USERS", "").split(",") if x.strip()}
+
+
 def settings_info(bound_host, port):
     """Read-only facts for the Settings page. Never the token, the cookie value or any other secret: only names, flags and paths."""
     try:
@@ -6682,7 +6687,8 @@ def settings_info(bound_host, port):
             "github": {"enabled": github_enabled(), "write": gh_write_enabled()},
             "server": {"host": bound_host, "port": port, "loopback": is_loopback(bound_host),
                        "allowedHosts": sorted(allowed_host_names(bound_host)), "extraAllowedHosts": extras,
-                       "trustProxy": os.environ.get("ADRAR_TRUST_PROXY") == "1"},
+                       "trustProxy": os.environ.get("ADRAR_TRUST_PROXY") == "1",
+                       "tailnetUsers": len(tailnet_users())},
             "dirs": {"config": str(CONF_DIR), "state": str(STATE_DIR), "extensions": str(extensions_dir())}}
 
 
@@ -6711,13 +6717,24 @@ class Handler(BaseHTTPRequestHandler):
         return (os.environ.get("ADRAR_TRUST_PROXY") == "1"
                 and self.headers.get("X-Forwarded-Proto", "").split(",")[0].strip().lower() == "https")
 
+    def _tailnet_user(self):
+        """Listed Tailscale login (lower case) of this request, or "". `tailscale serve` sets Tailscale-User-Login and
+        replaces whatever a client sends, but the header is trustworthy only when serve is the only way in: the TCP
+        peer and the address adrar is bound to must both be loopback. Otherwise it is ignored."""
+        users = tailnet_users()
+        if not users or not is_loopback(self.client_address[0]) or not is_loopback(self.bound_host):
+            return ""
+        login = self.headers.get("Tailscale-User-Login", "").strip().lower()
+        return login if login in users else ""
+
     def _header_authed(self):
         return hmac.compare_digest(self.headers.get("X-Adrar-Token", ""), self.token)
 
     def _guard(self, post):
         """Host and Origin checks (DNS rebinding / cross-site requests). Returns False after sending 403."""
         host = self.headers.get("Host", "")
-        if host_name(host) not in allowed_host_names(self.bound_host):
+        tailnet = bool(self._tailnet_user())
+        if not tailnet and host_name(host) not in allowed_host_names(self.bound_host):
             self._json({"error": "host not allowed"}, 403)
             return False
         origin = self.headers.get("Origin")
@@ -6732,6 +6749,8 @@ class Handler(BaseHTTPRequestHandler):
         want = {f"{scheme}://{host.strip().lower()}"}
         if os.environ.get("ADRAR_TLS_RELAY") == "1" and is_loopback(self.client_address[0]):
             want.add(f"https://{host.strip().lower()}")   # a local TLS relay hands the bytes over without saying so
+        if tailnet:
+            want.add(f"https://{host.strip().lower()}")   # the browser is on https through tailscale serve
         if not post and origin.strip() == "null" and urlparse(self.path).path.startswith("/preview/"):
             return True   # a previewed page (opaque origin) loading its own files; preview_file checks the key
         if origin.strip().lower() not in want:
@@ -6741,7 +6760,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _cookie_header(self):
         return (f"{COOKIE}={self.token}; Path=/; Max-Age={COOKIE_MAX_AGE}; HttpOnly; SameSite=Strict"
-                + ("; Secure" if self._https() else ""))
+                + ("; Secure" if self._https() or (self._tailnet_user()
+                   and self.headers.get("X-Forwarded-Proto", "").split(",")[0].strip().lower() == "https") else ""))
 
     def _cookie_authed(self):
         c = SimpleCookie(self.headers.get("Cookie", ""))
@@ -6750,7 +6770,7 @@ class Handler(BaseHTTPRequestHandler):
     def _authed(self):
         c = SimpleCookie(self.headers.get("Cookie", ""))
         val = c[COOKIE].value if COOKIE in c else ""
-        return hmac.compare_digest(val, self.token) or self._header_authed()
+        return hmac.compare_digest(val, self.token) or self._header_authed() or bool(self._tailnet_user())
 
     def _body(self):
         n = int(self.headers.get("Content-Length") or 0)

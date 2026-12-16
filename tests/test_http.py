@@ -383,3 +383,75 @@ class Http(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TailnetUsers(unittest.TestCase):
+    """ADRAR_TAILSCALE_USERS: the Tailscale-User-Login header counts only from a loopback peer on a loopback bind."""
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = Path(tempfile.mkdtemp())
+        cls.old = {k: os.environ.get(k) for k in ("HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "ADRAR_TAILSCALE_USERS", "ADRAR_ALLOWED_HOSTS")}
+        os.environ.update({"HOME": str(cls.tmp), "XDG_CONFIG_HOME": str(cls.tmp / "c"), "XDG_STATE_HOME": str(cls.tmp / "s"),
+                           "ADRAR_TAILSCALE_USERS": " Octo@Example.com, ,other@example.com"})
+        os.environ.pop("ADRAR_ALLOWED_HOSTS", None)
+        spec = importlib.util.spec_from_file_location("adrar_tn", ROOT / "adrar.py")
+        cls.m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.m)
+        cls.m.Handler.token = cls.m.get_token()
+        cls.m.Handler.bound_host = "127.0.0.1"
+        cls.srv = ThreadingHTTPServer(("127.0.0.1", 0), cls.m.Handler)
+        cls.port = cls.srv.server_address[1]
+        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.shutdown()
+        cls.srv.server_close()
+        for k, v in cls.old.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def req(self, method, path, headers=None, body=None):
+        c = http.client.HTTPConnection("127.0.0.1", self.port)
+        h = dict(headers or {})
+        if body is not None:
+            h["Content-Type"] = "application/json"
+        c.request(method, path, body=json.dumps(body) if body is not None else None, headers=h)
+        r = c.getresponse()
+        r.read()
+        c.close()
+        return r.status
+
+    HOST = "runner.example.ts.net:8860"
+
+    def tn(self, **extra):
+        return {"Host": self.HOST, "Tailscale-User-Login": "octo@example.com", **extra}
+
+    def test_listed_login_any_host(self):
+        self.assertEqual(self.req("GET", "/api/settings", self.tn()), 200)
+        self.assertEqual(self.req("GET", "/api/settings", {**self.tn(), "Tailscale-User-Login": " OCTO@example.com "}), 200)
+
+    def test_unlisted_or_empty_login(self):
+        self.assertEqual(self.req("GET", "/api/settings", {**self.tn(), "Tailscale-User-Login": "x@example.com"}), 403)
+        self.assertEqual(self.req("GET", "/api/settings", {"Host": "localhost", "Tailscale-User-Login": "x@example.com"}), 401)
+        self.assertEqual(self.req("GET", "/api/settings", {"Host": "localhost", "Tailscale-User-Login": ""}), 401)
+        self.assertEqual(self.req("GET", "/api/settings", {"Host": "localhost"}), 401)
+
+    def test_ignored_off_loopback(self):
+        H = self.m.Handler
+        for peer, bound, want in (("127.0.0.1", "127.0.0.1", "octo@example.com"), ("100.64.0.9", "127.0.0.1", ""),
+                                  ("127.0.0.1", "0.0.0.0", ""), ("127.0.0.1", "100.64.0.1", "")):
+            h = H.__new__(H)
+            h.client_address = (peer, 1)
+            h.bound_host = bound
+            h.headers = {"Tailscale-User-Login": "octo@example.com"}
+            self.assertEqual(h._tailnet_user(), want, (peer, bound))
+
+    def test_post_origin(self):
+        ok = self.req("POST", "/api/nope", self.tn(Origin="https://" + self.HOST))
+        self.assertNotIn(ok, (401, 403))
+        self.assertEqual(self.req("POST", "/api/nope", self.tn(Origin="https://evil.example")), 403)
+        self.assertEqual(self.req("POST", "/api/nope", self.tn()), 403)
