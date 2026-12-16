@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.27.3 - 2026-12-16
+
+A message sent from the chat arrives once.
+
+### Chat: a sent message is sent once and its Enter is confirmed (#441)
+- A second tap or Enter while a message is still on its way no longer sends it again.
+- After typing a message into the agent, adrar checks that the text left the input box and presses Enter again if it did not. A screen without an input box, or a box already showing the agent's grey suggestion of the same text, still gets a single Enter.
+- A message waiting to appear in the chat is matched to the transcript by its text first, so no grey copy is left behind.
+- Why: on a slow connection a message was sometimes sent twice, and an Enter that arrived while the agent was still taking the text was lost, leaving the message unsent in the input box.
+
 ## 0.27.2 - 2026-12-15
 
 A long agent reply with an HTML demo shows the preview instead of the code.
