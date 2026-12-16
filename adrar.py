@@ -313,6 +313,14 @@ def send_first(name, agent, text, settle=3.0, confirm=2.5, tries=3):
     text is still there."""
     if not agent_ready(name, agent):
         return False
+    return send_confirmed(name, text, settle, confirm, tries)
+
+
+def send_confirmed(name, text, settle=1.0, confirm=1.5, tries=3):
+    """Type a message and submit it, making sure the Enter was taken: wait until the text shows in the input box,
+    press Enter, and press it again while the text is still there. An Enter that arrives while the agent is still
+    taking the typed or pasted text is otherwise lost, and the message stays in the box unsent. A screen without an
+    input box (a menu, an agent whose box is not recognised) gets a single Enter, as before."""
     send_text(name, text, enter=False)
     flat = re.sub(r"\s+", "", text or "")
     probe = flat[-24:] if "\n" not in (text or "") else ""
@@ -7325,7 +7333,10 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(model_set(name, b.get("n"), b.get("effort")))
                 model_cancel(name)
             elif u.path == "/api/send":
-                send_text(name, b.get("text", ""), b.get("enter", True))
+                if b.get("enter", True) and b.get("text"):
+                    send_confirmed(name, b["text"])
+                else:
+                    send_text(name, b.get("text", ""), b.get("enter", True))
             elif u.path == "/api/key":
                 send_key(name, b.get("key", ""))
             elif u.path == "/api/resize":

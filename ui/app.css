@@ -1234,7 +1234,7 @@ html.dsk #pg-hist{max-width:1272px;padding-top:28px}
 .hm-in .hm-ctl .hm-mdl .k-menu-ic svg,.hm-in .hm-ctl .hm-eff .k-menu-ic svg{width:18px;height:18px}
 .hm-in .hm-go{flex:none;margin-left:auto;display:flex;align-items:center;justify-content:center;min-height:44px;padding:0 22px;border:0;border-radius:12px;background:var(--k-pri);color:var(--k-on-pri);font:600 15px var(--k-font);cursor:pointer}
 .hm-in .hm-go:disabled{cursor:default}
-.hm-in .hm-go[data-busy]{opacity:.6}
+.hm-in .hm-go[data-busy],.csend[data-busy]{opacity:.6}
 .hm-go-i{display:none}.hm-go-i svg{width:18px;height:18px}
 .hm-in .hm-body{gap:40px}
 .hm-in .hm-sec{display:flex;flex-direction:column;gap:14px}
