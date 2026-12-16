@@ -458,19 +458,24 @@ esac
         self.m.send_text = lambda name, text, enter=True: sent.append((name, text, enter))
         orig = self.m.tmux
         self.m.tmux = lambda *a, **k: keys.append(a)
+        self.m.has_input_box = lambda name: name == "n1"
         try:
-            pending = iter([True, True, False])      # typed text shows, first Enter is lost, second is taken
+            pending = iter([False, True, True, False])   # box empty, typed text shows, first Enter is lost, second taken
             self.m.input_pending = lambda name, probe: next(pending, False)
             self.assertTrue(self.m.send_confirmed("n1", "hi there", confirm=0.2))
-            enters = [a for a in keys if a[-1] == "Enter"]
-            self.assertEqual(enters, [("send-keys", "-t", "n1", "Enter")] * 2)
+            self.assertEqual([a for a in keys if a[-1] == "Enter"], [("send-keys", "-t", "n1", "Enter")] * 2)
             keys.clear()
-            self.m.input_pending = lambda name, probe: False    # no input box (a menu): a single Enter, as before
-            self.assertTrue(self.m.send_confirmed("n2", "1", settle=0.2, confirm=0.2))
-            self.assertEqual([a for a in keys if a[-1] == "Enter"], [("send-keys", "-t", "n2", "Enter")])
+            t0 = time.time()                          # no input box (a menu): text and Enter at once, as before
+            self.assertTrue(self.m.send_confirmed("n2", "1"))
+            self.assertLess(time.time() - t0, 0.5)
+            self.m.has_input_box = lambda name: True    # the box already shows the text (grey suggestion): same
+            self.m.input_pending = lambda name, probe: True
+            t0 = time.time()
+            self.assertTrue(self.m.send_confirmed("n3", "run the tests"))
+            self.assertLess(time.time() - t0, 0.5)
         finally:
             self.m.tmux = orig
-        self.assertEqual(sent, [("n1", "hi there", False), ("n2", "1", False)])
+        self.assertEqual(sent, [("n1", "hi there", False), ("n2", "1", True), ("n3", "run the tests", True)])
 
     def test_input_pending_reads_the_box(self):
         screens = {"typed": "─" * 40 + "\n❯ hi there\n" + "─" * 40 + "\n  ? for shortcuts",
