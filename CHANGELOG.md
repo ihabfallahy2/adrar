@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+## 0.28.0 - 2026-12-17
+
+On the tailnet, adrar can let you in without its token link.
+
+### Tailscale users enter without the token (#446)
+- New opt-in `ADRAR_TAILSCALE_USERS`: listed Tailscale logins arriving through `tailscale serve` need no token and any host name works. The `Tailscale-User-Login` header is honored only when adrar is bound to loopback and the peer is loopback; otherwise it is ignored. A POST still needs an `Origin` of our own page (`https://<Host>` is accepted for these users) or the token header.
+- Settings > Server shows how many users are listed.
+- Why: from tailnet devices adrar needed its token link.
+
 ## 0.27.3 - 2026-12-16
 
 A message sent from the chat arrives once.

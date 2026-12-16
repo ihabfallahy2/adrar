@@ -140,10 +140,10 @@
         row(T("set.gh.read"), yn(d.github.enabled), "st-gh-read"), row(T("set.gh.write"), yn(d.github.write), "st-gh-write"), el("p", { class: "st-p st-note" }, T("set.gh.how"))))) },
         { id: "ghsign", title: T("set.gs.t"), keys: [T("set.gs.t"), T("set.gs.connect"), "login", "device"], render: () => card(ghSignIn()) }] },
       { id: "server", title: T("set.c.server"), blocks: [
-        { id: "server", title: T("set.sv.t"), keys: [T("set.sv.host"), T("set.sv.port"), T("set.sv.hosts"), "ADRAR_ALLOWED_HOSTS", "ADRAR_TRUST_PROXY", "token", "cookie"], render: () => card(withInfo(d => { const s = d.server; return el("div", {},
+        { id: "server", title: T("set.sv.t"), keys: [T("set.sv.host"), T("set.sv.port"), T("set.sv.hosts"), "ADRAR_ALLOWED_HOSTS", "ADRAR_TRUST_PROXY", "ADRAR_TAILSCALE_USERS", "token", "cookie"], render: () => card(withInfo(d => { const s = d.server; return el("div", {},
           row(T("set.sv.host"), s.host, "st-host"), row(T("set.sv.port"), String(s.port), "st-port"), row(T("set.sv.loop"), T(s.loopback ? "set.yes" : "set.no")),
           row(T("set.sv.hosts"), s.allowedHosts.join(", "), "st-hosts"), row(T("set.sv.extra"), s.extraAllowedHosts.join(", ") || T("set.sv.none")),
-          row(T("set.sv.proxy"), T(s.trustProxy ? "set.yes" : "set.no")), el("p", { class: "st-p st-note" }, T("set.sv.note"))); })) },
+          row(T("set.sv.proxy"), T(s.trustProxy ? "set.yes" : "set.no")), row(T("set.sv.tn"), s.tailnetUsers ? String(s.tailnetUsers) : T("set.sv.none"), "st-tn"), el("p", { class: "st-p st-note" }, T("set.sv.note"))); })) },
         { id: "dirs", title: T("set.dirs.t"), keys: [T("set.dir.config"), T("set.dir.state"), T("set.dir.ext")], render: () => card(withInfo(d => el("div", {},
           row(T("set.dir.config"), el("code", {}, d.dirs.config)), row(T("set.dir.state"), el("code", {}, d.dirs.state)), row(T("set.dir.ext"), el("code", {}, d.dirs.extensions))))) }] },
       { id: "shortcuts", title: T("set.c.keys"), blocks: [{ id: "keys", title: T("set.keys"), keys: shortcutRows().map(r => r[0]), render: () => card(el("p", { class: "st-p" }, T("set.keys.sub")),
