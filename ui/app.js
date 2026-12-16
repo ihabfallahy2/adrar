@@ -183,6 +183,7 @@ function userMsg(raw,pending){if(/^\s*\[Request interrupted by user/.test(raw))r
   if(text)m.append(el("div",{class:"msg user k-select"},text));return m}
 /* Mensajes enviados que aún no aparecen en la transcripción, por terminal (sobreviven a cambiar de modo). */
 const pendingBy={};
+const pnorm=t=>(t||"").replace(/\s+/g," ").trim();
 
 /* ---------- teclado: la vista se acorta lo que tapa el teclado (sin mover la página) ---------- */
 (()=>{const vv=window.visualViewport;if(!vv)return;
@@ -1091,18 +1092,22 @@ const srcL=x=>SRCL[x]?tr(SRCL[x]):x;
   const pend=pendingBy[name]||(pendingBy[name]=[]);
   function newChat(){const c=Chat(agent,()=>state.cwd);
     // al llegar a la transcripción un mensaje enviado desde aquí, deja de estar pendiente
-    c.onUser=e=>{const t=Date.parse(e.ts)||0;const i=pend.findIndex(p=>t>=p.at-15e3);if(i>=0)pend.splice(i,1)};return c}
+    // by its text first: matching by time alone leaves a copy behind when the phone's clock and the server's differ
+    c.onUser=e=>{const t=Date.parse(e.ts)||0,n=pnorm(e.text);let i=n?pend.findIndex(p=>pnorm(p.text)===n):-1;if(i<0)i=pend.findIndex(p=>t>=p.at-15e3);if(i>=0)pend.splice(i,1)};return c}
   function showPending(){if(!chat)return;
     for(let i=pend.length-1;i>=0;i--)if(Date.now()-pend[i].at>15*60e3)pend.splice(i,1);
     chat.node.querySelectorAll(".umsg.pending").forEach(n=>n.remove());pend.forEach(p=>chat.pending(p.text))}
-  async function send(){let t=ta.value;
+  let sending=false;   // a second tap or Enter while the first send is still on its way would send the text twice
+  async function send(){if(sending)return;let t=ta.value;
     if(atts.some(a=>a.status==="up"||a.status==="prep"))return toast(tr("att.wait"));
     const ready=atts.filter(a=>a.status==="ok");
     if(!t.trim()&&!ready.length)return key("Enter");
     if(!dsk&&!ready.length&&state.attention&&state.prompt?.options?.some(o=>o.other)&&!state.prompt.multi){otherIn.value=t;ta.value="";autoH();updSend();return sendOther()}
     if(ready.length)t=(t.trim()||(ready.length===1?"I am sending you this file.":"I am sending you these files."))+attBlock(ready.map(a=>a.info));
+    sending=true;sendBtn.dataset.busy="1";
     try{await api("/api/send",{name,text:t});ta.value="";autoH();pend.push({text:t,at:Date.now()});vibe();
-      atts.length=0;renderTray();if(mode==="chat"&&chat){showPending();sc.scrollTop=sc.scrollHeight}updSend();setTimeout(tick,300)}catch(e){toast(e.message,true)}}
+      atts.length=0;renderTray();if(mode==="chat"&&chat){showPending();sc.scrollTop=sc.scrollHeight}updSend();setTimeout(tick,300)}catch(e){toast(e.message,true)}
+    finally{sending=false;delete sendBtn.dataset.busy}}
   async function sendText(t){try{await api("/api/send",{name,text:t});setTimeout(tick,300)}catch(e){toast(e.message,true)}}
   async function key(k){try{await api("/api/key",{name,key:k});vibe();liveKey="";setTimeout(tick,250)}catch(e){toast(e.message,true)}}
   async function kill(){if(await killTerm({name})){const t=T[tab];if(t.views.includes(ctl))t.st.pop()}}

@@ -313,9 +313,29 @@ def send_first(name, agent, text, settle=3.0, confirm=2.5, tries=3):
     text is still there."""
     if not agent_ready(name, agent):
         return False
-    send_text(name, text, enter=False)
+    return send_confirmed(name, text, settle, confirm, tries, need_box=False)
+
+
+def has_input_box(name):
+    try:
+        return find_input_box(capture(name, 0, ansi=False).splitlines()) is not None
+    except ValueError:
+        return False
+
+
+def send_confirmed(name, text, settle=1.0, confirm=1.5, tries=3, need_box=True):
+    """Type a message and submit it, making sure the Enter was taken: wait until the text shows in the input box,
+    press Enter, and press it again while the text is still there. An Enter that arrives while the agent is still
+    taking the typed or pasted text is otherwise lost, and the message stays in the box unsent. With need_box, a
+    screen without an input box (a menu, an agent whose box is not recognised) gets the text and a single Enter
+    at once, as before, and so does a box that already shows the text before it is typed (the agent's grey
+    suggestion, when the message is that suggestion), since the box then tells nothing about the Enter."""
     flat = re.sub(r"\s+", "", text or "")
     probe = flat[-24:] if "\n" not in (text or "") else ""
+    if need_box and (not has_input_box(name) or input_pending(name, probe)):
+        send_text(name, text)
+        return True
+    send_text(name, text, enter=False)
     end = time.time() + settle
     while time.time() < end and not input_pending(name, probe):
         time.sleep(0.1)
@@ -7325,7 +7345,10 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(model_set(name, b.get("n"), b.get("effort")))
                 model_cancel(name)
             elif u.path == "/api/send":
-                send_text(name, b.get("text", ""), b.get("enter", True))
+                if b.get("enter", True) and b.get("text"):
+                    send_confirmed(name, b["text"])
+                else:
+                    send_text(name, b.get("text", ""), b.get("enter", True))
             elif u.path == "/api/key":
                 send_key(name, b.get("key", ""))
             elif u.path == "/api/resize":

@@ -226,6 +226,15 @@ try {
     await ev(`document.querySelector('.k-scrim').click()`); await sleep(900);
   }
 
+  // #441: a second tap while the first send is still on its way sends nothing more (the request is answered here, slowly)
+  await open(1440, 900, false, "light");
+  await ev(`window.__sends=0;window.__f0=window.fetch;window.fetch=(u,o)=>String(u).endsWith('/api/send')?(__sends++,new Promise(r=>setTimeout(()=>r(new Response('{}',{headers:{'Content-Type':'application/json'}})),800))):__f0(u,o)`);
+  await ev(`(()=>{const t=document.querySelector('.sessv .composer textarea');t.value='hello twice';t.dispatchEvent(new Event('input'));const b=document.querySelector('.sessv .csend');b.click();b.click();t.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))})()`);
+  await sleep(1500);
+  check("PC: tapping send again while the message is on its way sends it once, with one pending copy", await ev(`__sends`) === 1 && await ev(`document.querySelectorAll('.sessv .umsg.pending').length`) === 1,
+    await ev(`__sends+' sends, '+document.querySelectorAll('.sessv .umsg.pending').length+' pending'`));
+  await ev(`window.fetch=window.__f0`);
+
   // ---- tablet, 834 px: the sidebar stays, the details open over the chat
   for (const scheme of ["light", "dark"]) {
     await open(834, 1100, false, scheme);
