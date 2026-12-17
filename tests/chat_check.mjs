@@ -50,7 +50,7 @@ const res = (id, text) => ({ type: "user", timestamp: "2026-01-01T10:00:0" + id 
 const rows = [
   { type: "ai-title", aiTitle: "Sign-up form validation" },
   { type: "user", timestamp: "2026-01-01T10:00:00Z", cwd: repo, entrypoint: "cli", message: { role: "user", content: "Validate the email and the phone in the sign-up form and add tests." } },
-  { type: "assistant", timestamp: "2026-01-01T10:00:01Z", cwd: repo, entrypoint: "cli", message: { id: "m0", role: "assistant", model: "claude-test", content: [{ type: "text", text: "I added the validation in `signup/validate.ts` and twelve new tests. Spec: `https://example.com/spec` (see https://example.com/guide).\n\n| Name | Meaning | Letter | Idea of the symbol |\n|---|---|---|---|\n| tigmmi (recommended) | «house» | ⵎ | An open portal toward one side: the atrium that gives way to every app, unlike the other marks of the family. |" }] } },
+  { type: "assistant", timestamp: "2026-01-01T10:00:01Z", cwd: repo, entrypoint: "cli", message: { id: "m0", role: "assistant", model: "claude-test", content: [{ type: "text", text: "I added the validation in `signup/validate.ts` and twelve new tests. Spec: `https://example.com/spec` (see https://example.com/guide). Related session `3f2a9c10-1234-4abc-9def-0123456789ab`, also claude:3f2a9c10-1234-4abc-9def-0123456789ab, and an unknown 9e9e9e9e-1111-4222-8333-444444444444.\n\n| Name | Meaning | Letter | Idea of the symbol |\n|---|---|---|---|\n| tigmmi (recommended) | «house» | ⵎ | An open portal toward one side: the atrium that gives way to every app, unlike the other marks of the family. |" }] } },
   // an HTML demo (#328): a 300 px block, so the frame's height shows that its script ran and reported the height
   { type: "assistant", timestamp: "2026-01-01T10:00:01Z", cwd: repo, entrypoint: "cli", message: { id: "m1", role: "assistant", model: "claude-test", content: [{ type: "text", text: "A demo of the form:\n\n```html\n<!DOCTYPE html>\n<html><body style=\"margin:0;font-family:sans-serif\">\n<div id=\"box\" style=\"height:300px;background:#E0A84E;display:grid;place-items:center\">Sign up</div>\n<script>document.getElementById('box').textContent += ' ✓'; addEventListener('securitypolicyviolation', e => parent.postMessage({ pvTest: 'chat-blocked:' + e.effectiveDirective + ':' + document.compatMode }, '*')); fetch('http://127.0.0.1:9/x').catch(() => {});</script>\n<script>" + PINCH_SIM + "</script>\n</body></html>\n```" }] } },
   use(2, "Edit", { file_path: `${repo}/signup/validate.ts`, old_string: "b", new_string: "B" }), res(2, "ok"),
@@ -65,6 +65,10 @@ const sock = `ch${process.pid}`;
 const env = { ...process.env, HOME: tmp, XDG_CONFIG_HOME: `${tmp}/c`, XDG_STATE_HOME: `${tmp}/s`, ADRAR_TMUX_SOCKET: sock, ADRAR_GITHUB: "1", FAKE_GH_DIR: fx, PATH: `${fx}:${process.env.PATH}` };
 spawnSync("tmux", ["-L", sock, "new-session", "-d", "-s", "adrar-claude-chat", "-c", repo, "-x", "100", "-y", "30", "sh", "-c", `cat ${tmp}/menu.txt; sleep 600`], { env });
 fs.writeFileSync(`${tmp}/.claude/projects/p/abc.jsonl`, rows.map(j).join("\n") + "\n");
+// a second session, named by a UUID that the first one mentions: its id becomes a link, and `#s=` opens it
+fs.writeFileSync(`${tmp}/.claude/projects/p/3f2a9c10-1234-4abc-9def-0123456789ab.jsonl`, [{ type: "ai-title", aiTitle: "Linked session" },
+  { type: "user", timestamp: "2026-01-01T09:00:00Z", cwd: repo, entrypoint: "cli", message: { role: "user", content: "Plan the quetzal migration" } },
+  { type: "assistant", timestamp: "2026-01-01T09:00:05Z", cwd: repo, entrypoint: "cli", message: { id: "l1", role: "assistant", model: "claude-test", content: [{ type: "text", text: "Una sesión única sobre zanahorias." }] } }].map(j).join("\n") + "\n");
 const panePid = spawnSync("tmux", ["-L", sock, "display-message", "-p", "-t", "adrar-claude-chat", "#{pane_pid}"], { env }).stdout.toString().trim();
 fs.mkdirSync(`${tmp}/.claude/sessions`, { recursive: true });
 fs.writeFileSync(`${tmp}/.claude/sessions/${panePid}.json`, j({ sessionId: "abc" }));
@@ -309,6 +313,19 @@ try {
   check("Phone: the sheet has the count, the close option off by default and the start button", await ev(`/characters/.test(document.querySelector('.hdf-n').textContent)&&document.querySelector('.hdf-cl input').checked===false&&/Start new chat/.test(document.querySelector('.hdf .k-btn').textContent)`) && await noScroll());
   await shot("mob-light-handoff");
   await ev(`document.querySelector('.k-scrim').click()`); await sleep(900);
+  // session links: ids in an agent message that name a session become links; unknown ones stay text
+  await ev(`document.querySelector('.ch-chip.md')&&document.querySelector('.sessv').classList.contains('tmode')&&document.querySelector('.ch-chip.md').click()`); await sleep(600);
+  check("a session id in an agent message becomes an in-app link (plain and in code), an unknown one does not", await waitFor(`document.querySelectorAll('.sessv .sess-lk').length===2`, 6000)
+    && await ev(`document.querySelectorAll('.sessv .sid-c:not(.sess-lk)').length`) === 1 && await ev(`document.querySelector('.sessv .sess-lk').getAttribute('role')`) === "link",
+    await ev(`document.querySelectorAll('.sessv .sid-c').length+'/'+document.querySelectorAll('.sessv .sess-lk').length`));
+  await shot("mob-light-sesslink");
+  await ev(`document.querySelector('.sessv .sess-lk').click()`);
+  check("clicking the link opens that session in the app", await waitFor(`topOf(tab)?.kind==="sess"&&topOf(tab).id==="claude:3f2a9c10-1234-4abc-9def-0123456789ab"`, 6000));
+  await send("Page.navigate", { url: "about:blank" }); await sleep(200);
+  await send("Page.navigate", { url: base + "#s=" + encodeURIComponent("claude:3f2a9c10-1234-4abc-9def-0123456789ab") });
+  await waitFor(`window.Adrar&&AdrarUI.visible!==undefined`); await ev(`Adrar.setVisibility(true)`);
+  check("#s=<agent>:<id> opens the session on load", await waitFor(`topOf(tab)?.kind==="sess"&&topOf(tab).id==="claude:3f2a9c10-1234-4abc-9def-0123456789ab"`, 8000));
+  check("the session menu copies a link", await ev(`sessUrl("claude:x1").endsWith("#s=claude%3Ax1")`));
   check("no console errors", errs.length === 0, errs.join(" | "));
 } catch (e) { console.log("ERROR", e); process.exitCode = 1; }
 done();

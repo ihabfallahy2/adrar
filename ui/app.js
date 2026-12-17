@@ -419,7 +419,8 @@ function sessRow(s,timeFn){
       el("small",{},tag,base(s.cwd)+" · "+bgN(s.count,"c.event"),bgRun(s.bg)?" · "+bgN(bgRun(s.bg),"c.proc"):""),
       prev?el("span",{class:"pv"},prev):null))}
 const sessMenu=s=>[{label:tr("open"),icon:"bubble",onTap:()=>s.term?openTerm({name:s.term,agent:s.agent,title:s.title}):openSess(s.id)},
-  s.term?{label:tr("m.transcript"),icon:ICON.eye,onTap:()=>openSess(s.id)}:null,s.term?{label:tr("m.term"),icon:ICON.term,onTap:()=>openTerm({name:s.term,agent:s.agent,title:s.title},"term")}:null].filter(Boolean);
+  s.term?{label:tr("m.transcript"),icon:ICON.eye,onTap:()=>openSess(s.id)}:null,s.term?{label:tr("m.term"),icon:ICON.term,onTap:()=>openTerm({name:s.term,agent:s.agent,title:s.title},"term")}:null,
+  {label:tr("sl.copy"),icon:ICON.copy,onTap:()=>copyText(sessUrl(s.id))}].filter(Boolean);
 async function killTerm(t){
   if(!await confirmSheet({title:tr("kill.q"),text:tr("kill.t"),ok:tr("m.kill")}))return false;
   try{await api("/api/kill",{name:t.name});toast(tr("kill.done"));vibe();ROOT.home.tick();return true}catch(e){toast(e.message,true);return false}}
@@ -450,7 +451,15 @@ function errState(msg,retry){const e=K.empty({icon:"refresh",title:online?tr("er
 
 /* ---------- Historial ---------- */
 let hq="",hf="all";
-const histSearch=K.search({placeholder:tr("hist.search"),mount:$("#hist-search"),scroller:T.hist.sc,nav:T.hist.nav,onInput:v=>{hq=v;ROOT.hist.render(cache,true)}});
+const histSearch=K.search({placeholder:tr("hist.search"),mount:$("#hist-search"),scroller:T.hist.sc,nav:T.hist.nav,onInput:v=>{hq=v;ROOT.hist.render(cache,true);histFetch()}});
+/* text inside conversations: the server's matches for the box, asked 250 ms after typing stops */
+const hsrv={q:"",res:[]};let hT=0;
+function histFetch(){clearTimeout(hT);const q=hq.trim();
+  if(q.length<2){if(hsrv.res.length||hsrv.q){hsrv.q="";hsrv.res=[];ROOT.hist.render(cache,true)}return}
+  hT=setTimeout(async()=>{try{const r=await api("/api/search?q="+encodeURIComponent(q));if(hq.trim()!==q)return;hsrv.q=q;hsrv.res=r.results||[];ROOT.hist.render(cache,true)}catch{}},250)}
+function histExtra(items){const q=hq.trim();if(q.length<2||hsrv.q!==q||hf==="live")return[];
+  const have=new Set(items.map(s=>s.id)),hid=sbPrefs().hidden;
+  return hsrv.res.filter(r=>!have.has(r.id)&&!hid.includes(r.id)&&(hf==="all"||r.agent===hf)).map(r=>({...(cache&&cache.sessions.find(s=>s.id===r.id)||{}),...r}))}
 const hgGet=()=>store.get("histGroup","date")==="project"?"project":"date";
 function chipBtn(label,on,fn){return el("button",{type:"button",class:"hist-chip"+(on?" on":""),"aria-pressed":String(on),onclick:fn},label)}
 function histChips(){
@@ -469,10 +478,10 @@ function dayName(sec){const d=new Date(sec*1000),t0=new Date();t0.setHours(0,0,0
   if(n<=0)return tr("today");if(n===1)return tr("yesterday");const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
   if(n<7)return cap(d.toLocaleDateString(LOC,{weekday:"long"}));
   return cap(d.toLocaleDateString(LOC,{weekday:"long",day:"numeric",month:"long",year:d.getFullYear()===t0.getFullYear()?undefined:"numeric"}))}
-function histRow(s){
+function histRow(s,snip){
   const p=sbPrefs(),pin=p.pinned.includes(s.id),seen=sbSeen()||{},unread=!s.live&&seen[s.id]!=null&&s.mtime>seen[s.id]+1;
   const br=dsk?(sbCwd().get(s.cwd)||{}).branch:null;
-  const sub=[agentLabel(s.agent).toLowerCase(),base(s.cwd)].filter(Boolean).join(" · ");
+  const sub=snip||[agentLabel(s.agent).toLowerCase(),base(s.cwd)].filter(Boolean).join(" · ");
   const r=el("button",{type:"button",class:"hrow","data-sess":s.id,"data-term":s.term||false,onclick:()=>openAny(s)},
     el("span",{class:"hs-i"},K.stateIcon(s.live?"working":unread?"unread":"rest",{size:20})),
     el("span",{class:"hs-t"},el("b",{},p.names[s.id]||srv(s.title)),el("small",{},sub,br?el("span",{class:"hs-br"}," · "+br):null)),
@@ -481,8 +490,8 @@ function histRow(s){
   K.contextMenu(r,()=>sbMenu(s),{radius:16});
   return r}
 ROOT.hist={kind:"hist",ms:5000,sc:T.hist.sc,key:"hist",renderKey:"",
-  render(d,force){if(!d)return;const items=histItems();paintLeads();const p=sbPrefs(),mode=hgGet();
-    const key=JSON.stringify([hq,hf,mode,p.pinned,p.names,dsk,items.map(s=>[s.id,s.title,s.live,s.term,s.count,s.preview,dayName(s.mtime),ago(s.mtime)])]);
+  render(d,force){if(!d)return;const items=histItems();paintLeads();const p=sbPrefs(),mode=hgGet(),extra=histExtra(items);
+    const key=JSON.stringify([hq,hf,mode,p.pinned,p.names,dsk,extra.map(s=>[s.id,s.snip]),items.map(s=>[s.id,s.title,s.live,s.term,s.count,s.preview,dayName(s.mtime),ago(s.mtime)])]);
     if((!force&&key===this.renderKey)||busyUI())return;this.renderKey=key;
     const out=[],groups=new Map(),add=(k,s)=>{if(!groups.has(k))groups.set(k,[]);groups.get(k).push(s)};
     const pins=items.filter(s=>p.pinned.includes(s.id)),rest=items.filter(s=>!p.pinned.includes(s.id));
@@ -492,6 +501,8 @@ ROOT.hist={kind:"hist",ms:5000,sc:T.hist.sc,key:"hist",renderKey:"",
       const list=el("div",{class:"k-list hlist"});arr.forEach(s=>{const r=histRow(s);list.append(r);
         if(!dsk)K.swipe(r,{trailing:[{label:tr("sb.hide"),icon:IC_HIDE,color:"gray",onTap:()=>sbSave({hidden:sbToggle("hidden",s.id)})}],
           leading:[{label:p.pinned.includes(s.id)?tr("sb.unpin"):tr("sb.pin"),icon:IC_PIN,color:"tint",onTap:()=>sbSave({pinned:sbToggle("pinned",s.id)})}],full:false})});out.push(list)}
+    if(extra.length){out.push(el("div",{class:"k-sec"},el("span",{},tr("sp.content")),el("span",{},extra.length)));
+      const list=el("div",{class:"k-list hlist"});extra.forEach(s=>list.append(histRow(s,s.snip)));out.push(list)}
     if(!out.length)out.push(hq||hf!=="all"?K.empty({icon:"search",title:tr("hist.nores"),text:hq?tr("hist.nomatch",{q:hq.trim()}):tr("hist.nofilter")}):
       K.empty({icon:"clock",title:tr("hist.none"),text:tr("hist.none.t")}));
     else if(!dsk)out.push(el("p",{class:"foot"},tr("hist.swipe")));
@@ -592,20 +603,28 @@ function wrapBoxes(screen,cols){
 /* ---------- markdown ---------- */
 function esc(s){return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 const emph=s=>esc(s).replace(/\*\*([^*]+)\*\*/g,"<strong>$1</strong>").replace(/(^|[\s(])\*([^*\s][^*]*?)\*(?=[\s).,:;!?]|$)/g,"$1<em>$2</em>");
-const lnk=(href,inner)=>'<a href="'+esc(href)+'" target="_blank" rel="noopener">'+inner+"</a>";
+const lnk=(href,inner)=>'<a href="'+esc(href)+'"'+(/^(#s=|https?:\/\/[^/]*\/[^#]*#s=)/.test(href)&&sidLocal(href)?"":' target="_blank" rel="noopener"')+">"+inner+"</a>";
+const sidLocal=h=>{try{const u=new URL(h,location.href);return u.origin===location.origin&&u.pathname===location.pathname&&/^#s=/.test(u.hash)}catch{return false}};
 /* a bare address ends before trailing punctuation, and before a closing parenthesis it did not open */
 function urlEnd(u){const n=c=>u.split(c).length-1;
   while(/[.,;:!?'"]$/.test(u)||(u.endsWith(")")&&n(")")>n("(")))u=u.slice(0,-1);return u}
 /* text outside code: markdown links [text](url) and bare http(s) addresses become links */
+let SID_ON=false;
+const SID_RE=()=>new RegExp("\\b(?:(?:"+[...new Set([...AGENT_CATALOG.map(a=>a.id),"claude","codex","gemini"])].map(a=>a.replace(/[^\w-]/g,"")).filter(Boolean).join("|")+"):(?=[A-Za-z0-9_.-]*\\d)[A-Za-z0-9_-][A-Za-z0-9_.-]{6,}[A-Za-z0-9_]|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?![\\w-])","gi");
+const sidSpan=t=>'<span class="sid-c" data-sid="'+esc(t)+'">'+esc(t)+"</span>";
+/* session ids in text (agent:id or a bare UUID) are marked; the chat upgrades the ones that name a real session into links */
+function emphSid(s){if(!SID_ON)return emph(s);let out="",at=0;
+  for(const m of s.matchAll(SID_RE())){out+=emph(s.slice(at,m.index))+sidSpan(m[0]);at=m.index+m[0].length}
+  return out+emph(s.slice(at))}
 function linkify(s){let out="",at=0;
   for(const m of s.matchAll(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)|https?:\/\/[^\s<>"'`]+/g)){
-    if(m[1]){out+=emph(s.slice(at,m.index))+lnk(m[2],emph(m[1]));at=m.index+m[0].length;continue}
+    if(m[1]){out+=emphSid(s.slice(at,m.index))+lnk(m[2],emph(m[1]));at=m.index+m[0].length;continue}
     const u=urlEnd(m[0]);if(!/^https?:\/\/./.test(u))continue;
-    out+=emph(s.slice(at,m.index))+lnk(u,esc(u));at=m.index+u.length}
-  return out+emph(s.slice(at))}
+    out+=emphSid(s.slice(at,m.index))+lnk(u,esc(u));at=m.index+u.length}
+  return out+emphSid(s.slice(at))}
 /* an inline code span that is exactly one address opens it, keeping the code style */
 function inline(s){return s.split(/(`[^`\n]+`)/).map((p,i)=>{if(!(i%2))return linkify(p);const c=p.slice(1,-1);
-  return /^https?:\/\/[^\s<>"'`]+$/.test(c)?lnk(c,"<code>"+esc(c)+"</code>"):"<code>"+esc(c)+"</code>"}).join("")}
+  return /^https?:\/\/[^\s<>"'`]+$/.test(c)?lnk(c,"<code>"+esc(c)+"</code>"):"<code>"+(SID_ON&&new RegExp("^"+SID_RE().source+"$","i").test(c)?sidSpan(c):esc(c))+"</code>"}).join("")}
 /* HTML and SVG blocks of an agent message (#328): a Preview / Code switch, the preview in an iframe with sandbox="allow-scripts"
    and no allow-same-origin, so the page runs with an opaque origin and cannot reach adrar's cookie, token, API or document.
    A script appended to the page reports its height with postMessage; the frame follows it between PV_MIN and pvMax(). */
@@ -675,6 +694,8 @@ addEventListener("message",e=>{const h=e.data&&e.data.adrarPv;if(e.origin!=="nul
   for(const f of document.querySelectorAll("iframe.pv-f"))if(f.contentWindow===e.source){f.style.height=Math.min(Math.max(Math.round(h),PV_MIN),pvMax())+"px";break}});
 /* md(text, {preview}): preview turns complete ```html / ```svg blocks into previews (only for agent messages, never for GitHub text) */
 function md(src,o={}){
+  SID_ON=!!o.sid;try{return mdBody(src,o)}finally{SID_ON=false}}
+function mdBody(src,o){
   const L=src.split("\n"),out=[];let i=0,para=[],list=null;
   const fp=()=>{if(para.length){out.push("<p>"+para.map(inline).join("<br>")+"</p>");para=[]}};
   const fl=()=>{if(list){out.push(`<${list.t}>`+list.items.map(x=>"<li>"+inline(x)+"</li>").join("")+`</${list.t}>`);list=null}};
@@ -694,6 +715,27 @@ function md(src,o={}){
     else{fl();para.push(l)}
     i++}
   fp();fl();return out.join("")}
+
+/* Session links: ids found by md() are asked about in batches and the real ones become in-app links */
+const SID_RES=new Map();   // id -> [full id or null, time]
+const sidKnown=id=>{const r=SID_RES.get(id);return r&&(r[0]||Date.now()-r[1]<30000)?r:null};
+function sidApply(sp){const r=SID_RES.get(sp.dataset.sid);if(!r||!r[0]||sp.dataset.r==="1")return;
+  const s=cache&&cache.sessions.find(x=>x.id===r[0]);sp.dataset.r="1";sp.dataset.open=r[0];
+  sp.classList.add("sess-lk");sp.setAttribute("role","link");sp.tabIndex=0;sp.title=s?(sbPrefs().names[s.id]||srv(s.title)):tr("sl.open")}
+async function sidScan(root){const sp=[...root.querySelectorAll(".sid-c:not([data-r])")];if(!sp.length)return;
+  const need=[...new Set(sp.map(x=>x.dataset.sid))].filter(i=>!sidKnown(i));
+  for(let i=0;i<need.length;i+=50){const b=need.slice(i,i+50);
+    try{const r=await api("/api/session/resolve?ids="+b.map(encodeURIComponent).join(","));for(const x of b)SID_RES.set(x,[(r.ids||{})[x]||null,Date.now()])}catch{}}
+  sp.forEach(sidApply)}
+const sidHash=h=>{const m=/^#s=([^&]+)$/.exec(h||"");let id="";try{id=m?decodeURIComponent(m[1]):""}catch{}return/^[A-Za-z0-9_-]+:[A-Za-z0-9_.-]+$/.test(id)?id:""};
+const sessUrl=id=>location.origin+location.pathname+"#s="+encodeURIComponent(id);
+document.addEventListener("click",e=>{
+  const l=e.target.closest&&e.target.closest(".sess-lk");if(l&&l.dataset.open){e.preventDefault();openSess(l.dataset.open);return}
+  const a=e.target.closest&&e.target.closest(".md a[href]");if(!a||e.defaultPrevented||e.button)return;
+  const h=a.getAttribute("href")||"";const id=sidHash(h.startsWith("#")?h:h.startsWith(location.origin+"/")?new URL(h).hash:"");
+  if(id&&(h.startsWith("#")||new URL(h).pathname===location.pathname)){e.preventDefault();openSess(id)}});
+document.addEventListener("keydown",e=>{if(e.key!=="Enter")return;const l=e.target.closest&&e.target.closest(".sess-lk");if(l&&l.dataset.open){e.preventDefault();openSess(l.dataset.open)}});
+addEventListener("hashchange",()=>{const id=sidHash(location.hash);if(id)openSess(id)});
 
 /* ---------- renderizador de la conversación (compartido) ---------- */
 function Chat(agent,cwdOf){
@@ -716,7 +758,8 @@ function Chat(agent,cwdOf){
       if(group)group.spin.remove();
       node.append(userMsg(e.text));lastKind="user";group=null;lastTool=null}
     else if(e.k==="agent"){if(group)group.spin.remove();
-      node.append(el("div",{class:"msg agent md k-select",html:md(e.text,{preview:true})}),el("div",{class:"acts"},el("button",{"aria-label":tr("copy"),title:tr("copy"),html:ICON.copy,onclick:ev=>{copyText(e.text);const b=ev.currentTarget;b.innerHTML=ICON.check;setTimeout(()=>b.innerHTML=ICON.copy,1500)}})));
+      const am=el("div",{class:"msg agent md k-select",html:md(e.text,{preview:true,sid:true})});sidScan(am);
+      node.append(am,el("div",{class:"acts"},el("button",{"aria-label":tr("copy"),title:tr("copy"),html:ICON.copy,onclick:ev=>{copyText(e.text);const b=ev.currentTarget;b.innerHTML=ICON.check;setTimeout(()=>b.innerHTML=ICON.copy,1500)}})));
       lastKind="agent";group=null;lastTool=null}
     else if(e.k==="tool"){
       const g=toolGroup();g.n++;g.first=g.first||e;g.names.push(e.name);const txt=e.text||"";
@@ -2627,26 +2670,34 @@ function PgRepo(body,ent,root){
 function sbSearch(){
   const inp=el("input",{class:"sp-in",type:"search",placeholder:tr("sp.ph"),"aria-label":tr("sp.ph"),autocomplete:"off",spellcheck:"false"});
   const list=el("div",{class:"sp-list",role:"listbox","aria-label":tr("search")});
-  let rows=[],sel=0,sh=null;
+  let rows=[],sel=0,sh=null,cq="",cres=[],cT=0;
   if(SB.proj&&SB.proj.github&&Date.now()-PG.wt>60000){PG.wt=Date.now();api("/api/mywork").then(w=>{PG.work=w;build()}).catch(()=>{})}
   const run=fn=>()=>{sh&&sh.close();setTimeout(fn,30)};
-  function build(){const q=inp.value.trim().toLowerCase(),hit=(...a)=>!q||a.join(" ").toLowerCase().includes(q),p=sbPrefs();
+  function build(keep){const q=inp.value.trim().toLowerCase(),hit=(...a)=>!q||a.join(" ").toLowerCase().includes(q),p=sbPrefs();
     const groups=[],cap=a=>a.slice(0,q?8:5);
     groups.push([tr("sp.pages"),[[tr("set.title"),"",K.icons.gear,()=>pgOpen("settings")],[tr("kb.title"),"",window.AdrarSettings.keysIcon,()=>window.AdrarSettings.shortcutsToggle(true)],[tr("d.home"),"",K.icons.home,()=>hmGo()],[tr("nav.pending"),"",K.icons.inbox||IC_WORK,()=>pgOpen("pending")],[tr("nav.mywork"),"",IC_WORK,()=>pgOpen("mywork")],[tr("nav.auto"),"",IC_BOLT,()=>pgOpen("automations")],[tr("nav.repos"),"",IC_REPOS,()=>pgOpen("repos")]].filter(x=>hit(x[0]))]);
+    const ss=(cache?cache.sessions:[]).filter(s=>!s.term&&(p.hidden.indexOf(s.id)<0)&&hit(p.names[s.id]||srv(s.title),s.cwd,s.project,s.preview));
     groups.push([tr("sb.sessions"),cap([...(cache?cache.terminals:[]).filter(t=>hit(trName(t),t.cwd,agentLabel(t.agent))).map(t=>[trName(t),base(t.cwd),MARK[t.agent]||MARK.claude,()=>openTerm(t)]),
-      ...(cache?cache.sessions:[]).filter(s=>!s.term&&(p.hidden.indexOf(s.id)<0)&&hit(p.names[s.id]||srv(s.title),s.cwd,s.project,s.preview)).map(s=>[p.names[s.id]||srv(s.title),s.project||base(s.cwd),MARK[s.agent]||MARK.claude,()=>openAny(s)])])]);
+      ...ss.map(s=>[p.names[s.id]||srv(s.title),s.project||base(s.cwd),MARK[s.agent]||MARK.claude,()=>openAny(s)])])]);
     groups.push([tr("hm.proj"),cap(((SB.proj&&SB.proj.projects)||[]).filter(x=>hit(x.name,x.cwd,x.repo||"")).map(x=>[x.name,x.repo||short(x.cwd),K.icons.folder,()=>pgOpen("repo",x.cwd)]))]);
     const w=PG.work;
     if(w&&w.available&&!w.loading)groups.push(["GitHub",cap(["prs","review","issues"].flatMap(k=>(w[k]||[]).map(i=>[i.title,i.repo+" #"+i.number,k==="issues"?K.icons.info:K.icons.merge,()=>{const u=ghUrl(i.url);if(u)window.open(u,"_blank","noopener,noreferrer")}])).filter(x=>hit(x[0],x[1])))]);
+    const shown=new Set(cap(ss).map(s=>s.id)),cs=cache?cache.sessions:[];
+    if(q.length>=2&&cq===q)groups.push([tr("sp.content"),cres.filter(r=>!shown.has(r.id)&&p.hidden.indexOf(r.id)<0).slice(0,8).map(r=>{const c=cs.find(x=>x.id===r.id);
+      return[p.names[r.id]||srv(r.title),[r.project,r.snip].filter(Boolean).join(" · "),MARK[r.agent]||MARK.claude,()=>c?openAny(c):openSess(r.id),1]})]);
     rows=[];const out=[];
     for(const[h,items]of groups){if(!items.length)continue;out.push(el("div",{class:"sp-h"},h));
-      for(const[t,d,ic,fn]of items){const i=rows.length;
-        const r=el("button",{class:"sp-row",type:"button",role:"option","data-i":String(i),onclick:run(fn),onpointermove:()=>mark(i)},el("span",{class:"d-ic",html:ic,"aria-hidden":"true"}),el("span",{class:"sp-t"},t),d?el("span",{class:"sp-d"},d):null);
+      for(const[t,d,ic,fn,two]of items){const i=rows.length;
+        const r=el("button",{class:"sp-row"+(two?" sp-c":""),type:"button",role:"option","data-i":String(i),onclick:run(fn),onpointermove:()=>mark(i)},el("span",{class:"d-ic",html:ic,"aria-hidden":"true"}),
+          two?el("span",{class:"sp-t"},el("span",{class:"sp-tt"},t),el("span",{class:"sp-s"},d)):el("span",{class:"sp-t"},t),!two&&d?el("span",{class:"sp-d"},d):null);
         rows.push(r);out.push(r)}}
     if(!rows.length)out.push(el("p",{class:"d-none"},tr("sp.none")));
-    list.replaceChildren(...out);sel=0;mark(0)}
+    list.replaceChildren(...out);const k=keep?Math.min(sel,rows.length-1):0;sel=0;mark(Math.max(0,k))}
+  function ask(){clearTimeout(cT);const q=inp.value.trim().toLowerCase();
+    if(q.length<2){if(cq){cq="";cres=[]}return}
+    cT=setTimeout(async()=>{try{const r=await api("/api/search?q="+encodeURIComponent(q));if(!inp.isConnected||inp.value.trim().toLowerCase()!==q)return;cq=q;cres=r.results||[];build(true)}catch{}},250)}
   function mark(i){sel=i;rows.forEach((r,j)=>{r.classList.toggle("on",j===i);r.setAttribute("aria-selected",String(j===i))});if(rows[i])rows[i].scrollIntoView({block:"nearest"})}
-  inp.addEventListener("input",build);
+  inp.addEventListener("input",()=>{build();ask()});
   inp.addEventListener("keydown",e=>{if(e.isComposing)return;
     if(e.key==="ArrowDown"){e.preventDefault();mark(Math.min(rows.length-1,sel+1))}
     else if(e.key==="ArrowUp"){e.preventDefault();mark(Math.max(0,sel-1))}
@@ -2723,7 +2774,9 @@ function topMark(){const E=TB.els;if(!E)return;const c=topOf(tab);
 /* ---------- arranque ---------- */
 $("#home-body").append(skelRows(3));$("#hist-body").append(skelRows(4));
 let start={tab:"home",v:[]};
-try{if(location.hash){const s=JSON.parse(decodeURIComponent(location.hash.slice(1)));
+const bootSess=sidHash(location.hash);
+if(bootSess)start={tab:"home",v:[{t:"sess",id:bootSess}]};
+try{if(location.hash&&!bootSess){const s=JSON.parse(decodeURIComponent(location.hash.slice(1)));
   if(s.tab)start=s;else if(s.t==="hist")start={tab:"hist",v:[]};else if(s.t==="term"||s.t==="sess")start={tab:"home",v:[s]}}}catch{}
 document.documentElement.classList.add("boot");
 topBuild();

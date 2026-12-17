@@ -37,6 +37,7 @@ import struct
 import termios
 import tempfile
 import time
+import unicodedata
 import http.client
 import urllib.error
 import urllib.request
@@ -3195,6 +3196,115 @@ def list_sessions(limit=60):
             "kind": "automated" if d.get("auto") or not turns else "temporary" if is_temporary(d["cwd"]) else "interactive",
         })
     return result
+
+
+# ---------------------------------------------------------------- content search and session links
+_search_index = {}            # path -> (key, sid, agent, title, cwd, entries[(k, text, normalized)])
+_search_lock = threading.Lock()
+_stem_map = (0.0, {})
+
+
+def _norm(text):
+    """Casefolded text without combining accents, so that "sesion" finds "sesión"."""
+    return "".join(c for c in unicodedata.normalize("NFD", (text or "").casefold()) if not unicodedata.combining(c))
+
+
+def _index_entry(agent, path, key):
+    d = AGENTS[agent].parser(path)
+    entries = []
+    for e in d["events"]:
+        if e["k"] not in ("user", "agent"):
+            continue
+        t = e.get("text") or ""
+        if not t.strip():
+            continue
+        if e["k"] == "user" and (t.startswith(BLOCK_OK_PREFIXES + BLOCK_NO_PREFIXES) or is_handoff(t)):
+            continue
+        entries.append((e["k"], t, _norm(t)))
+    return (key, sid_for(agent, path), agent, d["title"] or "(untitled)", d["cwd"], entries)
+
+
+def _snippet(text, term, n=140):
+    flat = re.sub(r"\s+", " ", text).strip()
+    nflat = _norm(flat)
+    i = nflat.find(term) if len(nflat) == len(flat) else -1
+    i = max(i, 0)
+    start = max(0, i - n // 3)
+    out = flat[start:start + n].strip()
+    return ("…" if start > 0 else "") + out + ("…" if start + n < len(flat) else "")
+
+
+def search_sessions(q, limit=30):
+    terms = _norm(q).split()
+    if len((q or "").strip()) < 2 or not terms:
+        return {"results": [], "total": 0}
+    rows = []
+    for agent, f in session_files():
+        try:
+            st = os.stat(f)
+        except OSError:
+            continue
+        rows.append((st.st_mtime, st.st_mtime_ns, st.st_size, agent, f))
+    rows.sort(reverse=True)
+    seen, unique = set(), []
+    for row in rows:   # same rule as list_sessions: the newest transcript of a shared id
+        sid = sid_for(row[3], row[4])
+        if sid not in seen:
+            seen.add(sid)
+            unique.append(row)
+    live = {r[4] for r in rows}
+    found = []
+    with _search_lock:
+        for gone in [p for p in _search_index if p not in live]:
+            del _search_index[gone]
+        for mtime, ns, size, agent, f in unique:
+            key = (ns, size)
+            hit = _search_index.get(f)
+            if not hit or hit[0] != key:
+                try:
+                    hit = _index_entry(agent, f, key)
+                except Exception:
+                    continue
+                _search_index[f] = hit
+            _, sid, _, title, cwd, entries = hit
+            ntitle = _norm(title)
+            if not all(t in ntitle or any(t in en for _, _, en in entries) for t in terms):
+                continue
+            matches = [(k, t, en) for k, t, en in entries if any(x in en for x in terms)]
+            first = next((m for m in matches if m[0] == "user"), None) or (matches[0] if matches else None)
+            if first:
+                term = next(x for x in terms if x in first[2])
+                snip, k = _snippet(first[1], term), first[0]
+            else:
+                snip, k = one_line(title, 140), "title"
+            found.append({"id": sid, "agent": agent, "title": title, "cwd": cwd, "project": project_name(cwd),
+                          "mtime": mtime, "hits": len(matches), "snip": snip, "k": k})
+    return {"results": found[:limit], "total": len(found)}
+
+
+def resolve_sessions(ids):
+    """{input: full session id} for the ids (agent:stem or bare stem) that name an existing transcript."""
+    global _stem_map
+    now = time.time()
+    if now - _stem_map[0] > 10:
+        by_stem = {}
+        for agent, f in session_files():
+            by_stem.setdefault(Path(f).stem, []).append(agent)
+        _stem_map = (now, by_stem)
+    by_stem = _stem_map[1]
+    out = {}
+    for raw in list(ids or [])[:50]:
+        if not isinstance(raw, str):
+            continue
+        agent, sep, stem = raw.partition(":")
+        if not sep:
+            agent, stem = None, raw
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+", stem or ""):
+            continue
+        hits = [a for a in by_stem.get(stem, []) if agent is None or a == agent]
+        if hits:
+            out[raw] = f"{hits[0]}:{stem}"
+    return out
 
 
 # ---------------------------------------------------------------- sidebar prefs (names, pins, hidden)
@@ -6861,6 +6971,10 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"agents": agent_catalog(), "sessions": sessions,
                             "terminals": [t for t in terms if not t.get("run")], "shells": [t for t in terms if t.get("run")],
                             "sidebar": read_sidebar()})
+            elif u.path == "/api/search":
+                self._json(search_sessions(q.get("q", [""])[0]))
+            elif u.path == "/api/session/resolve":
+                self._json({"ids": resolve_sessions([x for x in q.get("ids", [""])[0].split(",") if x])})
             elif u.path == "/api/gh/auth":
                 self._json(gh_auth_status())
             elif u.path == "/api/gh/auth/repos":

@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 0.29.0 - 2026-12-17
+
+Find a session by what was said in it, and open a session from a link.
+
+### Search inside sessions and links to a session (#456)
+- The search palette (Ctrl/Cmd K) and History show an "In conversations" group: sessions of every agent whose user or agent messages contain every word of the search, case- and accent-insensitive, newest first, with a snippet. All sessions are searched, not only the 60 newest. The first search reads every transcript once; later ones only read what changed.
+- `#s=<agent>:<id>` opens that session in the app; the session menu has "Copy link".
+- A session id in an agent message (`claude:<id>` or a bare id) that names an existing session becomes a link that opens it inside adrar. Ids that name no session stay text.
+- Why: search only matched a session's title, folder and last message, and only among the 60 newest sessions, so older conversations could not be found; an agent asked which session talked about something could only answer with a plain-text id.
+
 ## 0.28.0 - 2026-12-17
 
 On the tailnet, adrar can let you in without its token link.
