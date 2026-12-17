@@ -420,7 +420,7 @@ function sessRow(s,timeFn){
       prev?el("span",{class:"pv"},prev):null))}
 const sessMenu=s=>[{label:tr("open"),icon:"bubble",onTap:()=>s.term?openTerm({name:s.term,agent:s.agent,title:s.title}):openSess(s.id)},
   s.term?{label:tr("m.transcript"),icon:ICON.eye,onTap:()=>openSess(s.id)}:null,s.term?{label:tr("m.term"),icon:ICON.term,onTap:()=>openTerm({name:s.term,agent:s.agent,title:s.title},"term")}:null,
-  {label:tr("sl.copy"),icon:ICON.copy,onTap:()=>{copyText(sessUrl(s.id)).then(ok=>toast(ok?tr("copied"):tr("copy.fail"),!ok))}}].filter(Boolean);
+  {label:tr("sl.copy"),icon:ICON.copy,onTap:()=>copyText(sessUrl(s.id))}].filter(Boolean);
 async function killTerm(t){
   if(!await confirmSheet({title:tr("kill.q"),text:tr("kill.t"),ok:tr("m.kill")}))return false;
   try{await api("/api/kill",{name:t.name});toast(tr("kill.done"));vibe();ROOT.home.tick();return true}catch(e){toast(e.message,true);return false}}
