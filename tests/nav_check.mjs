@@ -55,7 +55,7 @@ case "$*" in
 esac
 `, { mode: 0o755 });
 const rows = (cwd, user) => [{ type: "ai-title", aiTitle: user }, { type: "user", timestamp: "2026-01-01T10:00:00Z", cwd, entrypoint: "cli", message: { role: "user", content: user } },
-  { type: "assistant", timestamp: "2026-01-01T10:00:05Z", cwd, entrypoint: "cli", message: { id: "m", role: "assistant", model: "claude-test", content: [{ type: "text", text: "Done." }] } }];
+  { type: "assistant", timestamp: "2026-01-01T10:00:05Z", cwd, entrypoint: "cli", message: { id: "m", role: "assistant", model: "claude-test", content: [{ type: "text", text: user === "Review parser changes" ? "Done. Revisión única del analizador." : "Done." }] } }];
 fs.mkdirSync(`${tmp}/.claude/projects/p`, { recursive: true });
 let n = 0;
 for (const [cwd, user, age] of [[repos.alpha, "Add the home page", 300], [repos.alpha, "Fix sidebar spacing", 5000], [repos.beta, "Review parser changes", 900], [repos.gamma, "Tidy the scripts", 40000],
@@ -242,6 +242,13 @@ try {
   check("palette lists pages, sessions and projects", await ev(`['Go to','Sessions','Projects'].every(x=>[...document.querySelectorAll('.sp-h')].some(h=>h.textContent===x))`));
   await ev(`(()=>{const i=document.querySelector('.sp-in');i.value='parser';i.dispatchEvent(new Event('input'))})()`); await sleep(300);
   check("palette filters sessions", await ev(`[...document.querySelectorAll('.sp-row .sp-t')].some(e=>/parser/i.test(e.textContent))`) && await ev(`![...document.querySelectorAll('.sp-row .sp-t')].some(e=>/Add the home page/.test(e.textContent))`));
+  await ev(`(()=>{const i=document.querySelector('.sp-in');i.value='unica';i.dispatchEvent(new Event('input'))})()`);
+  await waitFor(`[...document.querySelectorAll('.sp-h')].some(h=>h.textContent==='In conversations')`, 6000);
+  check("palette finds a word that is only inside a message (accents ignored)", await ev(`(()=>{const h=[...document.querySelectorAll('.sp-h')].find(h=>h.textContent==='In conversations');const r=h&&h.nextElementSibling;return!!r&&/Review parser changes/.test(r.textContent)&&/nica del analizador/.test(r.textContent)})()`));
+  await shot("search-palette-content.png");
+  await ev(`document.querySelector('.sp-c').click()`); await waitFor(`topOf(tab)?.kind==="sess"&&!document.querySelector('.sp')`, 6000);
+  check("a content result opens its session", await ev(`topOf(tab)?.kind==="sess"`));
+  await keyEv("KeyK", { ctrl: true }); await waitFor(`document.activeElement===document.querySelector('.sp-in')`, 6000);
   await ev(`(()=>{const i=document.querySelector('.sp-in');i.value='draft';i.dispatchEvent(new Event('input'))})()`); await sleep(300);
   check("palette includes GitHub work", await ev(`[...document.querySelectorAll('.sp-h')].some(h=>h.textContent==='GitHub')`) && /Draft idea/.test(await ev(`document.querySelector('.sp-list').textContent`)));
   await ev(`(()=>{const i=document.querySelector('.sp-in');i.value='';i.dispatchEvent(new Event('input'))})()`); await sleep(200);

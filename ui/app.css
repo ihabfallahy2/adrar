@@ -128,6 +128,8 @@ h1,h2,h3,p{margin:0}
 .md h4{margin:12px 0 4px;font-size:17px;font-weight:600}
 .md code{font:14px var(--k-mono);letter-spacing:0;background:var(--k-fill3);padding:1px 5px;border-radius:6px}
 .md a{text-decoration:underline}
+.sess-lk{color:var(--k-link,var(--k-tint));cursor:pointer}.sess-lk:hover{text-decoration:underline}.sess-lk:focus-visible{outline:2px solid var(--k-tint);outline-offset:1px;border-radius:3px}
+.md code .sess-lk{font:inherit}
 .cb{position:relative;margin:4px -6px 8px}
 .cb pre.code{margin:0;padding:30px 12px 12px;font:12.5px/1.5 var(--k-mono);letter-spacing:0;background:var(--code-bg);color:var(--code-tx);border-radius:14px;overflow-x:auto;overscroll-behavior-x:contain}
 .cb .lang{position:absolute;top:8px;left:12px;font:12px var(--k-mono);color:var(--k-code-mut)}
@@ -575,6 +577,11 @@ html.dsk kbd{font:11px var(--k-font);color:var(--d-mut);border:1px solid var(--d
 .sp-row{display:flex;align-items:center;gap:10px;height:36px;padding:0 8px;border:0;border-radius:8px;background:none;color:var(--d-tx);font:inherit;text-align:left;cursor:pointer;flex:none}
 .sp-row.on{background:var(--d-sel)}
 .sp-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sp-row.sp-c{height:auto;min-height:36px;padding:6px 8px;align-items:flex-start}
+.sp-c .d-ic{margin-top:2px}
+.sp-c .sp-t{display:flex;flex-direction:column;gap:1px;white-space:normal}
+.sp-tt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sp-s{font-size:12px;line-height:16px;color:var(--d-mut);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .sp-d{flex:none;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--d-mut)}
 /* páginas del área principal */
 .pg-wrap{padding:var(--s6) var(--s6) var(--s8)}
