@@ -56,6 +56,7 @@ const ICON={
   lines:SVG('<path d="M4 7h16M4 12h10M4 17h7"/>',1.9),
   refresh:SVG('<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.6 4.4v4.2h-4.2"/>',1.9),
   shield:SVG('<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',1.8),
+  bag:SVG('<path d="M5 7.5h12l-1 11H6Z"/><path d="M8 9V6.5a3 3 0 0 1 6 0V9"/>',1.8),
   spark:SVG('<path d="M10 3.5 11.6 8 16 9.6l-4.4 1.6L10 15.6l-1.6-4.4L4 9.6 8.4 8Z"/><path d="M17.5 13.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8Z"/>',1.8),
   folder:SVG('<path d="M3.5 7.2A2.2 2.2 0 0 1 5.7 5h3.6l2 2.2h7a2.2 2.2 0 0 1 2.2 2.2v7.4a2.2 2.2 0 0 1-2.2 2.2H5.7a2.2 2.2 0 0 1-2.2-2.2z"/>',1.8),
   more:'more', back:'back',
@@ -960,7 +961,8 @@ function TermView(ent,name,agent0,mode0){
 
   // ---- skills y comandos: al escribir «/» (o «$» en Codex) salen sugerencias; la hoja los lista todos
   let skills=null,skillsAt=0;
-  async function loadSkills(){if(skills&&Date.now()-skillsAt<60e3)return skills;
+  let skillsRev=0;   // la tienda cambia el contador al instalar o quitar un plugin
+  async function loadSkills(){if(skills&&skillsRev===(window.AdrarStoreRev||0)&&Date.now()-skillsAt<60e3)return skills;skillsRev=window.AdrarStoreRev||0;
     try{const r=await api("/api/skills?name="+encodeURIComponent(name));skills=r.skills||[];skillsAt=Date.now()}catch(e){if(!skills)throw e}
     return skills}
   const SRC=["Project","Personal","Plugin","Synced","Codex","Built-in"];   // valores que envía el servidor
@@ -992,7 +994,8 @@ const srcL=x=>SRCL[x]?tr(SRCL[x]):x;
       box.replaceChildren(...groups.flatMap(([g,l])=>[g?el("div",{class:"k-sec"},el("span",{},g==="Built-in"?tr("sk.builtins"):g==="Synced"?tr("sk.account"):srcL(g))):null,
         el("div",{class:"k-list"},l.map(sk=>skillRow(sk)))].filter(Boolean)))}
     const s=K.sheet({title:tr("sk.title"),detents:["large"],content:el("div",{},el("div",{class:"fld"},el("span",{html:ICON.spark,style:"display:grid;color:var(--k-label2)"}),inp),
-      el("p",{class:"foot"},agent==="codex"?tr("sk.note.codex"):tr("sk.note")),box)});
+      el("p",{class:"foot"},agent==="codex"?tr("sk.note.codex"):tr("sk.note")),box,
+      agent==="claude"?el("div",{class:"k-list"},el("button",{class:"k-row skstore",onclick:()=>{s.close();window.AdrarStore.openStore({agent})}},el("span",{class:"k-t"},el("b",{},tr("st.more.row")),el("small",{},tr("st.sub"))),el("span",{html:K.chev,style:"display:grid"}))):null)});
     box.addEventListener("click",e=>{if(e.target.closest(".skrow2"))s.close()});
     loadSkills().then(l=>{all=l;draw()},e=>box.replaceChildren(el("div",{class:"k-row"},el("span",{class:"k-t"},el("small",{},e.message)))))}
 
@@ -1056,7 +1059,8 @@ const srcL=x=>SRCL[x]?tr(SRCL[x]):x;
         tile(ICON.file,"#2F5D8A",tr("att.file"),()=>inFile.click()),
         tile(ICON.monitor,"#4D7C0F",tr("att.shot"),()=>capturePC("screenshot")),
         tile(ICON.board,"#92400E",tr("att.clip"),()=>capturePC("clipboard")),
-        tile(ICON.spark,"#78350F",tr("sk.title"),()=>openSkills())),
+        tile(ICON.spark,"#78350F",tr("sk.title"),()=>openSkills()),
+        agent==="claude"?tile(ICON.spark,"#4D7C0F",tr("st.title"),()=>window.AdrarStore.openStore({agent})):null),
       el("p",{class:"foot",style:"text-align:center;margin-top:14px"},tr("att.note")),
       el("div",{class:"k-sec"},el("span",{},tr("att.cmds"))),
       el("div",{class:"k-list",style:"--k-sep-inset:52px"},cmds.map(([ic,l,k,fn])=>el("button",{class:"k-row crow2",onclick:run(fn)},el("span",{html:ic,style:"display:contents"}),
@@ -2436,7 +2440,7 @@ function navStep(d){const i=NAV.i+d;if(i<0||i>=NAV.h.length)return;NAV.i=i;navBt
 
 /* ---------- Páginas del área principal (PC): Mi trabajo, Repositorios y la página de un repositorio ---------- */
 const PG={work:null,wt:0,wseg:"prs",wrepo:"",wsel:"",wif:store.get("wkIssues","all")};
-const pgTitle=(page,repo)=>page==="settings"?tr("set.title"):page==="mywork"?tr("nav.mywork"):page==="pending"?tr("nav.pending"):page==="automations"?tr("nav.auto"):page==="repos"?tr("nav.repos"):(((SB.proj&&SB.proj.projects)||[]).find(p=>p.cwd===repo)||{}).name||base(repo||"");
+const pgTitle=(page,repo)=>page==="settings"?tr("set.title"):page==="mywork"?tr("nav.mywork"):page==="pending"?tr("nav.pending"):page==="automations"?tr("nav.auto"):page==="store"?tr("st.title"):page==="repos"?tr("nav.repos"):(((SB.proj&&SB.proj.projects)||[]).find(p=>p.cwd===repo)||{}).name||base(repo||"");
 function pgOpen(page,repo){repo=repo||null;const c=topOf(tab);
   if(c&&c.kind==="page"&&c.page===page&&(c.repo||null)===repo)return;
   if(tab!=="home")showTab("home");replacing();
@@ -2446,7 +2450,7 @@ function PageView(ent,page,repo){
   const body=el("div",{class:"pg-in cx-body"});
   ent.sc.append(el("div",{class:"pg-wrap"},body));
   navTitle(ent,pgTitle(page,repo),"");
-  const P=(page==="settings"?window.AdrarSettings.PgSettings:page==="mywork"?PgWork:page==="pending"?PgPend:page==="automations"?PgAuto:page==="repos"?PgRepos:PgRepo)(body,ent,repo);
+  const P=(page==="settings"?window.AdrarSettings.PgSettings:page==="mywork"?PgWork:page==="pending"?PgPend:page==="automations"?PgAuto:page==="store"?window.AdrarStore.PgStore:page==="repos"?PgRepos:PgRepo)(body,ent,repo);
   ctl.tick=guarded(()=>P.tick());ctl.destroy=()=>P.destroy&&P.destroy();
   return ctl}
 const pgSkel=()=>el("div",{class:"k-skel",style:"height:56px;border-radius:12px;margin:8px 0"});
@@ -2675,7 +2679,7 @@ function sbSearch(){
   const run=fn=>()=>{sh&&sh.close();setTimeout(fn,30)};
   function build(keep){const q=inp.value.trim().toLowerCase(),hit=(...a)=>!q||a.join(" ").toLowerCase().includes(q),p=sbPrefs();
     const groups=[],cap=a=>a.slice(0,q?8:5);
-    groups.push([tr("sp.pages"),[[tr("set.title"),"",K.icons.gear,()=>pgOpen("settings")],[tr("kb.title"),"",window.AdrarSettings.keysIcon,()=>window.AdrarSettings.shortcutsToggle(true)],[tr("d.home"),"",K.icons.home,()=>hmGo()],[tr("nav.pending"),"",K.icons.inbox||IC_WORK,()=>pgOpen("pending")],[tr("nav.mywork"),"",IC_WORK,()=>pgOpen("mywork")],[tr("nav.auto"),"",IC_BOLT,()=>pgOpen("automations")],[tr("nav.repos"),"",IC_REPOS,()=>pgOpen("repos")]].filter(x=>hit(x[0]))]);
+    groups.push([tr("sp.pages"),[[tr("set.title"),"",K.icons.gear,()=>pgOpen("settings")],[tr("kb.title"),"",window.AdrarSettings.keysIcon,()=>window.AdrarSettings.shortcutsToggle(true)],[tr("d.home"),"",K.icons.home,()=>hmGo()],[tr("nav.pending"),"",K.icons.inbox||IC_WORK,()=>pgOpen("pending")],[tr("nav.mywork"),"",IC_WORK,()=>pgOpen("mywork")],[tr("nav.auto"),"",IC_BOLT,()=>pgOpen("automations")],[tr("st.title"),"",ICON.bag,()=>pgOpen("store")],[tr("nav.repos"),"",IC_REPOS,()=>pgOpen("repos")]].filter(x=>hit(x[0]))]);
     const ss=(cache?cache.sessions:[]).filter(s=>!s.term&&(p.hidden.indexOf(s.id)<0)&&hit(p.names[s.id]||srv(s.title),s.cwd,s.project,s.preview));
     groups.push([tr("sb.sessions"),cap([...(cache?cache.terminals:[]).filter(t=>hit(trName(t),t.cwd,agentLabel(t.agent))).map(t=>[trName(t),base(t.cwd),MARK[t.agent]||MARK.claude,()=>openTerm(t)]),
       ...ss.map(s=>[p.names[s.id]||srv(s.title),s.project||base(s.cwd),MARK[s.agent]||MARK.claude,()=>openAny(s)])])]);
@@ -2750,8 +2754,9 @@ function topBuild(){
   const gear=el("button",{class:"tb-gear",type:"button","aria-label":tr("set.title"),title:tr("set.title")+" ("+(isMac?"⌘,":"Ctrl+,")+")",html:K.icons.gear,onclick:()=>pgOpen("settings")});
   const cw=el("span",{class:"tb-c",hidden:true},K.stateIcon("working",{size:14}),el("span",{})),ca=el("button",{class:"tb-c tb-ca",type:"button",hidden:true,onclick:()=>pgOpen("pending")},K.stateIcon("waiting",{size:14}),el("span",{}));
   const cs=el("span",{class:"tb-cs",role:"status"},cw,ca);
-  const top=el("header",{id:"top",class:"tb"},el("div",{class:"tb-in"},el("div",{class:"tb-brand"},logo,el("span",{class:"tb-word"},APP)),nav,el("div",{class:"tb-r"},cs,gear)));
-  document.body.prepend(top);TB.els={top,logo,nav,gear,cw,ca,cs};
+  const shop=el("button",{class:"tb-shop",type:"button","aria-label":tr("st.title"),title:tr("st.title"),html:ICON.bag,onclick:()=>pgOpen("store")});
+  const top=el("header",{id:"top",class:"tb"},el("div",{class:"tb-in"},el("div",{class:"tb-brand"},logo,el("span",{class:"tb-word"},APP)),nav,el("div",{class:"tb-r"},cs,shop,gear)));
+  document.body.prepend(top);TB.els={top,logo,nav,gear,shop,cw,ca,cs};
   if(window.ResizeObserver)new ResizeObserver(()=>document.documentElement.style.setProperty("--tb-h",(top.hidden?0:top.offsetHeight)+"px")).observe(top);
   topMark();topPaint()}
 function topPaint(){const E=TB.els;if(!E||!cache)return;const ts=cache.terminals;
@@ -2763,10 +2768,11 @@ function topPaint(){const E=TB.els;if(!E||!cache)return;const ts=cache.terminals
   const n=pnCount(cache),b=E.nav.querySelector(".tb-n");
   if(b){b.hidden=!n;b.textContent=n>99?"99+":String(n);b.classList.toggle("urg",!!a);b.parentNode.setAttribute("aria-label",tr("nav.pending")+(n?" · "+tr("pn.count",{n}):""))}}
 function topMark(){const E=TB.els;if(!E)return;const c=topOf(tab);
-  const id=c&&c.kind==="page"?(c.page==="mywork"||c.page==="pending"||c.page==="automations"?c.page:c.page==="settings"?"":"repos"):tab==="hist"?"hist":"agents";
+  const id=c&&c.kind==="page"?(c.page==="mywork"||c.page==="pending"||c.page==="automations"?c.page:c.page==="settings"||c.page==="store"?"":"repos"):tab==="hist"?"hist":"agents";
   E.nav.querySelectorAll(".tb-tab").forEach(b=>{const on=b.dataset.tb===id;b.classList.toggle("on",on);if(on)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});
   const gs=!!c&&c.kind==="page"&&c.page==="settings";E.gear.classList.toggle("on",gs);if(gs)E.gear.setAttribute("aria-current","page");else E.gear.removeAttribute("aria-current");
-  const R=document.documentElement,show=dsk||((!T[tab].views.length||(!!c&&c.kind==="page"&&["mywork","pending","repos","automations","settings"].includes(c.page)&&T[tab].views.length===1))&&!R.classList.contains("kb"));
+  const ss=!!c&&c.kind==="page"&&c.page==="store";E.shop.classList.toggle("on",ss);if(ss)E.shop.setAttribute("aria-current","page");else E.shop.removeAttribute("aria-current");
+  const R=document.documentElement,show=dsk||((!T[tab].views.length||(!!c&&c.kind==="page"&&["mywork","pending","repos","automations","store","settings"].includes(c.page)&&T[tab].views.length===1))&&!R.classList.contains("kb"));
   R.classList.toggle("in-chat",dsk&&!!c&&(c.kind==="term"||c.kind==="sess"));
   E.top.hidden=!show;R.classList.toggle("tb-on",show&&!dsk);R.style.setProperty("--tb-h",(show?E.top.offsetHeight:0)+"px");
   const on=E.nav.querySelector(".on");if(on&&!dsk)on.scrollIntoView({inline:"nearest",block:"nearest"})}
@@ -2783,7 +2789,7 @@ topBuild();
 dskSync();
 if(!dsk)phoneHome();
 if(start.tab==="hist"&&!dsk)showTab("hist");
-for(const s of (start.v||[]).slice(0,4)){if(s.t==="term"&&s.name)openTerm({name:s.name,agent:s.agent});else if(s.t==="sess"&&s.id)openSess(s.id);else if(s.t==="page"&&dsk&&/^(mywork|pending|automations|repos|repo|settings)$/.test(s.page||""))pgOpen(s.page,typeof s.repo==="string"?s.repo:null)}
+for(const s of (start.v||[]).slice(0,4)){if(s.t==="term"&&s.name)openTerm({name:s.name,agent:s.agent});else if(s.t==="sess"&&s.id)openSess(s.id);else if(s.t==="page"&&dsk&&/^(mywork|pending|automations|store|repos|repo|settings)$/.test(s.page||""))pgOpen(s.page,typeof s.repo==="string"?s.repo:null)}
 after();
 requestAnimationFrame(()=>requestAnimationFrame(()=>document.documentElement.classList.remove("boot")));
 welcomeInit();

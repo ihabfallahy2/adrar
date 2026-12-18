@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.30.0 - 2026-12-18
+
+A Store for real Claude Code plugins, installed through Claude Code itself.
+
+### Store for Claude Code plugins (#463)
+- A Store page (desktop page, and a full-screen sheet on phones and from the skills sheet) lists the plugins of the marketplaces Claude Code keeps on disk, with search, category, marketplace and installed filters, an official mark, details with what a plugin brings, and install, uninstall, enable and disable through `claude plugin ...` after a confirmation. A marketplace-declared command is shown verbatim and accepted explicitly. No network request of adrar's own; refresh and add marketplace run Claude Code's own commands.
+- Agents do not cross: store items belong to Claude Code and are never copied to other agents' folders.
+- Why: finding and installing plugins meant leaving adrar for a terminal, although Claude Code already keeps its marketplaces (hundreds of real plugins) on disk.
 
 ## 0.29.0 - 2026-12-17
 
