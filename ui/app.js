@@ -56,6 +56,7 @@ const ICON={
   lines:SVG('<path d="M4 7h16M4 12h10M4 17h7"/>',1.9),
   refresh:SVG('<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.6 4.4v4.2h-4.2"/>',1.9),
   shield:SVG('<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',1.8),
+  bag:SVG('<path d="M5 7.5h12l-1 11H6Z"/><path d="M8 9V6.5a3 3 0 0 1 6 0V9"/>',1.8),
   spark:SVG('<path d="M10 3.5 11.6 8 16 9.6l-4.4 1.6L10 15.6l-1.6-4.4L4 9.6 8.4 8Z"/><path d="M17.5 13.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8Z"/>',1.8),
   folder:SVG('<path d="M3.5 7.2A2.2 2.2 0 0 1 5.7 5h3.6l2 2.2h7a2.2 2.2 0 0 1 2.2 2.2v7.4a2.2 2.2 0 0 1-2.2 2.2H5.7a2.2 2.2 0 0 1-2.2-2.2z"/>',1.8),
   more:'more', back:'back',
@@ -2678,7 +2679,7 @@ function sbSearch(){
   const run=fn=>()=>{sh&&sh.close();setTimeout(fn,30)};
   function build(keep){const q=inp.value.trim().toLowerCase(),hit=(...a)=>!q||a.join(" ").toLowerCase().includes(q),p=sbPrefs();
     const groups=[],cap=a=>a.slice(0,q?8:5);
-    groups.push([tr("sp.pages"),[[tr("set.title"),"",K.icons.gear,()=>pgOpen("settings")],[tr("kb.title"),"",window.AdrarSettings.keysIcon,()=>window.AdrarSettings.shortcutsToggle(true)],[tr("d.home"),"",K.icons.home,()=>hmGo()],[tr("nav.pending"),"",K.icons.inbox||IC_WORK,()=>pgOpen("pending")],[tr("nav.mywork"),"",IC_WORK,()=>pgOpen("mywork")],[tr("nav.auto"),"",IC_BOLT,()=>pgOpen("automations")],[tr("st.title"),"",K.icons.gear,()=>pgOpen("store")],[tr("nav.repos"),"",IC_REPOS,()=>pgOpen("repos")]].filter(x=>hit(x[0]))]);
+    groups.push([tr("sp.pages"),[[tr("set.title"),"",K.icons.gear,()=>pgOpen("settings")],[tr("kb.title"),"",window.AdrarSettings.keysIcon,()=>window.AdrarSettings.shortcutsToggle(true)],[tr("d.home"),"",K.icons.home,()=>hmGo()],[tr("nav.pending"),"",K.icons.inbox||IC_WORK,()=>pgOpen("pending")],[tr("nav.mywork"),"",IC_WORK,()=>pgOpen("mywork")],[tr("nav.auto"),"",IC_BOLT,()=>pgOpen("automations")],[tr("st.title"),"",ICON.bag,()=>pgOpen("store")],[tr("nav.repos"),"",IC_REPOS,()=>pgOpen("repos")]].filter(x=>hit(x[0]))]);
     const ss=(cache?cache.sessions:[]).filter(s=>!s.term&&(p.hidden.indexOf(s.id)<0)&&hit(p.names[s.id]||srv(s.title),s.cwd,s.project,s.preview));
     groups.push([tr("sb.sessions"),cap([...(cache?cache.terminals:[]).filter(t=>hit(trName(t),t.cwd,agentLabel(t.agent))).map(t=>[trName(t),base(t.cwd),MARK[t.agent]||MARK.claude,()=>openTerm(t)]),
       ...ss.map(s=>[p.names[s.id]||srv(s.title),s.project||base(s.cwd),MARK[s.agent]||MARK.claude,()=>openAny(s)])])]);
@@ -2753,8 +2754,9 @@ function topBuild(){
   const gear=el("button",{class:"tb-gear",type:"button","aria-label":tr("set.title"),title:tr("set.title")+" ("+(isMac?"⌘,":"Ctrl+,")+")",html:K.icons.gear,onclick:()=>pgOpen("settings")});
   const cw=el("span",{class:"tb-c",hidden:true},K.stateIcon("working",{size:14}),el("span",{})),ca=el("button",{class:"tb-c tb-ca",type:"button",hidden:true,onclick:()=>pgOpen("pending")},K.stateIcon("waiting",{size:14}),el("span",{}));
   const cs=el("span",{class:"tb-cs",role:"status"},cw,ca);
-  const top=el("header",{id:"top",class:"tb"},el("div",{class:"tb-in"},el("div",{class:"tb-brand"},logo,el("span",{class:"tb-word"},APP)),nav,el("div",{class:"tb-r"},cs,gear)));
-  document.body.prepend(top);TB.els={top,logo,nav,gear,cw,ca,cs};
+  const shop=el("button",{class:"tb-gear",type:"button","aria-label":tr("st.title"),title:tr("st.title"),html:ICON.bag,onclick:()=>pgOpen("store")});
+  const top=el("header",{id:"top",class:"tb"},el("div",{class:"tb-in"},el("div",{class:"tb-brand"},logo,el("span",{class:"tb-word"},APP)),nav,el("div",{class:"tb-r"},cs,shop,gear)));
+  document.body.prepend(top);TB.els={top,logo,nav,gear,shop,cw,ca,cs};
   if(window.ResizeObserver)new ResizeObserver(()=>document.documentElement.style.setProperty("--tb-h",(top.hidden?0:top.offsetHeight)+"px")).observe(top);
   topMark();topPaint()}
 function topPaint(){const E=TB.els;if(!E||!cache)return;const ts=cache.terminals;
@@ -2766,9 +2768,10 @@ function topPaint(){const E=TB.els;if(!E||!cache)return;const ts=cache.terminals
   const n=pnCount(cache),b=E.nav.querySelector(".tb-n");
   if(b){b.hidden=!n;b.textContent=n>99?"99+":String(n);b.classList.toggle("urg",!!a);b.parentNode.setAttribute("aria-label",tr("nav.pending")+(n?" · "+tr("pn.count",{n}):""))}}
 function topMark(){const E=TB.els;if(!E)return;const c=topOf(tab);
-  const id=c&&c.kind==="page"?(c.page==="mywork"||c.page==="pending"||c.page==="automations"?c.page:c.page==="settings"?"":"repos"):tab==="hist"?"hist":"agents";
+  const id=c&&c.kind==="page"?(c.page==="mywork"||c.page==="pending"||c.page==="automations"?c.page:c.page==="settings"||c.page==="store"?"":"repos"):tab==="hist"?"hist":"agents";
   E.nav.querySelectorAll(".tb-tab").forEach(b=>{const on=b.dataset.tb===id;b.classList.toggle("on",on);if(on)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});
   const gs=!!c&&c.kind==="page"&&c.page==="settings";E.gear.classList.toggle("on",gs);if(gs)E.gear.setAttribute("aria-current","page");else E.gear.removeAttribute("aria-current");
+  const ss=!!c&&c.kind==="page"&&c.page==="store";E.shop.classList.toggle("on",ss);if(ss)E.shop.setAttribute("aria-current","page");else E.shop.removeAttribute("aria-current");
   const R=document.documentElement,show=dsk||((!T[tab].views.length||(!!c&&c.kind==="page"&&["mywork","pending","repos","automations","store","settings"].includes(c.page)&&T[tab].views.length===1))&&!R.classList.contains("kb"));
   R.classList.toggle("in-chat",dsk&&!!c&&(c.kind==="term"||c.kind==="sess"));
   E.top.hidden=!show;R.classList.toggle("tb-on",show&&!dsk);R.style.setProperty("--tb-h",(show?E.top.offsetHeight:0)+"px");

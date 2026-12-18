@@ -36,15 +36,16 @@
 
   async function act(p, action, after) {
     const ok = await confirmSheet({ title: tr("st.q." + action, { n: p.name }), text: tr("st.t." + action, { n: p.name }) + " " + tr("st.third"), ok: tr("st.do." + action), destructive: action === "uninstall" || action === "disable" || action === "install" });
-    if (!ok) return;
+    if (!ok) return false;
     try {
       let r = await api("/api/store/" + action, { id: p.id, confirm: true });
       if (r.needsAccept) {
-        if (!await askCommand(r.needsAccept)) return;
+        if (!await askCommand(r.needsAccept)) return false;
         r = await api("/api/store/install", { id: p.id, confirm: true, accept: r.needsAccept.sha256 });
       }
       ST.data = r.state; bump(); toast(tr("st.done." + action, { n: p.name }) + " " + tr("st.newsessions")); after && after();
-    } catch (e) { toast(e.message, true); }
+      return true;
+    } catch (e) { toast(e.message, true); return false; }
   }
 
   /* ---- details ---- */
@@ -57,11 +58,11 @@
       const p = fresh(), c = d && d.contents;
       const sec = (key, list) => list && list.length ? el("div", { class: "sto-sec" }, el("b", {}, tr("st.c." + key, { n: list.length })), el("p", {}, list.join(", "))) : null;
       const link = p.sourceUrl || p.homepage;
-      const done = () => { repaint(); s.close(); };
+      const run = action => async () => { s.close(); if (await act(p, action)) repaint(); else openDetail(fresh(), repaint); };
       const btns = p.installed
-        ? [el("button", { class: "k-btn k-lg k-gray k-press", onclick: () => act(p, p.enabled ? "disable" : "enable", done) }, p.enabled ? tr("st.disable") : tr("st.enable")),
-           el("button", { class: "k-btn k-lg k-red k-press", onclick: () => act(p, "uninstall", done) }, tr("st.uninstall"))]
-        : [el("button", { class: "k-btn k-lg k-press", onclick: () => act(p, "install", done) }, tr("st.install"))];
+        ? [el("button", { class: "k-btn k-lg k-gray k-press", onclick: run(p.enabled ? "disable" : "enable") }, p.enabled ? tr("st.disable") : tr("st.enable")),
+           el("button", { class: "k-btn k-lg k-red k-press", onclick: run("uninstall") }, tr("st.uninstall"))]
+        : [el("button", { class: "k-btn k-lg k-press", onclick: run("install") }, tr("st.install"))];
       if (!ST.data.available) btns.forEach(b => b.disabled = true);
       body.replaceChildren(
         el("div", { class: "sto-badges" }, ...badges(p)),

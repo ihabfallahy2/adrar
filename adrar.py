@@ -6442,7 +6442,8 @@ def _store_shown(res):
 
 
 def _store_failed(code, res, err):
-    if code == 0 and res.get("success") is not False and res.get("ok") is not False and not res.get("error"):
+    if (code == 0 and res.get("success") is not False and res.get("ok") is not False and not res.get("error")
+            and res.get("outcome") not in ("failed", "refused", "error")):
         return None
     msg = res.get("error") or res.get("message") or err.strip() or "claude plugin failed"
     return clip(msg if isinstance(msg, str) else json.dumps(msg), 600)
