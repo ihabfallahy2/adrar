@@ -2754,7 +2754,7 @@ function topBuild(){
   const gear=el("button",{class:"tb-gear",type:"button","aria-label":tr("set.title"),title:tr("set.title")+" ("+(isMac?"⌘,":"Ctrl+,")+")",html:K.icons.gear,onclick:()=>pgOpen("settings")});
   const cw=el("span",{class:"tb-c",hidden:true},K.stateIcon("working",{size:14}),el("span",{})),ca=el("button",{class:"tb-c tb-ca",type:"button",hidden:true,onclick:()=>pgOpen("pending")},K.stateIcon("waiting",{size:14}),el("span",{}));
   const cs=el("span",{class:"tb-cs",role:"status"},cw,ca);
-  const shop=el("button",{class:"tb-gear",type:"button","aria-label":tr("st.title"),title:tr("st.title"),html:ICON.bag,onclick:()=>pgOpen("store")});
+  const shop=el("button",{class:"tb-shop",type:"button","aria-label":tr("st.title"),title:tr("st.title"),html:ICON.bag,onclick:()=>pgOpen("store")});
   const top=el("header",{id:"top",class:"tb"},el("div",{class:"tb-in"},el("div",{class:"tb-brand"},logo,el("span",{class:"tb-word"},APP)),nav,el("div",{class:"tb-r"},cs,shop,gear)));
   document.body.prepend(top);TB.els={top,logo,nav,gear,shop,cw,ca,cs};
   if(window.ResizeObserver)new ResizeObserver(()=>document.documentElement.style.setProperty("--tb-h",(top.hidden?0:top.offsetHeight)+"px")).observe(top);
