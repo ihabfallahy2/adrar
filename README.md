@@ -55,6 +55,10 @@ Open the printed link once per browser. Running it as a service, updating and ro
 | --- | :-: | :-: | :-: | :-: | :-: |
 | Latin | **a** | **d** | **r** | **a** | **r** |
 
+## Plugin store
+
+The **Store** page lists the plugins of the marketplaces that Claude Code already keeps on disk and installs them through `claude plugin ...`. adrar reads those local catalog files and makes no network request of its own; installing, uninstalling, enabling, disabling, refreshing and adding a marketplace always ask for a confirmation (third-party code that runs as you), and a command that a marketplace declares for an install is shown verbatim and accepted explicitly. Agents do not cross: items belong to the CLI they come from (today only Claude Code), adrar never copies files into another agent's folders, and the skills sheet keeps listing only the current agent's own skills. See [Configuration](site/configuration.html#plugin-store).
+
 ## Documentation
 
 The documentation is the website at **https://ihabfallahy2.github.io/adrar/** ([en español](https://ihabfallahy2.github.io/adrar/es/)), in English and Spanish, with a search field. Its source is in `site/` (plain HTML and CSS, no build step); preview it locally with `python3 -m http.server -d site`. It is deployed automatically with every release, when a change reaches `main`.

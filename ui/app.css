@@ -1160,10 +1160,10 @@ html.dsk #top{grid-column:1/-1;grid-row:1;position:relative;z-index:36}
 .tb-tab:hover{color:var(--k-label)}
 .tb-tab.on{background:var(--k-accent-soft);color:var(--k-label)}
 .tb-r{margin-left:auto;display:flex;align-items:center;gap:14px;font-size:14px;color:var(--k-label1)}
-.tb-gear{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;color:var(--k-label1);transition:background .15s,color .15s}
-.tb-gear svg{width:20px;height:20px}
-.tb-gear:hover,.tb-gear.on{color:var(--k-label)}
-.tb-gear.on{background:var(--k-accent-soft)}
+.tb-gear,.tb-shop{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;color:var(--k-label1);transition:background .15s,color .15s}
+.tb-gear svg,.tb-shop svg{width:20px;height:20px}
+.tb-gear:hover,.tb-gear.on,.tb-shop:hover,.tb-shop.on{color:var(--k-label)}
+.tb-gear.on,.tb-shop.on{background:var(--k-accent-soft)}
 .tb-cs{display:flex;align-items:center;gap:14px}
 .tb-c{display:flex;align-items:center;gap:6px;white-space:nowrap}
 @media (max-width:1099px){.tb-in{gap:16px}}
@@ -1178,8 +1178,8 @@ html:not(.dsk) .tb-r,html:not(.dsk) .tb-cs{gap:10px;font-size:13px}
 html.tb-on:not(.dsk){--k-sat:0px}
 html.tb-on:not(.dsk) .tabv{top:var(--tb-h,0px)}
 html:not(.dsk) .tb-brand~*{min-width:0}
-html:not(.dsk) .tb-gear{width:28px;height:28px}
-html:not(.dsk) .tb-gear svg{width:18px;height:18px}
+html:not(.dsk) .tb-gear,html:not(.dsk) .tb-shop{width:28px;height:28px}
+html:not(.dsk) .tb-gear svg,html:not(.dsk) .tb-shop svg{width:18px;height:18px}
 html.tb-on:not(.dsk) .tabv>.rootv .k-nav{top:var(--tb-h,0px)}
 html.tb-on:not(.dsk) #tv-home .rootv{--k-nav-h:0px}
 html.tb-on:not(.dsk) #tv-home .rootv .k-nav{display:none}
@@ -1292,7 +1292,7 @@ html.dsk #pg-hist{max-width:1272px;padding-top:28px}
   .hm-in{gap:36px}.hm-in .hm-body{gap:36px}
   .hm-wm{top:-30px;font-size:210px}
   .hm-in .hm-runs{grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}}
-@media (prefers-reduced-motion:reduce){.tb-tab,.tb-gear{transition:none}}
+@media (prefers-reduced-motion:reduce){.tb-tab,.tb-gear,.tb-shop{transition:none}}
 /* phones: the compact composer (text above one row: round +, agent and folder pills, round send) */
 @media (max-width:599px){
 .hm-m{padding:24px 0 12px}
