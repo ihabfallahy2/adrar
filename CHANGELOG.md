@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Store for Claude Code plugins (#463)
+- A Store page (desktop page, and a full-screen sheet on phones and from the skills sheet) lists the plugins of the marketplaces Claude Code keeps on disk, with search, category, marketplace and installed filters, an official mark, details with what a plugin brings, and install, uninstall, enable and disable through `claude plugin ...` after a confirmation. A marketplace-declared command is shown verbatim and accepted explicitly. No network request of adrar's own; refresh and add marketplace run Claude Code's own commands.
+- Agents do not cross: store items belong to Claude Code and are never copied to other agents' folders.
+
 ## 0.29.0 - 2026-12-17
 
 Find a session by what was said in it, and open a session from a link.

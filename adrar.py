@@ -6142,6 +6142,18 @@ def frontmatter(path):
     return out
 
 
+def claude_plugin_state():
+    """(installed_plugins, enabledPlugins) as Claude Code keeps them on disk; empty when missing or unreadable."""
+    try:
+        inst = json.loads((HOME / ".claude" / "plugins" / "installed_plugins.json").read_text()).get("plugins") or {}
+        enabled = json.loads((HOME / ".claude" / "settings.json").read_text()).get("enabledPlugins") or {}
+        if not isinstance(inst, dict) or not isinstance(enabled, dict):
+            raise ValueError("shape")
+    except (OSError, ValueError, AttributeError):
+        inst, enabled = {}, {}
+    return inst, enabled
+
+
 def skill_dirs(agent, cwd):
     """(carpeta, tipo, origen, prefijo) en orden de prioridad: proyecto, personal, sincronizados, plugins."""
     adapter = AGENTS.get(agent)
@@ -6164,11 +6176,7 @@ def skill_dirs(agent, cwd):
         out += [(HOME / ".claude" / "skills", "skill", "Personal", ""), (HOME / ".claude" / "commands", "cmd", "Personal", "")]
         for d in sorted((HOME / ".claude" / "skills" / "synced").glob("*")):
             out.append((d, "skill", "Synced", "anthropic-skills:"))
-        try:
-            inst = json.loads((HOME / ".claude" / "plugins" / "installed_plugins.json").read_text()).get("plugins") or {}
-            enabled = json.loads((HOME / ".claude" / "settings.json").read_text()).get("enabledPlugins") or {}
-        except (OSError, ValueError, AttributeError):
-            inst, enabled = {}, {}
+        inst, enabled = claude_plugin_state()
         for pid, entries in inst.items():
             if enabled.get(pid) is False:
                 continue
@@ -6209,6 +6217,283 @@ def list_skills(agent, cwd):
     for it in items:
         it["insert"] = sigil[it["kind"]] + it["name"] + " "
     return items
+
+
+# ---------------------------------------------------------------- tienda de plugins (Claude Code)
+# Lee los catálogos que Claude Code ya guarda en disco (sin red propia) e instala solo mediante `claude plugin ...`.
+# Cada elemento pertenece al CLI del que viene (aquí solo Claude Code): adrar nunca copia archivos a la carpeta de otro agente.
+
+STORE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}@[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
+STORE_SRC = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
+STORE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
+STORE_TIMEOUT = 180
+STORE_LOCK = threading.Lock()
+_store_cache = {"key": None, "data": None}
+
+
+def _store_plugins_dir():
+    return HOME / ".claude" / "plugins"
+
+
+def _store_read(path):
+    try:
+        v = json.loads(Path(path).read_text(encoding="utf-8"))
+        return v if isinstance(v, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _store_mtime(path):
+    try:
+        return Path(path).stat().st_mtime_ns
+    except OSError:
+        return 0
+
+
+def _store_http(u):
+    return u if isinstance(u, str) and re.match(r"https?://[^\s]+$", u) and len(u) < 500 else ""
+
+
+def _store_source_url(src, homepage):
+    """Public link of a plugin's source, from the shapes the catalogs use; "" when there is none to show."""
+    if isinstance(src, dict):
+        kind = src.get("source")
+        if kind == "github" and isinstance(src.get("repo"), str) and STORE_SRC.fullmatch(src["repo"]):
+            return "https://github.com/" + src["repo"]
+        for k in ("url", "repo"):
+            u = src.get(k)
+            if isinstance(u, str):
+                u = re.sub(r"^git\+", "", u)
+                u = re.sub(r"\.git$", "", u)
+                if _store_http(u):
+                    return re.sub(r"^(https?://)[^/@]*@", r"\1", u)
+    return _store_http(homepage)
+
+
+def store_marketplaces():
+    """[(name, checkout dir, marketplace.json dict)] for the marketplaces Claude Code has on disk."""
+    base = _store_plugins_dir()
+    known = _store_read(base / "known_marketplaces.json")
+    dirs = {}
+    for name, info in known.items():
+        if isinstance(name, str) and STORE_NAME.fullmatch(name):
+            loc = (info or {}).get("installLocation") if isinstance(info, dict) else None
+            dirs[name] = Path(loc) if isinstance(loc, str) and loc else base / "marketplaces" / name
+    try:
+        for d in sorted((base / "marketplaces").iterdir()):
+            if d.is_dir() and STORE_NAME.fullmatch(d.name):
+                dirs.setdefault(d.name, d)
+    except OSError:
+        pass
+    out = []
+    for name, d in sorted(dirs.items()):
+        mp = _store_read(d / ".claude-plugin" / "marketplace.json")
+        if mp:
+            out.append((name, d, mp))
+    return out
+
+
+def _store_catalog():
+    base = _store_plugins_dir()
+    files = [base / "known_marketplaces.json"] + [d / ".claude-plugin" / "marketplace.json" for _, d, _ in store_marketplaces()]
+    key = tuple((str(f), _store_mtime(f)) for f in files)
+    if _store_cache["key"] == key and _store_cache["data"] is not None:
+        return _store_cache["data"]
+    markets, plugins = [], []
+    for name, d, mp in store_marketplaces():
+        owner = mp.get("owner") if isinstance(mp.get("owner"), dict) else {}
+        owner_name = owner.get("name") if isinstance(owner.get("name"), str) else ""
+        official = owner_name.strip().lower() == "anthropic" or name == "claude-plugins-official"
+        items = mp.get("plugins") if isinstance(mp.get("plugins"), list) else []
+        n = 0
+        for p in items:
+            if not isinstance(p, dict) or not isinstance(p.get("name"), str) or not STORE_NAME.fullmatch(p["name"]):
+                continue
+            author = p.get("author")
+            author = author.get("name") if isinstance(author, dict) else author
+            home = _store_http(p.get("homepage"))
+            plugins.append({"id": f"{p['name']}@{name}", "name": p["name"], "market": name,
+                            "desc": clip(p.get("description") if isinstance(p.get("description"), str) else "", 400),
+                            "author": clip(author, 120) if isinstance(author, str) else "",
+                            "category": clip(p.get("category"), 60) if isinstance(p.get("category"), str) else "",
+                            "homepage": home, "sourceUrl": _store_source_url(p.get("source"), home),
+                            "official": official, "agent": "claude", "_source": p.get("source")})
+            n += 1
+        markets.append({"name": name, "description": clip(mp.get("description") if isinstance(mp.get("description"), str) else "", 300),
+                        "owner": owner_name, "official": official, "count": n})
+    data = {"markets": markets, "plugins": plugins}
+    _store_cache.update(key=key, data=data)
+    return data
+
+
+def store_state():
+    cat = _store_catalog()
+    inst, enabled = claude_plugin_state()
+    plugins = []
+    for p in cat["plugins"]:
+        e = inst.get(p["id"])
+        entry = (e[0] if isinstance(e, list) and e else e) if e else None
+        installed = bool(e)
+        plugins.append({**{k: v for k, v in p.items() if not k.startswith("_")}, "installed": installed,
+                        "enabled": installed and enabled.get(p["id"]) is not False,
+                        "version": str((entry or {}).get("version") or "") if isinstance(entry, dict) else ""})
+    return {"available": bool(AGENTS.get("claude") and AGENTS["claude"].installed()), "marketplaces": cat["markets"], "plugins": plugins}
+
+
+def _store_inside(root, p):
+    try:
+        return os.path.commonpath([os.path.realpath(root), os.path.realpath(p)]) == os.path.realpath(root)
+    except ValueError:
+        return False
+
+
+def _store_contents(root, rel):
+    """What a plugin folder inside the marketplace checkout brings. The folder must stay inside the checkout."""
+    base = Path(os.path.realpath(root))
+    target = Path(os.path.realpath(base / rel))
+    if not _store_inside(base, target) or not target.is_dir():
+        return None
+    cfg = _store_read(target / ".claude-plugin" / "plugin.json")
+
+    def names(pattern, skill=False):
+        out = []
+        for f in sorted(target.glob(pattern))[:200]:
+            if not _store_inside(target, f) or not f.is_file():
+                continue
+            meta = frontmatter(f)
+            out.append(clip(str(meta.get("name") or (f.parent.name if skill else f.stem)), 80))
+        return out
+
+    hooks = []
+    hj = _store_read(target / "hooks" / "hooks.json")
+    for src in (hj.get("hooks"), cfg.get("hooks")):
+        if isinstance(src, dict):
+            hooks += [str(k) for k in src]
+    mcp = []
+    mj = _store_read(target / ".mcp.json")
+    for m in (mj.get("mcpServers") if isinstance(mj.get("mcpServers"), dict) else mj, cfg.get("mcpServers")):
+        if isinstance(m, dict):
+            mcp += [str(k) for k, v in m.items() if isinstance(v, dict)]
+    readme = ""
+    for n in ("README.md", "readme.md"):
+        f = target / n
+        if f.is_file() and _store_inside(target, f):
+            try:
+                text = f.read_text(encoding="utf-8", errors="replace")[:6000]
+            except OSError:
+                continue
+            paras = [x.strip() for x in re.split(r"\n\s*\n", text) if x.strip() and not x.strip().startswith(("#", "!", "[!", "<", "```"))]
+            readme = clip(paras[0], 600) if paras else ""
+            break
+    return {"skills": names("skills/*/SKILL.md", True), "commands": names("commands/*.md"), "agents": names("agents/*.md"),
+            "hooks": sorted(set(hooks)), "mcp": sorted(set(mcp)), "readme": readme}
+
+
+def store_plugin(pid):
+    if not isinstance(pid, str) or not STORE_ID.fullmatch(pid):
+        raise ValueError("invalid plugin id")
+    card = next((p for p in store_state()["plugins"] if p["id"] == pid), None)
+    if not card:
+        raise KeyError("not found")
+    raw = next((p for p in _store_catalog()["plugins"] if p["id"] == pid), {})
+    src = raw.get("_source")
+    contents = None
+    if isinstance(src, str):
+        mk = next((d for n, d, _ in store_marketplaces() if n == card["market"]), None)
+        if mk:
+            contents = _store_contents(mk, src)
+    return {**card, "contents": contents, "source": src if isinstance(src, str) else (
+        {k: v for k, v in src.items() if isinstance(v, (str, int, bool))} if isinstance(src, dict) else None)}
+
+
+def _store_cli(args):
+    """Runs `claude plugin ...` with an argument list (no shell). Returns (exit code, stdout, stderr)."""
+    exe = shutil.which(AGENTS["claude"].command) if AGENTS.get("claude") else None
+    if not exe:
+        raise ValueError("Claude Code is not installed")
+    try:
+        r = subprocess.run([exe, *args], capture_output=True, text=True, timeout=STORE_TIMEOUT, stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        raise ValueError("claude did not finish in time")
+    return r.returncode, r.stdout or "", r.stderr or ""
+
+
+def _store_json(out):
+    for line in reversed(out.strip().splitlines()):
+        try:
+            v = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(v, dict):
+            return v
+    return {}
+
+
+def _store_shown(res):
+    """The marketplace-declared command a --json install reports, if it needs the person's acceptance."""
+    for d in (res, res.get("result") if isinstance(res.get("result"), dict) else {}):
+        sc = d.get("shownCommand")
+        if isinstance(sc, dict) and isinstance(sc.get("sha256"), str) and re.fullmatch(r"[0-9a-fA-F]{64}", sc["sha256"]):
+            cmd = next((sc[k] for k in ("command", "text", "display", "cmd") if isinstance(sc.get(k), str)), "")
+            if not cmd:
+                cmd = json.dumps({k: v for k, v in sc.items() if k != "sha256"}, ensure_ascii=False)
+            return {"command": clip(cmd, 4000), "sha256": sc["sha256"].lower()}
+    return None
+
+
+def _store_failed(code, res, err):
+    if code == 0 and res.get("success") is not False and res.get("ok") is not False and not res.get("error"):
+        return None
+    msg = res.get("error") or res.get("message") or err.strip() or "claude plugin failed"
+    return clip(msg if isinstance(msg, str) else json.dumps(msg), 600)
+
+
+def store_write(action, b):
+    """Run one store action. Raises ValueError (400), PermissionError (409: confirmation missing) or KeyError (404)."""
+    if not (AGENTS.get("claude") and AGENTS["claude"].installed()):
+        raise ValueError("Claude Code is not installed")
+    if b.get("confirm") is not True:
+        raise PermissionError("confirmation required")
+    note = "Changes apply to new sessions."
+    with STORE_LOCK:
+        if action == "marketplace":
+            src = b.get("source")
+            if not isinstance(src, str) or not STORE_SRC.fullmatch(src) or src.split("/")[1] in (".", ".."):
+                raise ValueError("invalid marketplace source (use owner/repo on GitHub)")
+            code, out, err = _store_cli(["plugin", "marketplace", "add", "--json", src])
+        elif action == "refresh":
+            code, out, err = _store_cli(["plugin", "marketplace", "update"])
+        else:
+            pid = b.get("id")
+            if not isinstance(pid, str) or not STORE_ID.fullmatch(pid):
+                raise ValueError("invalid plugin id")
+            st = store_state()
+            known = next((p for p in st["plugins"] if p["id"] == pid), None)
+            if not known:
+                raise KeyError("unknown plugin")
+            if action == "install":
+                args = ["plugin", "install", "--json"]
+                acc = b.get("accept")
+                if acc is not None:
+                    if not isinstance(acc, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", acc):
+                        raise ValueError("invalid acceptance")
+                    args += ["--accept-command", acc.lower()]
+                code, out, err = _store_cli(args + [pid])
+                res = _store_json(out)
+                shown = _store_shown(res)
+                if shown and (code != 0 or acc is None):
+                    return {"needsAccept": shown, "state": store_state()}
+            else:
+                args = {"uninstall": ["plugin", "uninstall", "--json"], "enable": ["plugin", "enable"], "disable": ["plugin", "disable"]}.get(action)
+                if not args:
+                    raise ValueError("unknown action")
+                code, out, err = _store_cli(args + [pid])
+        res = _store_json(out)
+        bad = _store_failed(code, res, err)
+        if bad:
+            raise ValueError(bad)
+    _store_cache["key"] = None
+    return {"ok": True, "note": note, "state": store_state()}
 
 
 # ---------------------------------------------------------------- modelo y esfuerzo (Claude Code)
@@ -6676,6 +6961,7 @@ for _name, _ctype in (("ui.css", "text/css; charset=utf-8"), ("ui.js", "text/jav
                ("app.css", "text/css; charset=utf-8"), ("app.js", "text/javascript; charset=utf-8"),
                ("work.css", "text/css; charset=utf-8"), ("work.js", "text/javascript; charset=utf-8"),
                ("automations.css", "text/css; charset=utf-8"), ("automations.js", "text/javascript; charset=utf-8"),
+               ("store.css", "text/css; charset=utf-8"), ("store.js", "text/javascript; charset=utf-8"),
                ("rules.css", "text/css; charset=utf-8"), ("rules.js", "text/javascript; charset=utf-8"),
                ("settings.css", "text/css; charset=utf-8"), ("settings.js", "text/javascript; charset=utf-8"),
                ("i18n.js", "text/javascript; charset=utf-8"), ("pv-pinch.js", "text/javascript; charset=utf-8")):
@@ -7059,6 +7345,15 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(res)
             elif u.path == "/api/file":
                 return self._file(served_file(q.get("path", [""])[0]))
+            elif u.path == "/api/store":
+                self._json(store_state())
+            elif u.path == "/api/store/plugin":
+                try:
+                    self._json(store_plugin(q.get("id", [""])[0]))
+                except ValueError as exc:
+                    self._json({"error": str(exc)}, 400)
+                except KeyError:
+                    self._json({"error": "not found"}, 404)
             elif u.path == "/api/skills":
                 name = q.get("name", [""])[0]
                 if not valid_target(name):
@@ -7398,6 +7693,16 @@ class Handler(BaseHTTPRequestHandler):
             if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
                 return self._json({"error": "Content-Type must be application/json"}, 415)
             b = self._body()
+            if u.path in ("/api/store/install", "/api/store/uninstall", "/api/store/enable", "/api/store/disable",
+                          "/api/store/refresh", "/api/store/marketplace"):
+                try:
+                    return self._json(store_write(u.path.rsplit("/", 1)[1], b))
+                except PermissionError as exc:
+                    return self._json({"error": str(exc), "needsConfirm": True}, 409)
+                except KeyError as exc:
+                    return self._json({"error": str(exc.args[0])}, 404)
+                except ValueError as exc:
+                    return self._json({"error": str(exc)}, 400)
             if u.path == "/api/preview":
                 return self._json(preview_url(b.get("path"), b.get("cwd")))
             if u.path == "/api/capture":
