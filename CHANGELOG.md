@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### MCP servers in the Store (#468)
+- The Store has a Plugins / MCP servers switch. With `ADRAR_STORE_MCP=1` (off by default) the MCP servers come from the official MCP Registry: `GET /api/store/mcp?q=&cursor=` (server side only, fixed host and path, 15 s timeout, 10 minute cache, size cap, only active entries, one per name). Without the option the section explains how to turn it on and nothing is requested.
+- `POST /api/store/mcp/install` (`{name, run, agent, values, alias?, confirm}`) re-reads the entry from the registry, rebuilds the command on the server (npm `npx`, PyPI `uvx`, OCI `docker run`, remote HTTP/SSE), validates every name, URL, identifier and value, and runs only the chosen agent's CLI (`claude mcp add -s user`, `codex mcp add`) with an argument list. `POST /api/store/mcp/remove` runs that agent's `mcp remove`. Both need confirmation. Secrets are never logged or returned, and are scrubbed from CLI errors.
+- Agents do not cross: each action names one agent, installed state is read per agent from its own configuration (read only), Codex options it cannot take (SSE, custom headers) are shown as unavailable, and adrar writes no agent configuration itself. Settings > Server shows the option.
+- Why: adding an MCP server meant reading its registry entry and typing `claude mcp add` or `codex mcp add` with its package, arguments and variables by hand.
+
 ## 0.30.0 - 2026-12-18
 
 A Store for real Claude Code plugins, installed through Claude Code itself.

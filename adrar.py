@@ -6497,6 +6497,422 @@ def store_write(action, b):
     return {"ok": True, "note": note, "state": store_state()}
 
 
+# ---------------------------------------------------------------- servidores MCP del registro oficial (opt-in: ADRAR_STORE_MCP=1)
+# Única red: GET a registry.modelcontextprotocol.io/v0/servers (host y ruta fijos, sin iconos). Instala solo con el CLI del agente
+# elegido (`claude mcp add -s user`, `codex mcp add`); adrar no escribe ninguna configuración de agentes ni las copia entre ellos.
+
+MCP_REGISTRY_URL = "https://registry.modelcontextprotocol.io/v0/servers"   # los tests lo sustituyen por un servidor local; no es una opción de usuario
+MCP_MAX_BYTES = 4_000_000
+MCP_TTL = 600
+MCP_TIMEOUT = 15
+MCP_CLI_TIMEOUT = 90
+MCP_AGENTS = ("claude", "codex")
+MCP_LOCK = threading.Lock()
+_mcp_cache = {}
+MCP_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}/[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
+MCP_ALIAS = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_-]{0,63}")
+MCP_VAR = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}")
+MCP_HDR = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,63}")
+MCP_IDENT = {"npm": re.compile(r"(@[A-Za-z0-9][A-Za-z0-9._-]{0,99}/)?[A-Za-z0-9][A-Za-z0-9._-]{0,99}"),
+             "pypi": re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}"),
+             "oci": re.compile(r"[A-Za-z0-9][A-Za-z0-9._/:@-]{0,199}")}
+MCP_VERSION = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,63}")
+MCP_ARGNAME = re.compile(r"-{1,2}[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
+MCP_META = "io.modelcontextprotocol.registry/official"
+
+
+def store_mcp_enabled():
+    return os.environ.get("ADRAR_STORE_MCP") == "1"
+
+
+def _mcp_get(params):
+    """One GET to the registry's fixed address. Returns the parsed JSON (a dict); raises ValueError."""
+    url = MCP_REGISTRY_URL + "?" + urlencode(params)
+    req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "adrar"})
+    try:
+        with urllib.request.build_opener(_NoRedirect).open(req, timeout=MCP_TIMEOUT) as r:
+            raw = r.read(MCP_MAX_BYTES + 1)
+    except (OSError, ValueError, http.client.HTTPException):
+        raise ValueError("The MCP registry could not be reached")
+    if len(raw) > MCP_MAX_BYTES:
+        raise ValueError("The MCP registry answer is too large")
+    try:
+        v = json.loads(raw.decode("utf-8", "replace"))
+    except ValueError:
+        raise ValueError("The MCP registry answered something unexpected")
+    if not isinstance(v, dict):
+        raise ValueError("The MCP registry answered something unexpected")
+    return v
+
+
+def _mcp_ver_key(v):
+    return tuple(int(x) if x.isdigit() else 0 for x in re.split(r"[.\-+]", str(v or "")))[:8]
+
+
+def _mcp_entries(res):
+    """Active entries of a registry answer, one per name (the latest one)."""
+    best = {}
+    for e in res.get("servers") if isinstance(res.get("servers"), list) else []:
+        s = e.get("server") if isinstance(e, dict) else None
+        if not isinstance(s, dict) or not isinstance(s.get("name"), str) or not MCP_NAME.fullmatch(s["name"]):
+            continue
+        meta = e.get("_meta") if isinstance(e.get("_meta"), dict) else {}
+        meta = meta.get(MCP_META) if isinstance(meta.get(MCP_META), dict) else {}
+        if meta.get("status", "active") != "active":
+            continue
+        rank = (meta.get("isLatest") is True, _mcp_ver_key(s.get("version")))
+        if s["name"] not in best or rank > best[s["name"]][0]:
+            best[s["name"]] = (rank, s)
+    return [s for _, s in best.values()]
+
+
+def _mcp_lit(v):
+    """A literal string value the registry gives (no {templates}, no control characters), else None."""
+    return v if isinstance(v, str) and 0 < len(v) <= 500 and not re.search(r"[{}\x00-\x1f]", v) else None
+
+
+def _mcp_fields(items, header):
+    """Variables or headers a run asks for -> ([{name, desc, secret, required, placeholder, value}], reason when one cannot be mapped)."""
+    out = []
+    for it in items if isinstance(items, list) else []:
+        if not isinstance(it, dict) or not isinstance(it.get("name"), str):
+            return None, "it declares a variable adrar cannot read"
+        name = it["name"]
+        if not (MCP_HDR if header else MCP_VAR).fullmatch(name):
+            return None, "it declares a variable name adrar does not accept"
+        fixed = _mcp_lit(it.get("value"))
+        if isinstance(it.get("value"), str) and it["value"] and fixed is None:
+            return None, "it declares a templated value adrar cannot fill"
+        default = _mcp_lit(it.get("default"))
+        out.append({"name": name, "desc": clip(it.get("description") if isinstance(it.get("description"), str) else "", 300),
+                    "secret": it.get("isSecret") is True, "required": it.get("isRequired") is True and fixed is None,
+                    "placeholder": clip(it.get("placeholder") if isinstance(it.get("placeholder"), str) else "", 120),
+                    "value": fixed if fixed is not None else (default or "")})
+    return out, ""
+
+
+def _mcp_args(items):
+    """Package arguments -> (list of argv strings, reason when one cannot be mapped safely)."""
+    out = []
+    for a in items if isinstance(items, list) else []:
+        if not isinstance(a, dict):
+            return None, "it declares an argument adrar cannot read"
+        val = _mcp_lit(a.get("value"))
+        if val is None:
+            val = _mcp_lit(a.get("default"))
+        if a.get("type") == "named":
+            n = a.get("name")
+            if not isinstance(n, str) or not MCP_ARGNAME.fullmatch(n):
+                return None, "it declares an argument name adrar does not accept"
+            if val is None and a.get("isRequired") is True and a.get("valueHint"):
+                return None, "it needs an argument value that adrar cannot fill"
+            if val is None and a.get("value") not in (None, ""):
+                return None, "it declares a templated argument"
+            out += [n] + ([val] if val is not None else [])
+        elif a.get("type") == "positional":
+            if val is None:
+                if a.get("isRequired") is True or a.get("value"):
+                    return None, "it needs a positional argument that adrar cannot fill"
+                continue
+            out.append(val)
+        else:
+            return None, "it declares an argument adrar cannot read"
+    return out, ""
+
+
+def _mcp_agent_ok(kind, headers):
+    """What each agent can take for a run. headers = mapped header fields of a remote (or [])."""
+    def res(ok, reason="", code=""):
+        return {"ok": ok, "reason": reason, "code": code}
+    out = {"claude": res(True)}
+    if kind == "sse":
+        out["codex"] = res(False, "Codex does not support SSE servers", "sse")
+    elif kind == "http" and headers and not (len(headers) == 1 and headers[0]["name"].lower() == "authorization"):
+        out["codex"] = res(False, "Codex cannot send custom headers", "headers")
+    else:
+        out["codex"] = res(True)
+    return out
+
+
+def _mcp_runs(s):
+    """The ways a registry entry runs, each with what is needed to build the command. Internal key _argv/_url stays server side."""
+    runs = []
+    for i, p in enumerate(s.get("packages") if isinstance(s.get("packages"), list) else []):
+        if not isinstance(p, dict):
+            continue
+        kind = p.get("registryType") if p.get("registryType") in ("npm", "pypi", "oci") else str(p.get("registryType") or "unknown")[:20]
+        base = {"id": f"p{i}", "kind": kind, "label": "", "command": "", "env": [], "headers": [], "agents": {}, "_argv": None}
+        ident, ver = p.get("identifier"), p.get("version")
+        why = ""
+        tr_ = p.get("transport") if isinstance(p.get("transport"), dict) else {}
+        hint = p.get("runtimeHint")
+        if kind not in MCP_IDENT:
+            why = f"adrar cannot run {kind} packages"
+        elif not isinstance(ident, str) or not MCP_IDENT[kind].fullmatch(ident) or ident.endswith(("/", ":")):
+            why = "its package name is not accepted"
+        elif ver is not None and (not isinstance(ver, str) or not MCP_VERSION.fullmatch(ver)):
+            why = "its version is not accepted"
+        elif tr_.get("type", "stdio") != "stdio":
+            why = "its package does not run over stdio"
+        elif hint not in (None, "", {"npm": "npx", "pypi": "uvx", "oci": "docker"}[kind]):
+            why = f"it asks for the runtime {str(hint)[:20]}"
+        elif p.get("runtimeArguments"):
+            why = "it needs runtime arguments adrar does not set"
+        if not why:
+            args, why = _mcp_args(p.get("packageArguments"))
+        if not why:
+            env, why = _mcp_fields(p.get("environmentVariables"), False)
+        if why:
+            base.update(label=f"{kind}: {ident if isinstance(ident, str) else '?'}"[:120],
+                        agents={a: {"ok": False, "reason": why[0].upper() + why[1:], "code": "other"} for a in MCP_AGENTS})
+            runs.append(base)
+            continue
+        if kind == "npm":
+            argv = ["npx", "-y", ident + (("@" + ver) if ver else "")]
+        elif kind == "pypi":
+            argv = ["uvx", (ident + ("==" + ver)) if ver else ident]
+        else:
+            tagged = ver and ":" not in ident.rsplit("/", 1)[-1] and "@" not in ident
+            argv = ["docker", "run", "-i", "--rm"]
+            for e in env:
+                argv += ["-e", e["name"]]
+            argv.append(ident + ((":" + ver) if tagged else ""))
+        argv += args
+        base.update(label=f"{kind}: {ident}" + (f" {ver}" if ver else ""), command=" ".join(shlex.quote(x) for x in argv), env=env,
+                    agents=_mcp_agent_ok("stdio", []), _argv=argv, _mark=ident)
+        runs.append(base)
+    for i, r in enumerate(s.get("remotes") if isinstance(s.get("remotes"), list) else []):
+        if not isinstance(r, dict):
+            continue
+        kind = {"streamable-http": "http", "sse": "sse"}.get(r.get("type"), "")
+        url = r.get("url")
+        base = {"id": f"r{i}", "kind": kind or "unknown", "label": "", "command": "", "env": [], "headers": [], "agents": {}, "_argv": None}
+        hdr, why = _mcp_fields(r.get("headers"), True)
+        if not kind:
+            why = "adrar cannot use this remote transport"
+        elif not (isinstance(url, str) and re.fullmatch(r"https://[^\s{}\x00-\x1f]{1,480}", url) and urlparse(url).hostname):
+            why = "its address is not an https URL adrar accepts"
+        if why:
+            base.update(label=(url if isinstance(url, str) else "remote")[:120], agents={a: {"ok": False, "reason": why[0].upper() + why[1:], "code": "other"} for a in MCP_AGENTS})
+        else:
+            base.update(label=url, command=url, headers=hdr, agents=_mcp_agent_ok(kind, hdr), _argv=[url], _mark=url)
+        runs.append(base)
+    return runs
+
+
+def _mcp_card(s):
+    runs = _mcp_runs(s)
+    repo = s.get("repository") if isinstance(s.get("repository"), dict) else {}
+    return {"name": s["name"], "title": clip(s.get("title") if isinstance(s.get("title"), str) else "", 120),
+            "desc": clip(s.get("description") if isinstance(s.get("description"), str) else "", 600),
+            "version": clip(str(s.get("version") or ""), 40), "website": _store_http(s.get("websiteUrl")), "repo": _store_http(repo.get("url")),
+            "runs": [{k: v for k, v in r.items() if not k.startswith("_")} for r in runs], "_runs": runs}
+
+
+def _mcp_names(agent):
+    """{alias: signature text} read from the agent's own configuration (read only); empty when absent or unreadable."""
+    out = {}
+    if agent == "claude":
+        d = _store_read(HOME / ".claude.json").get("mcpServers")
+        for k, v in (d.items() if isinstance(d, dict) else []):
+            if isinstance(k, str) and isinstance(v, dict):
+                out[k] = " ".join([str(v.get("command") or ""), *[str(x) for x in v.get("args") or [] if isinstance(x, (str, int))], str(v.get("url") or "")])
+    elif agent == "codex":
+        try:
+            import tomllib
+            d = tomllib.loads((native_user_dir("codex") / "config.toml").read_text(encoding="utf-8")).get("mcp_servers")
+        except (OSError, ValueError, ImportError):
+            d = None
+        for k, v in (d.items() if isinstance(d, dict) else []):
+            if isinstance(k, str) and isinstance(v, dict):
+                out[k] = " ".join([str(v.get("command") or ""), *[str(x) for x in v.get("args") or [] if isinstance(x, (str, int))], str(v.get("url") or "")])
+    return out
+
+
+def _mcp_alias_default(name):
+    a = re.sub(r"[^A-Za-z0-9_-]+", "-", name.rsplit("/", 1)[-1]).strip("-")[:64].strip("-")
+    return a or "mcp"
+
+
+def _mcp_installed_in(card, names):
+    """{agent: alias} for the agents whose configuration already has this server (by default alias or by its package/URL)."""
+    out = {}
+    marks = [r.get("_mark") for r in card["_runs"] if r.get("_mark")]
+    for ag in MCP_AGENTS:
+        have = names.get(ag, {})
+        al = _mcp_alias_default(card["name"])
+        if al in have:
+            out[ag] = al
+            continue
+        for k, sig in have.items():
+            if any(re.search(r"(?<![A-Za-z0-9_.-])" + re.escape(m) + r"(?![A-Za-z0-9_-])", sig) for m in marks):
+                out[ag] = k
+                break
+    return out
+
+
+def _mcp_agents():
+    return [{"id": a, "label": AGENTS[a].label if a in AGENTS else a, "installed": bool(AGENTS.get(a) and AGENTS[a].installed())} for a in MCP_AGENTS]
+
+
+def store_mcp_list(q, cursor):
+    if not store_mcp_enabled():
+        return {"enabled": False}
+    q = (q or "").strip()[:100]
+    cursor = (cursor or "")[:300]
+    if re.search(r"[\x00-\x1f]", q + cursor):
+        raise ValueError("invalid search")
+    key = (q, cursor)
+    now = time.time()
+    hit = _mcp_cache.get(key)
+    if hit and now - hit[0] < MCP_TTL:
+        res = hit[1]
+    else:
+        params = {"limit": "30", "version": "latest"}
+        if q:
+            params["search"] = q
+        if cursor:
+            params["cursor"] = cursor
+        res = _mcp_get(params)
+        if len(_mcp_cache) > 60:
+            _mcp_cache.clear()
+        _mcp_cache[key] = (now, res)
+    names = {a: _mcp_names(a) for a in MCP_AGENTS}
+    servers = []
+    for s in _mcp_entries(res):
+        c = _mcp_card(s)
+        al = _mcp_installed_in(c, names)
+        c.pop("_runs")
+        servers.append({**c, "installedIn": sorted(al), "aliases": al})
+    md = res.get("metadata") if isinstance(res.get("metadata"), dict) else {}
+    nxt = md.get("nextCursor")
+    return {"enabled": True, "agents": _mcp_agents(), "servers": servers,
+            "nextCursor": nxt if isinstance(nxt, str) and 0 < len(nxt) <= 300 and not re.search(r"[\x00-\x1f]", nxt) else ""}
+
+
+def _mcp_scrub(text, secrets_):
+    for s in sorted({x for x in secrets_ if x}, key=len, reverse=True):
+        text = text.replace(s, "***")
+    return text
+
+
+def _mcp_cli(agent, args, secrets_):
+    exe = shutil.which(AGENTS[agent].command) if AGENTS.get(agent) else None
+    if not exe:
+        raise ValueError(f"{AGENTS[agent].label if AGENTS.get(agent) else agent} is not installed")
+    try:
+        r = subprocess.run([exe, *args], capture_output=True, text=True, timeout=MCP_CLI_TIMEOUT, stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        raise ValueError(f"{agent} did not finish in time")
+    except OSError:
+        raise ValueError(f"{agent} could not be started")
+    if r.returncode != 0:
+        msg = _mcp_scrub((r.stderr or r.stdout or "").strip(), secrets_) or f"{agent} mcp failed"
+        raise ValueError(clip(msg, 500))
+
+
+def _mcp_build(agent, run, alias, values):
+    """(argv for the agent's CLI, secret values). Everything comes from the re-fetched registry entry plus validated values."""
+    vals = {}
+    for k, v in (values.items() if isinstance(values, dict) else []):
+        if not isinstance(k, str) or not isinstance(v, str) or len(v) > 4000 or re.search(r"[\x00-\x1f]", v):
+            raise ValueError("invalid value")
+        vals[k] = v
+    secrets_ = []
+    argv = run["_argv"]
+    if run["kind"] in ("npm", "pypi", "oci"):
+        env = []
+        for e in run["env"]:
+            v = vals.get(e["name"], "") or e["value"]
+            if not v:
+                if e["required"]:
+                    raise ValueError(f"{e['name']} is required")
+                continue
+            env.append((e["name"], v))
+            if e["secret"] or e["name"] in vals:
+                secrets_.append(v)
+        if agent == "claude":
+            out = ["mcp", "add", "-s", "user", alias]
+            for k, v in env:
+                out += ["-e", f"{k}={v}"]
+            return out + ["--", *argv], secrets_
+        out = ["mcp", "add", alias]
+        for k, v in env:
+            out += ["--env", f"{k}={v}"]
+        return out + ["--", *argv], secrets_
+    url = argv[0]
+    if agent == "claude":
+        out = ["mcp", "add", "-s", "user", "-t", "http" if run["kind"] == "http" else "sse", alias, url]
+        for h in run["headers"]:
+            v = vals.get(h["name"], "") or h["value"]
+            if not v:
+                if h["required"]:
+                    raise ValueError(f"{h['name']} is required")
+                continue
+            secrets_.append(v)
+            out += ["-H", f"{h['name']}: {v}"]
+        return out, secrets_
+    out = ["mcp", "add", alias, "--url", url]
+    if run["headers"]:
+        var = vals.get("_bearer_env", "") or "MCP_" + re.sub(r"[^A-Z0-9]", "_", alias.upper()) + "_TOKEN"
+        if not MCP_VAR.fullmatch(var):
+            raise ValueError("invalid variable name")
+        out += ["--bearer-token-env-var", var]
+    return out, secrets_
+
+
+def _mcp_entry(name):
+    if not isinstance(name, str) or not MCP_NAME.fullmatch(name):
+        raise ValueError("invalid server name")
+    res = _mcp_get({"search": name, "limit": "100", "version": "latest"})
+    s = next((x for x in _mcp_entries(res) if x["name"] == name), None)
+    if not s:
+        raise KeyError("server not found in the registry")
+    return _mcp_card(s)
+
+
+def store_mcp_write(action, b):
+    """Install or remove one MCP server through ONE agent's CLI. ValueError -> 400, PermissionError -> 409, KeyError -> 404."""
+    if not store_mcp_enabled():
+        raise ValueError("MCP servers are disabled (ADRAR_STORE_MCP=1)")
+    agent = b.get("agent")
+    if agent not in MCP_AGENTS:
+        raise ValueError("choose Claude Code or Codex")
+    if not (AGENTS.get(agent) and AGENTS[agent].installed()):
+        raise ValueError(f"{AGENTS[agent].label} is not installed")
+    if b.get("confirm") is not True:
+        raise PermissionError("confirmation required")
+    alias = b.get("alias")
+    if action == "install":
+        card = _mcp_entry(b.get("name"))
+        if alias in (None, ""):
+            alias = _mcp_alias_default(card["name"])
+        if not isinstance(alias, str) or not MCP_ALIAS.fullmatch(alias):
+            raise ValueError("invalid name (letters, digits, - and _, up to 64)")
+        run = next((r for r in card["_runs"] if r["id"] == b.get("run")), None)
+        if not run:
+            raise KeyError("unknown way to run this server")
+        info = run["agents"].get(agent) or {}
+        if run["_argv"] is None or not info.get("ok"):
+            raise ValueError(info.get("reason") or "This server cannot be installed here")
+        values = b.get("values") if b.get("values") is not None else {}
+        if not isinstance(values, dict):
+            raise ValueError("invalid values")
+        args, secrets_ = _mcp_build(agent, run, alias, values)
+    else:
+        if not isinstance(alias, str) or not MCP_ALIAS.fullmatch(alias):
+            raise ValueError("invalid name")
+        args, secrets_ = ["mcp", "remove", *(["-s", "user"] if agent == "claude" else []), alias], []
+    with MCP_LOCK:
+        _mcp_cli(agent, args, secrets_)
+    names = {a: _mcp_names(a) for a in MCP_AGENTS}
+    out = {"ok": True, "agent": agent, "alias": alias, "note": "Changes apply to new sessions.",
+           "installed": {a: sorted(n) for a, n in names.items()}}
+    if action == "install":
+        out["installedIn"] = sorted(_mcp_installed_in(card, names))
+    return out
+
+
 # ---------------------------------------------------------------- modelo y esfuerzo (Claude Code)
 # El menú de /model lista los modelos, ajusta el esfuerzo con ←/→ y con «s» aplica ambos solo a esta sesión
 # (no cambia el modelo por defecto). adrar lo maneja con teclas y lee la pantalla para comprobar cada paso.
@@ -7081,7 +7497,7 @@ def settings_info(bound_host, port):
         version = "unknown"
     extras = sorted(n for n in (host_name(x) for x in os.environ.get("ADRAR_ALLOWED_HOSTS", "").split(",") if x.strip()) if n)
     return {"name": APP_NAME, "version": version,
-            "github": {"enabled": github_enabled(), "write": gh_write_enabled()},
+            "github": {"enabled": github_enabled(), "write": gh_write_enabled()}, "storeMcp": store_mcp_enabled(),
             "server": {"host": bound_host, "port": port, "loopback": is_loopback(bound_host),
                        "allowedHosts": sorted(allowed_host_names(bound_host)), "extraAllowedHosts": extras,
                        "trustProxy": os.environ.get("ADRAR_TRUST_PROXY") == "1",
@@ -7348,6 +7764,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._file(served_file(q.get("path", [""])[0]))
             elif u.path == "/api/store":
                 self._json(store_state())
+            elif u.path == "/api/store/mcp":
+                try:
+                    self._json(store_mcp_list(q.get("q", [""])[0], q.get("cursor", [""])[0]))
+                except ValueError as exc:
+                    self._json({"error": str(exc)}, 502 if "registry" in str(exc) else 400)
             elif u.path == "/api/store/plugin":
                 try:
                     self._json(store_plugin(q.get("id", [""])[0]))
@@ -7694,6 +8115,15 @@ class Handler(BaseHTTPRequestHandler):
             if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
                 return self._json({"error": "Content-Type must be application/json"}, 415)
             b = self._body()
+            if u.path in ("/api/store/mcp/install", "/api/store/mcp/remove"):
+                try:
+                    return self._json(store_mcp_write(u.path.rsplit("/", 1)[1], b))
+                except PermissionError as exc:
+                    return self._json({"error": str(exc), "needsConfirm": True}, 409)
+                except KeyError as exc:
+                    return self._json({"error": str(exc.args[0])}, 404)
+                except ValueError as exc:
+                    return self._json({"error": str(exc)}, 502 if "registry" in str(exc) else 400)
             if u.path in ("/api/store/install", "/api/store/uninstall", "/api/store/enable", "/api/store/disable",
                           "/api/store/refresh", "/api/store/marketplace"):
                 try:
