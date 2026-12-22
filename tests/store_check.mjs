@@ -96,10 +96,10 @@ try {
   // ---- phone
   await view(390, 844, true, false);
   await ev(`window.AdrarStore.openStore({})`);
-  check("the phone sheet lists plugins with a segmented filter", await waitFor(`document.querySelectorAll('.sto-sheet .sto-card').length>=6`) && await cnt(".sto-sheet .k-seg") === 1);
-  await ev(`document.querySelectorAll('.sto-sheet .k-seg button')[1].click()`); await sleep(300);
+  check("the phone sheet lists plugins with a segmented filter", await waitFor(`document.querySelectorAll('.sto-sheet .sto-card').length>=6`) && await cnt(".sto-tools .k-seg") === 1);
+  await ev(`document.querySelectorAll('.sto-tools .k-seg button')[1].click()`); await sleep(300);
   check("the Installed segment narrows the list", (await cnt(".sto-sheet .sto-card")) >= 2 && (await cnt(".sto-sheet .sto-card")) < 6, String(await cnt(".sto-sheet .sto-card")));
-  await ev(`document.querySelectorAll('.sto-sheet .k-seg button')[0].click()`); await sleep(300);
+  await ev(`document.querySelectorAll('.sto-tools .k-seg button')[0].click()`); await sleep(300);
   await shot("store-list-phone.png");
   await ev(`document.querySelector('.sto-sheet .sto-card').click()`);
   check("details open as a second sheet with thumb-sized buttons", await waitFor(`document.querySelector('.sto-det .sto-btns .k-btn')`) && await ev(`document.querySelector('.sto-det .sto-btns .k-btn').getBoundingClientRect().height>=44`));

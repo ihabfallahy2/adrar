@@ -55,6 +55,10 @@ Open the printed link once per browser. Running it as a service, updating and ro
 | --- | :-: | :-: | :-: | :-: | :-: |
 | Latin | **a** | **d** | **r** | **a** | **r** |
 
+## MCP servers in the Store
+
+With `ADRAR_STORE_MCP=1` the Store gains an **MCP servers** switch fed by the official MCP Registry (`registry.modelcontextprotocol.io`). It is off by default and then contacts nothing. When on, only adrar's server sends GET requests to that one address (the text you search for, a cursor and `version=latest`; no icons or other files are loaded in the page; answers are cached for 10 minutes). Each server shows how it runs (npm/npx, PyPI/uvx, OCI/docker or a remote HTTP/SSE URL) and installs into **one agent at a time**, through that agent's own CLI (`claude mcp add -s user ...` or `codex mcp add ...`), after a confirmation that shows the exact command the agent will launch. Required variables and headers are asked in a form (secrets as password fields), passed to the CLI and never stored or logged by adrar. Options an agent cannot take (SSE or custom headers in Codex) are shown as not available for it; adrar never copies one agent's MCP configuration to another and removes only through the same agent's `mcp remove`. See [Configuration](site/configuration.html#mcp-servers).
+
 ## Plugin store
 
 The **Store** page lists the plugins of the marketplaces that Claude Code already keeps on disk and installs them through `claude plugin ...`. adrar reads those local catalog files and makes no network request of its own; installing, uninstalling, enabling, disabling, refreshing and adding a marketplace always ask for a confirmation (third-party code that runs as you), and a command that a marketplace declares for an install is shown verbatim and accepted explicitly. Agents do not cross: items belong to the CLI they come from (today only Claude Code), adrar never copies files into another agent's folders, and the skills sheet keeps listing only the current agent's own skills. See [Configuration](site/configuration.html#plugin-store).
