@@ -118,14 +118,14 @@ try {
   await fill(".mcp-search input", "box");
   check("search is debounced and runs on the server", await waitFor(`document.querySelectorAll('.mcp-card').length===1&&document.querySelector('.mcp-card').dataset.name==='io.github.octo-dev/box'`), String(await cnt(".mcp-card")));
   check("the registry saw one search request with the text only", (await hits()).slice(n0).filter(h => h.query.search === "box").length === 1 && (await hits()).every(h => h.path === "/v0/servers"));
-  await fill(".mcp-search input", "stream");
+  await fill(".mcp-search input", "live feed");   // "stream" would also match every streamable-http remote
   await waitFor(`document.querySelector('.mcp-card')?.dataset.name==='com.example/stream'`);
   await click(".mcp-card");
   await waitFor(`document.querySelector('[data-act=install-claude]')`);
   check("SSE: Claude Code can install, Codex is disabled with its reason", await ev(`!document.querySelector('[data-act=install-claude]').disabled&&document.querySelector('[data-act=install-codex]').disabled&&/Codex does not support SSE/.test(document.querySelector('.sto-det').innerText)`), await ev(`document.querySelector('.sto-det')?.innerText+" | "+[...document.querySelectorAll('[data-act^=install]')].map(b=>b.dataset.act+":"+b.disabled)`));
   await closeSheets();
   await fill(".mcp-search input", "notes");
-  await waitFor(`document.querySelectorAll('.mcp-card').length===1`);
+  await waitFor(`document.querySelectorAll('.mcp-card').length===1&&document.querySelector('.mcp-card').dataset.name==='io.github.octo-dev/notes'`);
   await click(".mcp-card"); await waitFor(`document.querySelector('[data-act=install-claude]')`);
   await click(`[data-act=install-claude]`); await waitFor(`document.querySelector('[data-f=NOTES_API_KEY]')`);
   await click(`[data-act=review]`);
