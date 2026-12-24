@@ -1,0 +1,404 @@
+#!/usr/bin/env python3
+"""aessas: shared security checks for the asirem repositories.
+
+Commands:
+  secretos      secrets, personal data and infrastructure details (gitleaks with the aessas rules)
+  codigo        static analysis of Python, JavaScript, shell, Dockerfiles and workflows (semgrep)
+  dependencias  known vulnerabilities in dependencies (osv-scanner) and in Dockerfiles and compose files (trivy)
+  hook          install the pre-commit hook in one or more local repositories
+
+Modes (--modo):
+  pr        only what the commits base..head add; findings already in base do not count
+  completo  the whole repository (secretos: every commit of every branch)
+  staged    what is staged for the next commit (secretos only; the pre-commit hook uses it)
+
+Exit code: 0 clean, 1 findings, 2 the check itself could not run. Standard library only.
+"""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import json
+import os
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+RAIZ = Path(__file__).resolve().parent.parent
+CONFIG_SECRETOS = RAIZ / "config" / "secretos.toml"
+CONFIG_DATOS = RAIZ / "config" / "datos.toml"
+HERRAMIENTAS = Path(os.environ.get("AESSAS_HOME") or Path.home() / ".local/share/aessas") / "bin"
+VALORES_LOCAL = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "aessas" / "valores"
+CONFIG_REPO = Path(".aessas") / "gitleaks.toml"
+
+SEMGREP_REGLAS = [
+    "p/security-audit",
+    "p/python",
+    "p/javascript",
+    "p/typescript",
+    "p/dockerfile",
+    "p/github-actions",
+]
+ARCHIVOS_IAC = re.compile(r"(^|/)(Dockerfile[^/]*|[^/]*\.dockerfile|(docker-)?compose[^/]*\.ya?ml|[^/]*\.tf)$")
+CERO = "0" * 40
+
+
+class NoSePuedeEjecutar(Exception):
+    """The check could not run (missing tool, bad revision, tool error): exit code 2, never a silent pass."""
+
+
+# --- helpers ----------------------------------------------------------------------------------------------
+
+
+def herramienta(nombre: str) -> str:
+    propia = HERRAMIENTAS / nombre
+    if propia.exists():
+        return str(propia)
+    en_path = shutil.which(nombre)
+    if en_path:
+        return en_path
+    raise NoSePuedeEjecutar(f"{nombre} is not installed: run {RAIZ / 'scripts/instalar.sh'}")
+
+
+def git(repo: Path, *args: str) -> str:
+    r = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True)
+    if r.returncode != 0:
+        raise NoSePuedeEjecutar(f"git {' '.join(args)}: {r.stderr.strip()}")
+    return r.stdout.strip()
+
+
+def revision_valida(repo: Path, rev: str | None) -> bool:
+    if not rev or rev == CERO:
+        return False
+    r = subprocess.run(["git", "-C", str(repo), "cat-file", "-e", f"{rev}^{{commit}}"], capture_output=True)
+    return r.returncode == 0
+
+
+def aviso(texto: str) -> None:
+    print(f"aessas: {texto}", file=sys.stderr)
+
+
+def resumen(markdown: str) -> None:
+    """Append to the GitHub Actions job summary when there is one."""
+    destino = os.environ.get("GITHUB_STEP_SUMMARY")
+    if destino:
+        with open(destino, "a", encoding="utf-8") as f:
+            f.write(markdown + "\n")
+
+
+@contextlib.contextmanager
+def carpeta_temporal():
+    d = tempfile.mkdtemp(prefix="aessas-")
+    os.chmod(d, stat.S_IRWXU)
+    try:
+        yield Path(d)
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
+
+@contextlib.contextmanager
+def copia_en(repo: Path, rev: str):
+    """A detached worktree of repo at rev, removed afterwards."""
+    with carpeta_temporal() as d:
+        destino = d / "base"
+        git(repo, "worktree", "add", "--quiet", "--detach", str(destino), rev)
+        try:
+            yield destino
+        finally:
+            subprocess.run(["git", "-C", str(repo), "worktree", "remove", "--force", str(destino)], capture_output=True)
+
+
+# --- private values and the gitleaks configuration --------------------------------------------------------
+
+
+def leer_valores() -> list[str]:
+    """Exact private values: AESSAS_VALORES (CI secret) or ~/.config/aessas/valores. One per line, # comments."""
+    texto = os.environ.get("AESSAS_VALORES")
+    if texto is None and VALORES_LOCAL.exists():
+        texto = VALORES_LOCAL.read_text(encoding="utf-8")
+    valores = []
+    for linea in (texto or "").splitlines():
+        linea = linea.strip()
+        if not linea or linea.startswith("#"):
+            continue
+        if len(linea) < 4:
+            aviso(f"ignoring a private value shorter than 4 characters (line {linea[:1]}…)")
+            continue
+        valores.append(linea)
+    return sorted(set(valores), key=len, reverse=True)
+
+
+def literal_re2(valor: str) -> str:
+    """Escape a literal for Go's RE2: only ASCII punctuation may be escaped there."""
+    return "".join("\\" + c if re.match(r"[!-/:-@\[-`{-~]", c) else c for c in valor)
+
+
+def regla_valores(valores: list[str]) -> str:
+    if not valores:
+        return ""
+    patron = "(?i)(?:" + "|".join(literal_re2(v) for v in valores) + ")"
+    if "'''" in patron:
+        raise NoSePuedeEjecutar("a private value contains ''' and cannot go into the TOML rule")
+    claves = ", ".join(json.dumps(v.lower()) for v in valores)
+    return (
+        "\n[[rules]]\n"
+        'id = "aessas-valor-privado"\n'
+        'description = "Value from the private list (AESSAS_VALORES)"\n'
+        f"regex = '''{patron}'''\n"
+        f"keywords = [{claves}]\n"
+        'tags = ["datos-personales", "infraestructura"]\n'
+    )
+
+
+def config_repo(repo: Path) -> str:
+    """The repository's own exceptions: [[allowlists]] blocks in .aessas/gitleaks.toml."""
+    ruta = repo / CONFIG_REPO
+    if not ruta.exists():
+        return ""
+    texto = ruta.read_text(encoding="utf-8")
+    if re.search(r"^\s*\[\s*extend\s*\]", texto, re.M):
+        raise NoSePuedeEjecutar(f"{CONFIG_REPO} may not contain [extend]: aessas builds the chain")
+    return "\n# --- " + str(CONFIG_REPO) + " ---\n" + texto
+
+
+def config_gitleaks(repo: Path, base: Path, con_valores: bool) -> str:
+    """The run's gitleaks configuration. It holds the private values, so it is passed through the environment
+    (GITLEAKS_CONFIG_TOML) and never written to disk."""
+    return (
+        f"[extend]\npath = {json.dumps(str(base))}\n"
+        + (regla_valores(leer_valores()) if con_valores else "")
+        + config_repo(repo)
+    )
+
+
+# --- secretos ---------------------------------------------------------------------------------------------
+
+
+def secretos(repo: Path, modo: str, base: str | None, head: str | None) -> int:
+    gitleaks = herramienta("gitleaks")
+    opciones = []
+    if modo == "staged":
+        opciones = ["--pre-commit", "--staged"]
+        alcance = "staged changes"
+    elif modo == "pr":
+        head = head or "HEAD"
+        if revision_valida(repo, base):
+            opciones = ["--log-opts", f"{base}..{head}"]
+            alcance = f"commits {base[:8]}..{head[:8]}"
+        else:
+            # A new branch with no usable base: just the head commit.
+            opciones = ["--log-opts", f"-1 {head}"]
+            alcance = f"commit {head[:8]}"
+    else:
+        opciones = ["--log-opts", "--all"]
+        alcance = "full history, every branch"
+    hallazgos: list[dict] = []
+    with carpeta_temporal() as d:
+        # Two passes: gitleaks' default rules (secrets), then the aessas rules without the default global
+        # allowlist, which would drop every /home/... path.
+        for base_config, con_valores in ((CONFIG_SECRETOS, False), (CONFIG_DATOS, True)):
+            entorno = {k: v for k, v in os.environ.items() if k not in ("GITLEAKS_CONFIG", "AESSAS_VALORES")}
+            entorno["GITLEAKS_CONFIG_TOML"] = config_gitleaks(repo, base_config, con_valores)
+            informe = d / f"{base_config.stem}.json"
+            orden = [gitleaks, "git", "--no-banner", "--redact", "--log-level", "error",
+                     "-i", str(repo), "-f", "json", "-r", str(informe), "--exit-code", "1", *opciones, str(repo)]
+            r = subprocess.run(orden, capture_output=True, text=True, env=entorno)
+            if r.returncode not in (0, 1) or not informe.exists():
+                raise NoSePuedeEjecutar(f"gitleaks failed ({r.returncode}): {r.stderr.strip()[-2000:]}")
+            hallazgos += json.loads(informe.read_text(encoding="utf-8") or "[]")
+    return informar_secretos(hallazgos, alcance)
+
+
+def informar_secretos(hallazgos: list[dict], alcance: str) -> int:
+    if not hallazgos:
+        print(f"aessas secretos: nothing found ({alcance}).")
+        resumen(f"### aessas · secretos\n\nNothing found ({alcance}).")
+        return 0
+    print(f"aessas secretos: {len(hallazgos)} finding(s) ({alcance}). Values are never printed.\n")
+    filas = ["| Rule | File | Line | Commit | Fingerprint |", "| --- | --- | --- | --- | --- |"]
+    for h in hallazgos:
+        commit = (h.get("Commit") or "")[:8] or "staged"
+        print(f"  {h['RuleID']:<24} {h['File']}:{h['StartLine']}  commit {commit}")
+        print(f"      fingerprint: {h.get('Fingerprint', '')}")
+        filas.append(f"| {h['RuleID']} | `{h['File']}` | {h['StartLine']} | {commit} | `{h.get('Fingerprint', '')}` |")
+    print("\nFix it (remove the value; rotate it if it is a credential), or mark a false positive: a `gitleaks:allow`"
+          "\ncomment on the line, the fingerprint in .gitleaksignore, or a path in .aessas/gitleaks.toml.")
+    resumen(f"### aessas · secretos\n\n{len(hallazgos)} finding(s) ({alcance}).\n\n" + "\n".join(filas))
+    return 1
+
+
+# --- codigo -----------------------------------------------------------------------------------------------
+
+
+def codigo(repo: Path, modo: str, base: str | None) -> int:
+    if modo == "staged":
+        raise NoSePuedeEjecutar("codigo has no staged mode")
+    semgrep = herramienta("semgrep")
+    orden = [semgrep, "scan", "--metrics", "off", "--disable-version-check", "--error", "--quiet",
+             "--severity", "ERROR", "--severity", "WARNING", "--timeout", "30"]
+    for regla in SEMGREP_REGLAS:
+        orden += ["--config", regla]
+    alcance = "whole repository"
+    if modo == "pr" and revision_valida(repo, base):
+        orden += ["--baseline-commit", base]
+        alcance = f"new findings since {base[:8]}"
+    entorno = dict(os.environ, SEMGREP_SEND_METRICS="off", SEMGREP_ENABLE_VERSION_CHECK="0")
+    print(f"aessas codigo: semgrep, {alcance}.", flush=True)
+    r = subprocess.run(orden, cwd=repo, env=entorno)
+    if r.returncode == 0:
+        resumen(f"### aessas · codigo\n\nNothing found ({alcance}).")
+        return 0
+    if r.returncode == 1:
+        print("\nFix it, or mark a false positive with a `nosemgrep: <rule-id>` comment and the reason.")
+        resumen(f"### aessas · codigo\n\nsemgrep found issues ({alcance}); see the job log.")
+        return 1
+    raise NoSePuedeEjecutar(f"semgrep failed ({r.returncode})")
+
+
+# --- dependencias -----------------------------------------------------------------------------------------
+
+
+def vulnerabilidades(carpeta: Path) -> dict[tuple[str, str, str], str]:
+    """{(lockfile, package, vulnerability id): summary} from osv-scanner, paths relative to carpeta."""
+    osv = herramienta("osv-scanner")
+    with carpeta_temporal() as d:
+        salida = d / "osv.json"
+        r = subprocess.run([osv, "scan", "source", "-r", "--allow-no-lockfiles", "--format", "json",
+                            "--output-file", str(salida), str(carpeta)], capture_output=True, text=True)
+        if r.returncode not in (0, 1):
+            raise NoSePuedeEjecutar(f"osv-scanner failed ({r.returncode}): {r.stderr.strip()[-2000:]}")
+        datos = json.loads(salida.read_text(encoding="utf-8") or "{}") if salida.exists() else {}
+    hallazgos = {}
+    for resultado in datos.get("results") or []:
+        origen = os.path.relpath(resultado.get("source", {}).get("path", ""), carpeta)
+        for paquete in resultado.get("packages") or []:
+            p = paquete.get("package", {})
+            nombre = f"{p.get('ecosystem', '?')}/{p.get('name', '?')}@{p.get('version', '?')}"
+            ids = {v.get("id"): (v.get("summary") or "") for v in paquete.get("vulnerabilities") or []}
+            for grupo in paquete.get("groups") or []:
+                principal = sorted(grupo.get("ids") or [""])[0]
+                alias = ", ".join(sorted(grupo.get("aliases") or grupo.get("ids") or []))
+                hallazgos[(origen, nombre, principal)] = ids.get(principal) or alias
+    return hallazgos
+
+
+def configuraciones(carpeta: Path) -> dict[tuple[str, str, str], str]:
+    """{(file, check id, severity): title} from trivy config, HIGH and CRITICAL only. Empty without IaC files."""
+    archivos = [l for l in git(carpeta, "ls-files").splitlines() if ARCHIVOS_IAC.search(l)]
+    if not archivos:
+        return {}
+    trivy = herramienta("trivy")
+    with carpeta_temporal() as d:
+        salida = d / "trivy.json"
+        r = subprocess.run([trivy, "config", "--quiet", "--severity", "HIGH,CRITICAL", "--format", "json",
+                            "--output", str(salida), str(carpeta)], capture_output=True, text=True, cwd=carpeta)
+        if r.returncode != 0:
+            raise NoSePuedeEjecutar(f"trivy failed ({r.returncode}): {r.stderr.strip()[-2000:]}")
+        datos = json.loads(salida.read_text(encoding="utf-8") or "{}")
+    hallazgos = {}
+    for resultado in datos.get("Results") or []:
+        for m in resultado.get("Misconfigurations") or []:
+            hallazgos[(resultado.get("Target", "?"), m.get("ID", "?"), m.get("Severity", "?"))] = m.get("Title", "")
+    return hallazgos
+
+
+def dependencias(repo: Path, modo: str, base: str | None) -> int:
+    if modo == "staged":
+        raise NoSePuedeEjecutar("dependencias has no staged mode")
+    vulns, confs = vulnerabilidades(repo), configuraciones(repo)
+    alcance = "whole repository"
+    previas_v: set = set()
+    previas_c: set = set()
+    if modo == "pr" and revision_valida(repo, base):
+        with copia_en(repo, base) as copia:
+            previas_v, previas_c = set(vulnerabilidades(copia)), set(configuraciones(copia))
+        alcance = f"new since {base[:8]}"
+    nuevas_v = {k: v for k, v in vulns.items() if k not in previas_v}
+    nuevas_c = {k: v for k, v in confs.items() if k not in previas_c}
+    ya = len(vulns) - len(nuevas_v) + len(confs) - len(nuevas_c)
+
+    filas = []
+    for (origen, paquete, vid), texto in sorted(nuevas_v.items()):
+        filas.append(f"| osv | `{origen}` | {paquete} | {vid} | {texto[:90]} |")
+    for (archivo, cid, sev), texto in sorted(nuevas_c.items()):
+        filas.append(f"| trivy | `{archivo}` | {sev} | {cid} | {texto[:90]} |")
+    nota = f" {ya} already in the base branch: not blocking here, the weekly full scan reports them." if ya else ""
+    if not filas:
+        print(f"aessas dependencias: nothing new ({alcance}).{nota}")
+        resumen(f"### aessas · dependencias\n\nNothing new ({alcance}).{nota}")
+        return 0
+    print(f"aessas dependencias: {len(filas)} finding(s) ({alcance}).{nota}\n")
+    for f in filas:
+        print("  " + " ".join(c.strip() for c in f.strip("|").split("|")))
+    print("\nUpdate the package, or mark a false positive: [[IgnoredVulns]] in osv-scanner.toml next to the lockfile,"
+          "\nor the check id in .trivyignore, each with the reason.")
+    resumen(f"### aessas · dependencias\n\n{len(filas)} finding(s) ({alcance}).{nota}\n\n"
+            "| Tool | File | Package / severity | Id | Summary |\n| --- | --- | --- | --- | --- |\n" + "\n".join(filas))
+    return 1
+
+
+# --- hook -------------------------------------------------------------------------------------------------
+
+HOOK = """#!/bin/sh
+# aessas pre-commit hook: secrets, personal data and infrastructure details in the staged changes.
+# Installed by {aessas} hook. Skip once, knowingly: git commit --no-verify
+"{aessas}" secretos --modo staged --repo "$(git rev-parse --show-toplevel)" || exit 1
+if [ -x "$(dirname "$0")/pre-commit.local" ]; then exec "$(dirname "$0")/pre-commit.local" "$@"; fi
+"""
+
+
+def instalar_hook(repos: list[Path]) -> int:
+    herramienta("gitleaks")
+    for repo in repos:
+        carpeta = Path(git(repo, "rev-parse", "--git-path", "hooks"))
+        if not carpeta.is_absolute():
+            carpeta = (repo / carpeta).resolve()
+        carpeta.mkdir(parents=True, exist_ok=True)
+        hook = carpeta / "pre-commit"
+        if hook.exists() and "aessas pre-commit hook" not in hook.read_text(errors="replace"):
+            hook.rename(carpeta / "pre-commit.local")
+            aviso(f"{repo}: the existing pre-commit hook now runs after aessas, as pre-commit.local")
+        hook.write_text(HOOK.format(aessas=Path(__file__).resolve()), encoding="utf-8")
+        hook.chmod(0o755)
+        print(f"aessas: pre-commit hook installed in {repo}")
+    if not VALORES_LOCAL.exists():
+        aviso(f"no private values file yet: create {VALORES_LOCAL} (one value per line)")
+    return 0
+
+
+# --- main -------------------------------------------------------------------------------------------------
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(prog="aessas", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = p.add_subparsers(dest="orden", required=True)
+    for nombre in ("secretos", "codigo", "dependencias"):
+        s = sub.add_parser(nombre)
+        s.add_argument("--modo", choices=["pr", "completo", "staged"], default="completo")
+        s.add_argument("--base", help="base commit (pr mode)")
+        s.add_argument("--head", help="head commit (pr mode, default HEAD)")
+        s.add_argument("--repo", type=Path, default=Path("."))
+    h = sub.add_parser("hook")
+    h.add_argument("repos", type=Path, nargs="+")
+    a = p.parse_args(argv)
+    try:
+        if a.orden == "hook":
+            return instalar_hook([r.resolve() for r in a.repos])
+        repo = Path(git(a.repo, "rev-parse", "--show-toplevel"))
+        if a.orden == "secretos":
+            return secretos(repo, a.modo, a.base, a.head)
+        if a.orden == "codigo":
+            return codigo(repo, a.modo, a.base)
+        return dependencias(repo, a.modo, a.base)
+    except NoSePuedeEjecutar as e:
+        aviso(f"could not run: {e}")
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
