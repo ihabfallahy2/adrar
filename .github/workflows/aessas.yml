@@ -1,0 +1,28 @@
+# aessas: secrets, personal data, infrastructure details and vulnerabilities.
+# Rules, exceptions and how to fix a finding: https://github.com/ihabfallahy2/aessas
+# Required check: "aessas / resultado".
+name: aessas
+
+on:
+  pull_request:
+  push:
+    branches: [main, develop]
+  schedule:
+    - cron: "56 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aessas-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  aessas:
+    # @main on purpose: aessas is our own repository and its rules must reach every repo at once.
+    uses: ihabfallahy2/aessas/.github/workflows/aessas.yml@main # nosemgrep: github-actions-mutable-action-tag
+    with:
+      runs-on: '["self-hosted", "Linux", "X64"]'
+    secrets:
+      AESSAS_VALORES: ${{ secrets.AESSAS_VALORES }}
