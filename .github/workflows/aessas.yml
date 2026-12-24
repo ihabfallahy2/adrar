@@ -1,6 +1,7 @@
 # aessas: secrets, personal data, infrastructure details and vulnerabilities.
-# Rules, exceptions and how to fix a finding: https://github.com/ihabfallahy2/aessas
-# Required check: "aessas / resultado".
+# A public repository cannot use the private aessas repository, so this one carries a copy of the action in
+# .github/aessas (refresh it with aessas's scripts/copiar-a-publico.sh). GitHub-hosted runners only: a public
+# repository never runs strangers' pull requests on a private machine. Required check: "aessas / resultado".
 name: aessas
 
 on:
@@ -19,10 +20,35 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  aessas:
-    # @main on purpose: aessas is our own repository and its rules must reach every repo at once.
-    uses: ihabfallahy2/aessas/.github/workflows/aessas.yml@main # nosemgrep: github-actions-mutable-action-tag
-    with:
-      runs-on: '["self-hosted", "Linux", "X64"]'
-    secrets:
-      AESSAS_VALORES: ${{ secrets.AESSAS_VALORES }}
+  control:
+    name: aessas / ${{ matrix.control }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        control: [secretos, codigo, dependencias]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: ./.github/aessas
+        with:
+          control: ${{ matrix.control }}
+          valores: ${{ secrets.AESSAS_VALORES }}
+
+  resultado:
+    name: aessas / resultado
+    if: always()
+    needs: [control]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Every aessas check passed
+        env:
+          RESULTADO: ${{ needs.control.result }}
+        run: |
+          echo "control: $RESULTADO"
+          test "$RESULTADO" = success

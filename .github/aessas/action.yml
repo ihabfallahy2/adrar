@@ -1,0 +1,56 @@
+name: aessas
+description: One aessas check (secretos, codigo or dependencias) on the checked-out repository.
+
+inputs:
+  control:
+    description: "secretos | codigo | dependencias"
+    required: true
+  modo:
+    description: "auto (pr for pull_request and push, completo otherwise) | pr | completo"
+    default: auto
+  valores:
+    description: Exact private values, one per line (pass secrets.AESSAS_VALORES).
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Install the scanner
+      shell: bash
+      env:
+        CONTROL: ${{ inputs.control }}
+      run: |
+        case "$CONTROL" in
+          secretos) tools="gitleaks" ;;
+          codigo) tools="semgrep" ;;
+          dependencias) tools="osv-scanner trivy" ;;
+          *) echo "aessas: unknown control '$CONTROL'" >&2; exit 2 ;;
+        esac
+        dir="${RUNNER_TOOL_CACHE:-$HOME/.cache}/aessas"
+        "$GITHUB_ACTION_PATH/scripts/instalar.sh" "$dir" $tools >/dev/null
+        echo "AESSAS_HOME=$dir" >> "$GITHUB_ENV"
+
+    - name: Run aessas ${{ inputs.control }}
+      shell: bash
+      env:
+        CONTROL: ${{ inputs.control }}
+        MODO: ${{ inputs.modo }}
+        AESSAS_VALORES: ${{ inputs.valores }}
+        EVENTO: ${{ github.event_name }}
+        PR_BASE: ${{ github.event.pull_request.base.sha }}
+        PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        PUSH_BASE: ${{ github.event.before }}
+        PUSH_HEAD: ${{ github.sha }}
+      run: |
+        base= head=
+        if [ "$MODO" = auto ]; then
+          case "$EVENTO" in
+            pull_request|pull_request_target) MODO=pr base="$PR_BASE" head="$PR_HEAD" ;;
+            push) MODO=pr base="$PUSH_BASE" head="$PUSH_HEAD" ;;
+            *) MODO=completo ;;
+          esac
+        fi
+        if [ "$CONTROL" = secretos ] && [ -z "$AESSAS_VALORES" ]; then
+          echo "::warning title=aessas::The AESSAS_VALORES secret is not set: the private values list is not checked."
+        fi
+        python3 "$GITHUB_ACTION_PATH/bin/aessas" "$CONTROL" --modo "$MODO" ${base:+--base "$base"} ${head:+--head "$head"}
